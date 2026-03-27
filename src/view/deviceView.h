@@ -34,7 +34,7 @@
 class ResizeHandle : public juce::Component
 {
 public:
-    ResizeHandle (AppContext& context);
+    ResizeHandle (AppContext& context, juce::Identifier valueId);
     ~ResizeHandle () override = default;
 
     void paint (juce::Graphics& g) override;
@@ -46,6 +46,7 @@ public:
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ResizeHandle)
     AppContext appContext;
+    juce::Identifier valueId;
 };
 
 class DeviceView : public juce::Component
