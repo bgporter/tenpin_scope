@@ -34,10 +34,28 @@
  */
 juce::String getControllerName (int controllerNumber);
 
+/**
+ * In the early days of MIDI, there was no standard for which octave number
+ * corresponded to middle C, so different manufacturers adopted different
+ * conventions. This function allows you to specify which convention to
+ * use when getting note names.
+ *
+ * (There's an even rarer third convention where middle C is C5, but
+ * we're not supporting that.)
+ *
+ */
 enum class OctaveType
 {
     Yamaha, // middle C = C3
     Roland  // middle C = C4
 };
 
+/**
+ * @brief Gets the name of a note based on its MIDI note number, using
+ * the specified octave convention.
+ *
+ * @param noteNumber
+ * @param octaveType
+ * @return juce::String
+ */
 juce::String getNoteName (int noteNumber, OctaveType octaveType = OctaveType::Yamaha);
