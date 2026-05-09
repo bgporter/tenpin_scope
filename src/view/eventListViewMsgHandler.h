@@ -25,6 +25,7 @@
 #pragma once
 
 #include "handler/msgHandler.h"
+#include "model/sysex/sysex7Message.h"
 #include "view/dispatchContext.h"
 
 class EventListViewMsgHandler : public MessageHandler

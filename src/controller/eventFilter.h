@@ -29,6 +29,8 @@
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 
+struct Event;
+
 class EventFilter
 {
 public:
@@ -42,6 +44,12 @@ public:
      * @return bool
      */
     bool filterMidiEvent (const UmpEvent& event);
+
+    /**
+     * @brief Decide whether this assembled Msg* event should be displayed.
+     * Returns true unconditionally for now; provides a hook for future filtering.
+     */
+    bool filterMessage (const Event& e);
 
 private:
     bool filterUtility (const UmpEvent& event);
