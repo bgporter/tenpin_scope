@@ -24,8 +24,9 @@
 
 #include "sysex7Builder.h"
 
-Sysex7Builder::Sysex7Builder (EventList theEventList)
+Sysex7Builder::Sysex7Builder (EventList theEventList, DeferFn deferFn_)
 : eventList { theEventList }
+, deferFn { std::move (deferFn_) }
 {
     eventList.onChildAdded = [this] (juce::ValueTree& vt, int, int)
     {
@@ -109,7 +110,7 @@ void Sysex7Builder::completeMessage (const Sysex7Event& e)
     msg.isReceived    = e.isReceived.get ();
     inProgressBuffers.erase (it);
 
-    eventList.addMessage (msg);
+    deferFn (msg);
 }
 
 #if RUN_UNIT_TESTS

@@ -35,7 +35,9 @@
 class Sysex7Builder : public UmpHandler
 {
 public:
-    Sysex7Builder (EventList theEventList);
+    using DeferFn = std::function<void (Event&)>;
+
+    Sysex7Builder (EventList theEventList, DeferFn deferFn);
 
 private:
     Handler::Result onSysex7CompleteEvent (const UmpEvent& e) override;
@@ -51,5 +53,6 @@ private:
     void completeMessage (const Sysex7Event& e);
 
     EventList                  eventList;
+    DeferFn                    deferFn;
     std::map<int, Buffer::Ptr> inProgressBuffers;
 };

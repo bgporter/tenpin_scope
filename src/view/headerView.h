@@ -37,6 +37,8 @@ public:
 
     std::function<void (bool)> onSettingsToggled;
 
+    void dismissSettings ();
+
     void paint (juce::Graphics& g) override;
     void resized () override;
 
