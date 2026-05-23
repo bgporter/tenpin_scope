@@ -26,9 +26,11 @@
 
 #include "model/ump/umpEvent.h"
 
-EventDispatcher::EventDispatcher (std::unique_ptr<UmpHandler> ump, std::unique_ptr<MessageHandler> msg)
+EventDispatcher::EventDispatcher (std::unique_ptr<UmpHandler> ump, std::unique_ptr<MessageHandler> msg,
+                                  std::unique_ptr<CiHandler> ci)
 : umpHandler { std::move (ump) }
 , messageHandler { std::move (msg) }
+, ciHandler { std::move (ci) }
 {
 }
 
@@ -44,5 +46,7 @@ Handler::Result EventDispatcher::dispatch (const Event& e, void* ctx)
         return umpHandler->handle (static_cast<const UmpEvent&> (e), ctx);
     if (typeName.startsWith ("Msg"))
         return messageHandler->handle (e, ctx);
+    if (typeName.startsWith ("Ci"))
+        return ciHandler->handle (e, ctx);
     return Handler::Result::notHandled;
 }
