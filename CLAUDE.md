@@ -8,7 +8,10 @@ cello (ValueTree-backed objects), animator (friz), and testSuite as submodules u
 - Configure is already done in `Builds/` (Xcode generator). Build: `cmake --build Builds --target _10PinScope`
 - New source files must be added to the matching `SOURCES_*` list in `CMakeLists.txt`, then re-run cmake.
 - Unit tests are JUCE `UnitTest`s in `src/**/test/test_*.inl`, `#include`d at the bottom of the `.cpp` under test
-  (`RUN_UNIT_TESTS=1`). They run at app startup. Launch the Debug app with `--quitAfterTests`/`--logPasses` to see results.
+  (`RUN_UNIT_TESTS=1`). They run at app startup (Debug builds; Release needs `--enableTests`).
+- Run the tests headless: `"Builds/_10PinScope_artefacts/Debug/10-Pin Scope.app/Contents/MacOS/10-Pin Scope" --quitAfterTests`
+  (add `--logPasses` for passing tests too). The app exits without opening a window; exit code 0 = all tests passed,
+  1 = at least one failure, 2 = no tests ran. Without `--quitAfterTests` the app keeps running and exits 0.
 
 ## Layout
 
