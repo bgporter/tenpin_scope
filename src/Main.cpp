@@ -47,6 +47,10 @@ public:
 
     void timerCallback () override
     {
+        // Null when initialise() returned early (e.g. --quitAfterTests).
+        if (appContext == nullptr)
+            return;
+
         PersistentContext pc { *appContext };
         if (pc.canUndo () && !pc.dragging)
         {
@@ -63,8 +67,16 @@ public:
         initializeLogger ();
 
         LogWriter::enableLogging (false);
-        TestSuite::runAllTests (commandLine);
+        const bool continueRunning = TestSuite::runAllTests (commandLine);
         LogWriter::enableLogging (true);
+
+        if (!continueRunning)
+        {
+            // --quitAfterTests: exit without building the app. shutdown() must
+            // cope with everything below never having been created.
+            quit ();
+            return;
+        }
 
         initializeAppContext ();
         PersistentContext pc { *appContext };
