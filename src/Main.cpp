@@ -67,13 +67,15 @@ public:
         initializeLogger ();
 
         LogWriter::enableLogging (false);
-        const bool continueRunning = TestSuite::runAllTests (commandLine);
+        const auto testResults = TestSuite::runAllTestsWithResults (commandLine);
         LogWriter::enableLogging (true);
 
-        if (!continueRunning)
+        if (!testResults.continueRunning)
         {
-            // --quitAfterTests: exit without building the app. shutdown() must
-            // cope with everything below never having been created.
+            // --quitAfterTests: report the results through the exit code and
+            // exit without building the app. shutdown() must cope with
+            // everything below never having been created.
+            setApplicationReturnValue (testExitCode (testResults));
             quit ();
             return;
         }
@@ -194,6 +196,18 @@ public:
     }
 
 private:
+    /**
+     * @brief Process exit code for a --quitAfterTests run:
+     * 0 = all tests passed, 1 = at least one failure, 2 = no tests ran
+     * (e.g. --disableTests, or a Release build without --enableTests).
+     */
+    static int testExitCode (const TestSuite::RunResults& results)
+    {
+        if (results.numTestsRun == 0)
+            return 2;
+        return results.numFailures > 0 ? 1 : 0;
+    }
+
     juce::UndoManager undoManager;
     std::unique_ptr<MainWindow> mainWindow;
     std::unique_ptr<AppContext> appContext;
