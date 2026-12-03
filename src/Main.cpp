@@ -137,9 +137,9 @@ public:
         LogWriter::init (getLogPath ());
         INFO_ ("==============================================");
         INFO_ ({
-            {     "msg",                                                       "STARTING" },
-            {    "time", juce::Time::getCurrentTime ().formatted ("%d %b %Y %H:%M:%S %Z") },
-            { "version",                                         getApplicationVersion () }
+            {     "msg",                                               "STARTING" },
+            {    "time", juce::Time::getCurrentTime ().formatted (kLogTimeFormat) },
+            { "version",                                 getApplicationVersion () }
         });
     }
 
@@ -160,12 +160,6 @@ public:
 
     void shutdown () override
     {
-        // Add your application's shutdown code here..
-        INFO_ ({
-            {  "msg",                                                       "SHUTDOWN" },
-            { "time", juce::Time::getCurrentTime ().formatted ("%d %b %Y %H:%M:%S %Z") }
-        });
-        LogWriter::shutdown ();
         // stop the timer that keeps the prefs file updated...
         stopTimer ();
         // ...and call the timer callback to ensure the prefs file is saved if needed.
@@ -177,6 +171,13 @@ public:
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         lookAndFeel = nullptr;
         appContext  = nullptr;
+
+        // Logger goes last: the final prefs save and teardown above may log.
+        INFO_ ({
+            {  "msg",                                               "SHUTDOWN" },
+            { "time", juce::Time::getCurrentTime ().formatted (kLogTimeFormat) }
+        });
+        LogWriter::shutdown ();
     }
 
     //==============================================================================
@@ -196,6 +197,9 @@ public:
     }
 
 private:
+    /// Timestamp format for the STARTING and SHUTDOWN log entries.
+    static constexpr const char* kLogTimeFormat { "%d %b %Y %H:%M:%S %Z" };
+
     /**
      * @brief Process exit code for a --quitAfterTests run:
      * 0 = all tests passed, 1 = at least one failure, 2 = no tests ran
