@@ -1,3 +1,4 @@
+
 /*
  MIT License
 
@@ -8,7 +9,7 @@
  in the Software without restriction, including without limitation the rights
  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
  copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
+ furnished to so, subject to the following conditions:
 
  The above copyright notice and this permission notice shall be included in all
  copies or substantial portions of the Software.
@@ -24,14 +25,20 @@
 
 #include "eventListViewMsgHandler.h"
 
-#include "model/sysex/mdsMessage.h"
-#include "model/sysex/sysex7Message.h"
-#include "model/sysex/sysex8Message.h"
-#include "model/sysex/textMessage.h"
+#include "midi/message/messageName.h"
 #include "palette.h"
 #include "view/dispatchContext.h"
 #include "view/eventNameUtils.h"
 #include "view/eventView.h"
+
+namespace
+{
+juce::String textOf (const scope::TextMessage& m)
+{
+    const auto text = m.text ();
+    return juce::String::fromUTF8 (text.data (), static_cast<int> (text.size ()));
+}
+} // namespace
 
 EventListViewMsgHandler::EventListViewMsgHandler (AppContext& theAppContext)
 : appContext { theAppContext }
@@ -41,7 +48,7 @@ EventListViewMsgHandler::EventListViewMsgHandler (AppContext& theAppContext)
 
 EventListViewMsgHandler::~EventListViewMsgHandler () {}
 
-Handler::Result EventListViewMsgHandler::handle (const Event& e, void* ctx)
+Handler::Result EventListViewMsgHandler::handle (const scope::Message& m, void* ctx)
 {
     if (ctx)
     {
@@ -53,165 +60,125 @@ Handler::Result EventListViewMsgHandler::handle (const Event& e, void* ctx)
     if (eventView)
     {
         Palette pal { pc };
-        const auto type = e.getType ();
         juce::Colour labelColor, valueColor;
 
-        if (type == Sysex7Message::type)
+        switch (m.type)
         {
-            labelColor = pal.sysex7Label.get ();
-            valueColor = pal.sysex7Value.get ();
-        }
-        else if (type == Sysex8Message::type || type == MdsMessage::type)
-        {
-            labelColor = pal.sysex8Label.get ();
-            valueColor = pal.sysex8Value.get ();
-        }
-        else if (TextMessage::isFlexDataTextMessage (type))
-        {
-            labelColor = pal.flexDataLabel.get ();
-            valueColor = pal.flexDataValue.get ();
-        }
-        else
-        {
-            labelColor = pal.streamLabel.get ();
-            valueColor = pal.streamValue.get ();
+            case scope::MessageType::sysex7:
+                labelColor = pal.sysex7Label.get ();
+                valueColor = pal.sysex7Value.get ();
+                break;
+            case scope::MessageType::sysex8:
+            case scope::MessageType::mixedDataSet:
+                labelColor = pal.sysex8Label.get ();
+                valueColor = pal.sysex8Value.get ();
+                break;
+            case scope::MessageType::flexDataText:
+                labelColor = pal.flexDataLabel.get ();
+                valueColor = pal.flexDataValue.get ();
+                break;
+            case scope::MessageType::streamText:
+            case scope::MessageType::ci:
+                labelColor = pal.streamLabel.get ();
+                valueColor = pal.streamValue.get ();
+                break;
         }
 
         eventView->setColors (static_cast<juce::Colour> (pal.umpBackground.get ()).brighter (0.1f), labelColor,
                               valueColor, pal.outline.get ());
     }
 
-    return MessageHandler::handle (e, ctx);
+    return scope::MessageHandler::handle (m);
 }
 
-Handler::Result EventListViewMsgHandler::preDispatch (const Event& e)
+Handler::Result EventListViewMsgHandler::preDispatch (const scope::Message& m)
 {
     if (!eventView)
         return Handler::Result::notHandled;
-    eventView->setTime (formatTime (e.timestamp));
-    eventView->setEndpoint (formatEndpoint (e));
+    eventView->setTime (formatTime (m.timestamp));
+    eventView->setEndpoint (formatEndpoint (*appContext.capture, m));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewMsgHandler::postDispatch (const Event& /*e*/, Handler::Result pendingResult)
+Handler::Result EventListViewMsgHandler::postDispatch (const scope::Message& /*m*/, Handler::Result pendingResult)
 {
     if (pendingResult == Handler::Result::ok)
         eventView->sizeToWidth (currentWidth);
     return pendingResult;
 }
 
-Handler::Result EventListViewMsgHandler::onSysex7Message (const Event& e)
+void EventListViewMsgHandler::addData (std::span<const uint8_t> bytes)
 {
-    Sysex7Message msg (e);
     const auto rawFormat  = pc.eventViewContext.valueFormatType.get ();
     const auto formatType = (rawFormat == ValueFormatType::Decimal) ? ValueFormatType::Decimal : ValueFormatType::Hex;
 
-    eventView->setEvent ("Sysex7 Message");
-    eventView->addValue ("grp", juce::String (static_cast<int> (msg.userGroup)));
-
-    if (auto buf = msg.data.get ())
+    eventView->addValue ("data", "");
+    const size_t maxBytes     = static_cast<size_t> (pc.eventViewContext.maxDataBytes.get ());
+    const size_t displayCount = std::min (bytes.size (), maxBytes);
+    for (size_t i = 0; i < displayCount; ++i)
     {
-        eventView->addValue ("data", "");
-        const size_t maxBytes     = static_cast<size_t> (pc.eventViewContext.maxDataBytes.get ());
-        const size_t displayCount = std::min (buf->size (), maxBytes);
-        for (size_t i = 0; i < displayCount; ++i)
-        {
-            auto val { formatValue ((*buf)[i], 8, formatType, 2, 0.f, 1.f, i > 0) };
-            if (i > 0)
-                val = " " + val;
-            eventView->addValue ("", val);
-        }
-        if (buf->size () > maxBytes)
-        {
-            const auto remaining = static_cast<int> (buf->size () - maxBytes);
-            eventView->addValue ("", juce::String::formatted ("(+%d bytes...)", remaining));
-        }
+        auto val { formatValue (bytes[i], 8, formatType, 2, 0.f, 1.f, i > 0) };
+        if (i > 0)
+            val = " " + val;
+        eventView->addValue ("", val);
     }
-    return Handler::Result::ok;
-}
-
-Handler::Result EventListViewMsgHandler::onSysex8Message (const Event& e)
-{
-    Sysex8Message msg (e);
-    const auto rawFormat  = pc.eventViewContext.valueFormatType.get ();
-    const auto formatType = (rawFormat == ValueFormatType::Decimal) ? ValueFormatType::Decimal : ValueFormatType::Hex;
-
-    eventView->setEvent ("Sysex8 Message");
-    eventView->addValue ("grp", juce::String (static_cast<int> (msg.userGroup)));
-    eventView->addValue ("sid", juce::String (static_cast<int> (msg.streamId)));
-
-    if (auto buf = msg.data.get ())
+    if (bytes.size () > maxBytes)
     {
-        eventView->addValue ("data", "");
-        const size_t maxBytes     = static_cast<size_t> (pc.eventViewContext.maxDataBytes.get ());
-        const size_t displayCount = std::min (buf->size (), maxBytes);
-        for (size_t i = 0; i < displayCount; ++i)
-        {
-            auto val { formatValue ((*buf)[i], 8, formatType, 2, 0.f, 1.f, i > 0) };
-            if (i > 0)
-                val = " " + val;
-            eventView->addValue ("", val);
-        }
-        if (buf->size () > maxBytes)
-        {
-            const auto remaining = static_cast<int> (buf->size () - maxBytes);
-            eventView->addValue ("", juce::String::formatted ("(+%d bytes...)", remaining));
-        }
+        const auto remaining = static_cast<int> (bytes.size () - maxBytes);
+        eventView->addValue ("", juce::String::formatted ("(+%d bytes...)", remaining));
     }
+}
+
+Handler::Result EventListViewMsgHandler::onSysex7Message (const scope::Sysex7Message& m)
+{
+    eventView->setEvent (scope::messageName (m));
+    eventView->addValue ("grp", juce::String (m.userGroup ()));
+    if (m.incomplete)
+        eventView->addValue ("", "(incomplete)");
+    addData (m.payload);
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewMsgHandler::onMdsMessage (const Event& e)
+Handler::Result EventListViewMsgHandler::onSysex8Message (const scope::Sysex8Message& m)
 {
-    MdsMessage msg (e);
-    const auto rawFormat  = pc.eventViewContext.valueFormatType.get ();
-    const auto formatType = (rawFormat == ValueFormatType::Decimal) ? ValueFormatType::Decimal : ValueFormatType::Hex;
-
-    eventView->setEvent ("MDS Message");
-    eventView->addValue ("grp", juce::String (static_cast<int> (msg.userGroup)));
-    eventView->addValue ("id", juce::String (static_cast<int> (msg.mdsId)));
-    eventView->addValue ("mfr", juce::String::toHexString (static_cast<int> (msg.manufacturerId)));
-    eventView->addValue ("dev", juce::String::toHexString (static_cast<int> (msg.deviceId)));
-    eventView->addValue ("sub1", juce::String::toHexString (static_cast<int> (msg.subId1)));
-    eventView->addValue ("sub2", juce::String::toHexString (static_cast<int> (msg.subId2)));
-
-    if (auto buf = msg.data.get ())
-    {
-        eventView->addValue ("data", "");
-        const size_t maxBytes     = static_cast<size_t> (pc.eventViewContext.maxDataBytes.get ());
-        const size_t displayCount = std::min (buf->size (), maxBytes);
-        for (size_t i = 0; i < displayCount; ++i)
-        {
-            auto val { formatValue ((*buf)[i], 8, formatType, 2, 0.f, 1.f, i > 0) };
-            if (i > 0)
-                val = " " + val;
-            eventView->addValue ("", val);
-        }
-        if (buf->size () > maxBytes)
-        {
-            const auto remaining = static_cast<int> (buf->size () - maxBytes);
-            eventView->addValue ("", juce::String::formatted ("(+%d bytes...)", remaining));
-        }
-    }
+    eventView->setEvent (scope::messageName (m));
+    eventView->addValue ("grp", juce::String (m.userGroup ()));
+    eventView->addValue ("sid", juce::String (m.streamId ()));
+    if (m.incomplete)
+        eventView->addValue ("", "(incomplete)");
+    addData (m.payload);
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewMsgHandler::onFlexDataTextMessage (const Event& e)
+Handler::Result EventListViewMsgHandler::onMixedDataSetMessage (const scope::MixedDataSetMessage& m)
 {
-    TextMessage msg (e);
-    eventView->setEvent (TextMessage::displayName (e.getType ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (msg.userGroup)));
-    eventView->addValue ("ch", juce::String (static_cast<int> (msg.userChannel)));
-    eventView->addValue ("text", static_cast<juce::String> (msg.text));
+    eventView->setEvent (scope::messageName (m));
+    eventView->addValue ("grp", juce::String (m.userGroup ()));
+    eventView->addValue ("id", juce::String (m.mdsId ()));
+    eventView->addValue ("mfr", juce::String::toHexString (m.manufacturerId ()));
+    eventView->addValue ("dev", juce::String::toHexString (m.deviceId ()));
+    eventView->addValue ("sub1", juce::String::toHexString (m.subId1 ()));
+    eventView->addValue ("sub2", juce::String::toHexString (m.subId2 ()));
+    if (m.incomplete)
+        eventView->addValue ("", "(incomplete)");
+    addData (m.payload);
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewMsgHandler::onStreamTextMessage (const Event& e)
+Handler::Result EventListViewMsgHandler::onFlexDataTextMessage (const scope::TextMessage& m)
 {
-    TextMessage msg (e);
-    eventView->setEvent (TextMessage::displayName (e.getType ()));
-    if (e.getType () == TextMessage::typeFunctionBlockName)
-        eventView->addValue ("fb", juce::String (static_cast<int> (msg.functionBlockNumber)));
-    eventView->addValue ("text", static_cast<juce::String> (msg.text));
+    eventView->setEvent (scope::messageName (m));
+    eventView->addValue ("grp", juce::String (m.userGroup ()));
+    eventView->addValue ("ch", juce::String (m.channel () + 1));
+    eventView->addValue ("text", textOf (m));
+    return Handler::Result::ok;
+}
+
+Handler::Result EventListViewMsgHandler::onStreamTextMessage (const scope::TextMessage& m)
+{
+    eventView->setEvent (scope::messageName (m));
+    if (m.status () == StreamStatus::functionBlockNameNotification)
+        eventView->addValue ("fb", juce::String (m.functionBlockNumber ()));
+    eventView->addValue ("text", textOf (m));
     return Handler::Result::ok;
 }

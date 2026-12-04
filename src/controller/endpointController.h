@@ -31,12 +31,6 @@
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
 #include "model/midiProperties.h"
-#include "model/ump/umpEvent.h"
-#include "model/ci/ciParser.h"
-#include "model/sysex/mdsBuilder.h"
-#include "model/sysex/sysex7Builder.h"
-#include "model/sysex/sysex8Builder.h"
-#include "model/sysex/textBuilder.h"
 
 /// @brief Raw packet data to queue from MIDI thread for processing on message thread
 struct RawPacketData
@@ -54,13 +48,12 @@ public:
     /**
      * @brief Construct a new Endpoint Controller object.
      *
-     * @param index The index of this endpoint.
      * @param id -- NOTE that we don't pass in an endpoint object, because
      * its state is ephemeral; when you need updated endpoint information, fetch a
      * fresh Endpoint instance using the ID.
      * @param midiProperties The MidiProperties object to append this endpoint's properties to.
      */
-    EndpointController (int index, juce::ump::EndpointId id, const MidiProperties& midiProperties,
+    EndpointController (juce::ump::EndpointId id, const MidiProperties& midiProperties,
                         AppContext& appContext);
 
     /**
@@ -82,11 +75,15 @@ public:
 
     juce::ump::EndpointId getEndpointId () const { return midiEndpointProperties.endpointId; }
 
-    void processUmpEvents ();
+    /// Records the packets queued since the last call. Message thread only.
+    void processPackets ();
+
+    /// Copies this endpoint's record counts from the capture into its properties.
+    void updateCounts ();
 
 private:
     void consume (juce::ump::Iterator b, juce::ump::Iterator e, double time) override;
-    void createUmpEvent (const juce::ump::View& packet, double time);
+    void queuePacket (const juce::ump::View& packet, double time);
 
 private:
     int endpointIndex { -1 };
@@ -95,11 +92,7 @@ private:
     MidiProperties midiProperties;
     MidiEndpointProperties midiEndpointProperties;
     RuntimeContext runtimeContext;
-    std::optional<CiParser>      ciParser;
-    std::optional<Sysex7Builder> sysex7Builder;
-    std::optional<Sysex8Builder> sysex8Builder;
-    std::optional<MdsBuilder>    mdsBuilder;
-    std::optional<TextBuilder>   textBuilder;
+    std::shared_ptr<scope::Capture> capture;
     /// @brief The time when the first packet was received from any endpoint.
     static inline double startTime { -1 };
     std::queue<RawPacketData> eventQueue;

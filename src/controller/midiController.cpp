@@ -25,11 +25,9 @@
 #include "midiController.h"
 
 #include "endpointController.h"
-#include "model/ump/channelVoice2.h"
 #if JUCE_DEBUG
 #include "syntheticEndpointController.h"
 #endif
-#include "model/ump/umpEvent.h"
 #include "utility/logger.h"
 
 MidiController::MidiController (juce::StringRef sessionName, AppContext& appContext)
@@ -38,6 +36,7 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
 , runtimeContext { appContext }
 , midiProperties { runtimeContext }
 , eventFilter { appContext }
+, capture { appContext.capture }
 , endpoints { juce::ump::Endpoints::getInstance () }
 , session { endpoints->makeSession (sessionName) }
 {
@@ -55,46 +54,12 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
         // !!! We should throw an exception here
     }
 
-    // !!! listen for new endpoints added to the endpoints object
-    midiProperties.endpoints.onChildAdded = [this] (juce::ValueTree& vt, int _, int index)
-    {
-        // we've added a new endpointProperties child to the midiProperties object.
-        // we want to add listeners to the sent/received lists.
-        auto thisEndpointProperties = std::make_unique<MidiEndpointProperties> (vt);
-        const auto propIndex        = endpointProperties.size ();
-
-        thisEndpointProperties->received.onChildAdded = [this, propIndex] (juce::ValueTree& vt, int, int)
-        {
-            const auto typeName { vt.getType ().toString () };
-            if (typeName.startsWith ("Ump"))
-            {
-                UmpEvent event (vt.createCopy ());
-                addMidiEvent (event);
-            }
-            else if (typeName.startsWith ("Msg") || typeName.startsWith ("Ci"))
-            {
-                addMidiMessage (vt.createCopy ());
-            }
-        };
-        thisEndpointProperties->received.onChildRemoved = [this, propIndex] (juce::ValueTree& vt, int, int)
-        { DBG ("REMOVING EVENT FROM " << endpointProperties[propIndex]->name); };
-        thisEndpointProperties->transmitted.onChildAdded = [this, propIndex] (juce::ValueTree& vt, int, int)
-        {
-            UmpEvent event (vt);
-            const auto endpointProps { endpointProperties[propIndex].get () };
-            event.endpointName = endpointProps->name.get ();
-            event.isReceived   = false;
-            addMidiEvent (event);
-        };
-        endpointProperties.push_back (std::move (thisEndpointProperties));
-    };
-
     int i = 0;
     for (const auto& endpointId : endpoints->getEndpoints ())
     {
         if (auto endpoint = endpoints->getEndpoint (endpointId))
         {
-            addEndpointController (i, endpointId);
+            addEndpointController (endpointId);
             ++i;
         }
     }
@@ -110,16 +75,18 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
                                                                            appContext);
 #endif
 
+    refilter ();
     persistentContext.eventViewContext.onPropertyChange ([this] (const juce::Identifier&)
-                                                         { rebuildMidiEventsFromEndpoints (); });
+                                                         { refilter (); });
 
     runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&)
-                                                 { midiProperties.midiEvents.clear (); });
+                                                 { capture->ingest.clear (); });
 }
 
 MidiController::~MidiController ()
 {
     stopTimer ();
+    capture->view.setFilter ({}); // the filter refers to this object
     endpoints->removeListener (*this);
     endpointControllers.clear ();
 }
@@ -149,11 +116,11 @@ void MidiController::endpointsChanged ()
             ec != endpointControllers.end ())
             updateEndpointController (endpointId);
         else
-            addEndpointController (static_cast<int> (endpointControllers.size ()), endpointId);
+            addEndpointController (endpointId);
     }
 }
 
-void MidiController::addEndpointController (int index, juce::ump::EndpointId endpointId)
+void MidiController::addEndpointController (juce::ump::EndpointId endpointId)
 {
     DEBUG_ ("Adding endpoint controller");
     jassert (juce::MessageManager::getInstance ()->isThisTheMessageThread ());
@@ -164,7 +131,7 @@ void MidiController::addEndpointController (int index, juce::ump::EndpointId end
         { "srcId", endpointId.get (juce::ump::IOKind::src) },
         { "dstId", endpointId.get (juce::ump::IOKind::dst) }
     });
-    auto endpointController = std::make_unique<EndpointController> (index, endpointId, midiProperties,
+    auto endpointController = std::make_unique<EndpointController> (endpointId, midiProperties,
                                                                       appContext);
     endpointController->connectEndpoint (&session);
 
@@ -197,108 +164,24 @@ void MidiController::updateEndpointController (juce::ump::EndpointId endpointId)
 void MidiController::timerCallback ()
 {
     for (auto& endpointController : endpointControllers)
-        endpointController->processUmpEvents ();
+        endpointController->processPackets ();
 #if JUCE_DEBUG
     if (syntheticController)
-        syntheticController->processUmpEvents ();
+        syntheticController->processPackets ();
 #endif
+
+    // once per tick: counts into the endpoint properties, new rows to the filtered view
+    for (auto& endpointController : endpointControllers)
+        endpointController->updateCounts ();
+#if JUCE_DEBUG
+    if (syntheticController)
+        syntheticController->updateCounts ();
+#endif
+    capture->view.update ();
 }
 
-void MidiController::addMidiEvent (UmpEvent& event)
+void MidiController::refilter ()
 {
-    if (eventFilter.filterMidiEvent (event))
-        midiProperties.midiEvents.addEvent (event);
-}
-
-void MidiController::addMidiMessage (const juce::ValueTree& vt)
-{
-    Event msg (vt.getType ().toString (), vt);
-    if (eventFilter.filterMessage (msg))
-        midiProperties.midiEvents.addMessage (msg);
-}
-
-void MidiController::rebuildMidiEventsFromEndpoints ()
-{
-    midiProperties.midiEvents.isRebuilding = true;
-    // concatenate all the events from all the endpoints into a single event list
-    EventList currentEvents { "midiEvents" };
-    for (const auto& ep : endpointProperties)
-    {
-        DBG ("REBUILDING FROM " << ep->name << " has " << ep->received.getNumChildren ());
-        int i { 0 };
-        for (; i < ep->received.getNumChildren (); ++i)
-        {
-            const auto child { ep->received[i].createCopy () };
-            const auto typeName { child.getType ().toString () };
-            if (typeName.startsWith ("Ump"))
-            {
-                UmpEvent evCopy (child);
-                if (eventFilter.filterMidiEvent (evCopy))
-                    currentEvents.addEvent (evCopy);
-            }
-            else if (typeName.startsWith ("Msg") || typeName.startsWith ("Ci"))
-            {
-                Event evCopy (typeName, child);
-                if (eventFilter.filterMessage (evCopy))
-                    currentEvents.addMessage (evCopy);
-            }
-        }
-        DBG ("Added " << i << " RX events from  " << ep->name);
-        for (i = 0; i < ep->transmitted.getNumChildren (); ++i)
-        {
-            const auto child { ep->transmitted[i].createCopy () };
-            const auto typeName { child.getType ().toString () };
-            if (typeName.startsWith ("Ump"))
-            {
-                UmpEvent evCopy (child);
-                if (eventFilter.filterMidiEvent (evCopy))
-                    currentEvents.addEvent (evCopy);
-            }
-            else if (typeName.startsWith ("Msg") || typeName.startsWith ("Ci"))
-            {
-                Event evCopy (typeName, child);
-                if (eventFilter.filterMessage (evCopy))
-                    currentEvents.addMessage (evCopy);
-            }
-        }
-        DBG ("Added " << ep->transmitted.count.get () << " TX events from  " << ep->name);
-    }
-    // sort the events by timestamp
-    cello::Query sorter { currentEvents.getType () };
-    sorter.addComparison (
-        [] (const juce::ValueTree& a, const juce::ValueTree& b)
-        {
-            const auto ta = static_cast<double> (a.getProperty (UmpEvent::timestampId, 0.0));
-            const auto tb = static_cast<double> (b.getProperty (UmpEvent::timestampId, 0.0));
-            if (ta < tb) return -1;
-            if (ta > tb) return  1;
-            const auto aIsUmp = a.getType ().toString ().startsWith ("Ump");
-            const auto bIsUmp = b.getType ().toString ().startsWith ("Ump");
-            if (aIsUmp && !bIsUmp) return -1;
-            if (!aIsUmp && bIsUmp) return  1;
-            return 0;
-        });
-    sorter.sort (currentEvents);
-
-    // add the events to the midiProperties.midiEvents list
-    midiProperties.midiEvents.clear ();
-    int i { 0 };
-    for (; i < currentEvents.getNumChildren (); ++i)
-    {
-        const auto ev { currentEvents[i].createCopy () };
-        jassert (ev.isValid ());
-        const auto typeName { ev.getType ().toString () };
-        if (typeName.startsWith ("Ump"))
-        {
-            UmpEvent evCopy (ev);
-            midiProperties.midiEvents.addEvent (evCopy);
-        }
-        else if (typeName.startsWith ("Msg") || typeName.startsWith ("Ci"))
-        {
-            Event evCopy (typeName, ev);
-            midiProperties.midiEvents.addMessage (evCopy);
-        }
-    }
-    DBG ("rebuilt midiEvents from endpoints: " << i << " events");
-    midiProperties.midiEvents.isRebuilding = false;
+    capture->view.setFilter ([this] (const scope::CaptureLog& log, uint64_t sequence)
+                             { return eventFilter.accepts (log, sequence); });
 }

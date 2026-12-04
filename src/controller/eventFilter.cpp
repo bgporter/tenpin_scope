@@ -24,40 +24,38 @@
 
 #include "eventFilter.h"
 
-#include "model/event.h"
-#include "model/ump/channelVoice2.h"
-#include "model/ump/umpEvent.h"
+#include "midi/ump/channelVoice2.h"
 
 EventFilter::EventFilter (AppContext& appContext)
 : context { PersistentContext { appContext } }
 {
 }
 
-bool EventFilter::filterMidiEvent (const UmpEvent& event)
+bool EventFilter::filterPacket (const scope::Packet& packet)
 {
     // early exit cases:
     // 1. Are we showing events from this endpoint?
     // 2. Are we filtering on group or channel?
 
     // !!! implement this based on the filter settings in the context.
-    switch (event.messageType.get ())
+    switch (packet.messageType ())
     {
         case MessageTypes::utility:
-            return filterUtility (event);
+            return filterUtility (packet);
         case MessageTypes::systemCommon:
-            return filterSystemCommon (event);
+            return filterSystemCommon (packet);
         case MessageTypes::midi1ChannelVoice:
             [[fallthrough]];
         case MessageTypes::midi2ChannelVoice:
-            return filterChannelVoice (event);
+            return filterChannelVoice (packet);
         case MessageTypes::sysex7:
-            return filterData7 (event);
+            return filterData7 (packet);
         case MessageTypes::sysex8:
-            return filterData8 (event);
+            return filterData8 (packet);
         case MessageTypes::flexData:
-            return filterFlexData (event);
+            return filterFlexData (packet);
         case MessageTypes::stream:
-            return filterStream (event);
+            return filterStream (packet);
         case MessageTypes::reserved_6:
             [[fallthrough]];
         case MessageTypes::reserved_7:
@@ -69,7 +67,7 @@ bool EventFilter::filterMidiEvent (const UmpEvent& event)
         case MessageTypes::reserved_a:
             [[fallthrough]];
         case MessageTypes::reserved_b:
-            return filterUndefined (event);
+            return filterUndefined (packet);
         default:
             jassertfalse; // this should never happen, but if it does, we want to know about it.
             break;
@@ -77,29 +75,36 @@ bool EventFilter::filterMidiEvent (const UmpEvent& event)
     return true;
 }
 
-bool EventFilter::filterMessage (const Event& /*e*/)
+bool EventFilter::filterMessage (const scope::Message& /*message*/)
 {
     return true;
 }
 
-bool EventFilter::filterUtility (const UmpEvent& event)
+bool EventFilter::accepts (const scope::CaptureLog& log, uint64_t sequence)
+{
+    if (log.kind (sequence) == scope::RecordKind::packet)
+        return filterPacket (log.packet (sequence));
+    return filterMessage (log.message (sequence));
+}
+
+bool EventFilter::filterUtility (const scope::Packet& packet)
 {
     return context.showUtility;
 }
 
-bool EventFilter::filterSystemCommon (const UmpEvent& event)
+bool EventFilter::filterSystemCommon (const scope::Packet& packet)
 {
     return context.showSystemCommonRealtime;
 }
 
-bool EventFilter::filterChannelVoice (const UmpEvent& event)
+bool EventFilter::filterChannelVoice (const scope::Packet& packet)
 {
     // exit early if we're not showing any channel voice events at all.
     if (!context.showChannelVoice)
         return false;
 
-    const Midi2ChannelVoiceEvent cvEvent { event };
-    switch (cvEvent.status.get ())
+    // MIDI 1 and MIDI 2 channel voice share the status field
+    switch (scope::Midi2ChannelVoice { packet }.status ())
     {
         // NOTE ON / OFF
         case UmpValues::ChannelVoice::noteOff:
@@ -148,27 +153,27 @@ bool EventFilter::filterChannelVoice (const UmpEvent& event)
     }
 }
 
-bool EventFilter::filterData7 (const UmpEvent& event)
+bool EventFilter::filterData7 (const scope::Packet& packet)
 {
     return context.showSysex7;
 }
 
-bool EventFilter::filterData8 (const UmpEvent& event)
+bool EventFilter::filterData8 (const scope::Packet& packet)
 {
     return context.showSysex8Packets;
 }
 
-bool EventFilter::filterFlexData (const UmpEvent& event)
+bool EventFilter::filterFlexData (const scope::Packet& packet)
 {
     return context.showFlexData;
 }
 
-bool EventFilter::filterStream (const UmpEvent& event)
+bool EventFilter::filterStream (const scope::Packet& packet)
 {
     return context.showStreamData;
 }
 
-bool EventFilter::filterUndefined (const UmpEvent& event)
+bool EventFilter::filterUndefined (const scope::Packet& packet)
 {
     return context.showUndefined;
 }

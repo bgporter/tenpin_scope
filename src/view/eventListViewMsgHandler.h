@@ -1,3 +1,4 @@
+
 /*
  MIT License
 
@@ -8,7 +9,7 @@
  in the Software without restriction, including without limitation the rights
  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
  copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
+ furnished to so, subject to the following conditions:
 
  The above copyright notice and this permission notice shall be included in all
  copies or substantial portions of the Software.
@@ -24,29 +25,36 @@
 
 #pragma once
 
-#include "handler/msgHandler.h"
+#include "midi/handler/messageHandler.h"
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 
 class EventView;
 
-class EventListViewMsgHandler : public MessageHandler
+/**
+ * @brief Fills an EventView with the fields of an assembled message (sysex, mixed data set or text).
+ */
+class EventListViewMsgHandler : public scope::MessageHandler
 {
 public:
     EventListViewMsgHandler (AppContext& theAppContext);
     ~EventListViewMsgHandler () override;
 
-    Handler::Result handle (const Event& e, void* ctx) override;
+    using scope::MessageHandler::handle;
+    Handler::Result handle (const scope::Message& m, void* ctx) override;
 
 private:
-    Handler::Result preDispatch  (const Event& e) override;
-    Handler::Result postDispatch (const Event& e, Handler::Result pendingResult) override;
+    Handler::Result preDispatch (const scope::Message& m) override;
+    Handler::Result postDispatch (const scope::Message& m, Handler::Result pendingResult) override;
 
-    Handler::Result onSysex7Message       (const Event& e) override;
-    Handler::Result onSysex8Message       (const Event& e) override;
-    Handler::Result onMdsMessage          (const Event& e) override;
-    Handler::Result onFlexDataTextMessage (const Event& e) override;
-    Handler::Result onStreamTextMessage   (const Event& e) override;
+    Handler::Result onSysex7Message (const scope::Sysex7Message& m) override;
+    Handler::Result onSysex8Message (const scope::Sysex8Message& m) override;
+    Handler::Result onMixedDataSetMessage (const scope::MixedDataSetMessage& m) override;
+    Handler::Result onFlexDataTextMessage (const scope::TextMessage& m) override;
+    Handler::Result onStreamTextMessage (const scope::TextMessage& m) override;
+
+    /// Adds the payload bytes, up to the configured maximum.
+    void addData (std::span<const uint8_t> bytes);
 
     AppContext appContext;
     PersistentContext pc;

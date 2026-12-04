@@ -26,7 +26,13 @@
 
 #include <JuceHeader.h>
 
-#include "model/ump/umpEvent.h"
+#include "midi/umpConstants.h"
+
+namespace scope
+{
+struct Capture;
+struct RecordInfo;
+} // namespace scope
 
 /**
  * @brief Returns a concise UI string for a SysEx packet status.
@@ -130,7 +136,7 @@ juce::String formatTime (double seconds);
 /**
  * @brief Returns the endpoint name for an event.
  */
-juce::String formatEndpoint (const Event& e);
+juce::String formatEndpoint (const scope::Capture& capture, const scope::RecordInfo& record);
 
 /**
  * @brief Gets the name of a note based on its MIDI note number, using
