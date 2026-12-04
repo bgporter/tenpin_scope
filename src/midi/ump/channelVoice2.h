@@ -413,7 +413,7 @@ struct Midi2Note : public Midi2ChannelVoice
     SCOPE_FIELD (int, velocity, 1, 16, 16)
     SCOPE_FIELD (int, attributeValue, 1, 16, 0)
 
-    float velocityFloat () const { return velocity () / 65535.0f; }
+    float velocityFloat () const { return static_cast<float> (velocity ()) / 65535.0f; }
     void velocityFloat (MidiUnipolarFloat v) { velocity (v.toUint16 ()); }
 };
 
