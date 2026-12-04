@@ -71,8 +71,8 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
     endpoints->addListener (*this);
     startTimer (33); // 30 times per second (30 Hz)
 #if JUCE_DEBUG
-    syntheticController = std::make_unique<SyntheticEndpointController> (midiProperties, "Synthetic Input",
-                                                                           appContext);
+    syntheticController = std::make_unique<SyntheticEndpointController> (
+        midiProperties, "Synthetic Input", appContext, clock, [this] { processPackets (); });
 #endif
 
     refilter ();
@@ -80,7 +80,10 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
                                                          { refilter (); });
 
     runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&)
-                                                 { capture->ingest.clear (); });
+                                                 {
+                                                     capture->ingest.clear ();
+                                                     clock.reset ();
+                                                 });
 }
 
 MidiController::~MidiController ()
@@ -131,8 +134,8 @@ void MidiController::addEndpointController (juce::ump::EndpointId endpointId)
         { "srcId", endpointId.get (juce::ump::IOKind::src) },
         { "dstId", endpointId.get (juce::ump::IOKind::dst) }
     });
-    auto endpointController = std::make_unique<EndpointController> (endpointId, midiProperties,
-                                                                      appContext);
+    auto endpointController = std::make_unique<EndpointController> (endpointId, midiProperties, appContext,
+                                                                      clock, [this] { processPackets (); });
     endpointController->connectEndpoint (&session);
 
     // we keep track of two things:
@@ -161,7 +164,7 @@ void MidiController::updateEndpointController (juce::ump::EndpointId endpointId)
     (*endpointController)->connectEndpoint (&session);
 }
 
-void MidiController::timerCallback ()
+void MidiController::processPackets ()
 {
     for (auto& endpointController : endpointControllers)
         endpointController->processPackets ();
@@ -169,6 +172,38 @@ void MidiController::timerCallback ()
     if (syntheticController)
         syntheticController->processPackets ();
 #endif
+}
+
+template <typename Fn> bool MidiController::withEndpoint (int endpointIndex, Fn&& fn)
+{
+    jassert (juce::MessageManager::getInstance ()->isThisTheMessageThread ());
+    for (auto& endpointController : endpointControllers)
+        if (endpointController->getEndpointIndex () == endpointIndex)
+            return fn (*endpointController);
+#if JUCE_DEBUG
+    if (syntheticController && syntheticController->getEndpointIndex () == endpointIndex)
+        return fn (*syntheticController);
+#endif
+    WARN_ ({
+        {     "msg", "Send to an unknown endpoint"},
+        {"endpoint",                 endpointIndex}
+    });
+    return false;
+}
+
+bool MidiController::send (int endpointIndex, const scope::Message& message)
+{
+    return withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (message); });
+}
+
+bool MidiController::send (int endpointIndex, std::span<const scope::Packet> packets)
+{
+    return withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (packets); });
+}
+
+void MidiController::timerCallback ()
+{
+    processPackets ();
 
     // once per tick: counts into the endpoint properties, new rows to the filtered view
     for (auto& endpointController : endpointControllers)

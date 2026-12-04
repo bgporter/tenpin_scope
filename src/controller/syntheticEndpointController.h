@@ -26,6 +26,8 @@
 
 #include <JuceHeader.h>
 
+#include "controller/pendingPackets.h"
+#include "controller/sendPath.h"
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
 #include "model/midiProperties.h"
@@ -49,7 +51,8 @@ class SyntheticEndpointController
 {
 public:
     SyntheticEndpointController (const MidiProperties& midiProperties, const juce::String& name,
-                                 AppContext& appContext);
+                                 AppContext& appContext, CaptureClock& clock,
+                                 std::function<void ()> flushReceived);
     ~SyntheticEndpointController () = default;
 
     /** Called by MidiController::timerCallback() at ~30 Hz on the message thread. */
@@ -57,6 +60,14 @@ public:
 
     /// Copies this endpoint's record counts from the capture into its properties.
     void updateCounts ();
+
+    /// The index this endpoint's records carry in the capture.
+    int getEndpointIndex () const { return endpointIndex; }
+
+    /// Records a sent message as TX, then drops it. Message thread only.
+    bool send (const scope::Message& message) { return sendPath.send (message); }
+    /// Records sent packets as TX, then drops them. Message thread only.
+    bool send (std::span<const scope::Packet> packets) { return sendPath.send (packets); }
 
 private:
     void buildDefaultEventList ();
@@ -104,5 +115,9 @@ private:
     size_t      nextEventIndex { 0 };
     juce::int64 nextFireTimeMs { 0 };
     bool        playing        { false };
-    static inline double startTime { -1.0 };
+    /// Shared with the real endpoints so their timestamps line up.
+    CaptureClock& clock;
+    SendPath sendPath;
+    /// True while processPackets () is running, so a send made from inside it does not play events again.
+    bool processing { false };
 };
