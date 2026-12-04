@@ -70,9 +70,12 @@ EndpointController::EndpointController (juce::ump::EndpointId id, const MidiProp
     midiEndpointProperties.endpointIndex = endpointIndex;
     midiProperties.endpoints.append (&midiEndpointProperties);
 
-    runtimeContext.clearEvents.onPropertyChange ([] (const juce::Identifier&)
+    // Packets still waiting when the capture is cleared belong to the old capture: drop them, and start the
+    // clock again at the first packet after the clear.
+    runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&)
     {
-        startTime = -1;
+        pending.clear ();
+        clock.reset ();
     });
 }
 
@@ -146,26 +149,14 @@ void EndpointController::consume (juce::ump::Iterator b, juce::ump::Iterator e, 
 
 void EndpointController::queuePacket (const juce::ump::View& packet, double time)
 {
-    // This runs on MIDI thread - queue raw packet data only
-    if (startTime < 0)
-        startTime = time;
-
-    const auto elapsed = time - startTime;
-
-    RawPacketData rawData;
-    rawData.size          = packet.size ();
-    rawData.timestamp     = elapsed;
-    rawData.endpointIndex = endpointIndex;
-
-    // Copy the raw uint32 data from the packet
-    size_t i = 0;
+    // MIDI thread: queue the words and arrival time only; timestamps are worked out in processPackets ().
+    std::array<uint32_t, 4> words {};
+    size_t size = 0;
     for (const auto& dw : packet)
-    {
-        rawData.data[i++] = dw;
-    }
+        if (size < words.size ())
+            words[size++] = dw;
 
-    const juce::ScopedLock lock (queueLock);
-    eventQueue.push (rawData);
+    pending.push (words.data (), size, time);
 }
 
 void EndpointController::processPackets ()
@@ -174,27 +165,19 @@ void EndpointController::processPackets ()
 
     const auto batchStartTime = juce::Time::getMillisecondCounterHiRes ();
 
-    std::queue<RawPacketData> localQueue;
-    {
-        const juce::ScopedLock lock (queueLock);
-        std::swap (localQueue, eventQueue);
-    }
-
-    const size_t eventCount = localQueue.size ();
+    const auto taken        = pending.take ();
+    const size_t eventCount = taken.size ();
     if (eventCount == 0)
         return;
 
-    while (!localQueue.empty ())
+    for (const auto& entry : taken)
     {
-        auto rawData = localQueue.front ();
-        localQueue.pop ();
-
         if (midiProperties.pause.get () || midiEndpointProperties.pause.get ())
             continue;
 
-        scope::Packet packet { rawData.data.data (), rawData.size };
-        packet.timestamp     = rawData.timestamp;
-        packet.endpointIndex = rawData.endpointIndex;
+        scope::Packet packet { entry.words.data (), entry.size };
+        packet.timestamp     = clock.elapsed (entry.time);
+        packet.endpointIndex = endpointIndex;
         capture->ingest.receive (packet);
 
         //        TRACE_ ({
