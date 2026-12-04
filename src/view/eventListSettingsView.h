@@ -31,21 +31,68 @@
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 
+/**
+ * @brief The display and filter settings panel.
+ *
+ * The display settings and the direction, group and channel filters form a block kColumnWidth wide, centred at
+ * the top. Below it, the Packets and Messages filters are one column (Messages under Packets) or, when the space
+ * the panel is given is wide enough, two columns side by side, each just wide enough for its own labels. The
+ * panel sizes itself; see setAvailableWidth ().
+ */
 class EventListSettingsView : public juce::Component
 {
 public:
+    /// Width of the top block, and of the whole panel in one column.
+    static constexpr int kColumnWidth = 400;
+    /// Space between the Packets and Messages columns.
+    static constexpr int kColumnGap = 16;
+    /// Space kept free on each side of a two-column panel.
+    static constexpr int kSideMargin = 16;
+
     EventListSettingsView (AppContext& theAppContext);
     void paint (juce::Graphics& g) override;
     void resized () override;
 
-private:
     /**
-     * @brief Places every control below the display format section, top to bottom.
+     * @brief Tells the panel how wide the area it is shown over is. It picks one or two columns and resizes itself
+     * to fit its controls.
+     */
+    void setAvailableWidth (int availableWidth);
+
+    bool isTwoColumn () const { return twoColumns; }
+    /// The narrowest available width that gets two columns.
+    int twoColumnThreshold () { return twoColumnPanelWidth () + 2 * kSideMargin; }
+
+private:
+    friend class Test_EventListSettingsView;
+
+    /**
+     * @brief Places every control: the top block, then the Packets and Messages columns.
      *
      * @param apply false to measure only.
      * @return int the height the panel needs.
      */
     int layout (bool apply);
+
+    /// Width of the two filter columns together: each as wide as its widest toggle at its indent, plus the gap.
+    int filterColumnsWidth () { return columnWidth (packetRows ()) + kColumnGap + columnWidth (messageRows ()); }
+    int twoColumnPanelWidth () { return std::max (kColumnWidth, filterColumnsWidth ()); }
+    /// The panel's width in the current mode.
+    int panelWidth () { return twoColumns ? twoColumnPanelWidth () : kColumnWidth; }
+    /// The width a toggle button needs to show all of its text, as LookAndFeel_V4 draws it.
+    static int toggleWidthToFit (const juce::ToggleButton& button);
+
+    /// One filter toggle and how many steps it is indented under its parent.
+    struct FilterRow
+    {
+        juce::ToggleButton* button;
+        int level;
+    };
+    /// The Packets and Messages filter toggles, top to bottom.
+    std::vector<FilterRow> packetRows ();
+    std::vector<FilterRow> messageRows ();
+    /// The width a column needs for these rows: the widest toggle at its indent, plus margins.
+    static int columnWidth (const std::vector<FilterRow>& rows);
 
     /// Greys out each filter toggle whose parent toggle is off.
     void syncEnabled ();
@@ -99,6 +146,7 @@ private:
     }
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EventListSettingsView)
+    bool twoColumns { false };
     AppContext appContext;
     PersistentContext persistentContext;
     EventViewContext eventViewContext;
