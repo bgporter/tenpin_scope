@@ -60,23 +60,10 @@ public:
     void timerCallback () override;
 
 private:
-    void addEndpointController (int index, juce::ump::EndpointId endpointId);
+    void addEndpointController (juce::ump::EndpointId endpointId);
     void updateEndpointController (juce::ump::EndpointId endpointId);
-    /**
-     * @brief We've received a new MIDI event. PAss it to the filter function to
-     * see if it should be added to the event list. If it should, add it to the event list.
-     *
-     * @param event
-     */
-    void addMidiEvent (UmpEvent& event);
-    void addMidiMessage (const juce::ValueTree& vt);
-
-    /**
-     * @brief Rebuild the top-level midiEvents list from all per-endpoint
-     * received/transmitted lists. Used when clearing at capacity so we retain
-     * the most recent events across all endpoints rather than discarding them.
-     */
-    void rebuildMidiEventsFromEndpoints ();
+    /// Rebuilds the filtered view from the whole capture log with the current filter settings.
+    void refilter ();
 
 
     AppContext appContext;
@@ -84,7 +71,7 @@ private:
     RuntimeContext runtimeContext;
     MidiProperties midiProperties;
     EventFilter eventFilter;
-    std::vector<std::unique_ptr<MidiEndpointProperties>> endpointProperties;
+    std::shared_ptr<scope::Capture> capture;
     juce::ump::Endpoints* endpoints;
     juce::ump::Session session;
     std::vector<std::unique_ptr<EndpointController>> endpointControllers;

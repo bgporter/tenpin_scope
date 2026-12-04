@@ -27,10 +27,8 @@
 #include <JuceHeader.h>
 
 #include "eventView.h"
-#include "handler/eventDispatcher.h"
+#include "midi/handler/dispatcher.h"
 #include "model/appContext.h"
-#include "model/eventList.h"
-#include "model/midiProperties.h"
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 
@@ -40,10 +38,12 @@ enum class EventListChange
     cleared
 };
 
-class EventListView : public juce::Component
+class EventListView : public juce::Component,
+                      private scope::FilteredView::Listener
 {
 public:
     EventListView (AppContext& theAppContext);
+    ~EventListView () override;
 
     void paint (juce::Graphics& g) override;
 
@@ -103,8 +103,10 @@ private:
     /**
      * @brief Determine if the new event should be displayed.
      */
-    bool shouldDisplayNewEvent () const;
-    void addEvent (juce::ValueTree vt);
+    void rowsAppended (size_t firstRow, size_t count) override;
+    void rowsReset () override;
+    void addRow (int row);
+    int numRows () const { return static_cast<int> (capture->view.size ()); }
     enum class InsertionPoint
     {
         top,
@@ -114,7 +116,7 @@ private:
     void displayEvent (std::unique_ptr<EventView> eventView, int index, InsertionPoint insertionPoint);
     void hideEvent (InsertionPoint insertionPoint);
 
-    std::unique_ptr<EventView> createEventView (juce::ValueTree vt, int index, int width);
+    std::unique_ptr<EventView> createEventView (int row, int width);
     class EventViewPool
     {
     public:
@@ -152,11 +154,10 @@ private:
     AppContext appContext;
     RuntimeContext runtimeContext;
     PersistentContext persistentContext;
-    MidiProperties midiProperties;
-    EventList eventList;
+    std::shared_ptr<scope::Capture> capture;
 
     juce::Viewport* viewport { nullptr };
-    std::unique_ptr<EventDispatcher> dispatcher;
+    std::unique_ptr<scope::Dispatcher> dispatcher;
     EventViewPool eventViewPool;
     std::deque<std::unique_ptr<EventView>> visibleEventViews;
     juce::Range<int> visibleEventRange;

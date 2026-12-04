@@ -24,8 +24,6 @@
 
 #include "endpointController.h"
 
-#include "model/sysex/sysex7Message.h"
-#include "model/ump/umpEvent.h"
 #include "utility/logger.h"
 
 namespace
@@ -62,32 +60,18 @@ bool hasFunctionBlockInDirection (const ump::Endpoint& e, ump::IOKind direction)
 }
 } // namespace
 
-EndpointController::EndpointController (int index, juce::ump::EndpointId id,
-                                         const MidiProperties& mp, AppContext& ac)
-: endpointIndex { index }
-, midiProperties { mp }
+EndpointController::EndpointController (juce::ump::EndpointId id, const MidiProperties& mp, AppContext& ac)
+: midiProperties { mp }
 , midiEndpointProperties { id }
 , runtimeContext { ac }
+, capture { ac.capture }
 {
+    endpointIndex                        = capture->addEndpoint ({});
+    midiEndpointProperties.endpointIndex = endpointIndex;
     midiProperties.endpoints.append (&midiEndpointProperties);
-    auto defer = [this] (Event& e) { midiEndpointProperties.deferMessage (e); };
-    ciParser.emplace (defer);
-    auto sysex7Defer = [this] (Event& e)
-    {
-        midiEndpointProperties.deferMessage (e);
-        Sysex7Message msg { e };
-        ciParser->parse (msg);
-    };
-    sysex7Builder.emplace (midiEndpointProperties.received, sysex7Defer);
-    sysex8Builder.emplace (midiEndpointProperties.received, defer);
-    mdsBuilder.emplace    (midiEndpointProperties.received, defer);
-    textBuilder.emplace   (midiEndpointProperties.received, defer);
 
-    runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&)
+    runtimeContext.clearEvents.onPropertyChange ([] (const juce::Identifier&)
     {
-        midiEndpointProperties.received.clear ();
-        midiEndpointProperties.transmitted.clear ();
-        midiEndpointProperties.deferredMessages.clear ();
         startTime = -1;
     });
 }
@@ -114,6 +98,7 @@ void EndpointController::connectEndpoint (juce::ump::Session* session)
     auto endpointId             = midiEndpointProperties.endpointId.get ();
     auto endpoint               = endpoints->getEndpoint (endpointId);
     midiEndpointProperties.name = endpoint->getName ();
+    capture->setEndpointName (endpointIndex, endpoint->getName ().toStdString ());
 
     // !!! NOTE: borrowed from the JUCE demo code. Doesn't make 100% sense for
     // us here; we will be doing CI ourselves, so what we really want to know is
@@ -153,13 +138,13 @@ void EndpointController::consume (juce::ump::Iterator b, juce::ump::Iterator e, 
     int i { 0 };
     for (const auto& v : makeRange (b, e))
     {
-        createUmpEvent (v, time);
+        queuePacket (v, time);
         ++i;
     }
     DBG ("EndpointController::consume: " << i << " packets queued");
 }
 
-void EndpointController::createUmpEvent (const juce::ump::View& packet, double time)
+void EndpointController::queuePacket (const juce::ump::View& packet, double time)
 {
     // This runs on MIDI thread - queue raw packet data only
     if (startTime < 0)
@@ -183,7 +168,7 @@ void EndpointController::createUmpEvent (const juce::ump::View& packet, double t
     eventQueue.push (rawData);
 }
 
-void EndpointController::processUmpEvents ()
+void EndpointController::processPackets ()
 {
     jassert (juce::MessageManager::getInstance ()->isThisTheMessageThread ());
 
@@ -207,12 +192,10 @@ void EndpointController::processUmpEvents ()
         if (midiProperties.pause.get () || midiEndpointProperties.pause.get ())
             continue;
 
-        // Create UmpEvent on message thread from raw data using new constructor
-        UmpEvent umpEvent (rawData.data.data (), rawData.size, rawData.timestamp, rawData.endpointIndex);
-        umpEvent.endpointName = midiEndpointProperties.name.get ();
-        umpEvent.isReceived   = true;
-        midiEndpointProperties.received.addEvent (umpEvent);
-        midiEndpointProperties.drainDeferredMessages ();
+        scope::Packet packet { rawData.data.data (), rawData.size };
+        packet.timestamp     = rawData.timestamp;
+        packet.endpointIndex = rawData.endpointIndex;
+        capture->ingest.receive (packet);
 
         //        TRACE_ ({
         //            {        "msg",                       "MIDI message processed"},
@@ -236,4 +219,11 @@ void EndpointController::processUmpEvents ()
         {      "name",             midiEndpointProperties.name.get ()   },
         {"endpointId", midiEndpointProperties.endpointIdString.get ()        }
     });
+}
+
+void EndpointController::updateCounts ()
+{
+    const auto counts              = capture->ingest.counts (endpointIndex);
+    midiEndpointProperties.rxCount = static_cast<int> (counts.received);
+    midiEndpointProperties.txCount = static_cast<int> (counts.transmitted);
 }

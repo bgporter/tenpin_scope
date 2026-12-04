@@ -1,3 +1,4 @@
+
 /*
  MIT License
 
@@ -8,7 +9,7 @@
  in the Software without restriction, including without limitation the rights
  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
  copies of the Software, and to permit persons to whom the Software is
- furnished to do so, subject to the following conditions:
+ furnished to so, subject to the following conditions:
 
  The above copyright notice and this permission notice shall be included in all
  copies or substantial portions of the Software.
@@ -24,22 +25,12 @@
 
 #pragma once
 
-#include <JuceHeader.h>
+#include "message.h"
 
-struct Event : public cello::Object
+namespace scope
 {
-    Event (const juce::String& typeName, const cello::Object* parent = nullptr)
-    : cello::Object { typeName, parent }
-    {
-    }
 
-    Event (const juce::String& typeName, juce::ValueTree valueTree)
-    : cello::Object { typeName, valueTree }
-    {
-    }
+/// The display name of a message's type, e.g. "Sysex7 Message" or, for text, "Composer Name".
+const char* messageName (const Message& message);
 
-    MAKE_VALUE_MEMBER (double, timestamp, 0.0);
-    MAKE_VALUE_MEMBER (int, endpointIndex, 0);
-    MAKE_VALUE_MEMBER (juce::String, endpointName, "");
-    MAKE_VALUE_MEMBER (bool, isReceived, false);
-};
+} // namespace scope

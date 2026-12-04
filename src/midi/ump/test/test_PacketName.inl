@@ -46,7 +46,7 @@ public:
                   expectName (Packet { { 0x40700000u, 0, 0, 0 } }, "MIDI 2 Channel Voice");
                   expectName (Packet { { 0x10F40000u, 0, 0, 0 } }, "System Common");
                   expectName (Packet { { 0x00900000u, 0, 0, 0 } }, "Utility");
-                  expectName (Packet { { 0x60000000u, 0, 0, 0 } }, "UMP Event");
+                  expectName (Packet { { 0x60000000u, 0, 0, 0 } }, "Unknown Packet");
               });
     }
 };

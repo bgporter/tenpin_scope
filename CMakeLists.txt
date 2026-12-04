@@ -80,46 +80,17 @@ set (SOURCES_CONTROLLER
     src/controller/syntheticEndpointController.cpp)
 
 set (SOURCES_HANDLER
-    src/handler/handlerResult.h
-    src/handler/ciHandler.h
-    src/handler/ciHandler.cpp
-    src/handler/msgHandler.h
-    src/handler/msgHandler.cpp
-    src/handler/eventDispatcher.h
-    src/handler/eventDispatcher.cpp
-    src/handler/umpHandler.h
-    src/handler/umpHandler.cpp)
+    src/handler/handlerResult.h)
 
 set (SOURCES_MODEL
     src/model/appContext.h
     src/model/commands.h
-    src/model/event.h
-    src/model/eventList.h
-    src/model/eventList.cpp
     src/model/midiProperties.h
     src/model/midiEndpointProperties.h
     src/model/midiTypes.h
     src/model/midiTypes.cpp
     src/model/persistentContext.h
-    src/model/runtimeContext.h
-    src/model/ump/bitField.h
-    src/model/ump/channelVoice1.h
-    src/model/ump/channelVoice1.cpp
-    src/model/ump/channelVoice2.h
-    src/model/ump/channelVoice2.cpp
-    src/model/ump/umpEvent.h
-    src/model/ump/systemCommon.h
-    src/model/ump/systemCommon.cpp
-    src/model/ump/sysex7.h
-    src/model/ump/sysex7.cpp
-    src/model/ump/sysex8.h
-    src/model/ump/sysex8.cpp
-    src/model/ump/flexData.h
-    src/model/ump/flexData.cpp
-    src/model/ump/stream.h
-    src/model/ump/stream.cpp
-    src/model/ump/utility.h
-    src/model/ump/utility.cpp)
+    src/model/runtimeContext.h)
 
 
 set(SOURCES_MIDI
@@ -145,6 +116,8 @@ set(SOURCES_MIDI
     src/midi/ump/packetName.h
     src/midi/ump/packetName.cpp
     src/midi/message/message.h
+    src/midi/message/messageName.h
+    src/midi/message/messageName.cpp
     src/midi/assembly/assembler.h
     src/midi/assembly/sysex7Assembler.h
     src/midi/assembly/sysex7Assembler.cpp
@@ -165,6 +138,7 @@ set(SOURCES_MIDI
     src/midi/ci/propertyExchange.cpp
     src/midi/ci/ciParser.h
     src/midi/ci/ciParser.cpp
+    src/midi/capture/capture.h
     src/midi/capture/captureLog.h
     src/midi/capture/captureLog.cpp
     src/midi/capture/filteredView.h
@@ -179,43 +153,7 @@ set(SOURCES_MIDI
     src/midi/handler/dispatcher.cpp
 )
 
-set(SOURCES_SYSEX
-    src/model/sysex/sysex7Message.h
-    src/model/sysex/sysex7Message.cpp
-    src/model/sysex/sysex7Builder.h
-    src/model/sysex/sysex7Builder.cpp
-    src/model/sysex/sysex8Message.h
-    src/model/sysex/sysex8Message.cpp
-    src/model/sysex/sysex8Builder.h
-    src/model/sysex/sysex8Builder.cpp
-    src/model/sysex/mdsMessage.h
-    src/model/sysex/mdsMessage.cpp
-    src/model/sysex/mdsBuilder.h
-    src/model/sysex/mdsBuilder.cpp
-    src/model/sysex/textMessage.h
-    src/model/sysex/textMessage.cpp
-    src/model/sysex/textBuilder.h
-    src/model/sysex/textBuilder.cpp
-)
-
 set(SOURCES_CI
-    src/model/ci/ciConstants.h
-    src/model/ci/ciMessage.h
-    src/model/ci/ciMessage.cpp
-    src/model/ci/discovery.h
-    src/model/ci/discovery.cpp
-    src/model/ci/endpointInfo.h
-    src/model/ci/endpointInfo.cpp
-    src/model/ci/invalidateMuid.h
-    src/model/ci/invalidateMuid.cpp
-    src/model/ci/ack.h
-    src/model/ci/ack.cpp
-    src/model/ci/profile.h
-    src/model/ci/profile.cpp
-    src/model/ci/propertyExchange.h
-    src/model/ci/propertyExchange.cpp
-    src/model/ci/ciParser.h
-    src/model/ci/ciParser.cpp
     src/view/eventListViewCiHandler.h
     src/view/eventListViewCiHandler.cpp
 )
@@ -275,7 +213,6 @@ set(APP_SOURCES
     ${SOURCES_HANDLER}
     ${SOURCES_MODEL}
     ${SOURCES_MIDI}
-    ${SOURCES_SYSEX}
     ${SOURCES_CI}
     ${SOURCES_UTILITY}
     ${SOURCES_VIEW}

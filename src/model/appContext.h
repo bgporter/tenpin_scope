@@ -26,6 +26,7 @@
 
 #include <JuceHeader.h>
 
+#include "midi/capture/capture.h"
 #include "persistentContext.h"
 #include "runtimeContext.h"
 
@@ -52,4 +53,7 @@ struct AppContext : public cello::Object
     ~AppContext () = default;
 
     RuntimeContext runtimeContext;
+
+    /// The capture, shared by every copy of this context.
+    std::shared_ptr<scope::Capture> capture { std::make_shared<scope::Capture> () };
 };
