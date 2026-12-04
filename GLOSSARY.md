@@ -1,0 +1,62 @@
+# 10-Pin Scope
+
+A debug and monitor tool for MIDI 2.0 traffic: it captures what endpoints send and receive, assembles it into
+higher-level messages, and shows it for inspection.
+
+## Capture
+
+**Capture**:
+Everything recorded from all endpoints since the last clear, in arrival order.
+_Avoid_: session (that is the MIDI connection), log file
+
+**Capture log**:
+The single ordered store of every record in the current capture.
+_Avoid_: event list, midiEvents
+
+**Record**:
+One entry in the capture log: either a packet or a message, tagged with its endpoint, direction and time.
+_Avoid_: event, item, entry
+
+**Direction**:
+Whether a record was received from an endpoint (RX) or sent to it (TX).
+_Avoid_: isReceived, input/output
+
+**Filtered view**:
+The subset of the capture log currently shown, chosen by the active filters.
+_Avoid_: event list
+
+## Traffic
+
+**Packet**:
+One Universal MIDI Packet of one to four 32-bit words, exactly as it crossed the wire.
+_Avoid_: UMP event, event, raw event
+
+**Message**:
+A complete higher-level unit (sysex, mixed data set, text, MIDI-CI) that spans one or more packets.
+_Avoid_: assembled event, Msg
+
+**Payload**:
+The bytes a message carries once its packets are joined, without packet framing.
+_Avoid_: buffer, data
+
+**Assembly**:
+Joining received packets into a message. Sent messages are never assembled; they are recorded as the message
+first, then the packets it was split into.
+_Avoid_: building, parsing
+
+**Incomplete message**:
+A message whose packets stopped arriving before its end, kept as what arrived rather than discarded.
+_Avoid_: partial, abandoned, dropped message
+
+**Raw send**:
+Sending packets directly rather than a message; recorded as packets only.
+
+## Devices
+
+**Endpoint**:
+A MIDI 2.0 device connection the app can receive from and send to.
+_Avoid_: device, port
+
+**Synthetic endpoint**:
+A fake endpoint, in debug builds only, that plays scripted traffic for testing.
+_Avoid_: test device, mock endpoint
