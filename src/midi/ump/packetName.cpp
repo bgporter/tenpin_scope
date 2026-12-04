@@ -106,12 +106,11 @@ namespace
 
     const char* sysex8Name (int status)
     {
-        switch (static_cast<SysexStatus> (status))
-        {
-            case SysexStatus::mdsHeader:  return "MDS Header";
-            case SysexStatus::mdsPayload: return "MDS Payload";
-            default:                      return "SysEx 8";
-        }
+        if (status == static_cast<int> (SysexStatus::mdsHeader))
+            return "MDS Header";
+        if (status == static_cast<int> (SysexStatus::mdsPayload))
+            return "MDS Payload";
+        return "SysEx 8";
     }
 
     const char* flexDataName (int bank, int status)
@@ -143,6 +142,7 @@ namespace
                     case MetadataTextStatus::accompanyingPerformer: return "Flex Data: Accompanying Performer";
                     case MetadataTextStatus::recordingDate:         return "Flex Data: Recording/Concert Date";
                     case MetadataTextStatus::recordingLocation:     return "Flex Data: Recording/Concert Location";
+                    case MetadataTextStatus::unknown:
                     default:                                        return "Flex Data: Unknown Metadata Text";
                 }
             case FlexDataStatusBank::performanceText:
@@ -152,6 +152,7 @@ namespace
                     case PerformanceTextStatus::lyricsLanguage: return "Flex Data: Lyrics Language";
                     case PerformanceTextStatus::ruby:           return "Flex Data: Ruby";
                     case PerformanceTextStatus::rubyLanguage:   return "Flex Data: Ruby Language";
+                    case PerformanceTextStatus::unknown:
                     default:                                    return "Flex Data: Unknown Performance Text";
                 }
             default:
