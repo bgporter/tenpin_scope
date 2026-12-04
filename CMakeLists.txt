@@ -169,6 +169,8 @@ set(SOURCES_MIDI
     src/midi/capture/captureLog.cpp
     src/midi/capture/filteredView.h
     src/midi/capture/filteredView.cpp
+    src/midi/capture/ingest.h
+    src/midi/capture/ingest.cpp
 )
 
 set(SOURCES_SYSEX

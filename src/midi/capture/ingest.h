@@ -1,0 +1,92 @@
+
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#pragma once
+
+#include <map>
+
+#include "captureLog.h"
+#include "midi/assembly/mixedDataSetAssembler.h"
+#include "midi/assembly/sysex7Assembler.h"
+#include "midi/assembly/sysex8Assembler.h"
+#include "midi/assembly/textAssembler.h"
+
+namespace scope
+{
+
+/**
+ * @brief Records traffic into the capture log, on the message thread.
+ *
+ * Received packets are recorded as they arrive and passed through that endpoint's assemblers; each message they
+ * complete is recorded after the packet that completed it, and complete MIDI-CI sysex is recorded as a CI
+ * message. Sent traffic is never assembled: a sent message is recorded first, then the packets it was split into,
+ * and a raw send is recorded as packets only.
+ */
+class Ingest
+{
+public:
+    struct Counts
+    {
+        uint64_t received { 0 };
+        uint64_t transmitted { 0 };
+    };
+
+    explicit Ingest (CaptureLog& theLog)
+    : log { theLog }
+    {
+    }
+
+    /// Records a received packet; its endpointIndex picks the assemblers.
+    void receive (const Packet& packet);
+    /// Records a sent message, then the packets it was split into.
+    void transmit (const Message& message, std::span<const Packet> packets);
+    /// Records a raw send.
+    void transmit (const Packet& packet);
+
+    /// Clears the capture log, the counts and every message still being assembled.
+    void clear ();
+
+    /// Records (packets and messages) per endpoint and direction since the last clear.
+    Counts counts (int endpointIndex) const;
+    uint64_t totalCount () const { return log.size (); }
+
+private:
+    struct Assemblers
+    {
+        Sysex7Assembler sysex7;
+        Sysex8Assembler sysex8;
+        MixedDataSetAssembler mixedDataSet;
+        TextAssembler text;
+    };
+
+    void record (const Message& message);
+    void count (int endpointIndex, Direction direction);
+
+    CaptureLog& log;
+    std::map<int, Assemblers> assemblers;
+    std::map<int, Counts> endpointCounts;
+};
+
+} // namespace scope
