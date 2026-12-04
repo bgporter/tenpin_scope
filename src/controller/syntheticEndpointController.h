@@ -94,6 +94,7 @@ private:
     void addCiPeSetPropertyDataEvents ();
     void addCiPeSubscriptionEvents ();
     void addCiPeNotifyEvent ();
+    void addCiProcessInquiryEvents ();
     void addCiProfileEvents ();
     void addCiProfileReportEvents ();
     void addCiProfileDetailsEvents ();
