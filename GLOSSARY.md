@@ -74,3 +74,16 @@ _Avoid_: device, port
 A fake endpoint, in debug builds only, that plays scripted traffic for testing. Anything sent to it is recorded
 and then dropped.
 _Avoid_: test device, mock endpoint
+
+## Display
+
+**Row**:
+What one record looks like in the event list, as text: its time, endpoint, name, style and labelled fields in
+lines, before any layout. Every record has a row; one the app has no specific display for gets a fallback row with
+its generic name and raw contents.
+_Avoid_: event view (that is the component that draws a row), cell
+
+**Record rendering**:
+Turning a record and the current display settings into its row. It reads nothing else, so a row can be checked
+without drawing it.
+_Avoid_: formatting (that is turning one value into text), displaying

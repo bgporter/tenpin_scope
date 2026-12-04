@@ -27,20 +27,16 @@
 #include <algorithm>
 
 #include "eventListViewCiHandler.h"
-#include "eventListViewHandler.h"
-#include "eventListViewMsgHandler.h"
 #include "palette.h"
 #include "utility/logger.h"
-#include "view/dispatchContext.h"
 
 EventListView::EventListView (AppContext& theAppContext)
 : appContext { theAppContext }
 , runtimeContext { appContext }
 , persistentContext { appContext }
 , capture { appContext.capture }
-, dispatcher { std::make_unique<scope::Dispatcher> (std::make_unique<EventListViewHandler> (appContext),
-                                                   std::make_unique<EventListViewMsgHandler> (appContext),
-                                                   std::make_unique<EventListViewCiHandler> (appContext)) }
+, renderer { *capture }
+, renderSettings { RenderSettings::from (persistentContext) }
 , eventViewPool { appContext }
 {
     capture->view.addListener (this);
@@ -62,7 +58,7 @@ EventListView::EventListView (AppContext& theAppContext)
         });
 
     // A change to any event view setting re-applies the filter (MidiController::refilter), which resets the
-    // filtered view and rebuilds this list through rowsReset ().
+    // filtered view and rebuilds this list through rowsReset (); forceRebuild () takes the new settings.
 }
 
 EventListView::~EventListView ()
@@ -99,20 +95,9 @@ void EventListView::clear ()
 std::unique_ptr<EventView> EventListView::createEventView (int row, int width)
 {
     auto eventView { eventViewPool.getEventView () };
-    DispatchContext ctx { row, eventView.get (), width };
     const auto sequence = capture->view.sequence (static_cast<size_t> (row));
-    const auto result   = dispatcher->dispatch (capture->log, sequence, &ctx);
-
-    if (result != Handler::Result::ok)
-    {
-        WARN_ ({
-            {      "msg", "Failed to handle record" },
-            { "sequence", juce::String (static_cast<juce::int64> (sequence)) },
-            {   "result", static_cast<int> (result) }
-        });
-        eventViewPool.returnEventView (std::move (eventView));
-        return nullptr;
-    }
+    eventView->show (renderer.render (sequence, renderSettings));
+    eventView->sizeToWidth (width);
     return eventView;
 }
 
@@ -250,6 +235,8 @@ void EventListView::forceRebuild ()
     // viewport back to the top, losing where the user was.
     const int savedViewY = (viewport != nullptr) ? viewport->getViewPositionY () : 0;
     const int oldHeight  = getHeight ();
+
+    renderSettings = RenderSettings::from (persistentContext);
 
     isRecalculating = true;
     int newHeight { 0 };

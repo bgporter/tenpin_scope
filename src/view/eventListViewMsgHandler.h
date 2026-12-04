@@ -26,19 +26,22 @@
 #pragma once
 
 #include "midi/handler/messageHandler.h"
-#include "model/appContext.h"
-#include "model/persistentContext.h"
 
-class EventView;
+namespace scope
+{
+struct Capture;
+}
+class RowBuilder;
+struct RenderSettings;
 
 /**
- * @brief Fills an EventView with the fields of an assembled message (sysex, mixed data set, text or a joined
+ * @brief Renders into a Row the fields of an assembled message (sysex, mixed data set, text or a joined
  * Property Exchange message).
  */
 class EventListViewMsgHandler : public scope::MessageHandler
 {
 public:
-    EventListViewMsgHandler (AppContext& theAppContext);
+    explicit EventListViewMsgHandler (const scope::Capture& theCapture);
     ~EventListViewMsgHandler () override;
 
     using scope::MessageHandler::handle;
@@ -46,7 +49,6 @@ public:
 
 private:
     Handler::Result preDispatch (const scope::Message& m) override;
-    Handler::Result postDispatch (const scope::Message& m, Handler::Result pendingResult) override;
 
     Handler::Result onSysex7Message (const scope::Sysex7Message& m) override;
     Handler::Result onSysex8Message (const scope::Sysex8Message& m) override;
@@ -61,8 +63,8 @@ private:
     /// Adds the payload bytes, up to the configured maximum.
     void addData (std::span<const uint8_t> bytes);
 
-    AppContext appContext;
-    PersistentContext pc;
-    EventView* eventView { nullptr };
-    int currentWidth { 0 };
+    const scope::Capture& capture;
+    // Set only while handle () runs.
+    RowBuilder* row { nullptr };
+    const RenderSettings* settings { nullptr };
 };

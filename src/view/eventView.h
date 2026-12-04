@@ -28,6 +28,7 @@
 #include <vector>
 
 #include "labeledValue.h"
+#include "row.h"
 #include "model/appContext.h"
 
 class EventView : public juce::Component
@@ -43,42 +44,11 @@ public:
      */
     void reset ();
 
-    void setColors (juce::Colour bg, juce::Colour label, juce::Colour value, juce::Colour outline)
-    {
-        bgColor       = bg;
-        labelColour   = label;
-        valueColour   = value;
-        outlineColour = outline;
-    }
-
     /**
-     * @brief Set the event timestamp display (no label, value only).
+     * @brief Show a rendered record: its colours, time, endpoint, name and fields.
+     * Call on a view that is fresh from the pool (after reset ()).
      */
-    void setTime (const juce::String& value);
-
-    /**
-     * @brief Set the endpoint name display (no label, value only).
-     */
-    void setEndpoint (const juce::String& value);
-
-    /**
-     * @brief Set the event type name display.
-     */
-    void setEvent (const juce::String& value);
-
-    /**
-     * @brief Append a (label, value) pair to the event data area.
-     */
-    void addValue (const juce::String& label, const juce::String& value);
-
-    int getNumDataValues () const { return static_cast<int> (dataValues.size ()); }
-
-    /**
-     * @brief add an empty LabeledValue, which we'll interpret in our layout
-     * algorithm as being a newline indicator.
-     *
-     */
-    void addLine () { addValue ("", ""); }
+    void show (const Row& row);
 
     void sizeToWidth (int width) { setSize (width, getContentHeight (width)); }
 
@@ -103,6 +73,20 @@ public:
     int getContentHeight (int width) const;
 
 private:
+    void setColors (juce::Colour bg, juce::Colour label, juce::Colour value, juce::Colour outline)
+    {
+        bgColor       = bg;
+        labelColour   = label;
+        valueColour   = value;
+        outlineColour = outline;
+    }
+    void setTime (const juce::String& value);
+    void setEndpoint (const juce::String& value);
+    void setEvent (const juce::String& value);
+    void addValue (const juce::String& label, const juce::String& value);
+    /// An empty LabeledValue, which the layout reads as a line break.
+    void addLine () { addValue ("", ""); }
+
     // ---------- column layout constants ----------
     /// Width of each inter-column ResizeHandle, matching DataViewHeader::kDividerWidth.
     static constexpr int kDividerWidth = 5;
