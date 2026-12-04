@@ -57,9 +57,6 @@ private:
     Handler::Result onStreamTextMessage (const scope::TextMessage& m) override;
     Handler::Result onPeMessage (const scope::PeMessage& m) override;
 
-    /// Adds a PE message's body: compact JSON cut to a line, or a summary of non-JSON or undecodable data.
-    void addPeBody (const scope::PeMessage& m);
-
     /// Adds the payload bytes, up to the configured maximum.
     void addData (std::span<const uint8_t> bytes);
 

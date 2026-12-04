@@ -38,7 +38,14 @@ namespace scope
 /**
  * @brief Base class for code that acts on MIDI-CI messages by CI message type.
  *
- * A hook that returns notHandled (the default) falls back to onCiMessage ().
+ * A per-type hook that returns notHandled (the default) falls back to its family hook, and a family hook that
+ * returns notHandled falls back to onCiMessage (). The families:
+ *  - management: Discovery, Endpoint, Invalidate MUID, ACK, NAK
+ *  - profile: 0x20-0x2F
+ *  - PE capabilities: 0x30, 0x31
+ *  - PE data: 0x34-0x39, 0x3F
+ *  - process inquiry: 0x40-0x44
+ * Protocol negotiation (0x10-0x15) and unknown types go straight to onCiMessage ().
  */
 class CiHandler
 {
@@ -93,7 +100,20 @@ protected:
     virtual Handler::Result onCiPiMessageReportReply (const CiPiMessageReportReply&) { return defaultResult; }
     virtual Handler::Result onCiPiMessageReportEnd (const CiPiMessageReportEnd&) { return defaultResult; }
 
+    /// @name Family hooks: called when the per-type hook returns notHandled
+    ///@{
+    virtual Handler::Result onCiManagement (const CiMessage&) { return defaultResult; }
+    virtual Handler::Result onCiProfile (const CiMessage&) { return defaultResult; }
+    virtual Handler::Result onCiPeCapabilities (const CiPeCapabilities&) { return defaultResult; }
+    virtual Handler::Result onCiPeData (const CiPeData&) { return defaultResult; }
+    virtual Handler::Result onCiProcessInquiry (const CiMessage&) { return defaultResult; }
+    ///@}
+
     virtual Handler::Result onCiMessage (const CiMessage&) { return defaultResult; }
+
+private:
+    /// The family hook for a CI type, or notHandled when it belongs to no family.
+    Handler::Result dispatchFamily (const CiMessage& ci);
 };
 
 } // namespace scope

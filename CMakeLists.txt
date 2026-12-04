@@ -202,6 +202,8 @@ set(SOURCES_VIEW
     src/view/recordRenderer.h
     src/view/recordRenderer.cpp
     src/view/row.h
+    src/view/peFields.h
+    src/view/peFields.cpp
     src/view/eventListViewHandler.h
     src/view/eventListViewHandler.cpp
     src/view/eventListViewMsgHandler.h

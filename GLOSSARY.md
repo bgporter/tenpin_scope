@@ -80,7 +80,7 @@ _Avoid_: test device, mock endpoint
 **Row**:
 What one record looks like in the event list, as text: its time, endpoint, name, style and labelled fields in
 lines, before any layout. Every record has a row; one the app has no specific display for gets a fallback row with
-its generic name and raw contents.
+its name and raw contents (for a MIDI-CI message, its address, then the rest of its payload).
 _Avoid_: event view (that is the component that draws a row), cell
 
 **Record rendering**:
