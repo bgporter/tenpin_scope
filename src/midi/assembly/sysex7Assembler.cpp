@@ -38,7 +38,7 @@ void Sysex7Assembler::process (const Packet& packet, const EmitMessage& emit)
 
     const Sysex7 sysex { packet };
     const int group = sysex.group ();
-    auto append     = [&sysex] (PartialMessage& pm)
+    auto append     = [&sysex] (MessageInProgress& pm)
     {
         for (int i = 0; i < sysex.numBytes (); ++i)
             pm.bytes.push_back (static_cast<uint8_t> (sysex[i]));

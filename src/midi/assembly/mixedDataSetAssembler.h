@@ -49,7 +49,7 @@ public:
 private:
     struct InProgress
     {
-        PartialMessage partial;
+        MessageInProgress partial;
         int numChunks { 0 };
         int numValidBytes { 0 };
         int chunksReceived { 0 };

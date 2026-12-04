@@ -46,7 +46,7 @@ public:
 
 private:
     void flushIncomplete (int group, const EmitMessage& emit);
-    std::map<int, PartialMessage> inProgress;
+    std::map<int, MessageInProgress> inProgress;
 };
 
 } // namespace scope

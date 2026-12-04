@@ -44,13 +44,13 @@ void Sysex8Assembler::process (const Packet& packet, const EmitMessage& emit)
         return; // Mixed Data Set
 
     const Key key { sysex.group (), sysex.streamId () };
-    auto toMessage = [&key] (const PartialMessage& pm, bool incomplete)
+    auto toMessage = [&key] (const MessageInProgress& pm, bool incomplete)
     {
         auto m    = pm.toMessage (MessageType::sysex8, key.first, incomplete);
         m.meta[0] = static_cast<uint32_t> (key.second);
         return m;
     };
-    auto append = [&sysex] (PartialMessage& pm)
+    auto append = [&sysex] (MessageInProgress& pm)
     {
         // numBytes counts the stream ID; an End packet with no data uses 1 (valid) or 15 (unknown)
         const int n = std::clamp (sysex.numBytes () - 1, 0, Sysex8::maxDataBytes);

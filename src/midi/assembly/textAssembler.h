@@ -56,8 +56,8 @@ private:
 
     using FlexKey   = std::tuple<int, int, int, int>; // group, channel, status bank, status
     using StreamKey = std::pair<int, int>;            // status, function block number
-    std::map<FlexKey, PartialMessage> flexInProgress;
-    std::map<StreamKey, PartialMessage> streamInProgress;
+    std::map<FlexKey, MessageInProgress> flexInProgress;
+    std::map<StreamKey, MessageInProgress> streamInProgress;
 };
 
 } // namespace scope
