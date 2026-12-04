@@ -144,6 +144,10 @@ set(SOURCES_MIDI
     src/midi/ump/stream.cpp
     src/midi/ump/packetName.h
     src/midi/ump/packetName.cpp
+    src/midi/message/message.h
+    src/midi/assembly/assembler.h
+    src/midi/assembly/sysex7Assembler.h
+    src/midi/assembly/sysex7Assembler.cpp
 )
 
 set(SOURCES_SYSEX
