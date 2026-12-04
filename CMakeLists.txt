@@ -148,6 +148,12 @@ set(SOURCES_MIDI
     src/midi/assembly/assembler.h
     src/midi/assembly/sysex7Assembler.h
     src/midi/assembly/sysex7Assembler.cpp
+    src/midi/assembly/sysex8Assembler.h
+    src/midi/assembly/sysex8Assembler.cpp
+    src/midi/assembly/mixedDataSetAssembler.h
+    src/midi/assembly/mixedDataSetAssembler.cpp
+    src/midi/assembly/textAssembler.h
+    src/midi/assembly/textAssembler.cpp
 )
 
 set(SOURCES_SYSEX
