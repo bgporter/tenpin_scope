@@ -26,8 +26,15 @@ Stopping the capture from growing, for all endpoints or one. Traffic still flows
 not recorded.
 _Avoid_: mute, stop, hold
 
+**Hide**:
+Leaving one endpoint's records out of the filtered view while still recording them, so showing it again brings
+back its earlier traffic. Lasts only until the app quits; a newly connected endpoint is always shown.
+_Avoid_: mute, pause (pause stops recording)
+
 **Filtered view**:
-The subset of the capture log currently shown, chosen by the active filters.
+The subset of the capture log currently shown, chosen by the active filters. Packets and messages are filtered
+independently: hiding a packet type does not hide the messages assembled from those packets, and the reverse. A group or channel filter only tests records that
+carry a group or channel (a MIDI-CI message's device ID counts as its channel); records without one always pass.
 _Avoid_: event list
 
 ## Traffic
