@@ -76,6 +76,8 @@ set (SOURCES_CONTROLLER
     src/controller/eventFilter.cpp
     src/controller/pendingPackets.h
     src/controller/pendingPackets.cpp
+    src/controller/sendPath.h
+    src/controller/sendPath.cpp
     src/controller/midiController.h
     src/controller/midiController.cpp
     src/controller/syntheticEndpointController.h

@@ -26,6 +26,7 @@
 
 #include <JuceHeader.h>
 #include "controller/pendingPackets.h"
+#include "controller/sendPath.h"
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
 #include "model/midiProperties.h"
@@ -41,9 +42,11 @@ public:
      * its state is ephemeral; when you need updated endpoint information, fetch a
      * fresh Endpoint instance using the ID.
      * @param midiProperties The MidiProperties object to append this endpoint's properties to.
+     * @param clock The capture clock every endpoint times its records on.
+     * @param flushReceived Records every endpoint's waiting received packets; called before a send is recorded.
      */
     EndpointController (juce::ump::EndpointId id, const MidiProperties& midiProperties,
-                        AppContext& appContext);
+                        AppContext& appContext, CaptureClock& clock, std::function<void ()> flushReceived);
 
     /**
      * @brief Destructor for the Endpoint Controller object.
@@ -64,6 +67,14 @@ public:
 
     juce::ump::EndpointId getEndpointId () const { return midiEndpointProperties.endpointId; }
 
+    /// The index this endpoint's records carry in the capture.
+    int getEndpointIndex () const { return endpointIndex; }
+
+    /// Splits a message into packets, sends them and records them as TX. Message thread only.
+    bool send (const scope::Message& message) { return sendPath.send (message); }
+    /// Sends packets unchanged and records them as TX packets. Message thread only.
+    bool send (std::span<const scope::Packet> packets) { return sendPath.send (packets); }
+
     /// Records the packets queued since the last call. Message thread only.
     void processPackets ();
 
@@ -73,6 +84,8 @@ public:
 private:
     void consume (juce::ump::Iterator b, juce::ump::Iterator e, double time) override;
     void queuePacket (const juce::ump::View& packet, double time);
+    /// Hands packets to the output, all or none.
+    bool sendToOutput (std::span<const scope::Packet> packets);
 
 private:
     int endpointIndex { -1 };
@@ -84,6 +97,9 @@ private:
     std::shared_ptr<scope::Capture> capture;
     /// Packets from the MIDI thread, waiting for processPackets ().
     PendingPackets pending;
-    /// Shared by every endpoint so their timestamps line up; restarted by a clear. Message thread only.
-    static inline CaptureClock clock;
+    /// Shared by every endpoint so their timestamps line up. Message thread only.
+    CaptureClock& clock;
+    SendPath sendPath;
+    /// True while processPackets () is running, so a send made from inside it does not process packets again.
+    bool processing { false };
 };
