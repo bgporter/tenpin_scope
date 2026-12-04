@@ -340,7 +340,9 @@ void EventListView::visibleAreaChanged (const juce::Rectangle<int>& newVisibleAr
     int firstVisible    = findEventAtYPosition (newVisibleArea.getY ());
     const auto newStart = std::max (firstVisible - 2, 0);
     int lastVisible     = findEventAtYPosition (newVisibleArea.getBottom ());
-    const auto newEnd   = std::min (lastVisible + 2, numRows ());
+    // Only rows already added have a position: while rowsAppended adds a batch one row at a time, numRows ()
+    // already counts the rest of the batch, and each of those rows is displayed by its own addRow.
+    const auto newEnd   = std::min (lastVisible + 2, static_cast<int> (eventPositions.size ()));
 
     DBG ("firstVisible: " << newStart << " lastVisible: " << newEnd);
     juce::Range<int> newVisibleRange (newStart, newEnd);
