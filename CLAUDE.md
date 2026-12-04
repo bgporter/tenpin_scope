@@ -30,7 +30,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   reads
 - `src/controller/` — `MidiController` (session, endpoints), `EndpointController` (real endpoints), `SendPath`,
   `SyntheticEndpointController` (Debug-only fake endpoint that plays scripted test traffic), `EventFilter`
-- `src/view/` — UI; `EventListView` does virtual scrolling with a pooled set of `EventView`s
+- `src/view/` — UI; `EventListView` does virtual scrolling with a pooled set of `EventView`s; `rowLayout.h` places a Row's
+  fields and measures its height without an `EventView`, so only visible rows get one
 
 ## No AI attribution
 

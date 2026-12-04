@@ -25,14 +25,12 @@
 #include "labeledValue.h"
 
 #include "lookAndFeel.h"
+#include "rowLayout.h"
 
 namespace
 {
 // Hardcoded defaults — will be replaced with AppContext/PersistentContext lookups.
 constexpr float kFontSize       = 13.0f;
-constexpr float kVeryLargeWidth = 10000.0f;
-
-const juce::Colour kLabelColour { 0xFF555555 };   // dark grey, legible on light background
 const juce::Colour kValueColour { 0xFFEE1111 };   // near-black
 const juce::Colour kOutlineColour { 0xFFCCCCCC }; // light grey, for debugging layout
 } // namespace
@@ -40,25 +38,9 @@ const juce::Colour kOutlineColour { 0xFFCCCCCC }; // light grey, for debugging l
 LabeledValue::LabeledValue (AppContext& /* ctx */, juce::StringRef label, juce::Colour labelColor,
                             juce::StringRef value, juce::Colour valueColor)
 {
-    juce::AttributedString aString;
     auto& lnf = dynamic_cast<_10PinLookAndFeel&> (getLookAndFeel ());
-
-    if (label.isNotEmpty ())
-    {
-        auto labelFont = lnf.getLabelFont ();
-        aString.append (juce::String (label), labelFont, labelColor);
-        // if we only have a label, do NOT append the colon.
-        if (value.isNotEmpty ())
-            aString.append (": ", labelFont, kLabelColour);
-    }
-
-    if (value.isNotEmpty ())
-    {
-        auto valueFont = lnf.getValueFont ();
-        aString.append (juce::String (value), valueFont, valueColor);
-    }
-
-    text.createLayout (aString, kVeryLargeWidth);
+    text      = rowLayout::singleLineLayout (rowLayout::labeledText (juce::String (label), labelColor, juce::String (value),
+                                                           valueColor, lnf.getLabelFont (), lnf.getValueFont ()));
 }
 
 void LabeledValue::paint (juce::Graphics& g)

@@ -1,4 +1,3 @@
-
 /*
  MIT License
 
@@ -9,7 +8,7 @@
  in the Software without restriction, including without limitation the rights
  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
  copies of the Software, and to permit persons to whom the Software is
- furnished to so, subject to the following conditions:
+ furnished to do so, subject to the following conditions:
 
  The above copyright notice and this permission notice shall be included in all
  copies or substantial portions of the Software.
@@ -228,6 +227,12 @@ struct FilterSettings
     /// True if any toggle is off, or either mask leaves out a group or channel.
     bool isNarrowed () const;
 };
+
+/**
+ * @brief True if this EventViewContext property is a filter setting (a toggle or the group or channel mask): a change
+ * to it changes which records are shown. Every other EventViewContext property only changes how they look.
+ */
+bool isFilterSetting (const juce::Identifier& id);
 
 /// Turns every filter toggle and both masks back on. Endpoint hide is not a setting here.
 void showEverything (EventViewContext& context);

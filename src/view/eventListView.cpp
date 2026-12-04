@@ -27,7 +27,9 @@
 #include <algorithm>
 
 #include "eventListViewCiHandler.h"
+#include "lookAndFeel.h"
 #include "palette.h"
+#include "model/filterToggles.h"
 #include "utility/logger.h"
 
 EventListView::EventListView (AppContext& theAppContext)
@@ -54,15 +56,22 @@ EventListView::EventListView (AppContext& theAppContext)
         [this] (const juce::Identifier&)
         {
             if (!persistentContext.dragging.get ())
-                forceRebuild ();
+                rebuildSoon ();
         });
 
-    // A change to any event view setting re-applies the filter (MidiController::refilter), which resets the
-    // filtered view and rebuilds this list through rowsReset (); forceRebuild () takes the new settings.
+    // A filter setting re-applies the filter (MidiController::refilter), which resets the filtered view and
+    // rebuilds this list through rowsReset (). Any other event view setting only changes how rows look.
+    persistentContext.eventViewContext.onPropertyChange (
+        [this] (const juce::Identifier& id)
+        {
+            if (!isFilterSetting (id))
+                rebuildSoon ();
+        });
 }
 
 EventListView::~EventListView ()
 {
+    cancelPendingUpdate ();
     capture->view.removeListener (this);
 }
 
@@ -94,22 +103,36 @@ void EventListView::clear ()
 
 std::unique_ptr<EventView> EventListView::createEventView (int row, int width)
 {
+    return createEventView (renderRow (row), width);
+}
+
+std::unique_ptr<EventView> EventListView::createEventView (const Row& row, int width)
+{
     auto eventView { eventViewPool.getEventView () };
-    const auto sequence = capture->view.sequence (static_cast<size_t> (row));
-    eventView->show (renderer.render (sequence, renderSettings));
+    eventView->show (row);
     eventView->sizeToWidth (width);
     return eventView;
 }
 
+RowMeasure EventListView::rowMeasure ()
+{
+    // the fonts an EventView's values take: theirs come from the default look and feel
+    const auto& lnf = dynamic_cast<const _10PinLookAndFeel&> (juce::LookAndFeel::getDefaultLookAndFeel ());
+    return { lnf.getLabelFont (), lnf.getValueFont () };
+}
+
+Row EventListView::renderRow (int row)
+{
+    return renderer.render (capture->view.sequence (static_cast<size_t> (row)), renderSettings);
+}
+
+int EventListView::measureRow (int row, int width, const RowMeasure& measure, const rowLayout::Columns& columns)
+{
+    return measure.height (renderRow (row), width, columns);
+}
+
 void EventListView::addRow (int index)
 {
-    auto eventView { createEventView (index, getWidth ()) };
-    if (eventView == nullptr)
-    {
-        // keep eventPositions indexed by row, as forceRebuild does
-        eventPositions.push_back (getHeight ());
-        return;
-    }
 
     // we always need to know where this new view should be positioned, and we
     // always need to grow the component to hold it, whether we are about to actually
@@ -117,8 +140,9 @@ void EventListView::addRow (int index)
     // When we add a new event, it always begins at the current height
     // of this view.
 
+    const auto row           = renderRow (index);
     const auto eventPosition = getHeight ();
-    const auto eventHeight { eventView->getHeight () };
+    const auto eventHeight   = rowMeasure ().height (row, getWidth (), rowLayout::Columns::from (runtimeContext));
     eventPositions.push_back (eventPosition);
 
     // Always grow the content to include this event, even if we won't display it.
@@ -135,20 +159,17 @@ void EventListView::addRow (int index)
     const bool wasAtBottom =
         (viewportHeight == 0) || (index == 0) || (viewPosY + viewportHeight > eventPositions[index - 1]);
 
+    // New event is below the visible area: no EventView. visibleAreaChanged will build one when the user
+    // scrolls there.
     if (!wasAtBottom)
-    {
-        // New event is below the visible area; don't add it to the deque.
-        // visibleAreaChanged will populate it when the user scrolls there.
-        eventViewPool.returnEventView (std::move (eventView));
         return;
-    }
 
     // We are following the bottom: display the new event, scroll to it, then
     // immediately trim any views that have scrolled off the top.  We call
     // visibleAreaChanged directly here rather than waiting for the async
     // scrollBarMoved notification -- without this, many events accumulate in
     // the deque between message-loop cycles before a single batch trim fires.
-    displayEvent (std::move (eventView), index, InsertionPoint::bottom);
+    displayEvent (createEventView (row, getWidth ()), index, InsertionPoint::bottom);
     viewport->setViewPositionProportionately (0.0, 1.0);
     visibleAreaChanged (viewport->getViewArea ());
 }
@@ -243,14 +264,12 @@ void EventListView::forceRebuild ()
     clear ();
     setSize (newWidth, 0);
 
+    const auto measure = rowMeasure ();
+    const auto columns = rowLayout::Columns::from (runtimeContext);
     for (int i = 0; i < numRows (); ++i)
     {
         eventPositions.push_back (newHeight);
-        auto eventView { createEventView (i, newWidth) };
-        if (eventView == nullptr)
-            continue;
-        newHeight += eventView->getHeight ();
-        eventViewPool.returnEventView (std::move (eventView));
+        newHeight += measureRow (i, newWidth, measure, columns);
     }
 
     // Keep isRecalculating = true through setSize so the scrollBarMoved notification

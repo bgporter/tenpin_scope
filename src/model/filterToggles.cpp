@@ -1,4 +1,3 @@
-
 /*
  MIT License
 
@@ -9,7 +8,7 @@
  in the Software without restriction, including without limitation the rights
  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
  copies of the Software, and to permit persons to whom the Software is
- furnished to so, subject to the following conditions:
+ furnished to do so, subject to the following conditions:
 
  The above copyright notice and this permission notice shall be included in all
  copies or substantial portions of the Software.
@@ -66,6 +65,19 @@ bool FilterSettings::isEffectivelyOn (Toggle toggle) const
 bool FilterSettings::isNarrowed () const
 {
     return !on.all () || groupMask != allBits || channelMask != allBits;
+}
+
+bool isFilterSetting (const juce::Identifier& id)
+{
+    // the names of EventViewContext's groupMask and channelMask members
+    static const juce::Identifier groupMask { "groupMask" };
+    static const juce::Identifier channelMask { "channelMask" };
+    if (id == groupMask || id == channelMask)
+        return true;
+    for (const auto& row : toggleTable)
+        if (id == identifierOf (row.toggle))
+            return true;
+    return false;
 }
 
 void showEverything (EventViewContext& context)

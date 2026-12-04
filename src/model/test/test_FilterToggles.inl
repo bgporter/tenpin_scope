@@ -1,4 +1,3 @@
-
 /*
  MIT License
 
@@ -9,7 +8,7 @@
  in the Software without restriction, including without limitation the rights
  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
  copies of the Software, and to permit persons to whom the Software is
- furnished to so, subject to the following conditions:
+ furnished to do so, subject to the following conditions:
 
  The above copyright notice and this permission notice shall be included in all
  copies or substantial portions of the Software.
@@ -102,6 +101,26 @@ public:
                   expectEquals (depthOf (Toggle::mixedData), 2);
                   expectEquals (depthOf (Toggle::messages), 0);
                   expectEquals (depthOf (Toggle::peChunks), 2);
+              });
+
+        test ("isFilterSetting - true for every toggle and both masks",
+              [&] ()
+              {
+                  for (const auto& row : toggleTable)
+                      expect (isFilterSetting (identifierOf (row.toggle)), row.id);
+                  expect (isFilterSetting (evc->groupMask.getId ()));
+                  expect (isFilterSetting (evc->channelMask.getId ()));
+              });
+
+        test ("isFilterSetting - false for every display setting",
+              [&] ()
+              {
+                  for (const auto& id : { evc->textHeight.getId (), evc->col1Width.getId (), evc->col2Width.getId (),
+                                          evc->col3Width.getId (), evc->octaveType.getId (),
+                                          evc->valueFormatType.getId (), evc->dataFormat.getId (),
+                                          evc->precision.getId (), evc->umpShowParsedData.getId (),
+                                          evc->umpShowRawData.getId (), evc->maxDataBytes.getId () })
+                      expect (!isFilterSetting (id), id.toString ());
               });
 
         // ---- FilterSettings --------------------------------------------------------------------------------
