@@ -70,6 +70,31 @@ public:
                 calls.push_back ("invalidate " + std::to_string (m.targetMuid ()));
                 return Result::ok;
             }
+            Result onCiPiCapabilitiesInquiry (const CiPiCapabilitiesInquiry&) override
+            {
+                calls.push_back ("pi capabilities inquiry");
+                return Result::ok;
+            }
+            Result onCiPiCapabilitiesReply (const CiPiCapabilitiesReply& m) override
+            {
+                calls.push_back ("pi capabilities reply " + std::to_string (m.features ()));
+                return Result::ok;
+            }
+            Result onCiPiMessageReportInquiry (const CiPiMessageReportInquiry& m) override
+            {
+                calls.push_back ("pi report inquiry " + std::to_string (m.dataControl ()));
+                return Result::ok;
+            }
+            Result onCiPiMessageReportReply (const CiPiMessageReportReply& m) override
+            {
+                calls.push_back ("pi report reply " + std::to_string (m.bitmaps ().channel));
+                return Result::ok;
+            }
+            Result onCiPiMessageReportEnd (const CiPiMessageReportEnd&) override
+            {
+                calls.push_back ("pi report end");
+                return Result::ok;
+            }
             Result onCiMessage (const CiMessage& m) override
             {
                 calls.push_back ("ci " + std::to_string (m.ciType ()));
@@ -126,6 +151,22 @@ public:
                   expect (p->lastCtx == &ctx);
                   expect (m->calls == std::vector<std::string> { "sysex8 4", "message" });
                   expect (c->calls == std::vector<std::string> { "invalidate 77", "ci 32" });
+              });
+
+        test ("each Process Inquiry message reaches its own hook",
+              [&] ()
+              {
+                  Ci h;
+                  const CiPiMessageBitmaps b { 0, 0, CiPiChannel::controlChange, 0 };
+                  for (const auto& bytes : { CiPiCapabilitiesInquiry::make (1, 1, 2),
+                                             CiPiCapabilitiesReply::make (1, 2, 1, CiPiFeature::messageReport),
+                                             CiPiMessageReportInquiry::make (1, 1, 2, 0, CiPiDataControl::full, b),
+                                             CiPiMessageReportReply::make (1, 2, 1, 0, b),
+                                             CiPiMessageReportEnd::make (1, 2, 1, 0) })
+                      h.handle (*classifyCi (Sysex7Message (0, bytes)));
+                  expect (h.calls == std::vector<std::string> { "pi capabilities inquiry", "pi capabilities reply 1",
+                                                                "pi report inquiry 127", "pi report reply 2",
+                                                                "pi report end" });
               });
     }
 };

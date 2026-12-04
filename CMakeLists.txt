@@ -138,6 +138,8 @@ set(SOURCES_MIDI
     src/midi/ci/management.cpp
     src/midi/ci/profile.h
     src/midi/ci/profile.cpp
+    src/midi/ci/processInquiry.h
+    src/midi/ci/processInquiry.cpp
     src/midi/ci/propertyExchange.h
     src/midi/ci/propertyExchange.cpp
     src/midi/ci/ciParser.h
