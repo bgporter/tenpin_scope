@@ -46,7 +46,7 @@ enum class ValueFormatType
 {
     Decimal = 1, // the raw value in decimal (e.g. "64")
     Hex,         // the raw value in hex (e.g. "0x40")
-    Float,       // 0..1, or -1..1 for a bipolar value (e.g. "0.50")
+    Float,       // 0..1, or -1..1 for a bipolar value (e.g. "0.50"); MIN / MID / MAX at the ends and centre
     Midi,        // a (high-res) MIDI value 0..127 with fractional part if present
     Percent      // 0..100%, or -100..100% for a bipolar value (e.g. "50.00%")
 };

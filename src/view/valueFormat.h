@@ -60,7 +60,9 @@ struct RecordInfo;
  *  - Named fields read `Name (n)`, with `n` in the radix the spec uses for that field: `Main Volume (7)`,
  *    `C3 (60)`, `Start (0x1)`. A controller with no name shows just its number.
  *  - No asserts on wire data: an unknown value formats as `Reserved (n)`, or `Unknown (n)` for a status.
- *  - A bipolar quantity is centred at 64 in Midi format, 0.00 in Float and 0.00% in Percent.
+ *  - Float shows MIN, MID and MAX at a quantity's minimum, centre and maximum, unipolar or bipolar; between them it
+ *    is 0..1, or -1..1 for a bipolar quantity.
+ *  - A bipolar quantity is centred at 64 in Midi format and 0.00% in Percent.
  */
 namespace fmt
 {

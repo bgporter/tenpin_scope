@@ -61,16 +61,19 @@ public:
                   expectEquals (fmt::quantity (0xC0000000u, 32, uni, flt), juce::String ("0.75"));
               });
 
-        test ("quantity, Float bipolar: -1 at the minimum, 0 at the centre, 1 at the maximum",
+        test ("quantity, Float bipolar: MIN, MID and MAX at the ends and centre, else -1..1",
               [&] ()
               {
-                  expectEquals (fmt::quantity (0u, 14, bi, flt), juce::String ("-1.00"));
-                  expectEquals (fmt::quantity (8192u, 14, bi, flt), juce::String ("0.00"));
-                  expectEquals (fmt::quantity (16383u, 14, bi, flt), juce::String ("1.00"));
-                  expectEquals (fmt::quantity (0u, 32, bi, flt), juce::String ("-1.00"));
-                  expectEquals (fmt::quantity (0x80000000u, 32, bi, flt), juce::String ("0.00"));
-                  expectEquals (fmt::quantity (0xFFFFFFFFu, 32, bi, flt), juce::String ("1.00"));
+                  for (const int bits : { 14, 32 })
+                  {
+                      const auto max = bits == 32 ? 0xFFFFFFFFu : (1u << bits) - 1u;
+                      expectEquals (fmt::quantity (0u, bits, bi, flt), juce::String ("MIN"));
+                      expectEquals (fmt::quantity (1u << (bits - 1), bits, bi, flt), juce::String ("MID"));
+                      expectEquals (fmt::quantity (max, bits, bi, flt), juce::String ("MAX"));
+                  }
                   expectEquals (fmt::quantity (0x40000000u, 32, bi, flt), juce::String ("-0.50"));
+                  expectEquals (fmt::quantity (0xC0000000u, 32, bi, flt), juce::String ("0.50"));
+                  expectEquals (fmt::quantity (8193u, 14, bi, flt), juce::String ("0.00"));
               });
 
         test ("quantity, Midi: 0..127 with a fraction for wider values",
@@ -116,7 +119,7 @@ public:
                   s.precision = 3;
                   expectEquals (fmt::quantity (0x51000000u, 32, uni, s), juce::String ("40.500"));
                   s.value = ValueFormatType::Float;
-                  expectEquals (fmt::quantity (0x80000000u, 32, bi, s), juce::String ("0.000"));
+                  expectEquals (fmt::quantity (0x40000000u, 32, bi, s), juce::String ("-0.500"));
               });
 
         test ("identifier: 0x, upper case, padded to the width, for 7, 8, 16, 28 and 32 bits",
