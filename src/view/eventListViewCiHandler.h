@@ -52,6 +52,11 @@ private:
     Handler::Result onCiPeSubscriptionInquiry    (const scope::CiPeSubscriptionInquiry& m) override;
     Handler::Result onCiPeSubscriptionReply      (const scope::CiPeSubscriptionReply& m) override;
     Handler::Result onCiPeNotify                 (const scope::CiPeNotify& m) override;
+    Handler::Result onCiPiCapabilitiesInquiry  (const scope::CiPiCapabilitiesInquiry& m) override;
+    Handler::Result onCiPiCapabilitiesReply    (const scope::CiPiCapabilitiesReply& m) override;
+    Handler::Result onCiPiMessageReportInquiry (const scope::CiPiMessageReportInquiry& m) override;
+    Handler::Result onCiPiMessageReportReply   (const scope::CiPiMessageReportReply& m) override;
+    Handler::Result onCiPiMessageReportEnd     (const scope::CiPiMessageReportEnd& m) override;
     Handler::Result onCiProfileInquiry        (const scope::CiProfileInquiry& m) override;
     Handler::Result onCiProfileInquiryReply (const scope::CiProfileInquiryReply& m) override;
     Handler::Result onCiProfileSetOn               (const scope::CiProfileSetOn& m) override;

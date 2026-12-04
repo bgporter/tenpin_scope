@@ -26,6 +26,7 @@
 
 #include "midi/ci/discovery.h"
 #include "midi/ci/management.h"
+#include "midi/ci/processInquiry.h"
 #include "midi/ci/profile.h"
 #include "midi/ci/propertyExchange.h"
 #include "midi/ump/channelVoice1.h"
@@ -124,6 +125,7 @@ void SyntheticEndpointController::buildDefaultEventList ()
     addCiPeSetPropertyDataEvents ();
     addCiPeSubscriptionEvents ();
     addCiPeNotifyEvent ();
+    addCiProcessInquiryEvents ();
     addCiProfileEvents ();
     addCiProfileSetEvents ();
     addCiProfileEnabledDisabledEvents ();
@@ -383,6 +385,32 @@ void SyntheticEndpointController::addCiPeNotifyEvent ()
     // Notify (0x3F) is deprecated; emitted here only to exercise legacy-device parsing.
     // 144 = 0x90, an example error code
     addCiMessage (scope::CiPeNotify::make (ciFormat, responderMuid, initiatorMuid, 1, R"({"status":144})", 1, 1, {}));
+}
+
+void SyntheticEndpointController::addCiProcessInquiryEvents ()
+{
+    using namespace scope;
+    // Initiator asks which Process Inquiry features the responder supports; it supports MIDI Message Report
+    addCiMessage (CiPiCapabilitiesInquiry::make (ciFormat, initiatorMuid, responderMuid));
+    addCiMessage (CiPiCapabilitiesReply::make (ciFormat, responderMuid, initiatorMuid, CiPiFeature::messageReport));
+
+    // Initiator asks for the non-default CC, Program Change and Note state on channel 1 (device ID 0x00)
+    constexpr int channel1 = 0x00;
+    const CiPiMessageBitmaps requested { 0, 0, CiPiChannel::controlChange | CiPiChannel::programChange,
+                                         CiPiNote::notes };
+    addCiMessage (CiPiMessageReportInquiry::make (ciFormat, initiatorMuid, responderMuid, channel1,
+                                                  CiPiDataControl::nonDefault, requested));
+
+    // Responder will report CC and Program Change, but not notes
+    const CiPiMessageBitmaps reported { 0, 0, CiPiChannel::controlChange | CiPiChannel::programChange, 0 };
+    addCiMessage (CiPiMessageReportReply::make (ciFormat, responderMuid, initiatorMuid, channel1, reported));
+
+    // The report itself: ordinary channel voice messages carrying the current values
+    eventList.addEvent (100, Midi2ControlChange (ciGroup, 1, 7, MidiUnipolarFloat (0.6f)));
+    eventList.addEvent (100, Midi2ControlChange (ciGroup, 1, 74, MidiUnipolarFloat (0.25f)));
+    eventList.addEvent (100, Midi2ProgramChange (ciGroup, 1, 0, 5));
+
+    addCiMessage (CiPiMessageReportEnd::make (ciFormat, responderMuid, initiatorMuid, channel1));
 }
 
 void SyntheticEndpointController::addCiProfileEvents ()

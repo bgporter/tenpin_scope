@@ -26,6 +26,7 @@
 
 #include "midi/ci/discovery.h"
 #include "midi/ci/management.h"
+#include "midi/ci/processInquiry.h"
 #include "midi/ci/profile.h"
 #include "midi/ci/propertyExchange.h"
 #include "palette.h"
@@ -151,7 +152,87 @@ void displayAckNak (EventView* view, const juce::String& title, const T& m, Valu
         view->addValue ("message", text);
     }
 }
+struct BitName
+{
+    int bit;
+    const char* name;
+};
+
+/// The names of the set bits in \c bitmap, then any set bits outside \c definedBits as "reserved 0xNN".
+juce::String formatBitmap (int bitmap, std::initializer_list<BitName> names, int definedBits)
+{
+    juce::StringArray parts;
+    for (const auto& n : names)
+        if (bitmap & n.bit)
+            parts.add (n.name);
+    if (const int reserved = bitmap & ~definedBits; reserved != 0)
+        parts.add ("reserved " + formatValue (static_cast<uint32_t> (reserved), 8, ValueFormatType::Hex));
+    return parts.isEmpty () ? juce::String ("none") : parts.joinIntoString (", ");
+}
+
+juce::String formatPiFeatures (int bitmap)
+{
+    return formatBitmap (bitmap, { { CiPiFeature::messageReport, "Message Report" } }, CiPiFeature::definedBits);
+}
+
+juce::String formatDataControl (int value)
+{
+    const auto hex = formatValue (static_cast<uint32_t> (value), 8, ValueFormatType::Hex);
+    switch (value)
+    {
+        case CiPiDataControl::none: return hex + " none (begin/end only)";
+        case CiPiDataControl::nonDefault: return hex + " non-default";
+        case CiPiDataControl::full: return hex + " full";
+        default: return "reserved " + hex;
+    }
+}
+
+/// One row per MIDI Message Report bitmap; the reserved byte only when it is non-zero.
+void addPiBitmaps (EventView* view, const CiPiMessageBitmaps& b)
+{
+    view->addLine ();
+    view->addValue ("system", formatBitmap (b.system,
+                                            { { CiPiSystem::mtcQuarterFrame, "MTC Quarter Frame" },
+                                              { CiPiSystem::songPosition, "Song Position" },
+                                              { CiPiSystem::songSelect, "Song Select" } },
+                                            CiPiSystem::definedBits));
+    if (b.systemReserved != 0)
+    {
+        view->addLine ();
+        view->addValue ("reserved",
+                        formatValue (static_cast<uint32_t> (b.systemReserved), 8, ValueFormatType::Hex));
+    }
+    view->addLine ();
+    view->addValue ("channel", formatBitmap (b.channel,
+                                             { { CiPiChannel::pitchBend, "Pitch Bend" },
+                                               { CiPiChannel::controlChange, "CC" },
+                                               { CiPiChannel::registeredController, "RPN" },
+                                               { CiPiChannel::assignableController, "NRPN" },
+                                               { CiPiChannel::programChange, "Program Change" },
+                                               { CiPiChannel::channelPressure, "Channel Pressure" } },
+                                             CiPiChannel::definedBits));
+    view->addLine ();
+    view->addValue ("note", formatBitmap (b.note,
+                                          { { CiPiNote::notes, "Notes" },
+                                            { CiPiNote::polyPressure, "Poly Pressure" },
+                                            { CiPiNote::perNotePitchBend, "Per-Note Pitch Bend" },
+                                            { CiPiNote::registeredPerNoteController, "Registered Per-Note" },
+                                            { CiPiNote::assignablePerNoteController, "Assignable Per-Note" } },
+                                          CiPiNote::definedBits));
+}
+
+/// The rows every CI message starts with: device ID, group, and both MUIDs.
+void addCiHeader (EventView* view, const CiMessage& m, ValueFormatType fmt)
+{
+    view->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    view->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    view->addLine ();
+    view->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    view->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+}
+
 } // namespace
+
 
 // ============================================================================
 
@@ -476,6 +557,47 @@ Handler::Result EventListViewCiHandler::onCiPeNotify (const scope::CiPeNotify& m
                                   m.sourceMuid (), m.destMuid (), m.requestId (),
                                   m.headerData (), m.numberOfChunks (),
                                   m.chunkNumber (), m.propertyData (), fmt);
+}
+
+Handler::Result EventListViewCiHandler::onCiPiCapabilitiesInquiry (const scope::CiPiCapabilitiesInquiry& m)
+{
+    eventView->setEvent ("CI PI Capabilities Inquiry");
+    addCiHeader (eventView, m, valueFormat ());
+    return Handler::Result::ok;
+}
+
+Handler::Result EventListViewCiHandler::onCiPiCapabilitiesReply (const scope::CiPiCapabilitiesReply& m)
+{
+    eventView->setEvent ("CI PI Capabilities Reply");
+    addCiHeader (eventView, m, valueFormat ());
+    eventView->addLine ();
+    eventView->addValue ("features", formatPiFeatures (m.features ()));
+    return Handler::Result::ok;
+}
+
+Handler::Result EventListViewCiHandler::onCiPiMessageReportInquiry (const scope::CiPiMessageReportInquiry& m)
+{
+    eventView->setEvent ("CI PI Message Report Inquiry");
+    addCiHeader (eventView, m, valueFormat ());
+    eventView->addLine ();
+    eventView->addValue ("data control", formatDataControl (m.dataControl ()));
+    addPiBitmaps (eventView, m.bitmaps ());
+    return Handler::Result::ok;
+}
+
+Handler::Result EventListViewCiHandler::onCiPiMessageReportReply (const scope::CiPiMessageReportReply& m)
+{
+    eventView->setEvent ("CI PI Message Report Reply");
+    addCiHeader (eventView, m, valueFormat ());
+    addPiBitmaps (eventView, m.bitmaps ());
+    return Handler::Result::ok;
+}
+
+Handler::Result EventListViewCiHandler::onCiPiMessageReportEnd (const scope::CiPiMessageReportEnd& m)
+{
+    eventView->setEvent ("CI PI Message Report End");
+    addCiHeader (eventView, m, valueFormat ());
+    return Handler::Result::ok;
 }
 
 Handler::Result EventListViewCiHandler::onCiProfileInquiry (const scope::CiProfileInquiry& m)

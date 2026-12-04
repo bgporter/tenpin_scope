@@ -28,6 +28,7 @@
 #include "handler/handlerResult.h"
 #include "midi/ci/discovery.h"
 #include "midi/ci/management.h"
+#include "midi/ci/processInquiry.h"
 #include "midi/ci/profile.h"
 #include "midi/ci/propertyExchange.h"
 
@@ -85,6 +86,12 @@ protected:
     virtual Handler::Result onCiPeSubscriptionInquiry (const CiPeSubscriptionInquiry&) { return defaultResult; }
     virtual Handler::Result onCiPeSubscriptionReply (const CiPeSubscriptionReply&) { return defaultResult; }
     virtual Handler::Result onCiPeNotify (const CiPeNotify&) { return defaultResult; }
+
+    virtual Handler::Result onCiPiCapabilitiesInquiry (const CiPiCapabilitiesInquiry&) { return defaultResult; }
+    virtual Handler::Result onCiPiCapabilitiesReply (const CiPiCapabilitiesReply&) { return defaultResult; }
+    virtual Handler::Result onCiPiMessageReportInquiry (const CiPiMessageReportInquiry&) { return defaultResult; }
+    virtual Handler::Result onCiPiMessageReportReply (const CiPiMessageReportReply&) { return defaultResult; }
+    virtual Handler::Result onCiPiMessageReportEnd (const CiPiMessageReportEnd&) { return defaultResult; }
 
     virtual Handler::Result onCiMessage (const CiMessage&) { return defaultResult; }
 };
