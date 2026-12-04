@@ -57,11 +57,11 @@ struct RecordInfo
 // clang-format off
 /**
  * Declares a getter `name()` and a setter `name (value)` for a bit field of a packet word.
- * The setter returns *this so calls can be chained.
+ * The setter returns nothing.
  */
 #define SCOPE_FIELD(type, name, wordIndex, width, shift)                              \
     type name () const { return getField<type, wordIndex, width, shift> (); }        \
-    auto& name (type v) { setField<wordIndex, width, shift> (static_cast<uint32_t> (v)); return *this; }
+    void name (type v) { setField<wordIndex, width, shift> (static_cast<uint32_t> (v)); }
 // clang-format on
 
 /**
@@ -104,7 +104,7 @@ public:
 
     /// Group as shown to users (1-16).
     int userGroup () const { return group () + 1; }
-    auto& userGroup (int value) { return group (value - 1); }
+    void userGroup (int value) { group (value - 1); }
 
 protected:
     template <int wordIndex, int width, int shift> static constexpr uint32_t fieldMask ()

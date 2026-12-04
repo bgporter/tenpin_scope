@@ -126,6 +126,12 @@ set(SOURCES_MIDI
     src/midi/umpConstants.h
     src/midi/packet.h
     src/midi/packet.cpp
+    src/midi/ump/utility.h
+    src/midi/ump/utility.cpp
+    src/midi/ump/systemCommon.h
+    src/midi/ump/systemCommon.cpp
+    src/midi/ump/channelVoice1.h
+    src/midi/ump/channelVoice1.cpp
 )
 
 set(SOURCES_SYSEX
