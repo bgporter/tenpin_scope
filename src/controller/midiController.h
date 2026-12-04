@@ -27,6 +27,8 @@
 #include <JuceHeader.h>
 
 #include "eventFilter.h"
+#include "controller/pendingPackets.h"
+#include "midi/message/message.h"
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
 #include "model/midiProperties.h"
@@ -59,9 +61,25 @@ public:
 
     void timerCallback () override;
 
+    /**
+     * @brief Sends a message to an endpoint: it is split into packets by type, and recorded as TX (the message,
+     * then its packets) unless the capture is paused. Message thread only.
+     *
+     * @param endpointIndex The endpoint index records carry, so an answer can go to `record.endpointIndex`.
+     * @return false if there is no such endpoint, the message is incomplete, or the output did not take it.
+     */
+    bool send (int endpointIndex, const scope::Message& message);
+
+    /// A raw send: the packets go out unchanged and are recorded as TX packets only.
+    bool send (int endpointIndex, std::span<const scope::Packet> packets);
+
 private:
     void addEndpointController (juce::ump::EndpointId endpointId);
     void updateEndpointController (juce::ump::EndpointId endpointId);
+    /// Records the waiting received packets of every endpoint.
+    void processPackets ();
+    /// Calls `fn` with the controller for an endpoint index; false if there is none.
+    template <typename Fn> bool withEndpoint (int endpointIndex, Fn&& fn);
     /// Rebuilds the filtered view from the whole capture log with the current filter settings.
     void refilter ();
 
@@ -72,6 +90,8 @@ private:
     MidiProperties midiProperties;
     EventFilter eventFilter;
     std::shared_ptr<scope::Capture> capture;
+    /// Every endpoint times its records on this clock; restarted by a clear. Message thread only.
+    CaptureClock clock;
     juce::ump::Endpoints* endpoints;
     juce::ump::Session session;
     std::vector<std::unique_ptr<EndpointController>> endpointControllers;

@@ -60,23 +60,24 @@ bool hasFunctionBlockInDirection (const ump::Endpoint& e, ump::IOKind direction)
 }
 } // namespace
 
-EndpointController::EndpointController (juce::ump::EndpointId id, const MidiProperties& mp, AppContext& ac)
-: midiProperties { mp }
+EndpointController::EndpointController (juce::ump::EndpointId id, const MidiProperties& mp, AppContext& ac,
+                                        CaptureClock& theClock, std::function<void ()> flushReceived)
+: endpointIndex { ac.capture->addEndpoint ({}) }
+, midiProperties { mp }
 , midiEndpointProperties { id }
 , runtimeContext { ac }
 , capture { ac.capture }
+, clock { theClock }
+, sendPath { capture->ingest, theClock, endpointIndex,
+             { [this] (std::span<const scope::Packet> packets) { return sendToOutput (packets); },
+               [this] { return midiProperties.pause.get () || midiEndpointProperties.pause.get (); },
+               std::move (flushReceived), nullptr } }
 {
-    endpointIndex                        = capture->addEndpoint ({});
     midiEndpointProperties.endpointIndex = endpointIndex;
     midiProperties.endpoints.append (&midiEndpointProperties);
 
-    // Packets still waiting when the capture is cleared belong to the old capture: drop them, and start the
-    // clock again at the first packet after the clear.
-    runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&)
-    {
-        pending.clear ();
-        clock.reset ();
-    });
+    // Packets still waiting when the capture is cleared belong to the old capture: drop them.
+    runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&) { pending.clear (); });
 }
 
 EndpointController::~EndpointController ()
@@ -159,9 +160,27 @@ void EndpointController::queuePacket (const juce::ump::View& packet, double time
     pending.push (words.data (), size, time);
 }
 
+bool EndpointController::sendToOutput (std::span<const scope::Packet> packets)
+{
+    if (!output.isAlive ())
+        return false;
+
+    std::vector<uint32_t> words;
+    for (const auto& p : packets)
+        words.insert (words.end (), p.words ().begin (), p.words ().begin () + p.size ());
+
+    const juce::ump::Iterator begin { words.data (), words.size () };
+    const juce::ump::Iterator end { words.data () + words.size (), 0 };
+    return output.send (begin, end);
+}
+
 void EndpointController::processPackets ()
 {
     jassert (juce::MessageManager::getInstance ()->isThisTheMessageThread ());
+
+    if (processing)
+        return;
+    const juce::ScopedValueSetter<bool> guard { processing, true };
 
     const auto batchStartTime = juce::Time::getMillisecondCounterHiRes ();
 

@@ -40,17 +40,23 @@
 
 SyntheticEndpointController::SyntheticEndpointController (const MidiProperties& mp,
                                                            const juce::String& name,
-                                                           AppContext& ac)
+                                                           AppContext& ac, CaptureClock& theClock,
+                                                           std::function<void ()> flushReceived)
 : midiProperties { mp }
 , midiEndpointProperties { juce::ump::EndpointId {} }
 , runtimeContext { ac }
 , capture { ac.capture }
+, endpointIndex { ac.capture->addEndpoint (name.toStdString ()) }
+, clock { theClock }
+, sendPath { capture->ingest, theClock, endpointIndex,
+             { [] (std::span<const scope::Packet>) { return true; }, // no output: sends are dropped
+               [this] { return midiProperties.pause.get () || midiEndpointProperties.pause.get (); },
+               std::move (flushReceived), nullptr } }
 {
     midiEndpointProperties.name         = name;
     midiEndpointProperties.isInputAlive = true;
     midiEndpointProperties.isSynthetic  = true;
     midiProperties.endpoints.append (&midiEndpointProperties);
-    endpointIndex                        = capture->addEndpoint (name.toStdString ());
     midiEndpointProperties.endpointIndex = endpointIndex;
 
     midiEndpointProperties.playRequested.onPropertyChange (
@@ -59,11 +65,6 @@ SyntheticEndpointController::SyntheticEndpointController (const MidiProperties& 
             if (midiEndpointProperties.playRequested.get ())
                 startPlayback ();
         });
-
-    runtimeContext.clearEvents.onPropertyChange ([] (const juce::Identifier&)
-    {
-        startTime = -1;
-    });
 
     buildDefaultEventList ();
 }
@@ -80,15 +81,14 @@ void SyntheticEndpointController::startPlayback ()
 
 void SyntheticEndpointController::processPackets ()
 {
-    if (!playing)
+    if (!playing || processing)
         return;
+    const juce::ScopedValueSetter<bool> guard { processing, true };
 
     const auto nowMs = juce::Time::currentTimeMillis ();
     while (playing && nowMs >= nextFireTimeMs)
     {
-        if (startTime < 0)
-            startTime = juce::Time::getMillisecondCounterHiRes () / 1000.0;
-        const double elapsed = juce::Time::getMillisecondCounterHiRes () / 1000.0 - startTime;
+        const double elapsed = clock.elapsed (juce::Time::getMillisecondCounterHiRes () * 0.001);
 
         auto& entry = eventList.eventList[nextEventIndex];
         auto packet          = entry.packet;
