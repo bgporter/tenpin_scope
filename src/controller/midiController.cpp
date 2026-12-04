@@ -76,8 +76,13 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
 #endif
 
     refilter ();
-    persistentContext.eventViewContext.onPropertyChange ([this] (const juce::Identifier&)
-                                                         { refilterSoon (); });
+    // only a filter setting changes which records are shown; EventListView handles the display settings
+    persistentContext.eventViewContext.onPropertyChange (
+        [this] (const juce::Identifier& id)
+        {
+            if (isFilterSetting (id))
+                refilterSoon ();
+        });
 
     runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&)
                                                  {

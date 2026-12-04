@@ -28,12 +28,14 @@
 
 #include "eventView.h"
 #include "recordRenderer.h"
+#include "rowLayout.h"
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 
 class EventListView : public juce::Component,
-                      private scope::FilteredView::Listener
+                      private scope::FilteredView::Listener,
+                      private juce::AsyncUpdater
 {
 public:
     EventListView (AppContext& theAppContext);
@@ -66,8 +68,8 @@ public:
     void widthChanged (int newWidth);
 
     /**
-     * @brief Force a full rebuild at the current width. Called when column widths change
-     * so that event heights (which depend on wrap points) are recalculated.
+     * @brief Force a full rebuild at the current width: re-reads the display settings, re-measures every row's
+     * height from its Row, and builds EventViews for the visible rows only.
      */
     void forceRebuild ();
 
@@ -99,6 +101,17 @@ private:
      */
     void rowsAppended (size_t firstRow, size_t count) override;
     void rowsReset () override;
+
+    /// Rebuilds once for any number of display changes in one message loop pass (a drag end sends two).
+    void rebuildSoon () { triggerAsyncUpdate (); }
+    void handleAsyncUpdate () override { forceRebuild (); }
+
+    /// Measures rows in the current fonts.
+    RowMeasure rowMeasure ();
+    /// The Row for a row of the filtered view, in the current display settings.
+    Row renderRow (int row);
+    /// The height of one row at this width, without building an EventView.
+    int measureRow (int row, int width, const RowMeasure& measure, const rowLayout::Columns& columns);
     void addRow (int row);
     int numRows () const { return static_cast<int> (capture->view.size ()); }
     enum class InsertionPoint
@@ -111,6 +124,7 @@ private:
     void hideEvent (InsertionPoint insertionPoint);
 
     std::unique_ptr<EventView> createEventView (int row, int width);
+    std::unique_ptr<EventView> createEventView (const Row& row, int width);
     class EventViewPool
     {
     public:

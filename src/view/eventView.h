@@ -66,9 +66,8 @@ public:
     /**
      * @brief Calculate the height this view needs at the given width.
      *
-     * When width >= kMinWrapWidth, data values wrap onto additional rows as
-     * needed, growing the height. Below kMinWrapWidth a single row is used
-     * and values that overflow clip off-screen.
+     * Line breaks always start a new line. When width >= rowLayout::minWrapWidth, data values also wrap onto
+     * further lines as needed; below it, values that overflow clip off-screen. See rowLayout::place ().
      */
     int getContentHeight (int width) const;
 
@@ -87,15 +86,11 @@ private:
     /// An empty LabeledValue, which the layout reads as a line break.
     void addLine () { addValue ("", ""); }
 
-    // ---------- column layout constants ----------
-    /// Width of each inter-column ResizeHandle, matching DataViewHeader::kDividerWidth.
-    static constexpr int kDividerWidth = 5;
-    static constexpr int kMinWrapWidth = 500; ///< below this width values stop wrapping
-    /// Fraction of the natural text height added as padding on each side (top, bottom, left, right).
-    static constexpr float kPaddingFraction = 0.25f;
+    /// Each data value's natural width, in order; 0 is a line break.
+    std::vector<int> valueWidths () const;
 
     /** @brief Compute the pixel height of one row from the timestamp label's natural height. */
-    int getRowHeight () const;
+    int getLineHeight () const;
 
     AppContext appContext;
     std::unique_ptr<LabeledValue> timeValue;

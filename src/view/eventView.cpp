@@ -27,6 +27,7 @@
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 #include "palette.h"
+#include "rowLayout.h"
 
 EventView::EventView (AppContext& theAppContext)
 : appContext { theAppContext }
@@ -40,9 +41,10 @@ void EventView::paint (juce::Graphics& g)
 
     RuntimeContext rc { appContext };
     const float h       = static_cast<float> (getHeight ());
-    const int divider1X = rc.col1Width.get ();
-    const int divider2X = divider1X + kDividerWidth + rc.col2Width.get ();
-    const int divider3X = divider2X + kDividerWidth + rc.col3Width.get ();
+    const auto columns  = rowLayout::Columns::from (rc);
+    const int divider1X = columns.time;
+    const int divider2X = divider1X + rowLayout::dividerWidth + columns.endpoint;
+    const int divider3X = divider2X + rowLayout::dividerWidth + columns.event;
 
     // column divider lines
     g.setColour (palette.outline.get ());
@@ -61,54 +63,38 @@ void EventView::resized ()
         return;
 
     RuntimeContext rc { appContext };
-    const int col1Width     = rc.col1Width.get ();
-    const int col2Width     = rc.col2Width.get ();
-    const int col3Width     = rc.col3Width.get ();
-    const int col2StartX    = col1Width + kDividerWidth;
-    const int col3StartX    = col2StartX + col2Width + kDividerWidth;
-    const int valuesOriginX = col3StartX + col3Width + kDividerWidth;
-
+    const auto columns   = rowLayout::Columns::from (rc);
+    const int col2StartX = columns.time + rowLayout::dividerWidth;
+    const int col3StartX = col2StartX + columns.endpoint + rowLayout::dividerWidth;
+    const int valuesX    = columns.valuesOriginX ();
     const float naturalH = timeValue->getHeight ();
-    const int padding    = static_cast<int> (naturalH * kPaddingFraction);
+    const int padding    = rowLayout::padding (naturalH);
     const int contentH   = static_cast<int> (std::ceil (naturalH));
-    const int rowH       = getRowHeight ();
+    const int lineH      = rowLayout::lineHeight (naturalH);
 
-    timeValue->setBounds (kDividerWidth, padding, col1Width - kDividerWidth, contentH);
+    timeValue->setBounds (rowLayout::dividerWidth, padding, columns.time - rowLayout::dividerWidth, contentH);
 
     if (endpointValue)
-        endpointValue->setBounds (col2StartX, padding, col2Width, contentH);
+        endpointValue->setBounds (col2StartX, padding, columns.endpoint, contentH);
 
     if (eventValue)
-        eventValue->setBounds (col3StartX, padding, col3Width, contentH);
+        eventValue->setBounds (col3StartX, padding, columns.event, contentH);
 
-    if (dataValues.empty ())
-        return;
+    const auto widths     = valueWidths ();
+    const auto placements = rowLayout::place (widths, getWidth (), columns, padding);
+    for (size_t i = 0; i < dataValues.size (); ++i)
+        if (widths[i] != 0)
+            dataValues[i]->setBounds (valuesX + placements[i].x, placements[i].line * lineH + padding, widths[i],
+                                      contentH);
+}
 
-    const int availableWidth = getWidth () - valuesOriginX;
-    const bool shouldWrap    = getWidth () >= kMinWrapWidth;
-
-    int currentRow = 0;
-    int currentX   = valuesOriginX;
-
-    for (auto& val : dataValues)
-    {
-        const auto width { static_cast<int> (val->getWidth ()) };
-        const auto isNewLine { width == 0 };
-        const int valWidth { width + padding };
-
-        if (isNewLine ||
-            (shouldWrap && currentX > valuesOriginX && (currentX - valuesOriginX + valWidth) > availableWidth))
-        {
-            ++currentRow;
-            currentX = valuesOriginX;
-        }
-
-        if (!isNewLine)
-        {
-            val->setBounds (currentX, currentRow * rowH + padding, width, contentH);
-            currentX += valWidth;
-        }
-    }
+std::vector<int> EventView::valueWidths () const
+{
+    std::vector<int> widths;
+    widths.reserve (dataValues.size ());
+    for (const auto& value : dataValues)
+        widths.push_back (static_cast<int> (value->getWidth ()));
+    return widths;
 }
 
 void EventView::reset ()
@@ -204,45 +190,19 @@ void EventView::addValue (const juce::String& label, const juce::String& value)
     dataValues.push_back (std::move (lv));
 }
 
-int EventView::getRowHeight () const
+int EventView::getLineHeight () const
 {
-    if (timeValue)
-    {
-        const float naturalH = timeValue->getHeight ();
-        return static_cast<int> (std::ceil (naturalH * (1.0f + 2.0f * kPaddingFraction)));
-    }
-    return 20;
+    return timeValue ? rowLayout::lineHeight (timeValue->getHeight ()) : 20;
 }
 
 int EventView::getContentHeight (int width) const
 {
-    const int rowH = getRowHeight ();
-
-    if (dataValues.empty ())
-        return rowH;
-
-    if (width < kMinWrapWidth)
-        return rowH;
+    const int lineH = getLineHeight ();
+    if (!timeValue)
+        return lineH;
 
     RuntimeContext rc { appContext };
-    const int valuesOriginX =
-        rc.col1Width.get () + kDividerWidth + rc.col2Width.get () + kDividerWidth + rc.col3Width.get () + kDividerWidth;
-    const int availableWidth = width - valuesOriginX;
-    const int padding        = timeValue ? static_cast<int> (timeValue->getHeight () * kPaddingFraction) : rowH / 4;
-    int currentX             = 0;
-    int numRows              = 1;
-
-    for (const auto& val : dataValues)
-    {
-        const auto isNewLine = val->getWidth () == 0;
-        const int valWidth   = static_cast<int> (val->getWidth ()) + padding;
-        if (isNewLine || (currentX > 0 && (currentX + valWidth) > availableWidth))
-        {
-            ++numRows;
-            currentX = 0;
-        }
-        currentX += valWidth;
-    }
-
-    return numRows * rowH;
+    return rowLayout::lineCount (valueWidths (), width, rowLayout::Columns::from (rc),
+                                 rowLayout::padding (timeValue->getHeight ()))
+           * lineH;
 }
