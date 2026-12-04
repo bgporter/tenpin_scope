@@ -171,6 +171,12 @@ set(SOURCES_MIDI
     src/midi/capture/filteredView.cpp
     src/midi/capture/ingest.h
     src/midi/capture/ingest.cpp
+    src/midi/handler/packetHandler.h
+    src/midi/handler/packetHandler.cpp
+    src/midi/handler/messageHandler.h
+    src/midi/handler/ciHandler.h
+    src/midi/handler/dispatcher.h
+    src/midi/handler/dispatcher.cpp
 )
 
 set(SOURCES_SYSEX
