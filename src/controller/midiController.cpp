@@ -203,6 +203,11 @@ bool MidiController::send (int endpointIndex, std::span<const scope::Packet> pac
     return withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (packets); });
 }
 
+bool MidiController::send (int endpointIndex, const scope::PeMessage& message, int maxChunkBytes)
+{
+    return withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (message, maxChunkBytes); });
+}
+
 void MidiController::timerCallback ()
 {
     processPackets ();

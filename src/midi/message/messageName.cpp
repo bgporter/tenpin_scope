@@ -29,6 +29,7 @@
 
 #include <iterator>
 
+#include "midi/ci/peMessage.h"
 #include "midi/umpConstants.h"
 
 namespace scope
@@ -82,6 +83,7 @@ const char* messageName (const Message& m)
         }
         case MessageType::streamText: return streamTextName (TextMessage (m).status ());
         case MessageType::ci: return "MIDI-CI Message";
+        case MessageType::propertyExchange: return peTypeName (PeMessage (m).ciType ());
     }
     return "Message";
 }

@@ -143,6 +143,10 @@ public:
     COLOR_M (midiCiLabel, "#134E4A");
     COLOR_M (midiCiValue, "#14B8A6");
 
+    // Property Exchange messages (joined from MIDI-CI chunks) — Orange 900 / Orange 500
+    COLOR_M (peLabel, "#7C2D12");
+    COLOR_M (peValue, "#F97316");
+
     // Undefined/Error — Red 500 / Red 900
     COLOR_M (undefinedLabel, "#7F1D1D");
     COLOR_M (undefinedValue, "#EF4444");

@@ -131,6 +131,8 @@ set(SOURCES_MIDI
     src/midi/assembly/mixedDataSetAssembler.cpp
     src/midi/assembly/textAssembler.h
     src/midi/assembly/textAssembler.cpp
+    src/midi/assembly/peAssembler.h
+    src/midi/assembly/peAssembler.cpp
     src/midi/ci/ciMessage.h
     src/midi/ci/discovery.h
     src/midi/ci/discovery.cpp
@@ -142,6 +144,8 @@ set(SOURCES_MIDI
     src/midi/ci/processInquiry.cpp
     src/midi/ci/propertyExchange.h
     src/midi/ci/propertyExchange.cpp
+    src/midi/ci/peMessage.h
+    src/midi/ci/peMessage.cpp
     src/midi/ci/ciParser.h
     src/midi/ci/ciParser.cpp
     src/midi/capture/capture.h
@@ -162,6 +166,7 @@ set(SOURCES_MIDI
 set(SOURCES_CI
     src/view/eventListViewCiHandler.h
     src/view/eventListViewCiHandler.cpp
+    src/view/ciFormat.h
 )
 
 set(SOURCES_UTILITY

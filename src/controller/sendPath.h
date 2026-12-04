@@ -25,10 +25,12 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <span>
 
 #include "controller/pendingPackets.h"
 #include "midi/capture/ingest.h"
+#include "midi/ci/peMessage.h"
 
 /**
  * @brief One endpoint's send path: splits a message into packets, hands them to the endpoint's output and
@@ -61,8 +63,27 @@ public:
     /// A raw send: the packets go out unchanged and are recorded as packets only. False if they did not go out.
     bool send (std::span<const scope::Packet> packets);
 
+    /**
+     * @brief Splits a Property Exchange message into MIDI-CI chunks of at most \c maxChunkBytes property data bytes
+     * (see scope::splitPeChunks), and sends them.
+     *
+     * Records the PE message first, then each chunk's CI message followed by its packets. The recorded PE message
+     * carries the number of chunks it was sent in. False if it was incomplete or did not go out.
+     */
+    bool send (const scope::PeMessage& message, int maxChunkBytes);
+
 private:
     bool sendAndRecord (std::span<const scope::Packet> packets, const scope::Message* message);
+    struct Outcome
+    {
+        bool sent { false };
+        /// The capture time to record the send at; nothing if it is not to be recorded (not sent, or paused).
+        std::optional<double> recordAt;
+    };
+    /// Hands packets to the output, after recording what was received before them.
+    Outcome output (std::span<const scope::Packet> packets);
+    /// Sets the time and endpoint of each record.
+    std::vector<scope::Packet> stamp (std::span<const scope::Packet> packets, double time) const;
 
     scope::Ingest& ingest;
     CaptureClock& clock;

@@ -56,6 +56,11 @@ public:
                 calls.push_back ("sysex8 " + std::to_string (m.streamId ()));
                 return Result::ok;
             }
+            Result onPeMessage (const PeMessage& m) override
+            {
+                calls.push_back ("pe " + std::to_string (m.requestId ()));
+                return Result::ok;
+            }
             Result onMessage (const scope::Message&) override
             {
                 calls.push_back ("message");
@@ -142,6 +147,8 @@ public:
                   log.append (Sysex7Message (0, data));
                   log.append (*classifyCi (Sysex7Message (0, invalidate)));
                   log.append (*classifyCi (Sysex7Message (0, profile)));
+                  const auto pePayload = PeMessage::make ("{}", "");
+                  log.append (PeMessage (0, PeAddress { CiType::peNotify, 2, 0x7F, 1, 2, 12 }, pePayload));
 
                   int ctx = 0;
                   for (auto seq = log.firstSequence (); seq < log.endSequence (); ++seq)
@@ -149,7 +156,7 @@ public:
 
                   expect (p->calls == std::vector<std::string> { "noteOn 61" });
                   expect (p->lastCtx == &ctx);
-                  expect (m->calls == std::vector<std::string> { "sysex8 4", "message" });
+                  expect (m->calls == std::vector<std::string> { "sysex8 4", "message", "pe 12" });
                   expect (c->calls == std::vector<std::string> { "invalidate 77", "ci 32" });
               });
 

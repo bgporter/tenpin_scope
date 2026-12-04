@@ -96,8 +96,10 @@ struct EventViewContext : public cello::Object
     MAKE_VALUE_MEMBER (bool, showFlexDataTextMessage, true);
     MAKE_VALUE_MEMBER (bool, showStreamTextMessage, true);
     MAKE_VALUE_MEMBER (bool, showMidiCI, true);
-    /// Property Exchange messages; only applies when showMidiCI is on.
-    MAKE_VALUE_MEMBER (bool, showPropertyExchange, true);
+    /// The MIDI-CI messages of Property Exchange (0x30-0x3F, one per chunk); only applies when showMidiCI is on.
+    MAKE_VALUE_MEMBER (bool, showPeChunks, true);
+    /// Property Exchange messages joined from their chunks; only applies when showMidiCI is on.
+    MAKE_VALUE_MEMBER (bool, showPeMessages, true);
 
     // direction, group and channel filters
     MAKE_VALUE_MEMBER (bool, showRx, true);
@@ -115,7 +117,7 @@ struct EventViewContext : public cello::Object
                              &showSystemCommonRealtime, &showSysex7, &showSysex8, &showSysex8Packets, &showMixedData,
                              &showFlexData, &showStreamData, &showUndefined, &showUmpData, &showCombinedData,
                              &showSysex7Message, &showSysex8Message, &showMixedDataSetMessage,
-                             &showFlexDataTextMessage, &showStreamTextMessage, &showMidiCI, &showPropertyExchange,
+                             &showFlexDataTextMessage, &showStreamTextMessage, &showMidiCI, &showPeChunks, &showPeMessages,
                              &showRx, &showTx })
         {
             if (!value->get ())
