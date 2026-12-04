@@ -25,21 +25,10 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include <array>
-#include <queue>
-
+#include "controller/pendingPackets.h"
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
 #include "model/midiProperties.h"
-
-/// @brief Raw packet data to queue from MIDI thread for processing on message thread
-struct RawPacketData
-{
-    std::array<uint32_t, 4> data;
-    size_t size;
-    double timestamp;
-    int endpointIndex;
-};
 
 class EndpointController : public juce::ump::DisconnectionListener,
                            private juce::ump::Consumer
@@ -93,8 +82,8 @@ private:
     MidiEndpointProperties midiEndpointProperties;
     RuntimeContext runtimeContext;
     std::shared_ptr<scope::Capture> capture;
-    /// @brief The time when the first packet was received from any endpoint.
-    static inline double startTime { -1 };
-    std::queue<RawPacketData> eventQueue;
-    juce::CriticalSection queueLock;
+    /// Packets from the MIDI thread, waiting for processPackets ().
+    PendingPackets pending;
+    /// Shared by every endpoint so their timestamps line up; restarted by a clear. Message thread only.
+    static inline CaptureClock clock;
 };
