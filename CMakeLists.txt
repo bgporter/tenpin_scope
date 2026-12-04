@@ -134,6 +134,10 @@ set(SOURCES_MIDI
     src/midi/ump/channelVoice1.cpp
     src/midi/ump/channelVoice2.h
     src/midi/ump/channelVoice2.cpp
+    src/midi/ump/sysex7.h
+    src/midi/ump/sysex7.cpp
+    src/midi/ump/sysex8.h
+    src/midi/ump/sysex8.cpp
 )
 
 set(SOURCES_SYSEX

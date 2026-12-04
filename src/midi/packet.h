@@ -106,7 +106,21 @@ public:
     int userGroup () const { return group () + 1; }
     void userGroup (int value) { group (value - 1); }
 
+    /// Byte \c index (0-15) of the packet, counting from the most significant byte of word 0.
+    uint8_t byte (int index) const
+    {
+        const auto shift = 24 - 8 * (index % 4);
+        return static_cast<uint8_t> ((words_[static_cast<size_t> (index / 4)] >> shift) & 0xFF);
+    }
+
 protected:
+    void byte (int index, uint8_t value)
+    {
+        const auto shift = 24 - 8 * (index % 4);
+        auto& w          = words_[static_cast<size_t> (index / 4)];
+        w                = (w & ~(0xFFu << shift)) | (static_cast<uint32_t> (value) << shift);
+    }
+
     template <int wordIndex, int width, int shift> static constexpr uint32_t fieldMask ()
     {
         static_assert (wordIndex >= 0 && wordIndex < 4, "Word index must be between 0 and 3");
