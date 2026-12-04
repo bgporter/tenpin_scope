@@ -51,9 +51,18 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     setupCombobox (precisionDigitsComboBox, eventViewContext.precision.getId (), precisionDigitsOptions, 2);
 
     addAndMakeVisible (messageFiltersLabel);
-    messageFiltersLabel.setText ("Message Filters", juce::dontSendNotification);
+    messageFiltersLabel.setText ("Filters", juce::dontSendNotification);
     messageFiltersLabel.setFont (juce::Font (13.f, juce::Font::bold));
+    showAllButton.setTooltip ("Turn every filter in this panel back on. Hidden endpoints stay hidden.");
+    showAllButton.onClick = [this] () { eventViewContext.showEverything (); };
+    addAndMakeVisible (showAllButton);
 
+    setupButton (showRxButton, "Received (RX)", eventViewContext.showRx.getId ());
+    setupButton (showTxButton, "Sent (TX)", eventViewContext.showTx.getId ());
+    setupMaskSelector (groupSelector, "Groups", eventViewContext.groupMask);
+    setupMaskSelector (channelSelector, "Channels", eventViewContext.channelMask);
+
+    setupButton (showPacketsButton, "Packets", eventViewContext.showUmpData.getId ());
     setupButton (showUtilityButton, "Utility", eventViewContext.showUtility.getId ());
     setupButton (showSystemCommonRealtimeButton, "System Common/Realtime",
                  eventViewContext.showSystemCommonRealtime.getId ());
@@ -72,46 +81,80 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     setupButton (showStreamDataButton, "Stream Data", eventViewContext.showStreamData.getId ());
     setupButton (showUndefinedButton, "Undefined", eventViewContext.showUndefined.getId ());
 
-    // When the Channel Voice parent is toggled, enable/disable its children to
-    // make it clear they have no effect while the parent is off.
-    auto syncChannelVoiceChildren = [this] ()
-    {
-        const bool on = eventViewContext.showChannelVoice;
-        for (auto* btn : { &showNoteOnOffButton, &showControlChangeButton, &showProgramChangeButton,
-                           &showChannelPressureButton, &showPitchBendButton, &showPerNoteEventsButton })
-            btn->setEnabled (on);
-    };
-    eventViewContext.onPropertyChange (eventViewContext.showChannelVoice.getId (),
-                                       [syncChannelVoiceChildren] (const juce::Identifier&)
-                                       { syncChannelVoiceChildren (); });
-    syncChannelVoiceChildren ();
+    setupButton (showMessagesButton, "Messages", eventViewContext.showCombinedData.getId ());
+    setupButton (showSysex7MessageButton, "SysEx 7", eventViewContext.showSysex7Message.getId ());
+    setupButton (showSysex8MessageButton, "SysEx 8", eventViewContext.showSysex8Message.getId ());
+    setupButton (showMixedDataSetMessageButton, "Mixed Data Set", eventViewContext.showMixedDataSetMessage.getId ());
+    setupButton (showFlexDataTextMessageButton, "Flex Data Text", eventViewContext.showFlexDataTextMessage.getId ());
+    setupButton (showStreamTextMessageButton, "Stream Text", eventViewContext.showStreamTextMessage.getId ());
+    setupButton (showMidiCiButton, "MIDI-CI", eventViewContext.showMidiCI.getId ());
+    setupButton (showPropertyExchangeButton, "Property Exchange", eventViewContext.showPropertyExchange.getId ());
 
-    // Same for the Data 8 parent and its sub-filters.
-    auto syncSysex8Children = [this] ()
-    {
-        const bool on = eventViewContext.showSysex8;
-        showSysex8PacketsButton.setEnabled (on);
-        showMixedDataButton.setEnabled (on);
-    };
-    eventViewContext.onPropertyChange (eventViewContext.showSysex8.getId (),
-                                       [syncSysex8Children] (const juce::Identifier&) { syncSysex8Children (); });
-    syncSysex8Children ();
+    // cello calls a generic handler only for properties without their own handler on the same wrapper; on this
+    // one, only the group and channel masks have their own, and they don't affect which toggles are enabled.
+    eventViewContext.onPropertyChange ([this] (const juce::Identifier&) { syncEnabled (); });
+    syncEnabled ();
 
-    // Compute height: 2*margin + display-format section + sectionGap + label + gap + 16 filter rows.
-    // Each filter row is buttonH + gap; last row has no trailing gap.
-    constexpr int margin     = 6;
-    constexpr int buttonH    = 20;
-    constexpr int comboH     = 24;
-    constexpr int gap        = 4;
-    constexpr int sectionGap = 8;
-    constexpr int labelH     = 16;
-    constexpr int innerH     = buttonH + gap                     // parsed/raw row
-                               + comboH + gap                    // octave
-                               + comboH + gap                    // format
-                               + comboH                          // precision
-                               + sectionGap + labelH + gap       // section header
-                               + 15 * (buttonH + gap) + buttonH; // 16 filter rows
-    setSize (400, innerH + 2 * margin);
+    setSize (400, layout (false));
+}
+
+void EventListSettingsView::syncEnabled ()
+{
+    const bool packets = eventViewContext.showUmpData;
+    for (auto* btn : { &showUtilityButton, &showSystemCommonRealtimeButton, &showChannelVoiceButton,
+                       &showSysex7Button, &showSysex8Button, &showFlexDataButton, &showStreamDataButton,
+                       &showUndefinedButton })
+        btn->setEnabled (packets);
+
+    const bool channelVoice = packets && eventViewContext.showChannelVoice;
+    for (auto* btn : { &showNoteOnOffButton, &showControlChangeButton, &showProgramChangeButton,
+                       &showChannelPressureButton, &showPitchBendButton, &showPerNoteEventsButton })
+        btn->setEnabled (channelVoice);
+
+    const bool data8 = packets && eventViewContext.showSysex8;
+    showSysex8PacketsButton.setEnabled (data8);
+    showMixedDataButton.setEnabled (data8);
+
+    const bool messages = eventViewContext.showCombinedData;
+    for (auto* btn : { &showSysex7MessageButton, &showSysex8MessageButton, &showMixedDataSetMessageButton,
+                       &showFlexDataTextMessageButton, &showStreamTextMessageButton, &showMidiCiButton })
+        btn->setEnabled (messages);
+    showPropertyExchangeButton.setEnabled (messages && eventViewContext.showMidiCI);
+}
+
+void EventListSettingsView::setupMaskSelector (MaskSelector& selector, const juce::String& name,
+                                               cello::Value<int>& mask)
+{
+    selector.label.setText (name, juce::dontSendNotification);
+    addAndMakeVisible (selector.label);
+
+    auto syncFromMask = [&selector, &mask] ()
+    {
+        const int bits = mask.get ();
+        for (size_t i = 0; i < selector.buttons.size (); ++i)
+            selector.buttons[i].setToggleState (((bits >> i) & 1) != 0, juce::dontSendNotification);
+    };
+
+    for (size_t i = 0; i < selector.buttons.size (); ++i)
+    {
+        auto& button = selector.buttons[i];
+        button.setButtonText (juce::String (static_cast<int> (i) + 1));
+        button.setClickingTogglesState (true);
+        button.setConnectedEdges (juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
+        button.onClick = [&mask, &button, i] ()
+        {
+            const int bit = 1 << i;
+            mask          = button.getToggleState () ? (mask.get () | bit) : (mask.get () & ~bit);
+        };
+        addAndMakeVisible (button);
+    }
+    selector.allButton.onClick  = [&mask] () { mask = 0xFFFF; };
+    selector.noneButton.onClick = [&mask] () { mask = 0; };
+    addAndMakeVisible (selector.allButton);
+    addAndMakeVisible (selector.noneButton);
+
+    syncFromMask ();
+    mask.onPropertyChange ([syncFromMask] (const juce::Identifier&) { syncFromMask (); });
 }
 
 void EventListSettingsView::paint (juce::Graphics& g)
@@ -122,68 +165,128 @@ void EventListSettingsView::paint (juce::Graphics& g)
     g.fillAll (palette.defaultFill.get ());
 }
 
+namespace
+{
+constexpr int margin     = 6;
+constexpr int buttonH    = 20;
+constexpr int comboH     = 24;
+constexpr int gap        = 4;
+constexpr int indent     = 16;
+constexpr int sectionGap = 8;
+} // namespace
+
 void EventListSettingsView::resized ()
 {
-    constexpr int margin     = 6;
-    constexpr int buttonH    = 20;
-    constexpr int comboH     = 24;
-    constexpr int gap        = 4;
-    constexpr int indent     = 16;
-    constexpr int sectionGap = 8;
-    constexpr int labelH     = 16;
+    layout (true);
+}
 
-    auto bounds = getLocalBounds ().reduced (margin);
+int EventListSettingsView::layout (bool apply)
+{
+    auto bounds    = juce::Rectangle<int> { 0, 0, getWidth () > 0 ? getWidth () : 400, 100000 }.reduced (margin);
+    const int top  = bounds.getY ();
+    auto place     = [apply] (juce::Component& c, juce::Rectangle<int> r)
+    {
+        if (apply)
+            c.setBounds (r);
+    };
 
     // Row 1: display mode toggles side by side
     auto buttonRow = bounds.removeFromTop (buttonH);
     bounds.removeFromTop (gap);
     const int halfWidth = (buttonRow.getWidth () - gap) / 2;
-    showParsedDataButton.setBounds (buttonRow.removeFromLeft (halfWidth));
+    place (showParsedDataButton, buttonRow.removeFromLeft (halfWidth));
     buttonRow.removeFromLeft (gap);
-    showRawDataButton.setBounds (buttonRow);
+    place (showRawDataButton, buttonRow);
 
     // Combobox rows
-    octaveTypeComboBox.setBounds (bounds.removeFromTop (comboH));
+    place (octaveTypeComboBox, bounds.removeFromTop (comboH));
     bounds.removeFromTop (gap);
-    valueFormatTypeComboBox.setBounds (bounds.removeFromTop (comboH));
+    place (valueFormatTypeComboBox, bounds.removeFromTop (comboH));
     bounds.removeFromTop (gap);
-    precisionDigitsComboBox.setBounds (bounds.removeFromTop (comboH));
+    place (precisionDigitsComboBox, bounds.removeFromTop (comboH));
 
-    // Section label for message type filters
+    // Filters section
     bounds.removeFromTop (sectionGap);
-    messageFiltersLabel.setBounds (bounds.removeFromTop (labelH));
-    bounds.removeFromTop (gap);
-
-    // Helpers: full-width and indented filter button placement
-    auto placeFull = [&] (juce::Button& btn)
-    {
-        btn.setBounds (bounds.removeFromTop (buttonH));
-        bounds.removeFromTop (gap);
-    };
-    auto placeIndented = [&] (juce::Button& btn)
     {
         auto row = bounds.removeFromTop (buttonH);
-        row.removeFromLeft (indent);
-        btn.setBounds (row);
+        bounds.removeFromTop (gap);
+        place (showAllButton, row.removeFromRight (64));
+        place (messageFiltersLabel, row);
+    }
+
+    auto placeAt = [&] (juce::Button& btn, int level)
+    {
+        auto row = bounds.removeFromTop (buttonH);
+        row.removeFromLeft (indent * level);
+        place (btn, row);
         bounds.removeFromTop (gap);
     };
 
-    placeFull (showUtilityButton);
-    placeFull (showSystemCommonRealtimeButton);
-    placeFull (showChannelVoiceButton);
-    placeIndented (showNoteOnOffButton);
-    placeIndented (showControlChangeButton);
-    placeIndented (showProgramChangeButton);
-    placeIndented (showChannelPressureButton);
-    placeIndented (showPitchBendButton);
-    placeIndented (showPerNoteEventsButton);
-    placeFull (showSysex7Button);
-    placeFull (showSysex8Button);
-    placeIndented (showSysex8PacketsButton);
-    placeIndented (showMixedDataButton);
-    placeFull (showFlexDataButton);
-    placeFull (showStreamDataButton);
-    placeFull (showUndefinedButton); // last row — no trailing gap needed
+    // RX / TX side by side
+    {
+        auto row = bounds.removeFromTop (buttonH);
+        bounds.removeFromTop (gap);
+        const int half = (row.getWidth () - gap) / 2;
+        place (showRxButton, row.removeFromLeft (half));
+        row.removeFromLeft (gap);
+        place (showTxButton, row);
+    }
+
+    // group / channel selectors: a label row with all/none, then 16 toggles in one row
+    auto placeSelector = [&] (MaskSelector& selector)
+    {
+        auto labelRow = bounds.removeFromTop (buttonH);
+        bounds.removeFromTop (gap);
+        constexpr int smallW = 44;
+        place (selector.noneButton, labelRow.removeFromRight (smallW));
+        labelRow.removeFromRight (gap);
+        place (selector.allButton, labelRow.removeFromRight (smallW));
+        place (selector.label, labelRow);
+
+        auto row          = bounds.removeFromTop (buttonH);
+        bounds.removeFromTop (gap);
+        const int count   = static_cast<int> (selector.buttons.size ());
+        const int cellW   = row.getWidth () / count;
+        for (int i = 0; i < count; ++i)
+            place (selector.buttons[static_cast<size_t> (i)],
+                   i == count - 1 ? row : row.removeFromLeft (cellW));
+    };
+    placeSelector (groupSelector);
+    placeSelector (channelSelector);
+
+    // packet records
+    bounds.removeFromTop (sectionGap - gap);
+    placeAt (showPacketsButton, 0);
+    placeAt (showUtilityButton, 1);
+    placeAt (showSystemCommonRealtimeButton, 1);
+    placeAt (showChannelVoiceButton, 1);
+    placeAt (showNoteOnOffButton, 2);
+    placeAt (showControlChangeButton, 2);
+    placeAt (showProgramChangeButton, 2);
+    placeAt (showChannelPressureButton, 2);
+    placeAt (showPitchBendButton, 2);
+    placeAt (showPerNoteEventsButton, 2);
+    placeAt (showSysex7Button, 1);
+    placeAt (showSysex8Button, 1);
+    placeAt (showSysex8PacketsButton, 2);
+    placeAt (showMixedDataButton, 2);
+    placeAt (showFlexDataButton, 1);
+    placeAt (showStreamDataButton, 1);
+    placeAt (showUndefinedButton, 1);
+
+    // message records
+    bounds.removeFromTop (sectionGap - gap);
+    placeAt (showMessagesButton, 0);
+    placeAt (showSysex7MessageButton, 1);
+    placeAt (showSysex8MessageButton, 1);
+    placeAt (showMixedDataSetMessageButton, 1);
+    placeAt (showFlexDataTextMessageButton, 1);
+    placeAt (showStreamTextMessageButton, 1);
+    placeAt (showMidiCiButton, 1);
+    placeAt (showPropertyExchangeButton, 2);
+
+    // the last row's trailing gap stands in for the bottom margin's first pixels
+    return bounds.getY () - top - gap + 2 * margin;
 }
 
 void EventListSettingsView::setupButton (juce::Button& button, const juce::StringRef txt, const juce::Identifier& valId)

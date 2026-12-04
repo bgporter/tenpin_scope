@@ -46,6 +46,9 @@ void _10PinLookAndFeel::updateFromPalette ()
     setColour (juce::ComboBox::textColourId, palette.menuText.get ());
     setColour (juce::ToggleButton::textColourId, palette.menuText.get ());
     setColour (juce::ToggleButton::tickColourId, palette.menuText.get ());
+    // text buttons sit on widgetBackground when off and highlightedFill when on; dark text reads on both.
+    setColour (juce::TextButton::textColourOffId, palette.menuText.get ());
+    setColour (juce::TextButton::textColourOnId, palette.menuText.get ());
 }
 
 void _10PinLookAndFeel::updateFonts ()

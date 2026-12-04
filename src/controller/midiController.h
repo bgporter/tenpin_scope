@@ -82,6 +82,10 @@ private:
     template <typename Fn> bool withEndpoint (int endpointIndex, Fn&& fn);
     /// Rebuilds the filtered view from the whole capture log with the current filter settings.
     void refilter ();
+    /// Refilters on the next tick, so a burst of setting changes (such as "show all") rebuilds the view once.
+    void refilterSoon () { refilterPending = true; }
+    /// Keeps the filter's hidden endpoints in step with this endpoint's hide flag.
+    void watchHide (MidiEndpointProperties& properties, int endpointIndex);
 
 
     AppContext appContext;
@@ -89,6 +93,7 @@ private:
     RuntimeContext runtimeContext;
     MidiProperties midiProperties;
     EventFilter eventFilter;
+    bool refilterPending { false };
     std::shared_ptr<scope::Capture> capture;
     /// Every endpoint times its records on this clock; restarted by a clear. Message thread only.
     CaptureClock clock;
