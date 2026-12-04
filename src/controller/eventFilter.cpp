@@ -25,6 +25,7 @@
 #include "eventFilter.h"
 
 #include "midi/ci/ciMessage.h"
+#include "midi/ci/peMessage.h"
 #include "midi/ump/channelVoice2.h"
 #include "midi/ump/flexData.h"
 #include "midi/ump/sysex8.h"
@@ -77,7 +78,8 @@ void EventFilter::reload ()
     s.showFlexDataTextMessage = context.showFlexDataTextMessage;
     s.showStreamTextMessage   = context.showStreamTextMessage;
     s.showMidiCI              = context.showMidiCI;
-    s.showPropertyExchange    = context.showPropertyExchange;
+    s.showPeChunks            = context.showPeChunks;
+    s.showPeMessages          = context.showPeMessages;
 
     s.showRx      = context.showRx;
     s.showTx      = context.showTx;
@@ -103,7 +105,7 @@ bool EventFilter::isNarrowed () const
                      s.showPerNoteEvents, s.showSysex7, s.showSysex8, s.showSysex8Packets, s.showMixedData,
                      s.showFlexData, s.showStreamData, s.showUndefined, s.showCombinedData, s.showSysex7Message,
                      s.showSysex8Message, s.showMixedDataSetMessage, s.showFlexDataTextMessage,
-                     s.showStreamTextMessage, s.showMidiCI, s.showPropertyExchange, s.showRx, s.showTx })
+                     s.showStreamTextMessage, s.showMidiCI, s.showPeChunks, s.showPeMessages, s.showRx, s.showTx })
     {
         if (!on)
             return true;
@@ -330,6 +332,13 @@ std::optional<int> EventFilter::messageChannel (const scope::Message& message)
                 return deviceId;
             return std::nullopt;
         }
+        case scope::MessageType::propertyExchange:
+        {
+            const auto deviceId = scope::PeMessage { message }.deviceId ();
+            if (deviceId >= 0 && deviceId < 16)
+                return deviceId;
+            return std::nullopt;
+        }
         default:
             return std::nullopt;
     }
@@ -353,8 +362,10 @@ bool EventFilter::filterMessageType (const scope::Message& message) const
             if (!settings.showMidiCI)
                 return false;
             if (isPropertyExchange (scope::CiMessage { message }.ciType ()))
-                return settings.showPropertyExchange;
+                return settings.showPeChunks;
             return true;
+        case scope::MessageType::propertyExchange:
+            return settings.showMidiCI && settings.showPeMessages;
     }
     return true;
 }

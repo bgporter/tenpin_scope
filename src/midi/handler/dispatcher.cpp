@@ -56,6 +56,7 @@ Result MessageHandler::handle (const Message& m)
                 if (result == Result::notHandled)
                     result = onTextMessage (TextMessage (m));
                 break;
+            case MessageType::propertyExchange: result = onPeMessage (PeMessage (m)); break;
             case MessageType::ci:
             default: break;
         }

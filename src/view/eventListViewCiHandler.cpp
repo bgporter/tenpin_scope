@@ -30,6 +30,7 @@
 #include "midi/ci/profile.h"
 #include "midi/ci/propertyExchange.h"
 #include "palette.h"
+#include "view/ciFormat.h"
 #include "view/dispatchContext.h"
 #include "view/eventNameUtils.h"
 #include "view/eventView.h"
@@ -38,24 +39,6 @@ using namespace scope;
 
 namespace
 {
-juce::String formatMuid (int muid, ValueFormatType fmt)
-{
-    if (muid == ciBroadcastMuid)
-        return "broadcast";
-    return formatValue (static_cast<uint32_t> (muid), 28, fmt);
-}
-
-juce::String formatDeviceId (int deviceId)
-{
-    if (deviceId == CiDeviceId::functionBlock)
-        return "function block";
-    if (deviceId == CiDeviceId::group)
-        return "group";
-    if (deviceId >= 0 && deviceId <= 0x0F)
-        return "ch " + juce::String (deviceId + 1);
-    return juce::String::toHexString (deviceId);
-}
-
 juce::String formatManufacturerId (int byte0, int byte1, int byte2)
 {
     if (byte0 != 0)

@@ -80,6 +80,8 @@ std::optional<std::vector<scope::Packet>> split (const scope::Message& message)
             const TextMessage text { message };
             return toPackets (makeStreamTextPackets (text.status (), text.functionBlockNumber (), text.text ()));
         }
+
+        case MessageType::propertyExchange: break; // sent in chunks by send (const PeMessage&, int)
     }
     return std::nullopt;
 }
@@ -112,7 +114,50 @@ bool SendPath::send (std::span<const scope::Packet> packets)
     return sendAndRecord (packets, nullptr);
 }
 
-bool SendPath::sendAndRecord (std::span<const scope::Packet> packets, const scope::Message* message)
+bool SendPath::send (const scope::PeMessage& message, int maxChunkBytes)
+{
+    jassert (!message.incomplete);
+    if (message.incomplete || message.type != scope::MessageType::propertyExchange)
+        return false;
+
+    const MidiGroup group { message.group + 1 };
+    const auto chunks = scope::splitPeChunks (message, maxChunkBytes);
+    std::vector<std::vector<scope::Packet>> chunkPackets;
+    std::vector<scope::Packet> all;
+    for (const auto& chunk : chunks)
+    {
+        const auto typed = scope::makeSysex7Packets (group, chunk);
+        auto& packets    = chunkPackets.emplace_back (typed.begin (), typed.end ());
+        all.insert (all.end (), packets.begin (), packets.end ());
+    }
+
+    const auto outcome = output (all);
+    if (!outcome.recordAt)
+        return outcome.sent;
+    const auto time = *outcome.recordAt;
+
+    // the recorded PE message says how many chunks it went out in
+    const auto payload = scope::PeMessage::makePayload (message.headerData (), message.propertyData (),
+                                                        static_cast<int> (chunks.size ()));
+    scope::PeMessage whole { message.group, message.address (), payload };
+    whole.timestamp     = time;
+    whole.endpointIndex = endpointIndex;
+
+    std::vector<std::vector<scope::Packet>> stamped;
+    stamped.reserve (chunks.size ()); // parts view these vectors, so they must not move
+    std::vector<scope::Ingest::SentPart> parts;
+    for (size_t i = 0; i < chunks.size (); ++i)
+    {
+        scope::Message ci { scope::MessageType::ci, message.group, chunks[i] };
+        ci.timestamp     = time;
+        ci.endpointIndex = endpointIndex;
+        parts.push_back ({ ci, stamped.emplace_back (stamp (chunkPackets[i], time)) });
+    }
+    ingest.transmit (whole, parts);
+    return true;
+}
+
+SendPath::Outcome SendPath::output (std::span<const scope::Packet> packets)
 {
     jassert (juce::MessageManager::getInstance ()->isThisTheMessageThread ());
 
@@ -129,20 +174,33 @@ bool SendPath::sendAndRecord (std::span<const scope::Packet> packets, const scop
             {"endpoint",                                      endpointIndex},
             { "packets",                         (int) packets.size ()}
         });
-        return false;
+        return {};
     }
 
     if (hooks.isPaused && hooks.isPaused ())
-        return true;
+        return { true, std::nullopt };
+    return { true, clock.elapsed (now) };
+}
 
-    const auto time = clock.elapsed (now);
+std::vector<scope::Packet> SendPath::stamp (std::span<const scope::Packet> packets, double time) const
+{
     std::vector<scope::Packet> records (packets.begin (), packets.end ());
     for (auto& p : records)
     {
         p.timestamp     = time;
         p.endpointIndex = endpointIndex;
     }
+    return records;
+}
 
+bool SendPath::sendAndRecord (std::span<const scope::Packet> packets, const scope::Message* message)
+{
+    const auto outcome = output (packets);
+    if (!outcome.recordAt)
+        return outcome.sent;
+
+    const auto time    = *outcome.recordAt;
+    const auto records = stamp (packets, time);
     if (message != nullptr)
     {
         scope::Message m { *message };
@@ -160,5 +218,6 @@ bool SendPath::sendAndRecord (std::span<const scope::Packet> packets, const scop
 
 #if RUN_UNIT_TESTS
 #include "midi/ci/management.h"
+#include "midi/ci/propertyExchange.h"
 #include "test/test_SendPath.inl"
 #endif

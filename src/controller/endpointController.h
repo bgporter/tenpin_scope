@@ -74,6 +74,8 @@ public:
     bool send (const scope::Message& message) { return sendPath.send (message); }
     /// Sends packets unchanged and records them as TX packets. Message thread only.
     bool send (std::span<const scope::Packet> packets) { return sendPath.send (packets); }
+    /// Sends a Property Exchange message in chunks; see SendPath::send. Message thread only.
+    bool send (const scope::PeMessage& message, int maxChunkBytes) { return sendPath.send (message, maxChunkBytes); }
 
     /// Records the packets queued since the last call. Message thread only.
     void processPackets ();

@@ -44,6 +44,8 @@ enum class MessageType : uint8_t
     flexDataText,
     streamText,
     ci,
+    /// A Property Exchange message joined from its MIDI-CI chunks (see PeMessage).
+    propertyExchange,
 };
 
 /**

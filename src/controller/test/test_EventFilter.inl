@@ -210,20 +210,40 @@ public:
                   expect (!shows (strm));
               });
 
-        test ("MIDI-CI - property exchange nests under CI",
+        test ("MIDI-CI - PE chunks and PE messages nest under CI, each with its own toggle",
               [&] ()
               {
                   const auto discovery = ciMessage (scope::CiType::discoveryInquiry);
-                  const auto pe        = ciMessage (scope::CiType::peGetPropertyDataInquiry);
+                  const auto chunk     = ciMessage (scope::CiType::peGetPropertyDataInquiry);
+                  const auto payload   = scope::PeMessage::make ("{}", "");
+                  const scope::PeMessage joined { 0, {}, payload };
 
-                  evc->showPropertyExchange = false;
+                  evc->showPeChunks = false;
                   expect (shows (discovery));
-                  expect (!shows (pe));
+                  expect (!shows (chunk));
+                  expect (shows (joined));
 
-                  evc->showPropertyExchange = true;
-                  evc->showMidiCI           = false;
+                  evc->showPeChunks   = true;
+                  evc->showPeMessages = false;
+                  expect (shows (chunk));
+                  expect (!shows (joined));
+
+                  evc->showPeMessages = true;
+                  evc->showMidiCI     = false;
                   expect (!shows (discovery));
-                  expect (!shows (pe));
+                  expect (!shows (chunk));
+                  expect (!shows (joined));
+              });
+
+        test ("MIDI-CI - a PE message's device ID counts as its channel",
+              [&] ()
+              {
+                  const auto payload = scope::PeMessage::make ("{}", "");
+                  const scope::PeMessage channel3 { 0, { scope::CiType::peNotify, 2, 2, 1, 2, 0 }, payload };
+                  const scope::PeMessage block { 0, { scope::CiType::peNotify, 2, 0x7F, 1, 2, 0 }, payload };
+                  evc->channelMask = 0xFFFF & ~(1 << 2);
+                  expect (!shows (channel3));
+                  expect (shows (block));
               });
 
         // ---- direction and endpoints -----------------------------------------------------------------------
@@ -333,10 +353,10 @@ public:
                   filter->reload ();
                   expect (!filter->isNarrowed ());
 
-                  evc->showPropertyExchange = false;
+                  evc->showPeMessages = false;
                   filter->reload ();
                   expect (filter->isNarrowed ());
-                  evc->showPropertyExchange = true;
+                  evc->showPeMessages = true;
 
                   evc->channelMask = 0xFFFE;
                   filter->reload ();
@@ -358,7 +378,8 @@ public:
                   evc->showUmpData          = false;
                   evc->showNoteOnOff        = false;
                   evc->showMixedData        = false;
-                  evc->showPropertyExchange = false;
+                  evc->showPeChunks         = false;
+                  evc->showPeMessages       = false;
                   evc->showStreamTextMessage = false;
                   evc->showRx               = false;
                   evc->groupMask            = 0x0002;

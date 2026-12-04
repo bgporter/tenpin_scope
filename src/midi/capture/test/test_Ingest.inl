@@ -102,6 +102,59 @@ public:
                   expectEquals (log.packet (3).endpointIndex, 3);
               });
 
+        test ("the chunks of a PE message are joined after the CI message of the last chunk",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const auto c1 = CiPeGetPropertyDataReply::make (2, 0x100, 0x200, 1, "{}", 2, 1, "ab");
+                  const auto c2 = CiPeGetPropertyDataReply::make (2, 0x100, 0x200, 1, "", 2, 2, "cd");
+                  for (const auto& p : packetsFor (c1, 1))
+                      ingest.receive (p);
+                  expect (kinds (log).ends_with ("pm")); // chunk 1: its packets, then its CI message
+                  for (const auto& p : packetsFor (c2, 1))
+                      ingest.receive (p);
+                  expect (kinds (log).ends_with ("pmm")); // chunk 2's CI message, then the PE message
+                  const PeMessage pe { log.message (log.endSequence () - 1) };
+                  expect (pe.type == MessageType::propertyExchange);
+                  expect (log.message (log.endSequence () - 2).type == MessageType::ci);
+                  const auto data = pe.propertyData ();
+                  expect (std::string (data.begin (), data.end ()) == "abcd");
+                  expectEquals ((int) pe.firstPacket, 1);
+                  expectEquals ((int) pe.endpointIndex, 1);
+                  expectEquals ((int) ingest.counts (1).received, (int) log.size ());
+              });
+
+        test ("a sent message in parts is recorded first, then each part and its packets",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const std::vector<uint8_t> a { 1, 2, 3, 4, 5, 6, 7, 8 };
+                  const std::vector<uint8_t> b { 9 };
+                  const auto pa = packetsFor (a, 0);
+                  const auto pb = packetsFor (b, 0);
+                  auto onEndpoint0 = [] (scope::Message m)
+                  {
+                      m.endpointIndex = 0;
+                      return m;
+                  };
+                  const std::vector<Ingest::SentPart> parts {
+                      { onEndpoint0 ({ MessageType::ci, 0, a }), pa },
+                      { onEndpoint0 ({ MessageType::ci, 0, b }), pb },
+                  };
+                  const std::vector<uint8_t> whole { 0 };
+                  ingest.transmit (onEndpoint0 ({ MessageType::propertyExchange, 0, whole }), parts);
+                  expect (kinds (log) == "mmppmp");
+                  const auto m = log.message (1);
+                  expect (m.direction == Direction::tx);
+                  expectEquals ((int) m.firstPacket, 3);
+                  expectEquals ((int) m.packetCount, 4);
+                  expectEquals ((int) log.message (2).firstPacket, 3);
+                  expectEquals ((int) log.message (5).firstPacket, 6);
+                  expectEquals ((int) ingest.counts (0).transmitted, 6);
+              });
+
         test ("a raw send is recorded as packets only",
               [&] ()
               {
