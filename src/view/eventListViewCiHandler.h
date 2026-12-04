@@ -25,15 +25,19 @@
 #pragma once
 
 #include "midi/handler/ciHandler.h"
-#include "model/appContext.h"
-#include "model/persistentContext.h"
+#include "view/eventNameUtils.h"
 
-class EventView;
+namespace scope
+{
+struct Capture;
+}
+class RowBuilder;
+struct RenderSettings;
 
 class EventListViewCiHandler : public scope::CiHandler
 {
 public:
-    EventListViewCiHandler (AppContext& theAppContext);
+    explicit EventListViewCiHandler (const scope::Capture& theCapture);
     ~EventListViewCiHandler () override;
 
     using scope::CiHandler::handle;
@@ -41,7 +45,6 @@ public:
 
 private:
     Handler::Result preDispatch  (const scope::CiMessage& e) override;
-    Handler::Result postDispatch (const scope::CiMessage& e, Handler::Result pendingResult) override;
 
     Handler::Result onCiPeCapabilitiesInquiry    (const scope::CiPeCapabilitiesInquiry& m) override;
     Handler::Result onCiPeCapabilitiesReply      (const scope::CiPeCapabilitiesReply& m) override;
@@ -78,8 +81,8 @@ private:
 
     ValueFormatType valueFormat () const;
 
-    AppContext appContext;
-    PersistentContext pc;
-    EventView* eventView  { nullptr };
-    int        currentWidth { 0 };
+    const scope::Capture& capture;
+    // Set only while handle () runs.
+    RowBuilder* row { nullptr };
+    const RenderSettings* settings { nullptr };
 };

@@ -29,11 +29,11 @@
 #include "midi/ci/processInquiry.h"
 #include "midi/ci/profile.h"
 #include "midi/ci/propertyExchange.h"
-#include "palette.h"
+#include "midi/capture/capture.h"
 #include "view/ciFormat.h"
-#include "view/dispatchContext.h"
+#include "view/recordRenderer.h"
 #include "view/eventNameUtils.h"
-#include "view/eventView.h"
+#include "view/row.h"
 
 using namespace scope;
 
@@ -74,7 +74,7 @@ juce::String formatCiCategories (int bitmap)
 
 // Adds the fields shared by both Discovery Inquiry and Discovery Reply.
 // Works with any struct that has the discovery field members.
-template <typename T> void addDiscoveryCommonFields (EventView* view, const T& m, ValueFormatType fmt)
+template <typename T> void addDiscoveryCommonFields (RowBuilder* view, const T& m, ValueFormatType fmt)
 {
     view->addValue ("device ID", formatDeviceId (m.deviceId ()));
     view->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
@@ -97,7 +97,7 @@ template <typename T> void addDiscoveryCommonFields (EventView* view, const T& m
     view->addValue ("maximum size", formatValue (static_cast<uint32_t> (m.maxSysexSize ()), 28, fmt));
 }
 
-template <typename T> void addExtraData (EventView* view, const T& m)
+template <typename T> void addExtraData (RowBuilder* view, const T& m)
 {
     if (auto extra = m.extraData (); !extra.empty ())
     {
@@ -108,7 +108,7 @@ template <typename T> void addExtraData (EventView* view, const T& m)
 }
 
 template <typename T>
-void displayAckNak (EventView* view, const juce::String& title, const T& m, ValueFormatType fmt)
+void displayAckNak (RowBuilder* view, const juce::String& title, const T& m, ValueFormatType fmt)
 {
     view->setEvent (title);
     view->addValue ("device ID", formatDeviceId (m.deviceId ()));
@@ -171,7 +171,7 @@ juce::String formatDataControl (int value)
 }
 
 /// One row per MIDI Message Report bitmap; the reserved byte only when it is non-zero.
-void addPiBitmaps (EventView* view, const CiPiMessageBitmaps& b)
+void addPiBitmaps (RowBuilder* view, const CiPiMessageBitmaps& b)
 {
     view->addLine ();
     view->addValue ("system", formatBitmap (b.system,
@@ -205,7 +205,7 @@ void addPiBitmaps (EventView* view, const CiPiMessageBitmaps& b)
 }
 
 /// The rows every CI message starts with: device ID, group, and both MUIDs.
-void addCiHeader (EventView* view, const CiMessage& m, ValueFormatType fmt)
+void addCiHeader (RowBuilder* view, const CiMessage& m, ValueFormatType fmt)
 {
     view->addValue ("device ID", formatDeviceId (m.deviceId ()));
     view->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
@@ -219,67 +219,56 @@ void addCiHeader (EventView* view, const CiMessage& m, ValueFormatType fmt)
 
 // ============================================================================
 
-EventListViewCiHandler::EventListViewCiHandler (AppContext& theAppContext)
-: appContext { theAppContext }
-, pc { theAppContext }
+EventListViewCiHandler::EventListViewCiHandler (const scope::Capture& theCapture)
+: capture { theCapture }
 {
 }
 
-EventListViewCiHandler::~EventListViewCiHandler () {}
+EventListViewCiHandler::~EventListViewCiHandler () = default;
 
 Handler::Result EventListViewCiHandler::handle (const scope::Message& e, void* ctx)
 {
-    if (ctx)
-    {
-        auto* dispCtx = static_cast<DispatchContext*> (ctx);
-        eventView     = dispCtx->view;
-        currentWidth  = dispCtx->width;
-    }
+    if (ctx == nullptr)
+        return Handler::Result::notHandled;
 
-    if (eventView)
-    {
-        Palette pal { pc };
-        eventView->setColors (static_cast<juce::Colour> (pal.umpBackground.get ()).brighter (0.1f),
-                              pal.midiCiLabel.get (), pal.midiCiValue.get (), pal.outline.get ());
-    }
+    auto* target = static_cast<RecordRenderer::Target*> (ctx);
+    row          = &target->row;
+    settings     = &target->settings;
+    row->setStyle (RowStyle::midiCi, true);
 
-    return scope::CiHandler::handle (e);
+    const auto result = scope::CiHandler::handle (e);
+
+    row      = nullptr;
+    settings = nullptr;
+    return result;
 }
 
 ValueFormatType EventListViewCiHandler::valueFormat () const
 {
-    const auto fmt = pc.eventViewContext.valueFormatType.get ();
+    const auto fmt = settings->valueFormatType;
     return (fmt == ValueFormatType::Decimal) ? ValueFormatType::Decimal : ValueFormatType::Hex;
 }
 
 Handler::Result EventListViewCiHandler::preDispatch (const scope::CiMessage& e)
 {
-    if (!eventView)
-        return Handler::Result::notHandled;
-    eventView->setTime (formatTime (e.timestamp));
-    eventView->setEndpoint (formatEndpoint (*appContext.capture, e));
+    row->setTime (formatTime (e.timestamp));
+    row->setEndpoint (formatEndpoint (capture, e));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewCiHandler::postDispatch (const scope::CiMessage& /*e*/, Handler::Result pendingResult)
-{
-    if (pendingResult == Handler::Result::ok)
-        eventView->sizeToWidth (currentWidth);
-    return pendingResult;
-}
 
 Handler::Result EventListViewCiHandler::onCiEndpointInquiry (const scope::CiEndpointInquiry& m)
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Endpoint Inquiry");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("status", formatValue (static_cast<uint32_t> (m.status ()), 8, fmt));
+    row->setEvent ("CI Endpoint Inquiry");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("status", formatValue (static_cast<uint32_t> (m.status ()), 8, fmt));
     return Handler::Result::ok;
 }
 
@@ -287,15 +276,15 @@ Handler::Result EventListViewCiHandler::onCiEndpointReply (const scope::CiEndpoi
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Endpoint Reply");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("status", formatValue (static_cast<uint32_t> (m.status ()), 8, fmt));
-    eventView->addValue ("prod ID", static_cast<juce::String> (juce::String (m.productInstanceId ())));
+    row->setEvent ("CI Endpoint Reply");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("status", formatValue (static_cast<uint32_t> (m.status ()), 8, fmt));
+    row->addValue ("prod ID", static_cast<juce::String> (juce::String (m.productInstanceId ())));
     return Handler::Result::ok;
 }
 
@@ -303,24 +292,24 @@ Handler::Result EventListViewCiHandler::onCiInvalidateMuid (const scope::CiInval
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Invalidate MUID");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("target MUID", formatMuid (m.targetMuid (), fmt));
+    row->setEvent ("CI Invalidate MUID");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("target MUID", formatMuid (m.targetMuid (), fmt));
     return Handler::Result::ok;
 }
 
 Handler::Result EventListViewCiHandler::onCiNak (const scope::CiNak& m)
 {
-    displayAckNak (eventView, "CI NAK", m, valueFormat ());
+    displayAckNak (row, "CI NAK", m, valueFormat ());
     return Handler::Result::ok;
 }
 
 Handler::Result EventListViewCiHandler::onCiAck (const scope::CiAck& m)
 {
-    displayAckNak (eventView, "CI ACK", m, valueFormat ());
+    displayAckNak (row, "CI ACK", m, valueFormat ());
     return Handler::Result::ok;
 }
 
@@ -328,18 +317,18 @@ Handler::Result EventListViewCiHandler::onCiPeCapabilitiesInquiry (const scope::
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI PE Capabilities Inquiry");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("simultaneous requests", juce::String (m.simultaneousRequests ()));
+    row->setEvent ("CI PE Capabilities Inquiry");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("simultaneous requests", juce::String (m.simultaneousRequests ()));
     if (m.messageFormat () >= 2)
     {
-        eventView->addValue ("PE major version", juce::String (m.majorVersion ()));
-        eventView->addValue ("PE minor version", juce::String (m.minorVersion ()));
+        row->addValue ("PE major version", juce::String (m.majorVersion ()));
+        row->addValue ("PE minor version", juce::String (m.minorVersion ()));
     }
     return Handler::Result::ok;
 }
@@ -348,18 +337,18 @@ Handler::Result EventListViewCiHandler::onCiPeCapabilitiesReply (const scope::Ci
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI PE Capabilities Reply");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("simultaneous requests", juce::String (m.simultaneousRequests ()));
+    row->setEvent ("CI PE Capabilities Reply");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("simultaneous requests", juce::String (m.simultaneousRequests ()));
     if (m.messageFormat () >= 2)
     {
-        eventView->addValue ("PE major version", juce::String (m.majorVersion ()));
-        eventView->addValue ("PE minor version", juce::String (m.minorVersion ()));
+        row->addValue ("PE major version", juce::String (m.majorVersion ()));
+        row->addValue ("PE minor version", juce::String (m.minorVersion ()));
     }
     return Handler::Result::ok;
 }
@@ -368,19 +357,19 @@ Handler::Result EventListViewCiHandler::onCiPeGetPropertyDataInquiry (const scop
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI PE Get Property Data");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID",   formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID",   formatMuid (m.destMuid (), fmt));
-    eventView->addValue ("request ID", formatValue (static_cast<uint32_t> (m.requestId ()), 8, fmt));
-    eventView->addLine ();
+    row->setEvent ("CI PE Get Property Data");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID",   formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID",   formatMuid (m.destMuid (), fmt));
+    row->addValue ("request ID", formatValue (static_cast<uint32_t> (m.requestId ()), 8, fmt));
+    row->addLine ();
     if (auto hdr { m.headerData () }; !hdr.empty ())
-        eventView->addValue ("header", juce::String::fromUTF8 (
-            reinterpret_cast<const char*> (hdr.data ()), static_cast<int> (hdr.size ())));
+        row->addValue ("header", juce::String::fromUTF8 (
+      reinterpret_cast<const char*> (hdr.data ()), static_cast<int> (hdr.size ())));
     else
-        eventView->addValue ("header", "(empty)");
+        row->addValue ("header", "(empty)");
     return Handler::Result::ok;
 }
 
@@ -388,33 +377,33 @@ Handler::Result EventListViewCiHandler::onCiPeGetPropertyDataReply (const scope:
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI PE Get Property Data Reply");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID",   formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID",   formatMuid (m.destMuid (), fmt));
-    eventView->addValue ("request ID", formatValue (static_cast<uint32_t> (m.requestId ()), 8, fmt));
-    eventView->addLine ();
+    row->setEvent ("CI PE Get Property Data Reply");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID",   formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID",   formatMuid (m.destMuid (), fmt));
+    row->addValue ("request ID", formatValue (static_cast<uint32_t> (m.requestId ()), 8, fmt));
+    row->addLine ();
     if (auto hdr { m.headerData () }; !hdr.empty ())
-        eventView->addValue ("header", juce::String::fromUTF8 (
-            reinterpret_cast<const char*> (hdr.data ()), static_cast<int> (hdr.size ())));
+        row->addValue ("header", juce::String::fromUTF8 (
+      reinterpret_cast<const char*> (hdr.data ()), static_cast<int> (hdr.size ())));
     else
-        eventView->addValue ("header", "(empty)");
-    eventView->addLine ();
+        row->addValue ("header", "(empty)");
+    row->addLine ();
     const int nc = m.numberOfChunks ();
-    eventView->addValue ("chunk", juce::String (m.chunkNumber ()) + " of "
-                                  + (nc == 0 ? "?" : juce::String (nc)));
+    row->addValue ("chunk", juce::String (m.chunkNumber ()) + " of "
+                            + (nc == 0 ? "?" : juce::String (nc)));
     if (auto prop { m.propertyData () }; !prop.empty ())
     {
-        eventView->addValue ("data", juce::String (static_cast<int> (prop.size ())) + " bytes");
-        eventView->addLine ();
-        eventView->addValue ("  value", juce::String::fromUTF8 (
-            reinterpret_cast<const char*> (prop.data ()), static_cast<int> (prop.size ())));
+        row->addValue ("data", juce::String (static_cast<int> (prop.size ())) + " bytes");
+        row->addLine ();
+        row->addValue ("  value", juce::String::fromUTF8 (
+      reinterpret_cast<const char*> (prop.data ()), static_cast<int> (prop.size ())));
     }
     else
     {
-        eventView->addValue ("data", "(empty)");
+        row->addValue ("data", "(empty)");
     }
     return Handler::Result::ok;
 }
@@ -423,33 +412,33 @@ Handler::Result EventListViewCiHandler::onCiPeSetPropertyDataInquiry (const scop
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI PE Set Property Data");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID",   formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID",   formatMuid (m.destMuid (), fmt));
-    eventView->addValue ("request ID", formatValue (static_cast<uint32_t> (m.requestId ()), 8, fmt));
-    eventView->addLine ();
+    row->setEvent ("CI PE Set Property Data");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID",   formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID",   formatMuid (m.destMuid (), fmt));
+    row->addValue ("request ID", formatValue (static_cast<uint32_t> (m.requestId ()), 8, fmt));
+    row->addLine ();
     if (auto hdr { m.headerData () }; !hdr.empty ())
-        eventView->addValue ("header", juce::String::fromUTF8 (
-            reinterpret_cast<const char*> (hdr.data ()), static_cast<int> (hdr.size ())));
+        row->addValue ("header", juce::String::fromUTF8 (
+      reinterpret_cast<const char*> (hdr.data ()), static_cast<int> (hdr.size ())));
     else
-        eventView->addValue ("header", "(empty)");
-    eventView->addLine ();
+        row->addValue ("header", "(empty)");
+    row->addLine ();
     const int nc = m.numberOfChunks ();
-    eventView->addValue ("chunk", juce::String (m.chunkNumber ()) + " of "
-                                  + (nc == 0 ? "?" : juce::String (nc)));
+    row->addValue ("chunk", juce::String (m.chunkNumber ()) + " of "
+                            + (nc == 0 ? "?" : juce::String (nc)));
     if (auto prop { m.propertyData () }; !prop.empty ())
     {
-        eventView->addValue ("data", juce::String (static_cast<int> (prop.size ())) + " bytes");
-        eventView->addLine ();
-        eventView->addValue ("  value", juce::String::fromUTF8 (
-            reinterpret_cast<const char*> (prop.data ()), static_cast<int> (prop.size ())));
+        row->addValue ("data", juce::String (static_cast<int> (prop.size ())) + " bytes");
+        row->addLine ();
+        row->addValue ("  value", juce::String::fromUTF8 (
+      reinterpret_cast<const char*> (prop.data ()), static_cast<int> (prop.size ())));
     }
     else
     {
-        eventView->addValue ("data", "(empty)");
+        row->addValue ("data", "(empty)");
     }
     return Handler::Result::ok;
 }
@@ -458,54 +447,54 @@ Handler::Result EventListViewCiHandler::onCiPeSetPropertyDataReply (const scope:
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI PE Set Property Data Reply");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID",   formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID",   formatMuid (m.destMuid (), fmt));
-    eventView->addValue ("request ID", formatValue (static_cast<uint32_t> (m.requestId ()), 8, fmt));
-    eventView->addLine ();
+    row->setEvent ("CI PE Set Property Data Reply");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID",   formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID",   formatMuid (m.destMuid (), fmt));
+    row->addValue ("request ID", formatValue (static_cast<uint32_t> (m.requestId ()), 8, fmt));
+    row->addLine ();
     if (auto hdr { m.headerData () }; !hdr.empty ())
-        eventView->addValue ("header", juce::String::fromUTF8 (
-            reinterpret_cast<const char*> (hdr.data ()), static_cast<int> (hdr.size ())));
+        row->addValue ("header", juce::String::fromUTF8 (
+      reinterpret_cast<const char*> (hdr.data ()), static_cast<int> (hdr.size ())));
     else
-        eventView->addValue ("header", "(empty)");
+        row->addValue ("header", "(empty)");
     return Handler::Result::ok;
 }
 
-static Handler::Result displayPeSubscription (EventView* eventView, const juce::String& eventName,
+static Handler::Result displayPeSubscription (RowBuilder* row, const juce::String& eventName,
                                               int deviceId, int userGroup,
                                               int sourceMuid, int destMuid, int reqId,
                                               std::span<const uint8_t> headerData, int numChunks, int chunkNum,
                                               std::span<const uint8_t> propData, ValueFormatType fmt)
 {
-    eventView->setEvent (eventName);
-    eventView->addValue ("device ID", formatDeviceId (deviceId));
-    eventView->addValue ("grp", juce::String (userGroup));
-    eventView->addLine ();
-    eventView->addValue ("src MUID",   formatMuid (sourceMuid, fmt));
-    eventView->addValue ("dst MUID",   formatMuid (destMuid, fmt));
-    eventView->addValue ("request ID", formatValue (static_cast<uint32_t> (reqId), 8, fmt));
-    eventView->addLine ();
+    row->setEvent (eventName);
+    row->addValue ("device ID", formatDeviceId (deviceId));
+    row->addValue ("grp", juce::String (userGroup));
+    row->addLine ();
+    row->addValue ("src MUID",   formatMuid (sourceMuid, fmt));
+    row->addValue ("dst MUID",   formatMuid (destMuid, fmt));
+    row->addValue ("request ID", formatValue (static_cast<uint32_t> (reqId), 8, fmt));
+    row->addLine ();
     if (auto hdr { headerData }; !hdr.empty ())
-        eventView->addValue ("header", juce::String::fromUTF8 (
-            reinterpret_cast<const char*> (hdr.data ()), static_cast<int> (hdr.size ())));
+        row->addValue ("header", juce::String::fromUTF8 (
+      reinterpret_cast<const char*> (hdr.data ()), static_cast<int> (hdr.size ())));
     else
-        eventView->addValue ("header", "(empty)");
-    eventView->addLine ();
-    eventView->addValue ("chunk", juce::String (chunkNum) + " of "
-                                  + (numChunks == 0 ? "?" : juce::String (numChunks)));
+        row->addValue ("header", "(empty)");
+    row->addLine ();
+    row->addValue ("chunk", juce::String (chunkNum) + " of "
+                            + (numChunks == 0 ? "?" : juce::String (numChunks)));
     if (auto prop { propData }; !prop.empty ())
     {
-        eventView->addValue ("data", juce::String (static_cast<int> (prop.size ())) + " bytes");
-        eventView->addLine ();
-        eventView->addValue ("  value", juce::String::fromUTF8 (
-            reinterpret_cast<const char*> (prop.data ()), static_cast<int> (prop.size ())));
+        row->addValue ("data", juce::String (static_cast<int> (prop.size ())) + " bytes");
+        row->addLine ();
+        row->addValue ("  value", juce::String::fromUTF8 (
+      reinterpret_cast<const char*> (prop.data ()), static_cast<int> (prop.size ())));
     }
     else
     {
-        eventView->addValue ("data", "(empty)");
+        row->addValue ("data", "(empty)");
     }
     return Handler::Result::ok;
 }
@@ -513,7 +502,7 @@ static Handler::Result displayPeSubscription (EventView* eventView, const juce::
 Handler::Result EventListViewCiHandler::onCiPeSubscriptionInquiry (const scope::CiPeSubscriptionInquiry& m)
 {
     const auto fmt = valueFormat ();
-    return displayPeSubscription (eventView, "CI PE Subscription",
+    return displayPeSubscription (row, "CI PE Subscription",
                                   m.deviceId (), static_cast<int> (m.userGroup ()),
                                   m.sourceMuid (), m.destMuid (), m.requestId (),
                                   m.headerData (), m.numberOfChunks (),
@@ -523,7 +512,7 @@ Handler::Result EventListViewCiHandler::onCiPeSubscriptionInquiry (const scope::
 Handler::Result EventListViewCiHandler::onCiPeSubscriptionReply (const scope::CiPeSubscriptionReply& m)
 {
     const auto fmt = valueFormat ();
-    return displayPeSubscription (eventView, "CI PE Subscription Reply",
+    return displayPeSubscription (row, "CI PE Subscription Reply",
                                   m.deviceId (), static_cast<int> (m.userGroup ()),
                                   m.sourceMuid (), m.destMuid (), m.requestId (),
                                   m.headerData (), m.numberOfChunks (),
@@ -535,7 +524,7 @@ Handler::Result EventListViewCiHandler::onCiPeNotify (const scope::CiPeNotify& m
     // Notify (0x3F) is deprecated in MIDI-CI v1.1; ACK/NAK should be used instead.
     // Displayed for backward compatibility with legacy devices.
     const auto fmt = valueFormat ();
-    return displayPeSubscription (eventView, "CI PE Notify (deprecated)",
+    return displayPeSubscription (row, "CI PE Notify (deprecated)",
                                   m.deviceId (), static_cast<int> (m.userGroup ()),
                                   m.sourceMuid (), m.destMuid (), m.requestId (),
                                   m.headerData (), m.numberOfChunks (),
@@ -544,42 +533,42 @@ Handler::Result EventListViewCiHandler::onCiPeNotify (const scope::CiPeNotify& m
 
 Handler::Result EventListViewCiHandler::onCiPiCapabilitiesInquiry (const scope::CiPiCapabilitiesInquiry& m)
 {
-    eventView->setEvent ("CI PI Capabilities Inquiry");
-    addCiHeader (eventView, m, valueFormat ());
+    row->setEvent ("CI PI Capabilities Inquiry");
+    addCiHeader (row, m, valueFormat ());
     return Handler::Result::ok;
 }
 
 Handler::Result EventListViewCiHandler::onCiPiCapabilitiesReply (const scope::CiPiCapabilitiesReply& m)
 {
-    eventView->setEvent ("CI PI Capabilities Reply");
-    addCiHeader (eventView, m, valueFormat ());
-    eventView->addLine ();
-    eventView->addValue ("features", formatPiFeatures (m.features ()));
+    row->setEvent ("CI PI Capabilities Reply");
+    addCiHeader (row, m, valueFormat ());
+    row->addLine ();
+    row->addValue ("features", formatPiFeatures (m.features ()));
     return Handler::Result::ok;
 }
 
 Handler::Result EventListViewCiHandler::onCiPiMessageReportInquiry (const scope::CiPiMessageReportInquiry& m)
 {
-    eventView->setEvent ("CI PI Message Report Inquiry");
-    addCiHeader (eventView, m, valueFormat ());
-    eventView->addLine ();
-    eventView->addValue ("data control", formatDataControl (m.dataControl ()));
-    addPiBitmaps (eventView, m.bitmaps ());
+    row->setEvent ("CI PI Message Report Inquiry");
+    addCiHeader (row, m, valueFormat ());
+    row->addLine ();
+    row->addValue ("data control", formatDataControl (m.dataControl ()));
+    addPiBitmaps (row, m.bitmaps ());
     return Handler::Result::ok;
 }
 
 Handler::Result EventListViewCiHandler::onCiPiMessageReportReply (const scope::CiPiMessageReportReply& m)
 {
-    eventView->setEvent ("CI PI Message Report Reply");
-    addCiHeader (eventView, m, valueFormat ());
-    addPiBitmaps (eventView, m.bitmaps ());
+    row->setEvent ("CI PI Message Report Reply");
+    addCiHeader (row, m, valueFormat ());
+    addPiBitmaps (row, m.bitmaps ());
     return Handler::Result::ok;
 }
 
 Handler::Result EventListViewCiHandler::onCiPiMessageReportEnd (const scope::CiPiMessageReportEnd& m)
 {
-    eventView->setEvent ("CI PI Message Report End");
-    addCiHeader (eventView, m, valueFormat ());
+    row->setEvent ("CI PI Message Report End");
+    addCiHeader (row, m, valueFormat ());
     return Handler::Result::ok;
 }
 
@@ -587,12 +576,12 @@ Handler::Result EventListViewCiHandler::onCiProfileInquiry (const scope::CiProfi
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Profile Inquiry");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->setEvent ("CI Profile Inquiry");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
     return Handler::Result::ok;
 }
 
@@ -600,30 +589,30 @@ Handler::Result EventListViewCiHandler::onCiProfileInquiryReply (const scope::Ci
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Profile Inquiry Reply");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
+    row->setEvent ("CI Profile Inquiry Reply");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp", juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
 
     const int cep = m.enabledCount ();
-    eventView->addValue ("enabled", juce::String (cep));
+    row->addValue ("enabled", juce::String (cep));
     const juce::String indent ("   ");
     for (int i = 0; i < cep; ++i)
     {
-        eventView->addLine ();
-        eventView->addValue (indent + juce::String (i + 1) + ".", formatProfileId (m.enabled (i)));
+        row->addLine ();
+        row->addValue (indent + juce::String (i + 1) + ".", formatProfileId (m.enabled (i)));
     }
 
-    eventView->addLine ();
+    row->addLine ();
     const int cdp = m.disabledCount ();
-    eventView->addValue ("disabled", juce::String (cdp));
+    row->addValue ("disabled", juce::String (cdp));
     for (int i = 0; i < cdp; ++i)
     {
-        eventView->addLine ();
-        eventView->addValue (indent + juce::String (i + 1) + ".", formatProfileId (m.disabled (i)));
+        row->addLine ();
+        row->addValue (indent + juce::String (i + 1) + ".", formatProfileId (m.disabled (i)));
     }
 
     return Handler::Result::ok;
@@ -633,16 +622,16 @@ Handler::Result EventListViewCiHandler::onCiProfileSetOn (const scope::CiProfile
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Set Profile On");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("profile",   formatProfileId (m.profile ()));
+    row->setEvent ("CI Set Profile On");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("profile",   formatProfileId (m.profile ()));
     if (m.messageFormat () >= 2)
-        eventView->addValue ("channels", formatValue (static_cast<uint32_t> (m.numChannels ()), 14, fmt));
+        row->addValue ("channels", formatValue (static_cast<uint32_t> (m.numChannels ()), 14, fmt));
     return Handler::Result::ok;
 }
 
@@ -650,14 +639,14 @@ Handler::Result EventListViewCiHandler::onCiProfileSetOff (const scope::CiProfil
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Set Profile Off");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("profile", formatProfileId (m.profile ()));
+    row->setEvent ("CI Set Profile Off");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("profile", formatProfileId (m.profile ()));
     return Handler::Result::ok;
 }
 
@@ -665,16 +654,16 @@ Handler::Result EventListViewCiHandler::onCiProfileEnabled (const scope::CiProfi
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Profile Enabled");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("profile", formatProfileId (m.profile ()));
+    row->setEvent ("CI Profile Enabled");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("profile", formatProfileId (m.profile ()));
     if (m.messageFormat () >= 2)
-        eventView->addValue ("channels", formatValue (static_cast<uint32_t> (m.numChannels ()), 14, fmt));
+        row->addValue ("channels", formatValue (static_cast<uint32_t> (m.numChannels ()), 14, fmt));
     return Handler::Result::ok;
 }
 
@@ -682,16 +671,16 @@ Handler::Result EventListViewCiHandler::onCiProfileDisabled (const scope::CiProf
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Profile Disabled");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("profile",  formatProfileId (m.profile ()));
+    row->setEvent ("CI Profile Disabled");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("profile",  formatProfileId (m.profile ()));
     if (m.messageFormat () >= 2)
-        eventView->addValue ("channels", formatValue (static_cast<uint32_t> (m.numChannels ()), 14, fmt));
+        row->addValue ("channels", formatValue (static_cast<uint32_t> (m.numChannels ()), 14, fmt));
     return Handler::Result::ok;
 }
 
@@ -699,14 +688,14 @@ Handler::Result EventListViewCiHandler::onCiProfileAdded (const scope::CiProfile
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Profile Added");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("profile", formatProfileId (m.profile ()));
+    row->setEvent ("CI Profile Added");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("profile", formatProfileId (m.profile ()));
     return Handler::Result::ok;
 }
 
@@ -714,14 +703,14 @@ Handler::Result EventListViewCiHandler::onCiProfileRemoved (const scope::CiProfi
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Profile Removed");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("profile", formatProfileId (m.profile ()));
+    row->setEvent ("CI Profile Removed");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("profile", formatProfileId (m.profile ()));
     return Handler::Result::ok;
 }
 
@@ -729,16 +718,16 @@ Handler::Result EventListViewCiHandler::onCiProfileDetailsInquiry (const scope::
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Profile Details Inquiry");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("profile", formatProfileId (m.profile ()));
-    eventView->addValue ("target",  formatValue (static_cast<uint32_t> (m.inquiryTarget ()), 8, ValueFormatType::Hex) +
-                                        (m.isRegisteredTarget () ? "  (registered)" : "  (profile-specific)"));
+    row->setEvent ("CI Profile Details Inquiry");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("profile", formatProfileId (m.profile ()));
+    row->addValue ("target",  formatValue (static_cast<uint32_t> (m.inquiryTarget ()), 8, ValueFormatType::Hex) +
+                                  (m.isRegisteredTarget () ? "  (registered)" : "  (profile-specific)"));
     return Handler::Result::ok;
 }
 
@@ -746,23 +735,23 @@ Handler::Result EventListViewCiHandler::onCiProfileDetailsInquiryReply (const sc
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Profile Details Reply");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("profile", formatProfileId (m.profile ()));
-    eventView->addValue ("target",  formatValue (static_cast<uint32_t> (m.inquiryTarget ()), 8, ValueFormatType::Hex) +
-                                        (m.isRegisteredTarget () ? "  (registered)" : "  (profile-specific)"));
+    row->setEvent ("CI Profile Details Reply");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("profile", formatProfileId (m.profile ()));
+    row->addValue ("target",  formatValue (static_cast<uint32_t> (m.inquiryTarget ()), 8, ValueFormatType::Hex) +
+                                  (m.isRegisteredTarget () ? "  (registered)" : "  (profile-specific)"));
 
     if (auto data = m.targetData (); !data.empty ())
     {
-        eventView->addLine ();
-        eventView->addValue ("data", "");
+        row->addLine ();
+        row->addValue ("data", "");
         for (size_t i = 0; i < data.size (); ++i)
-            eventView->addValue ("", formatValue (data[i], 8, ValueFormatType::Hex));
+            row->addValue ("", formatValue (data[i], 8, ValueFormatType::Hex));
     }
     return Handler::Result::ok;
 }
@@ -771,21 +760,21 @@ Handler::Result EventListViewCiHandler::onCiProfileSpecificData (const scope::Ci
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Profile Specific Data");
-    eventView->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    eventView->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
-    eventView->addLine ();
-    eventView->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    eventView->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    eventView->addLine ();
-    eventView->addValue ("profile", formatProfileId (m.profile ()));
+    row->setEvent ("CI Profile Specific Data");
+    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
+    row->addValue ("grp",       juce::String (static_cast<int> (m.userGroup ())));
+    row->addLine ();
+    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
+    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
+    row->addLine ();
+    row->addValue ("profile", formatProfileId (m.profile ()));
 
     if (auto data = m.profileData (); !data.empty ())
     {
-        eventView->addLine ();
-        eventView->addValue ("data", juce::String (static_cast<int> (data.size ())) + " bytes");
+        row->addLine ();
+        row->addValue ("data", juce::String (static_cast<int> (data.size ())) + " bytes");
         for (size_t i = 0; i < data.size (); ++i)
-            eventView->addValue ("", formatValue (data[i], 8, ValueFormatType::Hex));
+            row->addValue ("", formatValue (data[i], 8, ValueFormatType::Hex));
     }
     return Handler::Result::ok;
 }
@@ -794,13 +783,13 @@ Handler::Result EventListViewCiHandler::onCiDiscoveryInquiry (const scope::CiDis
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Discovery Inquiry");
-    addDiscoveryCommonFields (eventView, m, fmt);
+    row->setEvent ("CI Discovery Inquiry");
+    addDiscoveryCommonFields (row, m, fmt);
 
     if (m.messageFormat () >= 2)
-        eventView->addValue ("path", juce::String (m.outputPathId ()));
+        row->addValue ("path", juce::String (m.outputPathId ()));
 
-    addExtraData (eventView, m);
+    addExtraData (row, m);
     return Handler::Result::ok;
 }
 
@@ -808,15 +797,15 @@ Handler::Result EventListViewCiHandler::onCiDiscoveryReply (const scope::CiDisco
 {
     const auto fmt = valueFormat ();
 
-    eventView->setEvent ("CI Discovery Reply");
-    addDiscoveryCommonFields (eventView, m, fmt);
+    row->setEvent ("CI Discovery Reply");
+    addDiscoveryCommonFields (row, m, fmt);
 
     if (m.messageFormat () >= 2)
     {
-        eventView->addValue ("path", juce::String (m.outputPathId ()));
-        eventView->addValue ("fb", juce::String (m.functionBlock ()));
+        row->addValue ("path", juce::String (m.outputPathId ()));
+        row->addValue ("fb", juce::String (m.functionBlock ()));
     }
 
-    addExtraData (eventView, m);
+    addExtraData (row, m);
     return Handler::Result::ok;
 }
