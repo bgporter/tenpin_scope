@@ -1,6 +1,8 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/management.h"
+#include "midi/ci/peMessage.h"
+#include "midi/ci/propertyExchange.h"
 #include "midi/ump/channelVoice1.h"
 #include "midi/ump/channelVoice2.h"
 #include "midi/ump/sysex7.h"
@@ -161,7 +163,7 @@ public:
                   expect (row.has ("target MUID"));
               });
 
-        test ("a MIDI-CI message with no specific rendering still gets a row",
+        test ("a MIDI-CI message with no specific rendering gets its name, address and the rest of its payload",
               [&] ()
               {
                   Capture capture;
@@ -170,13 +172,18 @@ public:
                   const auto seq = receiveSysex (capture, bytes);
                   expect (capture.log.message (seq).type == MessageType::ci);
                   const auto row = RecordRenderer { capture }.render (seq, RenderSettings {});
-                  expectEquals (row.name, juce::String (messageName (capture.log.message (seq))));
+                  expectEquals (row.name, juce::String ("CI Initiate Protocol Negotiation"));
                   expect (row.style == RowStyle::midiCi);
                   expect (row.message);
-                  expect (row.text ("data").startsWith ("7E 7F 0D 10"));
+                  expectEquals (row.valuesOf ("device ID")[0], juce::String ("function block (0x7F)"));
+                  expectEquals (row.valuesOf ("grp")[0], juce::String ("1"));
+                  expectEquals (row.valuesOf ("src MUID")[0], juce::String ("0x0000100"));
+                  expectEquals (row.valuesOf ("dst MUID")[0], juce::String ("broadcast"));
+                  // after the 13-byte common header: the target MUID 0x200, 7 bits a byte, LSB first
+                  expectEquals (row.text ("data"), juce::String ("00 04 00 00"));
               });
 
-        test ("a fallback row caps the payload at maxDataBytes",
+        test ("the rest of a CI payload is capped at maxDataBytes",
               [&] ()
               {
                   Capture capture;
@@ -184,10 +191,120 @@ public:
                   bytes[3]   = 0x10;
                   const auto seq = receiveSysex (capture, bytes);
                   RenderSettings settings;
-                  settings.format.maxDataBytes = 4;
+                  settings.format.maxDataBytes = 2;
                   const auto row = RecordRenderer { capture }.render (seq, settings);
-                  expect (row.text ("data").startsWith ("7E 7F 0D 10 (+"));
-                  expect (row.text ("data").endsWith (juce::String::fromUTF8 (" bytes\u2026)")));
+                  expectEquals (row.text ("data"), juce::String::fromUTF8 ("00 04 (+2 bytes\u2026)"));
+              });
+
+        // Property Exchange: chunk rows and joined message rows
+
+        auto lastOf = [] (const Capture& capture, MessageType type)
+        {
+            for (auto seq = capture.log.endSequence (); seq-- > capture.log.firstSequence ();)
+                if (capture.log.kind (seq) == RecordKind::message && capture.log.message (seq).type == type)
+                    return seq;
+            jassertfalse;
+            return capture.log.firstSequence ();
+        };
+        auto asText = [] (std::span<const uint8_t> bytes)
+        { return std::string { reinterpret_cast<const char*> (bytes.data ()), bytes.size () }; };
+        const std::string resourceHeader { R"({"resource":"DeviceInfo","status":200})" };
+        const std::string jsonBody { R"({"manufacturer":"Acme","family":"Synth"})" };
+
+        test ("a 1-of-1 PE chunk and its joined message show the same header fields and body",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 5, resourceHeader, 1, 1,
+                                                                         jsonBody));
+                  RecordRenderer renderer { capture };
+                  const auto chunk = renderer.render (lastOf (capture, MessageType::ci), RenderSettings {});
+                  const auto joined =
+                      renderer.render (lastOf (capture, MessageType::propertyExchange), RenderSettings {});
+
+                  for (const auto* row : { &chunk, &joined })
+                  {
+                      expectEquals (row->valuesOf ("resource")[0], juce::String ("DeviceInfo"));
+                      expectEquals (row->valuesOf ("status")[0], juce::String ("200"));
+                      expectEquals (row->valuesOf ("request ID")[0], juce::String ("5"));
+                      expect (row->text ("data").contains ("Acme"));
+                  }
+                  expectEquals (chunk.text ("data"), joined.text ("data"));
+                  expectEquals (chunk.valuesOf ("chunk")[0], juce::String ("1 of 1"));
+                  expect (!chunk.has ("  value"));
+              });
+
+        test ("a 1-of-1 chunk with zlib+Mcoded7 data shows the decoded JSON",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  const std::string header { R"({"resource":"DeviceInfo","mutualEncoding":"zlib+Mcoded7"})" };
+                  const auto payload = PeMessage::make (header, jsonBody, PeEncoding::zlibMcoded7);
+                  const PeMessage encoded { 0, PeAddress {}, payload };
+                  receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 6, header, 1, 1,
+                                                                         asText (encoded.propertyData ())));
+                  RecordRenderer renderer { capture };
+                  const auto chunk = renderer.render (lastOf (capture, MessageType::ci), RenderSettings {});
+                  const auto joined =
+                      renderer.render (lastOf (capture, MessageType::propertyExchange), RenderSettings {});
+                  expect (chunk.text ("data").startsWith ("{"));
+                  expect (chunk.text ("data").contains ("Acme"));
+                  expectEquals (chunk.text ("data"), joined.text ("data"));
+              });
+
+        test ("a chunk of a multi-chunk reply shows N of M, its byte count and its bytes in the Data format",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  const auto seq = receiveSysex (capture,
+                                                 CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 7, "", 3, 2, "abc"));
+                  expect (capture.log.message (seq).type == MessageType::ci);
+                  RecordRenderer renderer { capture };
+                  const auto hex = renderer.render (seq, RenderSettings {});
+                  expectEquals (hex.valuesOf ("chunk")[0], juce::String ("2 of 3"));
+                  expectEquals (hex.valuesOf ("bytes")[0], juce::String ("3"));
+                  expectEquals (hex.text ("data"), juce::String ("61 62 63"));
+
+                  RenderSettings decimal;
+                  decimal.format.data = DataFormat::Decimal;
+                  expectEquals (renderer.render (seq, decimal).text ("data"), juce::String ("97 98 99"));
+              });
+
+        test ("a chunk whose total is unknown shows N of ?",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  const auto seq = receiveSysex (capture,
+                                                 CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 8, "", 0, 4, "x"));
+                  const auto row = RecordRenderer { capture }.render (seq, RenderSettings {});
+                  expectEquals (row.valuesOf ("chunk")[0], juce::String ("4 of ?"));
+              });
+
+        test ("chunk 1 shows the header one field per property; chunk 2 has no header fields",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  receiveSysex (capture,
+                                CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 9, resourceHeader, 2, 1, "{\"a\""));
+                  const auto first = lastOf (capture, MessageType::ci);
+                  receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 9, "", 2, 2, ":1}"));
+                  const auto second = lastOf (capture, MessageType::ci);
+                  RecordRenderer renderer { capture };
+
+                  const auto one = renderer.render (first, RenderSettings {});
+                  expectEquals (one.valuesOf ("resource")[0], juce::String ("DeviceInfo"));
+                  expectEquals (one.valuesOf ("status")[0], juce::String ("200"));
+                  expectEquals (one.valuesOf ("chunk")[0], juce::String ("1 of 2"));
+
+                  const auto two = renderer.render (second, RenderSettings {});
+                  expect (!two.has ("resource"));
+                  expect (!two.has ("header"));
+                  expectEquals (two.valuesOf ("chunk")[0], juce::String ("2 of 2"));
               });
     }
 };

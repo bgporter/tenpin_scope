@@ -122,9 +122,48 @@ Result CiHandler::handle (const Message& m)
             default: break;
         }
         if (result == Result::notHandled)
+            result = dispatchFamily (ci);
+        if (result == Result::notHandled)
             result = onCiMessage (ci);
     }
     return postDispatch (ci, result);
+}
+
+Result CiHandler::dispatchFamily (const CiMessage& ci)
+{
+    const int type = ci.ciType ();
+    switch (type)
+    {
+        case CiType::discoveryInquiry:
+        case CiType::discoveryReply:
+        case CiType::endpointInquiry:
+        case CiType::endpointReply:
+        case CiType::invalidateMuid:
+        case CiType::ack:
+        case CiType::nak: return onCiManagement (ci);
+
+        case CiType::peCapabilitiesInquiry:
+        case CiType::peCapabilitiesReply: return onCiPeCapabilities (CiPeCapabilities (ci));
+
+        case CiType::peGetPropertyDataInquiry:
+        case CiType::peGetPropertyDataReply:
+        case CiType::peSetPropertyDataInquiry:
+        case CiType::peSetPropertyDataReply:
+        case CiType::peSubscriptionInquiry:
+        case CiType::peSubscriptionReply:
+        case CiType::peNotify: return onCiPeData (CiPeData (ci));
+
+        case CiType::piCapabilitiesInquiry:
+        case CiType::piCapabilitiesReply:
+        case CiType::piMessageReportInquiry:
+        case CiType::piMessageReportReply:
+        case CiType::piMessageReportEnd: return onCiProcessInquiry (ci);
+
+        default: break;
+    }
+    if (type >= CiType::profileInquiry && type <= CiType::profileSpecificData)
+        return onCiProfile (ci);
+    return Result::notHandled;
 }
 
 Dispatcher::Dispatcher (std::unique_ptr<PacketHandler> packets, std::unique_ptr<MessageHandler> messages,

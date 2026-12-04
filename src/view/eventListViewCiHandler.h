@@ -48,13 +48,8 @@ private:
 
     Handler::Result onCiPeCapabilitiesInquiry    (const scope::CiPeCapabilitiesInquiry& m) override;
     Handler::Result onCiPeCapabilitiesReply      (const scope::CiPeCapabilitiesReply& m) override;
-    Handler::Result onCiPeGetPropertyDataInquiry (const scope::CiPeGetPropertyDataInquiry& m) override;
-    Handler::Result onCiPeGetPropertyDataReply   (const scope::CiPeGetPropertyDataReply& m) override;
-    Handler::Result onCiPeSetPropertyDataInquiry (const scope::CiPeSetPropertyDataInquiry& m) override;
-    Handler::Result onCiPeSetPropertyDataReply   (const scope::CiPeSetPropertyDataReply& m) override;
-    Handler::Result onCiPeSubscriptionInquiry    (const scope::CiPeSubscriptionInquiry& m) override;
-    Handler::Result onCiPeSubscriptionReply      (const scope::CiPeSubscriptionReply& m) override;
-    Handler::Result onCiPeNotify                 (const scope::CiPeNotify& m) override;
+    /// Every PE data chunk (0x34-0x39, 0x3F), through the shared PE field renderer.
+    Handler::Result onCiPeData                   (const scope::CiPeData& m) override;
     Handler::Result onCiPiCapabilitiesInquiry  (const scope::CiPiCapabilitiesInquiry& m) override;
     Handler::Result onCiPiCapabilitiesReply    (const scope::CiPiCapabilitiesReply& m) override;
     Handler::Result onCiPiMessageReportInquiry (const scope::CiPiMessageReportInquiry& m) override;
@@ -78,6 +73,8 @@ private:
     Handler::Result onCiInvalidateMuid    (const scope::CiInvalidateMuid& m) override;
     Handler::Result onCiNak              (const scope::CiNak& m) override;
     Handler::Result onCiAck              (const scope::CiAck& m) override;
+    /// A CI type with no rendering of its own: its name, address and the rest of its payload as data.
+    Handler::Result onCiMessage          (const scope::CiMessage& m) override;
 
     const scope::Capture& capture;
     // Set only while handle () runs.
