@@ -21,6 +21,11 @@ _Avoid_: event, item, entry
 Whether a record was received from an endpoint (RX) or sent to it (TX).
 _Avoid_: isReceived, input/output
 
+**Pause**:
+Stopping the capture from growing, for all endpoints or one. Traffic still flows in both directions; it is just
+not recorded.
+_Avoid_: mute, stop, hold
+
 **Filtered view**:
 The subset of the capture log currently shown, chosen by the active filters.
 _Avoid_: event list
@@ -28,7 +33,8 @@ _Avoid_: event list
 ## Traffic
 
 **Packet**:
-One Universal MIDI Packet of one to four 32-bit words, exactly as it crossed the wire.
+One Universal MIDI Packet of one to four 32-bit words: exactly as received, or, when sent, exactly as handed to
+the endpoint's output. Any protocol conversion the system applies on the way out is not shown.
 _Avoid_: UMP event, event, raw event
 
 **Message**:
@@ -58,5 +64,6 @@ A MIDI 2.0 device connection the app can receive from and send to.
 _Avoid_: device, port
 
 **Synthetic endpoint**:
-A fake endpoint, in debug builds only, that plays scripted traffic for testing.
+A fake endpoint, in debug builds only, that plays scripted traffic for testing. Anything sent to it is recorded
+and then dropped.
 _Avoid_: test device, mock endpoint
