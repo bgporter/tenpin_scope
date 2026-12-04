@@ -43,12 +43,10 @@ public:
 
     MidiProperties (const cello::Object& parentOrSelf)
     : cello::Object { type.toString (), parentOrSelf }
-    , midiEvents { "midiEvents", *this }
     , endpoints { *this }
     {
     }
 
     MAKE_VALUE_MEMBER (bool, pause, false);
-    EventList midiEvents;
     Endpoints endpoints;
 };

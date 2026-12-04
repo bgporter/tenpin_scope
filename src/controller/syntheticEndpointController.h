@@ -29,26 +29,18 @@
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
 #include "model/midiProperties.h"
-#include "model/ci/ciParser.h"
-#include "model/sysex/mdsBuilder.h"
-#include "model/sysex/sysex7Builder.h"
-#include "model/sysex/sysex8Builder.h"
-#include "model/sysex/textBuilder.h"
-#include "model/ump/umpEvent.h"
+#include "midi/packet.h"
 
 struct TestEvent
 {
     uint32_t deltaTimeMs;
-    UmpEvent event;
+    scope::Packet packet;
 };
 
 class TestEventList
 {
 public:
-    void addEvent (uint32_t deltaTimeMs, UmpEvent event)
-    {
-        eventList.push_back ({ deltaTimeMs, std::move (event) });
-    }
+    void addEvent (uint32_t deltaTimeMs, const scope::Packet& packet) { eventList.push_back ({ deltaTimeMs, packet }); }
 
     std::vector<TestEvent> eventList;
 };
@@ -61,10 +53,19 @@ public:
     ~SyntheticEndpointController () = default;
 
     /** Called by MidiController::timerCallback() at ~30 Hz on the message thread. */
-    void processUmpEvents ();
+    void processPackets ();
+
+    /// Copies this endpoint's record counts from the capture into its properties.
+    void updateCounts ();
 
 private:
     void buildDefaultEventList ();
+    template <typename PacketRange> void addPackets (const PacketRange& packets)
+    {
+        for (const auto& p : packets)
+            eventList.addEvent (100, p);
+    }
+    void addCiMessage (const std::vector<uint8_t>& bytes);
     void addUtilityEvents ();
     void addSystemCommonEvents ();
     void addSysex7Events ();
@@ -96,11 +97,8 @@ private:
     MidiProperties         midiProperties;
     MidiEndpointProperties midiEndpointProperties;
     RuntimeContext         runtimeContext;
-    std::optional<CiParser>      ciParser;
-    std::optional<Sysex7Builder> sysex7Builder;
-    std::optional<Sysex8Builder> sysex8Builder;
-    std::optional<MdsBuilder>    mdsBuilder;
-    std::optional<TextBuilder>   textBuilder;
+    std::shared_ptr<scope::Capture> capture;
+    int endpointIndex { -1 };
     TestEventList          eventList;
 
     size_t      nextEventIndex { 0 };

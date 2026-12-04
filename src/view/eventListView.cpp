@@ -29,7 +29,6 @@
 #include "eventListViewCiHandler.h"
 #include "eventListViewHandler.h"
 #include "eventListViewMsgHandler.h"
-#include "model/ump/umpEvent.h"
 #include "palette.h"
 #include "utility/logger.h"
 #include "view/dispatchContext.h"
@@ -38,24 +37,13 @@ EventListView::EventListView (AppContext& theAppContext)
 : appContext { theAppContext }
 , runtimeContext { appContext }
 , persistentContext { appContext }
-, midiProperties { runtimeContext }
-, eventList { midiProperties.midiEvents }
-, dispatcher { std::make_unique<EventDispatcher> (std::make_unique<EventListViewHandler> (appContext),
-                                                  std::make_unique<EventListViewMsgHandler> (appContext),
-                                                  std::make_unique<EventListViewCiHandler> (appContext)) }
+, capture { appContext.capture }
+, dispatcher { std::make_unique<scope::Dispatcher> (std::make_unique<EventListViewHandler> (appContext),
+                                                   std::make_unique<EventListViewMsgHandler> (appContext),
+                                                   std::make_unique<EventListViewCiHandler> (appContext)) }
 , eventViewPool { appContext }
 {
-    eventList.onChildAdded      = [this] (juce::ValueTree& vt, int, int) { addEvent (vt); };
-    eventList.onChildrenCleared = [this] () { clear (); };
-    eventList.isRebuilding.onPropertyChange (
-        [this] (const juce::Identifier&)
-        {
-            if (!eventList.isRebuilding.get () && viewport != nullptr)
-            {
-                visibleArea = {};
-                viewport->setViewPositionProportionately (0.0, 1.0);
-            }
-        });
+    capture->view.addListener (this);
 
     // Seed runtime context with persisted values so initial layout is correct.
     runtimeContext.col1Width = persistentContext.eventViewContext.col1Width.get ();
@@ -73,13 +61,24 @@ EventListView::EventListView (AppContext& theAppContext)
                 forceRebuild ();
         });
 
-    // if *any* of the event view settings change, rebuild the
-    // entire event list.
-    persistentContext.eventViewContext.onPropertyChange ([this] (const juce::Identifier&) { forceRebuild (); });
+    // A change to any event view setting re-applies the filter (MidiController::refilter), which resets the
+    // filtered view and rebuilds this list through rowsReset ().
+}
 
-    // Sync initial state if list already has events?
-    // I'm not sure if this can happen, figure it out later.
-    // iterate through the event list,
+EventListView::~EventListView ()
+{
+    capture->view.removeListener (this);
+}
+
+void EventListView::rowsAppended (size_t firstRow, size_t count)
+{
+    for (auto row = firstRow; row < firstRow + count; ++row)
+        addRow (static_cast<int> (row));
+}
+
+void EventListView::rowsReset ()
+{
+    forceRebuild ();
 }
 
 void EventListView::clear ()
@@ -97,29 +96,19 @@ void EventListView::clear ()
     setSize (getWidth (), 0);
 }
 
-std::unique_ptr<EventView> EventListView::createEventView (juce::ValueTree vt, int index, int width)
+std::unique_ptr<EventView> EventListView::createEventView (int row, int width)
 {
     auto eventView { eventViewPool.getEventView () };
-    DispatchContext ctx { index, eventView.get (), width };
-    const auto typeName { vt.getType ().toString () };
-    Handler::Result result;
-    if (typeName.startsWith ("Ump"))
-    {
-        UmpEvent event (vt);
-        result = dispatcher->dispatch (event, &ctx);
-    }
-    else
-    {
-        Event event (typeName, vt);
-        result = dispatcher->dispatch (event, &ctx);
-    }
+    DispatchContext ctx { row, eventView.get (), width };
+    const auto sequence = capture->view.sequence (static_cast<size_t> (row));
+    const auto result   = dispatcher->dispatch (capture->log, sequence, &ctx);
+
     if (result != Handler::Result::ok)
     {
-        const auto fmt { juce::XmlElement::TextFormat ().singleLine ().withoutHeader () };
         WARN_ ({
-            {    "msg",  "Failed to handle event" },
-            {  "event",      vt.toXmlString (fmt) },
-            { "result", static_cast<int> (result) }
+            {      "msg", "Failed to handle record" },
+            { "sequence", juce::String (static_cast<juce::int64> (sequence)) },
+            {   "result", static_cast<int> (result) }
         });
         eventViewPool.returnEventView (std::move (eventView));
         return nullptr;
@@ -127,12 +116,15 @@ std::unique_ptr<EventView> EventListView::createEventView (juce::ValueTree vt, i
     return eventView;
 }
 
-void EventListView::addEvent (juce::ValueTree vt)
+void EventListView::addRow (int index)
 {
-    int index = static_cast<int> (eventList.getNumChildren ()) - 1;
-    auto eventView { createEventView (vt, index, getWidth ()) };
+    auto eventView { createEventView (index, getWidth ()) };
     if (eventView == nullptr)
+    {
+        // keep eventPositions indexed by row, as forceRebuild does
+        eventPositions.push_back (getHeight ());
         return;
+    }
 
     // we always need to know where this new view should be positioned, and we
     // always need to grow the component to hold it, whether we are about to actually
@@ -147,11 +139,6 @@ void EventListView::addEvent (juce::ValueTree vt)
     // Always grow the content to include this event, even if we won't display it.
     setSize (getWidth (), eventPosition + eventHeight);
 
-    if (!shouldDisplayNewEvent ())
-    {
-        eventViewPool.returnEventView (std::move (eventView));
-        return;
-    }
 
     // Decide whether the viewport was following the bottom before this event.
     // "At bottom" means the previous last event was visible; we check against
@@ -269,10 +256,10 @@ void EventListView::forceRebuild ()
     clear ();
     setSize (newWidth, 0);
 
-    for (int i = 0; i < eventList.getNumChildren (); ++i)
+    for (int i = 0; i < numRows (); ++i)
     {
         eventPositions.push_back (newHeight);
-        auto eventView { createEventView (eventList[i], i, newWidth) };
+        auto eventView { createEventView (i, newWidth) };
         if (eventView == nullptr)
             continue;
         newHeight += eventView->getHeight ();
@@ -307,10 +294,6 @@ void EventListView::refreshVisibleViews ()
         eventView->refreshLayout ();
 }
 
-bool EventListView::shouldDisplayNewEvent () const
-{
-    return !eventList.isRebuilding.get ();
-}
 
 void EventListView::paint (juce::Graphics& g)
 {
@@ -357,7 +340,7 @@ void EventListView::visibleAreaChanged (const juce::Rectangle<int>& newVisibleAr
     int firstVisible    = findEventAtYPosition (newVisibleArea.getY ());
     const auto newStart = std::max (firstVisible - 2, 0);
     int lastVisible     = findEventAtYPosition (newVisibleArea.getBottom ());
-    const auto newEnd   = std::min (lastVisible + 2, static_cast<int> (eventList.getNumChildren ()));
+    const auto newEnd   = std::min (lastVisible + 2, numRows ());
 
     DBG ("firstVisible: " << newStart << " lastVisible: " << newEnd);
     juce::Range<int> newVisibleRange (newStart, newEnd);
@@ -381,7 +364,7 @@ void EventListView::visibleAreaChanged (const juce::Rectangle<int>& newVisibleAr
         // add the new visible event views
         for (auto i { newStart }; i < newEnd; ++i)
         {
-            auto eventView { createEventView (eventList[i], i, getWidth ()) };
+            auto eventView { createEventView (i, getWidth ()) };
             if (eventView == nullptr)
                 continue;
             displayEvent (std::move (eventView), i, InsertionPoint::bottom);
@@ -403,7 +386,7 @@ void EventListView::visibleAreaChanged (const juce::Rectangle<int>& newVisibleAr
             // add events above the current visible range (reverse order so front = newStart)
             for (auto i = currentStart - 1; i >= newStart; --i)
             {
-                if (auto eventView { createEventView (eventList[i], i, getWidth ()) })
+                if (auto eventView { createEventView (i, getWidth ()) })
                     displayEvent (std::move (eventView), i, InsertionPoint::top);
             }
         }
@@ -421,7 +404,7 @@ void EventListView::visibleAreaChanged (const juce::Rectangle<int>& newVisibleAr
             // add 1..n events below the current visible range
             for (auto i { currentEnd }; i < newEnd; ++i)
             {
-                if (auto eventView { createEventView (eventList[i], i, getWidth ()) })
+                if (auto eventView { createEventView (i, getWidth ()) })
                     displayEvent (std::move (eventView), i, InsertionPoint::bottom);
             }
         }
