@@ -122,6 +122,12 @@ set (SOURCES_MODEL
     src/model/ump/utility.cpp)
 
 
+set(SOURCES_MIDI
+    src/midi/umpConstants.h
+    src/midi/packet.h
+    src/midi/packet.cpp
+)
+
 set(SOURCES_SYSEX
     src/model/sysex/sysex7Message.h
     src/model/sysex/sysex7Message.cpp
@@ -217,6 +223,7 @@ set(APP_SOURCES
     ${SOURCES_CONTROLLER}
     ${SOURCES_HANDLER}
     ${SOURCES_MODEL}
+    ${SOURCES_MIDI}
     ${SOURCES_SYSEX}
     ${SOURCES_CI}
     ${SOURCES_UTILITY}

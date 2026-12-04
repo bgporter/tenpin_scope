@@ -28,30 +28,7 @@
 
 #include "../midiTypes.h"
 #include "umpEvent.h"
-
-namespace StreamStatus
-{
-constexpr int endpointDiscovery             = 0x00;
-constexpr int endpointInfoNotification      = 0x01;
-constexpr int deviceIdentityNotification    = 0x02;
-constexpr int endpointNameNotification      = 0x03;
-constexpr int productInstanceId             = 0x04;
-constexpr int streamConfigRequest           = 0x05;
-constexpr int streamConfigNotification      = 0x06;
-constexpr int functionBlockDiscovery        = 0x10;
-constexpr int functionBlockInfoNotification = 0x11;
-constexpr int functionBlockNameNotification = 0x12;
-constexpr int startOfClip                   = 0x20;
-constexpr int endOfClip                     = 0x21;
-} // namespace StreamStatus
-
-enum class StreamFormat
-{
-    complete  = 0,
-    start     = 1,
-    continue_ = 2,
-    end       = 3,
-};
+#include "midi/umpConstants.h"
 
 namespace juce
 {
