@@ -466,16 +466,14 @@ juce::String quantity (uint32_t raw, int bitWidth, Scale scale, const Settings& 
         case ValueFormatType::Hex: return identifier (static_cast<uint32_t> (value), bitWidth);
 
         case ValueFormatType::Float:
-            // the "High Resolution Value User Representations" names for the ends and centre of a unipolar range
-            if (scale == Scale::unipolar)
-            {
-                if (value == maxVal)
-                    return "MAX";
-                if (value == centre)
-                    return "MID";
-                if (value == 0)
-                    return "MIN";
-            }
+            // minimum, centre and maximum are the three points Min-Center-Max scaling keeps exact at every
+            // resolution (M2-115 §3), unipolar or bipolar, so they read the same whatever the width
+            if (value == maxVal)
+                return "MAX";
+            if (value == centre)
+                return "MID";
+            if (value == 0)
+                return "MIN";
             return fixed (normalised (), settings.precision);
 
         case ValueFormatType::Percent: return fixed (normalised () * 100.0, settings.precision) + "%";
