@@ -28,6 +28,8 @@
 #include "midi/ci/management.h"
 #include "midi/ci/processInquiry.h"
 #include "midi/ci/profile.h"
+#include "midi/ci/management.h"
+#include "midi/ci/peMessage.h"
 #include "midi/ci/propertyExchange.h"
 #include "midi/ump/channelVoice1.h"
 #include "midi/ump/channelVoice2.h"
@@ -125,6 +127,7 @@ void SyntheticEndpointController::buildDefaultEventList ()
     addCiPeSetPropertyDataEvents ();
     addCiPeSubscriptionEvents ();
     addCiPeNotifyEvent ();
+    addCiPeChunkedEvents ();
     addCiProcessInquiryEvents ();
     addCiProfileEvents ();
     addCiProfileSetEvents ();
@@ -385,6 +388,74 @@ void SyntheticEndpointController::addCiPeNotifyEvent ()
     // Notify (0x3F) is deprecated; emitted here only to exercise legacy-device parsing.
     // 144 = 0x90, an example error code
     addCiMessage (scope::CiPeNotify::make (ciFormat, responderMuid, initiatorMuid, 1, R"({"status":144})", 1, 1, {}));
+}
+
+void SyntheticEndpointController::addCiPeChunkedEvents ()
+{
+    using namespace scope;
+    const auto getReply = [] (int requestId)
+    {
+        return PeAddress { CiType::peGetPropertyDataReply, ciFormat, CiDeviceId::functionBlock, responderMuid,
+                           initiatorMuid, requestId };
+    };
+    const auto chunksOf = [] (const PeAddress& address, std::string_view header, std::string_view body,
+                              PeEncoding encoding, int maxChunkBytes)
+    {
+        const auto payload = PeMessage::make (header, body, encoding);
+        return splitPeChunks (PeMessage { 0, address, payload }, maxChunkBytes);
+    };
+
+    // A ResourceList reply in 3 chunks
+    addCiMessage (CiPeGetPropertyDataInquiry::make (ciFormat, initiatorMuid, responderMuid, 10,
+                                                    R"({"resource":"ResourceList"})"));
+    const std::string resourceList {
+        R"([{"resource":"DeviceInfo"},{"resource":"ChannelList"},{"resource":"JSONSchema"},)"
+        R"({"resource":"X-DeviceName","canSet":"full"},{"resource":"X-State","canSubscribe":true}])"
+    };
+    for (const auto& chunk : chunksOf (getReply (10), R"({"status":200})", resourceList, PeEncoding::ascii, 64))
+        addCiMessage (chunk);
+
+    // A zlib-compressed, Mcoded7-encoded ChannelList reply in 2 chunks
+    addCiMessage (CiPeGetPropertyDataInquiry::make (ciFormat, initiatorMuid, responderMuid, 11,
+                                                    R"({"resource":"ChannelList","mutualEncoding":"zlib+Mcoded7"})"));
+    std::string channelList { "[" };
+    for (int ch = 1; ch <= 16; ++ch)
+        channelList += (ch > 1 ? "," : "") + std::string (R"({"title":"Channel )") + std::to_string (ch)
+                       + R"(","channel":)" + std::to_string (ch) + "}";
+    channelList += "]";
+    const auto zlibChunks = chunksOf (getReply (11), R"({"status":200,"mutualEncoding":"zlib+Mcoded7"})",
+                                      channelList, PeEncoding::zlibMcoded7, 48);
+    for (const auto& chunk : zlibChunks)
+        addCiMessage (chunk);
+
+    // Two replies whose chunks arrive interleaved
+    const auto a = chunksOf (getReply (12), R"({"status":200})", R"({"manufacturer":"Tetrakite","family":"Scope"})",
+                             PeEncoding::ascii, 20);
+    const auto b = chunksOf (getReply (13), R"({"status":200})", R"("Synth Piano, layered with strings")",
+                             PeEncoding::ascii, 20);
+    for (size_t i = 0; i < std::max (a.size (), b.size ()); ++i)
+    {
+        if (i < a.size ())
+            addCiMessage (a[i]);
+        if (i < b.size ())
+            addCiMessage (b[i]);
+    }
+
+    // A reply whose sender did not know the number of chunks until the last one
+    const auto unknown = [] (std::string_view header, int total, int number, std::string_view data)
+    {
+        return CiPeGetPropertyDataReply::make (ciFormat, responderMuid, initiatorMuid, 14, header, total, number,
+                                               data);
+    };
+    addCiMessage (unknown (R"({"status":200})", 0, 1, R"({"active":true,)"));
+    addCiMessage (unknown ({}, 0, 2, R"("volume":100,)"));
+    addCiMessage (unknown ({}, 3, 3, R"("pan":64})"));
+
+    // A reply the initiator ends with NAK Terminate after its first chunk
+    addCiMessage (CiPeGetPropertyDataReply::make (ciFormat, responderMuid, initiatorMuid, 15, R"({"status":200})",
+                                                  3, 1, R"({"truncated":)"));
+    addCiMessage (CiNak::make (ciFormat, initiatorMuid, responderMuid, CiType::peGetPropertyDataInquiry,
+                               CiNakStatus::responderTerminates, 0x01, { 15, 0, 0, 0, 0 }, "Initiator stopped"));
 }
 
 void SyntheticEndpointController::addCiProcessInquiryEvents ()

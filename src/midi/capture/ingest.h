@@ -29,6 +29,7 @@
 
 #include "captureLog.h"
 #include "midi/assembly/mixedDataSetAssembler.h"
+#include "midi/assembly/peAssembler.h"
 #include "midi/assembly/sysex7Assembler.h"
 #include "midi/assembly/sysex8Assembler.h"
 #include "midi/assembly/textAssembler.h"
@@ -41,7 +42,9 @@ namespace scope
  *
  * Received packets are recorded as they arrive and passed through that endpoint's assemblers; each message they
  * complete is recorded after the packet that completed it, and complete MIDI-CI sysex is recorded as a CI
- * message. Sent traffic is never assembled: a sent message is recorded first, then the packets it was split into,
+ * message. The chunks of a Property Exchange message are joined too: the PE message is recorded after the CI
+ * message of the chunk that completed it. Sent traffic is never assembled: a sent message is recorded first,
+ * then the packets it was split into (a sent PE message: first, then each chunk's CI message and its packets),
  * and a raw send is recorded as packets only.
  */
 class Ingest
@@ -65,6 +68,15 @@ public:
     /// Records a raw send.
     void transmit (const Packet& packet);
 
+    /// One part of a sent message that was split in two stages: a CI chunk and the packets it went out as.
+    struct SentPart
+    {
+        Message message;
+        std::span<const Packet> packets;
+    };
+    /// Records a sent message that was split into parts (a PE message into CI chunks), then each part.
+    void transmit (const Message& message, std::span<const SentPart> parts);
+
     /// Clears the capture log, the counts and every message still being assembled.
     void clear ();
 
@@ -79,6 +91,7 @@ private:
         Sysex8Assembler sysex8;
         MixedDataSetAssembler mixedDataSet;
         TextAssembler text;
+        PeAssembler propertyExchange;
     };
 
     void record (const Message& message);

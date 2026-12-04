@@ -245,6 +245,58 @@ public:
                   expect (rig.log.message (2).direction == Direction::tx);
                   expectEquals ((int) rig.log.message (2).firstPacket, 3);
               });
+
+        test ("a PE message is recorded first, then each chunk's CI message and its packets",
+              [&] ()
+              {
+                  Rig rig;
+                  const PeAddress address { CiType::peGetPropertyDataReply, 2, CiDeviceId::functionBlock, 0x100,
+                                            0x200, 3 };
+                  const auto payload = PeMessage::make (R"({"status":200})", "0123456789");
+                  expect (rig.path.send (PeMessage { 1, address, payload }, 4));
+
+                  // 3 chunks (4 + 4 + 2 bytes); each CI message is small enough for 4 sysex7 packets or fewer
+                  std::vector<Packet::Words> expected;
+                  std::string kinds { "m" };
+                  const auto chunks = splitPeChunks (PeMessage { 1, address, payload }, 4);
+                  expectEquals ((int) chunks.size (), 3);
+                  for (const auto& chunk : chunks)
+                  {
+                      kinds += 'm';
+                      for (const auto& p : makeSysex7Packets (2_gr, chunk))
+                      {
+                          expected.push_back (p.words ());
+                          kinds += 'p';
+                      }
+                  }
+                  expect (wordsOf (rig.sent) == expected);
+                  expect (rig.kinds () == kinds);
+
+                  const PeMessage pe { rig.log.message (1) };
+                  expect (pe.type == MessageType::propertyExchange);
+                  expect (pe.direction == Direction::tx);
+                  expectEquals (pe.endpointIndex, 2);
+                  expectEquals (pe.chunkCount (), 3);
+                  expectEquals (pe.requestId (), 3);
+                  expect (std::string (pe.headerText ()) == R"({"status":200})");
+                  expectEquals ((int) pe.firstPacket, 3);
+                  expectEquals ((int) (pe.firstPacket + pe.packetCount), (int) rig.log.endSequence ());
+
+                  const auto ci = rig.log.message (2);
+                  expect (ci.type == MessageType::ci);
+                  expectEquals (CiPeGetPropertyDataReply (ci).chunkNumber (), 1);
+                  expectEquals ((int) ci.firstPacket, 3);
+              });
+
+        test ("a PE message that does not go out is not recorded",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.accept         = false;
+                  const auto payload = PeMessage::make ("{}", "");
+                  expect (!rig.path.send (PeMessage { 0, {}, payload }, 100));
+                  expect (rig.log.empty ());
+              });
     }
 };
 

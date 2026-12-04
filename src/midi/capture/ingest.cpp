@@ -56,11 +56,20 @@ void Ingest::receive (const Packet& packet)
 
 void Ingest::record (const Message& message)
 {
-    if (auto ci = classifyCi (message))
-        log.append (*ci);
-    else
-        log.append (message);
     count (message.endpointIndex, message.direction);
+    auto ci = classifyCi (message);
+    if (!ci)
+    {
+        log.append (message);
+        return;
+    }
+    log.append (*ci);
+    assemblers[message.endpointIndex].propertyExchange.process (*ci,
+                                                               [this] (const Message& pe)
+                                                               {
+                                                                   log.append (pe);
+                                                                   count (pe.endpointIndex, pe.direction);
+                                                               });
 }
 
 void Ingest::transmit (const Message& message, std::span<const Packet> packets)
@@ -75,6 +84,25 @@ void Ingest::transmit (const Message& message, std::span<const Packet> packets)
     count (m.endpointIndex, Direction::tx);
     for (const auto& p : packets)
         transmit (p);
+}
+
+void Ingest::transmit (const Message& message, std::span<const SentPart> parts)
+{
+    // after this message's own record come, per part, its CI record and then its packets
+    size_t records = 0;
+    for (const auto& part : parts)
+        records += 1 + part.packets.size ();
+
+    Message m { message };
+    m.direction   = Direction::tx;
+    const auto at = log.endSequence ();
+    const bool hasPackets = !parts.empty () && !parts.front ().packets.empty ();
+    m.firstPacket = hasPackets ? at + 2 : 0;
+    m.packetCount = hasPackets ? static_cast<uint32_t> (records - 1) : 0;
+    log.append (m);
+    count (m.endpointIndex, Direction::tx);
+    for (const auto& part : parts)
+        transmit (part.message, part.packets);
 }
 
 void Ingest::transmit (const Packet& packet)
@@ -111,6 +139,7 @@ void Ingest::count (int endpointIndex, Direction direction)
 
 #if RUN_UNIT_TESTS
 #include "midi/ci/management.h"
+#include "midi/ci/propertyExchange.h"
 #include "midi/ump/sysex7.h"
 #include "test/test_Ingest.inl"
 #endif

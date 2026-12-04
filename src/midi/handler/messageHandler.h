@@ -26,6 +26,7 @@
 #pragma once
 
 #include "handler/handlerResult.h"
+#include "midi/ci/peMessage.h"
 #include "midi/message/message.h"
 
 namespace scope
@@ -57,6 +58,7 @@ protected:
     virtual Handler::Result onFlexDataTextMessage (const TextMessage&) { return defaultResult; }
     virtual Handler::Result onStreamTextMessage (const TextMessage&) { return defaultResult; }
     virtual Handler::Result onTextMessage (const TextMessage&) { return defaultResult; }
+    virtual Handler::Result onPeMessage (const PeMessage&) { return defaultResult; }
     virtual Handler::Result onMessage (const Message&) { return defaultResult; }
 };
 
