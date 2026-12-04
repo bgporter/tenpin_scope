@@ -128,6 +128,51 @@ void EventView::reset ()
     setSize (0, 0);
 }
 
+namespace
+{
+std::pair<juce::Colour, juce::Colour> coloursFor (RowStyle style, Palette& pal)
+{
+    switch (style)
+    {
+        case RowStyle::utility: return { pal.utilityLabel.get (), pal.utilityValue.get () };
+        case RowStyle::systemCommon: return { pal.systemCommonLabel.get (), pal.systemCommonValue.get () };
+        case RowStyle::midi1: return { pal.midi1Label.get (), pal.midi1Value.get () };
+        case RowStyle::midi2: return { pal.midi2Label.get (), pal.midi2Value.get () };
+        case RowStyle::sysex7: return { pal.sysex7Label.get (), pal.sysex7Value.get () };
+        case RowStyle::sysex8: return { pal.sysex8Label.get (), pal.sysex8Value.get () };
+        case RowStyle::flexData: return { pal.flexDataLabel.get (), pal.flexDataValue.get () };
+        case RowStyle::stream: return { pal.streamLabel.get (), pal.streamValue.get () };
+        case RowStyle::propertyExchange: return { pal.peLabel.get (), pal.peValue.get () };
+        case RowStyle::midiCi: return { pal.midiCiLabel.get (), pal.midiCiValue.get () };
+        case RowStyle::undefined: break;
+    }
+    return { pal.undefinedLabel.get (), pal.undefinedValue.get () };
+}
+} // namespace
+
+void EventView::show (const Row& row)
+{
+    Palette pal { PersistentContext { appContext } };
+    const auto [label, value] = coloursFor (row.style, pal);
+    juce::Colour background   = pal.umpBackground.get ();
+    if (row.message)
+        background = background.brighter (0.1f);
+    setColors (background, label, value, pal.outline.get ());
+
+    setTime (row.time);
+    setEndpoint (row.endpoint);
+    if (row.name.isNotEmpty ())
+        setEvent (row.name);
+
+    for (size_t i = 0; i < row.lines.size (); ++i)
+    {
+        if (i > 0)
+            addLine ();
+        for (const auto& field : row.lines[i])
+            addValue (field.label, field.value);
+    }
+}
+
 void EventView::setTime (const juce::String& value)
 {
     if (timeValue)

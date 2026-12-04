@@ -27,16 +27,19 @@
 #include <JuceHeader.h>
 
 #include "eventNameUtils.h"
-#include "eventView.h"
+#include "row.h"
 #include "midi/handler/packetHandler.h"
-#include "view/dispatchContext.h"
-#include "model/appContext.h"
+
+namespace scope
+{
+struct Capture;
+}
 
 
 class EventListViewHandler : public scope::PacketHandler
 {
 public:
-    EventListViewHandler (AppContext& theAppContext);
+    explicit EventListViewHandler (const scope::Capture& theCapture);
     ~EventListViewHandler () override;
 
     Handler::Result handle (const scope::Packet& event, void* ctx) override;
@@ -177,9 +180,8 @@ private:
     Handler::Result addStreamTextValues (const scope::StreamText& e);
     Handler::Result addStreamConfigValues (const scope::Packet& event, int theStatus);
 
-    AppContext appContext;
-    PersistentContext pc;
-    EventView* eventView { nullptr };
-    int currentIndex { -1 };
-    int currentWidth { 0 };
+    const scope::Capture& capture;
+    // Set only while handle () runs.
+    RowBuilder* row { nullptr };
+    const RenderSettings* settings { nullptr };
 };
