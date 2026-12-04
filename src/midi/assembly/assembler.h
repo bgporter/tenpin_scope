@@ -42,7 +42,7 @@ using EmitMessage = std::function<void (const scope::Message&)>;
  * Tracks the first packet's sequence number, how many packets have been added, and the record info of the most
  * recent packet (a completed message takes its time, endpoint and direction from its final packet).
  */
-struct PartialMessage
+struct MessageInProgress
 {
     std::vector<uint8_t> bytes;
     uint64_t firstPacket { 0 };

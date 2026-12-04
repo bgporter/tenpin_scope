@@ -35,7 +35,7 @@ namespace scope
 namespace
 {
 // Append a packet's text bytes, stopping at the first null.
-template <typename TextPacket> void appendText (PartialMessage& pm, const TextPacket& p)
+template <typename TextPacket> void appendText (MessageInProgress& pm, const TextPacket& p)
 {
     for (int i = 0; i < TextPacket::maxBytes; ++i)
     {
@@ -110,7 +110,7 @@ void TextAssembler::processFlex (const Packet& packet, const EmitMessage& emit)
 
     const FlexKey key { text.group (), text.channel (), bank, text.status () };
     handle (flexInProgress, key, static_cast<int> (text.format ()), packet, text, emit,
-            [&text, bank] (const PartialMessage& pm)
+            [&text, bank] (const MessageInProgress& pm)
             {
                 auto m = pm.toMessage (MessageType::flexDataText, text.group ());
                 const TextMessage layout { text.group (), text.channel (), static_cast<int> (text.address ()),
@@ -128,7 +128,7 @@ void TextAssembler::processStream (const Packet& packet, const EmitMessage& emit
 
     const StreamKey key { text.status (), text.functionBlockNumber () };
     handle (streamInProgress, key, static_cast<int> (text.format ()), packet, text, emit,
-            [&text] (const PartialMessage& pm)
+            [&text] (const MessageInProgress& pm)
             {
                 auto m = pm.toMessage (MessageType::streamText, 0);
                 const TextMessage layout { text.status (), text.functionBlockNumber (), {} };

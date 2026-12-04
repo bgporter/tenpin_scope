@@ -165,6 +165,10 @@ set(SOURCES_MIDI
     src/midi/ci/propertyExchange.cpp
     src/midi/ci/ciParser.h
     src/midi/ci/ciParser.cpp
+    src/midi/capture/captureLog.h
+    src/midi/capture/captureLog.cpp
+    src/midi/capture/filteredView.h
+    src/midi/capture/filteredView.cpp
 )
 
 set(SOURCES_SYSEX

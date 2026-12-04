@@ -47,7 +47,7 @@ public:
 
 private:
     using Key = std::pair<int, int>; // group, stream ID
-    std::map<Key, PartialMessage> inProgress;
+    std::map<Key, MessageInProgress> inProgress;
 };
 
 } // namespace scope
