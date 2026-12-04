@@ -84,6 +84,8 @@ public:
     MAKE_VALUE_MEMBER (bool, playRequested, false);
     /// Whether MIDI capture is paused for this endpoint.
     MAKE_VALUE_MEMBER (bool, pause, false);
+    /// Whether this endpoint's records are left out of the filtered view. They are still recorded.
+    MAKE_VALUE_MEMBER (bool, hide, false);
     /// TEMPORARY DEBUG: UUID string for debugging purposes.
     MAKE_VALUE_MEMBER (juce::String, debugUuid, juce::Uuid ().toString ());
 

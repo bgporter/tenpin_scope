@@ -64,6 +64,8 @@ public:
     /// The index this endpoint's records carry in the capture.
     int getEndpointIndex () const { return endpointIndex; }
 
+    MidiEndpointProperties& getMidiEndpointProperties () { return midiEndpointProperties; }
+
     /// Records a sent message as TX, then drops it. Message thread only.
     bool send (const scope::Message& message) { return sendPath.send (message); }
     /// Records sent packets as TX, then drops them. Message thread only.

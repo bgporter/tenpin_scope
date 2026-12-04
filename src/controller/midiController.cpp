@@ -73,11 +73,12 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
 #if JUCE_DEBUG
     syntheticController = std::make_unique<SyntheticEndpointController> (
         midiProperties, "Synthetic Input", appContext, clock, [this] { processPackets (); });
+    watchHide (syntheticController->getMidiEndpointProperties (), syntheticController->getEndpointIndex ());
 #endif
 
     refilter ();
     persistentContext.eventViewContext.onPropertyChange ([this] (const juce::Identifier&)
-                                                         { refilter (); });
+                                                         { refilterSoon (); });
 
     runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&)
                                                  {
@@ -137,6 +138,7 @@ void MidiController::addEndpointController (juce::ump::EndpointId endpointId)
     auto endpointController = std::make_unique<EndpointController> (endpointId, midiProperties, appContext,
                                                                       clock, [this] { processPackets (); });
     endpointController->connectEndpoint (&session);
+    watchHide (endpointController->getMidiEndpointProperties (), endpointController->getEndpointIndex ());
 
     // we keep track of two things:
     // 1. the EndpointController object (which only we here inside the MidiController
@@ -212,11 +214,30 @@ void MidiController::timerCallback ()
     if (syntheticController)
         syntheticController->updateCounts ();
 #endif
+    if (refilterPending)
+        refilter ();
     capture->view.update ();
+    runtimeContext.shownRecords = static_cast<int> (capture->view.size ());
+    runtimeContext.totalRecords = static_cast<int> (capture->log.size ());
+}
+
+void MidiController::watchHide (MidiEndpointProperties& properties, int endpointIndex)
+{
+    // a new endpoint is always shown, so this only matters once the user hides it.
+    properties.hide = false;
+    properties.onPropertyChange (properties.hide,
+                                 [this, &properties, endpointIndex] (const juce::Identifier&)
+                                 {
+                                     eventFilter.setEndpointHidden (endpointIndex, properties.hide);
+                                     refilterSoon ();
+                                 });
 }
 
 void MidiController::refilter ()
 {
+    refilterPending = false;
+    eventFilter.reload ();
+    runtimeContext.filterNarrowed = eventFilter.isNarrowed ();
     capture->view.setFilter ([this] (const scope::CaptureLog& log, uint64_t sequence)
                              { return eventFilter.accepts (log, sequence); });
 }
