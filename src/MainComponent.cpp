@@ -104,6 +104,7 @@ void MainComponent::resized ()
     const int dataViewY      = HeaderView::kHeight + DataViewHeader::kHeaderHeight;
     const int dataViewW      = getWidth () - sidebarW;
     const int dataViewH      = getHeight () - dataViewY;
+    settingsView.setAvailableWidth (dataViewW); // picks one or two columns and sizes the panel
     const int settingsW      = settingsView.getWidth ();
     const int settingsH      = juce::jmin (settingsView.getHeight (), dataViewH);
     const int settingsX      = sidebarW + (dataViewW - settingsW) / 2;
