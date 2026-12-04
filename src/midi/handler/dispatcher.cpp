@@ -111,6 +111,13 @@ Result CiHandler::handle (const Message& m)
             case CiType::peSubscriptionInquiry: result = onCiPeSubscriptionInquiry (CiPeSubscriptionInquiry (m)); break;
             case CiType::peSubscriptionReply: result = onCiPeSubscriptionReply (CiPeSubscriptionReply (m)); break;
             case CiType::peNotify: result = onCiPeNotify (CiPeNotify (m)); break;
+            case CiType::piCapabilitiesInquiry: result = onCiPiCapabilitiesInquiry (CiPiCapabilitiesInquiry (m)); break;
+            case CiType::piCapabilitiesReply: result = onCiPiCapabilitiesReply (CiPiCapabilitiesReply (m)); break;
+            case CiType::piMessageReportInquiry:
+                result = onCiPiMessageReportInquiry (CiPiMessageReportInquiry (m));
+                break;
+            case CiType::piMessageReportReply: result = onCiPiMessageReportReply (CiPiMessageReportReply (m)); break;
+            case CiType::piMessageReportEnd: result = onCiPiMessageReportEnd (CiPiMessageReportEnd (m)); break;
             default: break;
         }
         if (result == Result::notHandled)
