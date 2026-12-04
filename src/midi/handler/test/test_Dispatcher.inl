@@ -83,7 +83,7 @@ public:
                   Packets h;
                   h.handle (Midi2NoteOn (1_gr, 1_ch, 60, 0x8000));
                   h.handle (Midi2NoteOff (1_gr, 1_ch, 60, 0));
-                  h.handle (Midi2PitchBend (1_gr, 1_ch, 0x80000000u));
+                  h.handle (Midi2PitchBend (1_gr, 1_ch, 0));
                   h.handle (TimingClock (1_gr));
                   expect (h.calls == std::vector<std::string> { "noteOn 60", "note", "cv2", "packet 1" });
               });

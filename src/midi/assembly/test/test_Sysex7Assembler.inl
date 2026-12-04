@@ -118,7 +118,7 @@ public:
                   expect (run ({ packets[1], packets[2] }).empty ());
               });
 
-        test ("reset drops partial messages",
+        test ("reset drops messages in progress",
               [&] ()
               {
                   auto packets = sysex (1_gr, { 1, 2, 3, 4, 5, 6, 7 });

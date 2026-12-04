@@ -52,6 +52,17 @@ enum class RecordKind : uint8_t
 class CaptureLog
 {
 public:
+    /// Where a message record's payload lives, and the packets it was assembled from.
+    struct MessageData
+    {
+        const uint8_t* data;
+        uint32_t size;
+        /// Packet range, relative to this record's sequence number (negative for RX, positive for TX).
+        int32_t firstPacketOffset;
+        uint32_t packetCount;
+        std::array<uint32_t, 3> meta;
+    };
+
     struct Record
     {
         double timestamp { 0 };
@@ -65,15 +76,7 @@ public:
         union
         {
             std::array<uint32_t, 4> words;
-            struct
-            {
-                const uint8_t* data;
-                uint32_t size;
-                /// Packet range, relative to this record's sequence number (negative for RX, positive for TX).
-                int32_t firstPacketOffset;
-                uint32_t packetCount;
-                std::array<uint32_t, 3> meta;
-            } message;
+            MessageData message;
         };
     };
 

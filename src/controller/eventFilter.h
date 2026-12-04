@@ -26,10 +26,10 @@
 
 #include <JuceHeader.h>
 
+#include "midi/capture/captureLog.h"
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 
-struct Event;
 
 class EventFilter
 {
@@ -37,29 +37,32 @@ public:
     EventFilter (AppContext& appContext);
 
     /**
-     * @brief Decide whether this UMP event should be displayed in the event
+     * @brief Decide whether this packet should be displayed in the event
      * list view, based on the filter settings in the current context.
      *
-     * @param event
+     * @param packet
      * @return bool
      */
-    bool filterMidiEvent (const UmpEvent& event);
+    bool filterPacket (const scope::Packet& packet);
 
     /**
-     * @brief Decide whether this assembled Msg* event should be displayed.
+     * @brief Decide whether this message should be displayed.
      * Returns true unconditionally for now; provides a hook for future filtering.
      */
-    bool filterMessage (const Event& e);
+    bool filterMessage (const scope::Message& message);
+
+    /// Whether the record should be shown: for use as a scope::FilteredView::Filter.
+    bool accepts (const scope::CaptureLog& log, uint64_t sequence);
 
 private:
-    bool filterUtility (const UmpEvent& event);
-    bool filterSystemCommon (const UmpEvent& event);
-    bool filterChannelVoice (const UmpEvent& event);
-    bool filterData7 (const UmpEvent& event);
-    bool filterData8 (const UmpEvent& event);
-    bool filterFlexData (const UmpEvent& event);
-    bool filterStream (const UmpEvent& event);
-    bool filterUndefined (const UmpEvent& event);
+    bool filterUtility (const scope::Packet& packet);
+    bool filterSystemCommon (const scope::Packet& packet);
+    bool filterChannelVoice (const scope::Packet& packet);
+    bool filterData7 (const scope::Packet& packet);
+    bool filterData8 (const scope::Packet& packet);
+    bool filterFlexData (const scope::Packet& packet);
+    bool filterStream (const scope::Packet& packet);
+    bool filterUndefined (const scope::Packet& packet);
 
 private:
     EventViewContext context;

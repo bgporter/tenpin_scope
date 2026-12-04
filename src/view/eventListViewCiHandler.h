@@ -24,51 +24,52 @@
 
 #pragma once
 
-#include "handler/ciHandler.h"
+#include "midi/handler/ciHandler.h"
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 
 class EventView;
 
-class EventListViewCiHandler : public CiHandler
+class EventListViewCiHandler : public scope::CiHandler
 {
 public:
     EventListViewCiHandler (AppContext& theAppContext);
     ~EventListViewCiHandler () override;
 
-    Handler::Result handle (const Event& e, void* ctx) override;
+    using scope::CiHandler::handle;
+    Handler::Result handle (const scope::Message& e, void* ctx) override;
 
 private:
-    Handler::Result preDispatch  (const Event& e) override;
-    Handler::Result postDispatch (const Event& e, Handler::Result pendingResult) override;
+    Handler::Result preDispatch  (const scope::CiMessage& e) override;
+    Handler::Result postDispatch (const scope::CiMessage& e, Handler::Result pendingResult) override;
 
-    Handler::Result onCiPeCapabilitiesInquiry    (const Event& e) override;
-    Handler::Result onCiPeCapabilitiesReply      (const Event& e) override;
-    Handler::Result onCiPeGetPropertyDataInquiry (const Event& e) override;
-    Handler::Result onCiPeGetPropertyDataReply   (const Event& e) override;
-    Handler::Result onCiPeSetPropertyDataInquiry (const Event& e) override;
-    Handler::Result onCiPeSetPropertyDataReply   (const Event& e) override;
-    Handler::Result onCiPeSubscriptionInquiry    (const Event& e) override;
-    Handler::Result onCiPeSubscriptionReply      (const Event& e) override;
-    Handler::Result onCiPeNotify                 (const Event& e) override;
-    Handler::Result onCiProfileInquiry        (const Event& e) override;
-    Handler::Result onCiProfileInquiryReply (const Event& e) override;
-    Handler::Result onCiProfileSetOn               (const Event& e) override;
-    Handler::Result onCiProfileSetOff              (const Event& e) override;
-    Handler::Result onCiProfileEnabled             (const Event& e) override;
-    Handler::Result onCiProfileDisabled            (const Event& e) override;
-    Handler::Result onCiProfileAdded               (const Event& e) override;
-    Handler::Result onCiProfileRemoved             (const Event& e) override;
-    Handler::Result onCiProfileDetailsInquiry      (const Event& e) override;
-    Handler::Result onCiProfileDetailsInquiryReply (const Event& e) override;
-    Handler::Result onCiProfileSpecificData        (const Event& e) override;
-    Handler::Result onCiDiscoveryInquiry    (const Event& e) override;
-    Handler::Result onCiDiscoveryReply      (const Event& e) override;
-    Handler::Result onCiEndpointInquiry   (const Event& e) override;
-    Handler::Result onCiEndpointReply     (const Event& e) override;
-    Handler::Result onCiInvalidateMuid    (const Event& e) override;
-    Handler::Result onCiNak              (const Event& e) override;
-    Handler::Result onCiAck              (const Event& e) override;
+    Handler::Result onCiPeCapabilitiesInquiry    (const scope::CiPeCapabilitiesInquiry& m) override;
+    Handler::Result onCiPeCapabilitiesReply      (const scope::CiPeCapabilitiesReply& m) override;
+    Handler::Result onCiPeGetPropertyDataInquiry (const scope::CiPeGetPropertyDataInquiry& m) override;
+    Handler::Result onCiPeGetPropertyDataReply   (const scope::CiPeGetPropertyDataReply& m) override;
+    Handler::Result onCiPeSetPropertyDataInquiry (const scope::CiPeSetPropertyDataInquiry& m) override;
+    Handler::Result onCiPeSetPropertyDataReply   (const scope::CiPeSetPropertyDataReply& m) override;
+    Handler::Result onCiPeSubscriptionInquiry    (const scope::CiPeSubscriptionInquiry& m) override;
+    Handler::Result onCiPeSubscriptionReply      (const scope::CiPeSubscriptionReply& m) override;
+    Handler::Result onCiPeNotify                 (const scope::CiPeNotify& m) override;
+    Handler::Result onCiProfileInquiry        (const scope::CiProfileInquiry& m) override;
+    Handler::Result onCiProfileInquiryReply (const scope::CiProfileInquiryReply& m) override;
+    Handler::Result onCiProfileSetOn               (const scope::CiProfileSetOn& m) override;
+    Handler::Result onCiProfileSetOff              (const scope::CiProfileSetOff& m) override;
+    Handler::Result onCiProfileEnabled             (const scope::CiProfileEnabled& m) override;
+    Handler::Result onCiProfileDisabled            (const scope::CiProfileDisabled& m) override;
+    Handler::Result onCiProfileAdded               (const scope::CiProfileAdded& m) override;
+    Handler::Result onCiProfileRemoved             (const scope::CiProfileRemoved& m) override;
+    Handler::Result onCiProfileDetailsInquiry      (const scope::CiProfileDetailsInquiry& m) override;
+    Handler::Result onCiProfileDetailsInquiryReply (const scope::CiProfileDetailsInquiryReply& m) override;
+    Handler::Result onCiProfileSpecificData        (const scope::CiProfileSpecificData& m) override;
+    Handler::Result onCiDiscoveryInquiry    (const scope::CiDiscoveryInquiry& m) override;
+    Handler::Result onCiDiscoveryReply      (const scope::CiDiscoveryReply& m) override;
+    Handler::Result onCiEndpointInquiry   (const scope::CiEndpointInquiry& m) override;
+    Handler::Result onCiEndpointReply     (const scope::CiEndpointReply& m) override;
+    Handler::Result onCiInvalidateMuid    (const scope::CiInvalidateMuid& m) override;
+    Handler::Result onCiNak              (const scope::CiNak& m) override;
+    Handler::Result onCiAck              (const scope::CiAck& m) override;
 
     ValueFormatType valueFormat () const;
 

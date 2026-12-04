@@ -24,6 +24,8 @@
 
 #include "eventNameUtils.h"
 
+#include "midi/capture/capture.h"
+
 #include <string>
 #include <vector>
 namespace
@@ -326,9 +328,10 @@ juce::String formatTime (double seconds)
     return juce::String (sec) + "." + msStr;
 }
 
-juce::String formatEndpoint (const Event& e)
+juce::String formatEndpoint (const scope::Capture& capture, const scope::RecordInfo& record)
 {
-    return e.endpointName;
+    const auto name = capture.endpointName (record.endpointIndex);
+    return juce::String::fromUTF8 (name.data (), static_cast<int> (name.size ()));
 }
 
 #if RUN_UNIT_TESTS

@@ -43,7 +43,7 @@ void MixedDataSetAssembler::process (const Packet& packet, const EmitMessage& em
 
     auto toMessage = [&key] (const InProgress& ip, bool incomplete)
     {
-        return ip.partial.toMessage (MessageType::mixedDataSet, key.first, incomplete);
+        return ip.message.toMessage (MessageType::mixedDataSet, key.first, incomplete);
     };
 
     if (header.status () == SysexStatus::mdsHeader)
@@ -54,14 +54,14 @@ void MixedDataSetAssembler::process (const Packet& packet, const EmitMessage& em
             inProgress.erase (it);
         }
         auto& ip = inProgress[key];
-        ip.partial.begin (packet);
+        ip.message.begin (packet);
         ip.numChunks      = header.numChunks ();
         ip.numValidBytes  = header.numValidBytes ();
         ip.chunksReceived = 0;
         // same layout as MixedDataSetMessage's meta words
         const MixedDataSetMessage layout { key.first, key.second, header.manufacturerId (), header.deviceId (),
                                            header.subId1 (), header.subId2 (), header.numChunks (), {} };
-        ip.partial.meta = layout.meta;
+        ip.message.meta = layout.meta;
         return;
     }
 
@@ -74,14 +74,14 @@ void MixedDataSetAssembler::process (const Packet& packet, const EmitMessage& em
 
     auto& ip = it->second;
     const MixedDataSetPayload payload { packet };
-    ip.partial.add (packet);
+    ip.message.add (packet);
     ++ip.chunksReceived;
     const bool isLast = ip.chunksReceived >= ip.numChunks;
     // The final chunk carries only the remaining valid bytes; earlier chunks are full.
     const int count = isLast ? ip.numValidBytes - (ip.numChunks - 1) * MixedDataSetPayload::maxDataBytes
                              : MixedDataSetPayload::maxDataBytes;
     for (int i = 0; i < std::clamp (count, 0, MixedDataSetPayload::maxDataBytes); ++i)
-        ip.partial.bytes.push_back (static_cast<uint8_t> (payload[i]));
+        ip.message.bytes.push_back (static_cast<uint8_t> (payload[i]));
 
     if (isLast)
     {

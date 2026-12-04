@@ -24,14 +24,16 @@
 
 #include "eventListViewHandler.h"
 
-#include "model/ump/channelVoice1.h"
-#include "model/ump/channelVoice2.h"
-#include "model/ump/flexData.h"
-#include "model/ump/stream.h"
-#include "model/ump/sysex7.h"
-#include "model/ump/sysex8.h"
-#include "model/ump/systemCommon.h"
-#include "model/ump/utility.h"
+#include "midi/capture/capture.h"
+#include "midi/ump/channelVoice1.h"
+#include "midi/ump/channelVoice2.h"
+#include "midi/ump/flexData.h"
+#include "midi/ump/stream.h"
+#include "midi/ump/sysex7.h"
+#include "midi/ump/sysex8.h"
+#include "midi/ump/systemCommon.h"
+#include "midi/ump/packetName.h"
+#include "midi/ump/utility.h"
 
 #include "palette.h"
 #include "view/dispatchContext.h"
@@ -47,7 +49,7 @@ EventListViewHandler::~EventListViewHandler ()
     eventView = nullptr;
 }
 
-Handler::Result EventListViewHandler::handle (const UmpEvent& event, void* ctx)
+Handler::Result EventListViewHandler::handle (const scope::Packet& event, void* ctx)
 {
     if (ctx)
     {
@@ -62,7 +64,7 @@ Handler::Result EventListViewHandler::handle (const UmpEvent& event, void* ctx)
     juce::Colour labelColor;
     juce::Colour valueColor;
 
-    switch (event.messageType)
+    switch (event.messageType ())
     {
         case MessageTypes::utility:
             labelColor = pal.utilityLabel.get ();
@@ -104,19 +106,19 @@ Handler::Result EventListViewHandler::handle (const UmpEvent& event, void* ctx)
 
     eventView->setColors (pal.umpBackground.get (), labelColor, valueColor, pal.outline.get ());
 
-    return UmpHandler::handle (event);
+    return scope::PacketHandler::handle (event);
 }
 
-Handler::Result EventListViewHandler::preDispatch (const UmpEvent& event)
+Handler::Result EventListViewHandler::preDispatch (const scope::Packet& event)
 {
     eventView->setTime (formatTime ((double) event.timestamp));
 
-    eventView->setEndpoint (formatEndpoint (event));
+    eventView->setEndpoint (formatEndpoint (*appContext.capture, event));
 
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::postDispatch (const UmpEvent& event, Handler::Result pendingResult)
+Handler::Result EventListViewHandler::postDispatch (const scope::Packet& event, Handler::Result pendingResult)
 {
     if (pendingResult == Handler::Result::ok)
     {
@@ -128,14 +130,8 @@ Handler::Result EventListViewHandler::postDispatch (const UmpEvent& event, Handl
                 eventView->addLine ();
 
             juce::String rawDataStr;
-            std::vector<juce::Identifier> dataIds { UmpWords::data0Id, UmpWords::data1Id, UmpWords::data2Id,
-                                                    UmpWords::data3Id };
-            for (const auto& dataId : dataIds)
-            {
-                if (!event.hasattr (dataId))
-                    break;
-                rawDataStr += formatValue (event.getattr<uint32_t> (dataId, 0), 32, ValueFormatType::Hex) + " ";
-            }
+            for (int i = 0; i < event.size (); ++i)
+                rawDataStr += formatValue (event.word (i), 32, ValueFormatType::Hex) + " ";
 
             eventView->addValue ("ump", rawDataStr.trimEnd ());
         }
@@ -148,510 +144,465 @@ Handler::Result EventListViewHandler::postDispatch (const UmpEvent& event, Handl
     return pendingResult;
 }
 
-Handler::Result EventListViewHandler::addSystemCommonNoDataValues (const SystemCommonEvent& e)
+Handler::Result EventListViewHandler::addSystemCommonNoDataValues (const scope::SystemCommon& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onSystemCommonEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSystemCommon (const scope::SystemCommon& e)
 {
-    SystemCommonEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("status", formatValue ((uint32_t) e.status, 8, ValueFormatType::Hex));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("status", formatValue ((uint32_t) e.status (), 8, ValueFormatType::Hex));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidiTimeCodeEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidiTimeCode (const scope::MidiTimeCode& e)
 {
-    MidiTimeCodeEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("type", getMtcMessageTypeName (e.mtcType));
-    eventView->addValue ("data", juce::String ((int) e.mtcData));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("type", getMtcMessageTypeName (e.mtcType ()));
+    eventView->addValue ("data", juce::String ((int) e.mtcData ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onSongPositionPointerEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSongPositionPointer (const scope::SongPositionPointer& e)
 {
-    SongPositionPointerEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("pos", juce::String ((int) e.value));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("pos", juce::String ((int) e.value ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onSongSelectEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSongSelect (const scope::SongSelect& e)
 {
-    SongSelectEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("song", juce::String ((int) e.song));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("song", juce::String ((int) e.song ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onTuneRequestEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onTuneRequest (const scope::TuneRequest& e)
 {
-    TuneRequestEvent e (event);
     return addSystemCommonNoDataValues (e);
 }
 
-Handler::Result EventListViewHandler::onTimingClockEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onTimingClock (const scope::TimingClock& e)
 {
-    TimingClockEvent e (event);
     return addSystemCommonNoDataValues (e);
 }
 
-Handler::Result EventListViewHandler::onStartEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onStart (const scope::Start& e)
 {
-    StartEvent e (event);
     return addSystemCommonNoDataValues (e);
 }
 
-Handler::Result EventListViewHandler::onContinueEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onContinue (const scope::Continue& e)
 {
-    ContinueEvent e (event);
     return addSystemCommonNoDataValues (e);
 }
 
-Handler::Result EventListViewHandler::onStopEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onStop (const scope::Stop& e)
 {
-    StopEvent e (event);
     return addSystemCommonNoDataValues (e);
 }
 
-Handler::Result EventListViewHandler::onActiveSensingEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onActiveSensing (const scope::ActiveSensing& e)
 {
-    ActiveSensingEvent e (event);
     return addSystemCommonNoDataValues (e);
 }
 
-Handler::Result EventListViewHandler::onSystemResetEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSystemReset (const scope::SystemReset& e)
 {
-    SystemResetEvent e (event);
     return addSystemCommonNoDataValues (e);
 }
 
-Handler::Result EventListViewHandler::onNoOpEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onNoOp (const scope::NoOp& e)
 {
-    NoOpEvent e (event);
-    eventView->setEvent (event.eventName);
+    eventView->setEvent (scope::packetName (e));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onJrClockEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onJrClock (const scope::JrClock& e)
 {
-    JrClockEvent e (event);
     return addUtilityTicksValues (e);
 }
 
-Handler::Result EventListViewHandler::onJrTimestampEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onJrTimestamp (const scope::JrTimestamp& e)
 {
-    JrTimestampEvent e (event);
     return addUtilityTicksValues (e);
 }
 
-Handler::Result EventListViewHandler::onDeltaTicksPerQuarterEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onDeltaTicksPerQuarter (const scope::DeltaTicksPerQuarter& e)
 {
-    DeltaTicksPerQuarterEvent e (event);
     return addUtilityTicksValues (e);
 }
 
-Handler::Result EventListViewHandler::onDeltaTicksSinceLastEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onDeltaTicksSinceLast (const scope::DeltaTicksSinceLast& e)
 {
-    DeltaTicksSinceLastEvent e (event);
     return addUtilityTicksValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi1NoteOffEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi1NoteOff (const scope::Midi1NoteOff& e)
 {
-    Midi1NoteOffEvent e (event);
     return addMidi1NoteValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi1NoteOnEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi1NoteOn (const scope::Midi1NoteOn& e)
 {
-    Midi1NoteOnEvent e (event);
     return addMidi1NoteValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi1NoteEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi1Note (const scope::Midi1Note& e)
 {
-    Midi1NoteEvent e (event);
     return addMidi1NoteValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi1PolyPressureEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi1PolyPressure (const scope::Midi1PolyPressure& e)
 {
-    Midi1PolyPressureEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("note", getNoteName ((int) e.note, pc.eventViewContext.octaveType));
-    eventView->addValue ("val", formatValue ((uint32_t) e.pressure, 7, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("note", getNoteName ((int) e.note (), pc.eventViewContext.octaveType));
+    eventView->addValue ("val", formatValue ((uint32_t) e.pressure (), 7, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi1ControlChangeEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi1ControlChange (const scope::Midi1ControlChange& e)
 {
-    Midi1ControlChangeEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("ctrl", getControllerName ((int) e.controller));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("ctrl", getControllerName ((int) e.controller ()));
     eventView->addValue (
-        "val", formatValue ((uint32_t) e.value, 7, pc.eventViewContext.valueFormatType, pc.eventViewContext.precision));
+        "val", formatValue ((uint32_t) e.value (), 7, pc.eventViewContext.valueFormatType, pc.eventViewContext.precision));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi1ProgramChangeEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi1ProgramChange (const scope::Midi1ProgramChange& e)
 {
-    Midi1ProgramChangeEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("prog", juce::String ((int) e.program));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("prog", juce::String ((int) e.program ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi1ChannelPressureEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi1ChannelPressure (const scope::Midi1ChannelPressure& e)
 {
-    Midi1ChannelPressureEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("val", formatValue ((uint32_t) e.pressure, 7, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("val", formatValue ((uint32_t) e.pressure (), 7, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi1PitchBendEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi1PitchBend (const scope::Midi1PitchBend& e)
 {
-    Midi1PitchBendEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("val", formatValue ((uint32_t) e.value, 14, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("val", formatValue ((uint32_t) e.value (), 14, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision, -1.f, 1.f));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi1ChannelVoiceEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi1ChannelVoice (const scope::Midi1ChannelVoice& e)
 {
-    Midi1ChannelVoiceEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::addMidi2NoteValues (const Midi2NoteEvent& e)
+Handler::Result EventListViewHandler::addMidi2NoteValues (const scope::Midi2Note& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("note", getNoteName ((int) e.note, pc.eventViewContext.octaveType));
-    eventView->addValue ("vel", formatValue ((uint32_t) e.velocity, 16, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("note", getNoteName ((int) e.note (), pc.eventViewContext.octaveType));
+    eventView->addValue ("vel", formatValue ((uint32_t) e.velocity (), 16, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision));
-    if (e.attributeType.get () != 0)
+    if (e.attributeType () != 0)
     {
-        eventView->addValue ("attrType", getNoteAttributeName ((int) e.attributeType));
+        eventView->addValue ("attrType", getNoteAttributeName ((int) e.attributeType ()));
         eventView->addValue ("attrVal",
-                             formatValue ((uint32_t) e.attributeValue, 16, pc.eventViewContext.valueFormatType,
+                             formatValue ((uint32_t) e.attributeValue (), 16, pc.eventViewContext.valueFormatType,
                                           pc.eventViewContext.precision));
     }
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::addUtilityTicksValues (const UtilityEvent16T& e)
+Handler::Result EventListViewHandler::addUtilityTicksValues (const scope::Utility16T& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("ticks", juce::String ((int) e.ticks));
+    eventView->addValue ("ticks", juce::String ((int) e.ticks ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::addUtilityTicksValues (const DeltaTicksSinceLastEvent& e)
+Handler::Result EventListViewHandler::addUtilityTicksValues (const scope::DeltaTicksSinceLast& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("ticks", juce::String ((int) e.ticks));
+    eventView->addValue ("ticks", juce::String ((int) e.ticks ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::addMidi1NoteValues (const Midi1NoteEvent& e)
+Handler::Result EventListViewHandler::addMidi1NoteValues (const scope::Midi1Note& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("note", getNoteName ((int) e.note, pc.eventViewContext.octaveType));
-    eventView->addValue ("vel", formatValue ((uint32_t) e.velocity, 7, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("note", getNoteName ((int) e.note (), pc.eventViewContext.octaveType));
+    eventView->addValue ("vel", formatValue ((uint32_t) e.velocity (), 7, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::addMidi2PerNoteValues (const Midi2PerNoteEvent& e)
+Handler::Result EventListViewHandler::addMidi2PerNoteValues (const scope::Midi2PerNote& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("note", getNoteName ((int) e.note, pc.eventViewContext.octaveType));
-    eventView->addValue ("ctrl", getControllerName ((int) e.controller));
-    eventView->addValue ("val", formatValue ((uint32_t) e.value, 32, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("note", getNoteName ((int) e.note (), pc.eventViewContext.octaveType));
+    eventView->addValue ("ctrl", getControllerName ((int) e.controller ()));
+    eventView->addValue ("val", formatValue ((uint32_t) e.value (), 32, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::addMidi2ControllerValues (const Midi2ControllerEvent& e)
+Handler::Result EventListViewHandler::addMidi2ControllerValues (const scope::Midi2Controller& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("bank", juce::String ((int) e.bank));
-    eventView->addValue ("ctrl", juce::String ((int) e.controller));
-    eventView->addValue ("val", formatValue ((uint32_t) e.value, 32, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("bank", juce::String ((int) e.bank ()));
+    eventView->addValue ("ctrl", juce::String ((int) e.controller ()));
+    eventView->addValue ("val", formatValue ((uint32_t) e.value (), 32, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::addMidi2RelativeControllerValues (const Midi2RelativeControllerEvent& e)
+Handler::Result EventListViewHandler::addMidi2RelativeControllerValues (const scope::Midi2RelativeController& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("bank", juce::String ((int) e.bank));
-    eventView->addValue ("ctrl", juce::String ((int) e.controller));
-    eventView->addValue ("val", formatValue ((uint32_t) e.value, 32, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("bank", juce::String ((int) e.bank ()));
+    eventView->addValue ("ctrl", juce::String ((int) e.controller ()));
+    eventView->addValue ("val", formatValue ((uint32_t) e.value (), 32, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi2NoteOffEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2NoteOff (const scope::Midi2NoteOff& e)
 {
-    Midi2NoteOffEvent e (event);
     return addMidi2NoteValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2NoteOnEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2NoteOn (const scope::Midi2NoteOn& e)
 {
-    Midi2NoteOnEvent e (event);
     return addMidi2NoteValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2NoteEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2Note (const scope::Midi2Note& e)
 {
-    Midi2NoteEvent e (event);
     return addMidi2NoteValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2RegisteredPerNoteControllerEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2RegisteredPerNoteController (const scope::Midi2RegisteredPerNoteController& e)
 {
-    Midi2RegisteredPerNoteControllerEvent e (event);
     return addMidi2PerNoteValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2AssignablePerNoteControllerEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2AssignablePerNoteController (const scope::Midi2AssignablePerNoteController& e)
 {
-    Midi2AssignablePerNoteControllerEvent e (event);
     return addMidi2PerNoteValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2PerNoteEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2PerNote (const scope::Midi2PerNote& e)
 {
-    Midi2PerNoteEvent e (event);
     return addMidi2PerNoteValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2PerNotePitchBendEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2PerNotePitchBend (const scope::Midi2PerNotePitchBend& e)
 {
-    Midi2PerNotePitchBendEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("note", getNoteName ((int) e.note, pc.eventViewContext.octaveType));
-    eventView->addValue ("val", formatValue ((uint32_t) e.value, 32, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("note", getNoteName ((int) e.note (), pc.eventViewContext.octaveType));
+    eventView->addValue ("val", formatValue ((uint32_t) e.value (), 32, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision, -1.f, 1.f));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi2ControlChangeEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2ControlChange (const scope::Midi2ControlChange& e)
 {
-    Midi2ControlChangeEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("ctrl", getControllerName ((int) e.controller));
-    eventView->addValue ("val", formatValue ((uint32_t) e.value, 32, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("ctrl", getControllerName ((int) e.controller ()));
+    eventView->addValue ("val", formatValue ((uint32_t) e.value (), 32, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi2ProgramChangeEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2ProgramChange (const scope::Midi2ProgramChange& e)
 {
-    Midi2ProgramChangeEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("prog", juce::String ((int) e.program));
-    if ((bool) e.bankValid)
-        eventView->addValue ("bank", juce::String ((int) e.bank));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("prog", juce::String ((int) e.program ()));
+    if ((bool) e.bankValid ())
+        eventView->addValue ("bank", juce::String ((int) e.bank ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi2PerNoteManagementEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2PerNoteManagement (const scope::Midi2PerNoteManagement& e)
 {
-    Midi2PerNoteManagementEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("note", getNoteName ((int) e.note, pc.eventViewContext.octaveType));
-    eventView->addValue ("detach", (bool) e.detach ? "Y" : "N");
-    eventView->addValue ("reset", (bool) e.reset ? "Y" : "N");
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("note", getNoteName ((int) e.note (), pc.eventViewContext.octaveType));
+    eventView->addValue ("detach", (bool) e.detach () ? "Y" : "N");
+    eventView->addValue ("reset", (bool) e.reset () ? "Y" : "N");
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi2PolyPressureEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2PolyPressure (const scope::Midi2PolyPressure& e)
 {
-    Midi2PolyPressureEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("note", getNoteName ((int) e.note, pc.eventViewContext.octaveType));
-    eventView->addValue ("val", formatValue ((uint32_t) e.value, 32, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("note", getNoteName ((int) e.note (), pc.eventViewContext.octaveType));
+    eventView->addValue ("val", formatValue ((uint32_t) e.value (), 32, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi2ChannelPressureEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2ChannelPressure (const scope::Midi2ChannelPressure& e)
 {
-    Midi2ChannelPressureEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("val", formatValue ((uint32_t) e.value, 32, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("val", formatValue ((uint32_t) e.value (), 32, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi2PitchBendEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2PitchBend (const scope::Midi2PitchBend& e)
 {
-    Midi2PitchBendEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
-    eventView->addValue ("val", formatValue ((uint32_t) e.value, 32, pc.eventViewContext.valueFormatType,
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
+    eventView->addValue ("val", formatValue ((uint32_t) e.value (), 32, pc.eventViewContext.valueFormatType,
                                              pc.eventViewContext.precision, -1.f, 1.f));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMidi2RegisteredControllerEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2RegisteredController (const scope::Midi2RegisteredController& e)
 {
-    Midi2RegisteredControllerEvent e (event);
     return addMidi2ControllerValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2AssignableControllerEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2AssignableController (const scope::Midi2AssignableController& e)
 {
-    Midi2AssignableControllerEvent e (event);
     return addMidi2ControllerValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2ControllerEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2Controller (const scope::Midi2Controller& e)
 {
-    Midi2ControllerEvent e (event);
     return addMidi2ControllerValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2RelativeRegisteredControllerEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2RelativeRegisteredController (const scope::Midi2RelativeRegisteredController& e)
 {
-    Midi2RelativeRegisteredControllerEvent e (event);
     return addMidi2RelativeControllerValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2RelativeAssignableControllerEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2RelativeAssignableController (const scope::Midi2RelativeAssignableController& e)
 {
-    Midi2RelativeAssignableControllerEvent e (event);
     return addMidi2RelativeControllerValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2RelativeControllerEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2RelativeController (const scope::Midi2RelativeController& e)
 {
-    Midi2RelativeControllerEvent e (event);
     return addMidi2RelativeControllerValues (e);
 }
 
-Handler::Result EventListViewHandler::onMidi2ChannelVoiceEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMidi2ChannelVoice (const scope::Midi2ChannelVoice& e)
 {
-    Midi2ChannelVoiceEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("ch", juce::String ((int) e.userChannel));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("ch", juce::String ((int) e.userChannel ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::addSysex7DataValues (const Sysex7Event& e)
+Handler::Result EventListViewHandler::addSysex7DataValues (const scope::Sysex7& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("status", getSysexStatusName (e.status));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("status", getSysexStatusName (e.status ()));
     const bool isInteger = (pc.eventViewContext.valueFormatType == ValueFormatType::Decimal);
     juce::String bytesStr;
-    for (int i = 0; i < (int) e.numBytes; ++i)
+    for (int i = 0; i < (int) e.numBytes (); ++i)
     {
         if (i > 0)
             bytesStr += " ";
@@ -663,50 +614,45 @@ Handler::Result EventListViewHandler::addSysex7DataValues (const Sysex7Event& e)
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onSysex7CompleteEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSysex7Complete (const scope::Sysex7& e)
 {
-    Sysex7Event e (event);
     return addSysex7DataValues (e);
 }
 
-Handler::Result EventListViewHandler::onSysex7StartEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSysex7Start (const scope::Sysex7& e)
 {
-    Sysex7Event e (event);
     return addSysex7DataValues (e);
 }
 
-Handler::Result EventListViewHandler::onSysex7ContinueEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSysex7Continue (const scope::Sysex7& e)
 {
-    Sysex7Event e (event);
     return addSysex7DataValues (e);
 }
 
-Handler::Result EventListViewHandler::onSysex7EndEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSysex7End (const scope::Sysex7& e)
 {
-    Sysex7Event e (event);
     return addSysex7DataValues (e);
 }
 
-Handler::Result EventListViewHandler::onSysex7Event (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSysex7 (const scope::Sysex7& e)
 {
-    Sysex7Event e (event);
     return addSysex7DataValues (e);
 }
 
-Handler::Result EventListViewHandler::addSysex8DataValues (const Sysex8Event& e)
+Handler::Result EventListViewHandler::addSysex8DataValues (const scope::Sysex8& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
 
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("status", getSysexStatusName (e.status));
-    eventView->addValue ("sid", juce::String::toHexString ((int) e.streamId).paddedLeft ('0', 2).toUpperCase ());
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("status", getSysexStatusName (e.status ()));
+    eventView->addValue ("sid", juce::String::toHexString ((int) e.streamId ()).paddedLeft ('0', 2).toUpperCase ());
 
     // numBytes includes the stream ID; actual data byte count is numBytes - 1,
     // clamped to 0–13. The special unknown-quality value (0xF) produces 14 here
     // and is intentionally skipped.
-    const int numDataBytes = std::min ((int) e.numBytes - 1, 13);
+    const int numDataBytes = std::min ((int) e.numBytes () - 1, 13);
     if (numDataBytes > 0)
     {
         const bool isInteger = (pc.eventViewContext.valueFormatType == ValueFormatType::Decimal);
@@ -724,62 +670,55 @@ Handler::Result EventListViewHandler::addSysex8DataValues (const Sysex8Event& e)
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onSysex8CompleteEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSysex8Complete (const scope::Sysex8& e)
 {
-    Sysex8Event e (event);
     return addSysex8DataValues (e);
 }
 
-Handler::Result EventListViewHandler::onSysex8StartEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSysex8Start (const scope::Sysex8& e)
 {
-    Sysex8Event e (event);
     return addSysex8DataValues (e);
 }
 
-Handler::Result EventListViewHandler::onSysex8ContinueEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSysex8Continue (const scope::Sysex8& e)
 {
-    Sysex8Event e (event);
     return addSysex8DataValues (e);
 }
 
-Handler::Result EventListViewHandler::onSysex8EndEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSysex8End (const scope::Sysex8& e)
 {
-    Sysex8Event e (event);
     return addSysex8DataValues (e);
 }
 
-Handler::Result EventListViewHandler::onSysex8Event (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSysex8 (const scope::Sysex8& e)
 {
-    Sysex8Event e (event);
     return addSysex8DataValues (e);
 }
 
-Handler::Result EventListViewHandler::onMixedDataSetHeaderEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMixedDataSetHeader (const scope::MixedDataSetHeader& e)
 {
-    MixedDataSetHeaderEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("mds", juce::String ((int) e.mdsId));
-    eventView->addValue ("bytes", juce::String ((int) e.numValidBytes));
-    eventView->addValue ("chunks", juce::String ((int) e.numChunks));
-    eventView->addValue ("chunk", juce::String ((int) e.chunkNumber));
-    eventView->addValue ("mfr", juce::String::toHexString ((int) e.manufacturerId).paddedLeft ('0', 4).toUpperCase ());
-    eventView->addValue ("dev", juce::String::toHexString ((int) e.deviceId).paddedLeft ('0', 4).toUpperCase ());
-    eventView->addValue ("sub1", juce::String::toHexString ((int) e.subId1).paddedLeft ('0', 4).toUpperCase ());
-    eventView->addValue ("sub2", juce::String::toHexString ((int) e.subId2).paddedLeft ('0', 4).toUpperCase ());
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("mds", juce::String ((int) e.mdsId ()));
+    eventView->addValue ("bytes", juce::String ((int) e.numValidBytes ()));
+    eventView->addValue ("chunks", juce::String ((int) e.numChunks ()));
+    eventView->addValue ("chunk", juce::String ((int) e.chunkNumber ()));
+    eventView->addValue ("mfr", juce::String::toHexString ((int) e.manufacturerId ()).paddedLeft ('0', 4).toUpperCase ());
+    eventView->addValue ("dev", juce::String::toHexString ((int) e.deviceId ()).paddedLeft ('0', 4).toUpperCase ());
+    eventView->addValue ("sub1", juce::String::toHexString ((int) e.subId1 ()).paddedLeft ('0', 4).toUpperCase ());
+    eventView->addValue ("sub2", juce::String::toHexString ((int) e.subId2 ()).paddedLeft ('0', 4).toUpperCase ());
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMixedDataSetPayloadEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMixedDataSetPayload (const scope::MixedDataSetPayload& e)
 {
-    MixedDataSetPayloadEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("mds", juce::String ((int) e.mdsId));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("mds", juce::String ((int) e.mdsId ()));
     const bool isInteger = (pc.eventViewContext.valueFormatType == ValueFormatType::Decimal);
     juce::String bytesStr;
     for (int i = 0; i < 14; ++i)
@@ -793,69 +732,65 @@ Handler::Result EventListViewHandler::onMixedDataSetPayloadEvent (const UmpEvent
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onSetTempoEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSetTempo (const scope::SetTempo& e)
 {
-    SetTempoEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    const uint32_t tenNs = e.tenNsPerQuarterNote;
-    const double bpm     = tenNsToBpm (tenNs);
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    const uint32_t tenNs = e.tenNsPerQuarterNote ();
+    const double bpm     = scope::tenNsToBpm (tenNs);
     eventView->addValue ("tempo", juce::String (tenNs) + " (" + juce::String (bpm, 3) + " bpm)");
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onSetTimeSignatureEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSetTimeSignature (const scope::SetTimeSignature& e)
 {
-    SetTimeSignatureEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("num", juce::String ((int) e.numerator));
-    const int dp                = e.denominatorPower;
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("num", juce::String ((int) e.numerator ()));
+    const int dp                = e.denominatorPower ();
     const juce::String denomStr = (dp == 0) ? "non-standard" : juce::String (1 << dp);
     eventView->addValue ("denom", denomStr);
-    eventView->addValue ("32nds", juce::String ((int) e.num32ndNotes));
+    eventView->addValue ("32nds", juce::String ((int) e.num32ndNotes ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onSetMetronomeEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSetMetronome (const scope::SetMetronome& e)
 {
-    SetMetronomeEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
-    eventView->addValue ("clocks", juce::String ((int) e.numClocksPerPrimaryClick));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
+    eventView->addValue ("clocks", juce::String ((int) e.numClocksPerPrimaryClick ()));
 
-    juce::String accentStr = juce::String ((int) e.barAccentPart1);
-    if (const int p2 = e.barAccentPart2; p2 != 0)
+    juce::String accentStr = juce::String ((int) e.barAccentPart1 ());
+    if (const int p2 = e.barAccentPart2 (); p2 != 0)
     {
         accentStr += "+" + juce::String (p2);
-        if (const int p3 = e.barAccentPart3; p3 != 0)
+        if (const int p3 = e.barAccentPart3 (); p3 != 0)
             accentStr += "+" + juce::String (p3);
     }
     eventView->addValue ("acc", accentStr);
 
-    if (const int s1 = e.numSubdivisionClicks1; s1 != 0)
+    if (const int s1 = e.numSubdivisionClicks1 (); s1 != 0)
         eventView->addValue ("sub1", juce::String (s1));
-    if (const int s2 = e.numSubdivisionClicks2; s2 != 0)
+    if (const int s2 = e.numSubdivisionClicks2 (); s2 != 0)
         eventView->addValue ("sub2", juce::String (s2));
 
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onSetKeySignatureEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSetKeySignature (const scope::SetKeySignature& e)
 {
-    SetKeySignatureEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
 
-    const int sf = e.sharpsFlats;
+    const int sf = e.sharpsFlats ();
     juce::String sfStr;
     if (sf == -8)
         sfStr = "unknown";
@@ -868,38 +803,38 @@ Handler::Result EventListViewHandler::onSetKeySignatureEvent (const UmpEvent& ev
     eventView->addValue ("key", sfStr);
 
     static constexpr const char* noteNames[] = { "unknown", "A", "B", "C", "D", "E", "F", "G" };
-    const int tn                             = static_cast<int> (e.tonicNote.get ());
+    const int tn                             = static_cast<int> (e.tonicNote ());
     eventView->addValue ("tonic", (tn >= 0 && tn <= 7) ? noteNames[tn] : "reserved");
 
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onMetadataTextEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onMetadataText (const scope::FlexDataText& e)
 {
-    return handleTextEvent (event);
+    return handleTextEvent (e);
 }
 
-Handler::Result EventListViewHandler::onPerformanceTextEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onPerformanceText (const scope::FlexDataText& e)
 {
-    return handleTextEvent (event);
+    return handleTextEvent (e);
 }
 
-Handler::Result EventListViewHandler::handleTextEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::handleTextEvent (const scope::Packet& event)
 {
-    FlexDataTextEvent e (event);
-    eventView->setEvent (e.eventName);
+    scope::FlexDataText e (event);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
 
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
 
     static constexpr const char* fmtNames[] = { "complete", "start", "continue", "end" };
-    const int fi                            = static_cast<int> (e.format.get ());
+    const int fi                            = static_cast<int> (e.format ());
     eventView->addValue ("fmt", (fi >= 0 && fi <= 3) ? fmtNames[fi] : "?");
 
     const bool isInteger = (pc.eventViewContext.valueFormatType == ValueFormatType::Decimal);
     juce::String bytesStr;
-    for (int i = 0; i < FlexDataTextEvent::maxBytes; ++i)
+    for (int i = 0; i < scope::FlexDataText::maxBytes; ++i)
     {
         const uint8_t b = e[i];
         if (b == 0)
@@ -918,13 +853,12 @@ Handler::Result EventListViewHandler::handleTextEvent (const UmpEvent& event)
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onSetChordEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onSetChord (const scope::SetChord& e)
 {
-    SetChordEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("grp", juce::String ((int) e.userGroup));
+    eventView->addValue ("grp", juce::String ((int) e.userGroup ()));
 
     static constexpr const char* noteNames[] = { "unknown", "A", "B", "C", "D", "E", "F", "G" };
 
@@ -1027,26 +961,26 @@ Handler::Result EventListViewHandler::onSetChordEvent (const UmpEvent& event)
         }
     };
 
-    const int tn                = static_cast<int> (e.chordTonic.get ());
-    const juce::String tonicStr = juce::String (noteNames[tn >= 0 && tn <= 7 ? tn : 0]) + accStr (e.chordSharpsFlats);
-    eventView->addValue ("chord", tonicStr + " " + chordName (e.chordType.get ()));
+    const int tn                = static_cast<int> (e.chordTonic ());
+    const juce::String tonicStr = juce::String (noteNames[tn >= 0 && tn <= 7 ? tn : 0]) + accStr (e.chordSharpsFlats ());
+    eventView->addValue ("chord", tonicStr + " " + chordName (e.chordType ()));
 
     auto showAlter = [&] (AlterationType t, int deg, const juce::String& label)
     {
         if (t != AlterationType::none)
             eventView->addValue (label, juce::String (alterStr (t)) + " " + juce::String (deg));
     };
-    showAlter (e.alter1Type.get (), e.alter1Degree.get (), "alt1");
-    showAlter (e.alter2Type.get (), e.alter2Degree.get (), "alt2");
-    showAlter (e.alter3Type.get (), e.alter3Degree.get (), "alt3");
-    showAlter (e.alter4Type.get (), e.alter4Degree.get (), "alt4");
+    showAlter (e.alter1Type (), e.alter1Degree (), "alt1");
+    showAlter (e.alter2Type (), e.alter2Degree (), "alt2");
+    showAlter (e.alter3Type (), e.alter3Degree (), "alt3");
+    showAlter (e.alter4Type (), e.alter4Degree (), "alt4");
 
-    if (e.bassSharpsFlats != -8)
+    if (e.bassSharpsFlats () != -8)
     {
-        const int bn         = static_cast<int> (e.bassNote.get ());
-        juce::String bassStr = juce::String (noteNames[bn >= 0 && bn <= 7 ? bn : 0]) + accStr (e.bassSharpsFlats);
-        if (e.bassChordType.get () != ChordType::noChord)
-            bassStr += juce::String (" / ") + chordName (e.bassChordType.get ());
+        const int bn         = static_cast<int> (e.bassNote ());
+        juce::String bassStr = juce::String (noteNames[bn >= 0 && bn <= 7 ? bn : 0]) + accStr (e.bassSharpsFlats ());
+        if (e.bassChordType () != ChordType::noChord)
+            bassStr += juce::String (" / ") + chordName (e.bassChordType ());
         eventView->addValue ("bass", bassStr);
     }
 
@@ -1056,66 +990,63 @@ Handler::Result EventListViewHandler::onSetChordEvent (const UmpEvent& event)
 // ---------------------------------------------------------------------------
 // Stream event handlers
 
-Handler::Result EventListViewHandler::onEndpointDiscoveryEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onEndpointDiscovery (const scope::EndpointDiscovery& e)
 {
-    EndpointDiscoveryEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("ver", juce::String ((int) e.umpVersionMajor) + "." + juce::String ((int) e.umpVersionMinor));
-    eventView->addValue ("e", (bool) e.requestEndpointInfo ? "Y" : "N");
-    eventView->addValue ("d", (bool) e.requestDeviceIdentity ? "Y" : "N");
-    eventView->addValue ("n", (bool) e.requestEndpointName ? "Y" : "N");
-    eventView->addValue ("i", (bool) e.requestProductInstanceId ? "Y" : "N");
-    eventView->addValue ("s", (bool) e.requestStreamConfig ? "Y" : "N");
+    eventView->addValue ("ver", juce::String ((int) e.umpVersionMajor ()) + "." + juce::String ((int) e.umpVersionMinor ()));
+    eventView->addValue ("e", (bool) e.requestEndpointInfo () ? "Y" : "N");
+    eventView->addValue ("d", (bool) e.requestDeviceIdentity () ? "Y" : "N");
+    eventView->addValue ("n", (bool) e.requestEndpointName () ? "Y" : "N");
+    eventView->addValue ("i", (bool) e.requestProductInstanceId () ? "Y" : "N");
+    eventView->addValue ("s", (bool) e.requestStreamConfig () ? "Y" : "N");
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onEndpointInfoNotificationEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onEndpointInfoNotification (const scope::EndpointInfoNotification& e)
 {
-    EndpointInfoNotificationEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("ver", juce::String ((int) e.umpVersionMajor) + "." + juce::String ((int) e.umpVersionMinor));
-    eventView->addValue ("static", (bool) e.staticFunctionBlocks ? "Y" : "N");
-    eventView->addValue ("fb", juce::String ((int) e.numFunctionBlocks));
-    eventView->addValue ("m2", (bool) e.midi2Protocol ? "Y" : "N");
-    eventView->addValue ("m1", (bool) e.midi1Protocol ? "Y" : "N");
-    eventView->addValue ("rxJR", (bool) e.rxJrTimestamp ? "Y" : "N");
-    eventView->addValue ("txJR", (bool) e.txJrTimestamp ? "Y" : "N");
+    eventView->addValue ("ver", juce::String ((int) e.umpVersionMajor ()) + "." + juce::String ((int) e.umpVersionMinor ()));
+    eventView->addValue ("static", (bool) e.staticFunctionBlocks () ? "Y" : "N");
+    eventView->addValue ("fb", juce::String ((int) e.numFunctionBlocks ()));
+    eventView->addValue ("m2", (bool) e.midi2Protocol () ? "Y" : "N");
+    eventView->addValue ("m1", (bool) e.midi1Protocol () ? "Y" : "N");
+    eventView->addValue ("rxJR", (bool) e.rxJrTimestamp () ? "Y" : "N");
+    eventView->addValue ("txJR", (bool) e.txJrTimestamp () ? "Y" : "N");
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onDeviceIdentityNotificationEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onDeviceIdentityNotification (const scope::DeviceIdentityNotification& e)
 {
-    DeviceIdentityNotificationEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
     auto hex2                 = [] (int v) { return juce::String::toHexString (v).paddedLeft ('0', 2).toUpperCase (); };
-    const juce::String mfrStr = hex2 (e.mfrId1) + " " + hex2 (e.mfrId2) + " " + hex2 (e.mfrId3);
+    const juce::String mfrStr = hex2 (e.mfrId1 ()) + " " + hex2 (e.mfrId2 ()) + " " + hex2 (e.mfrId3 ());
     eventView->addValue ("mfr", mfrStr);
-    eventView->addValue ("family", juce::String ((int) e.deviceFamily));
-    eventView->addValue ("model", juce::String ((int) e.modelNumber));
+    eventView->addValue ("family", juce::String ((int) e.deviceFamily ()));
+    eventView->addValue ("model", juce::String ((int) e.modelNumber ()));
     eventView->addValue ("rev",
-                         hex2 (e.swRev1) + " " + hex2 (e.swRev2) + " " + hex2 (e.swRev3) + " " + hex2 (e.swRev4));
+                         hex2 (e.swRev1 ()) + " " + hex2 (e.swRev2 ()) + " " + hex2 (e.swRev3 ()) + " " + hex2 (e.swRev4 ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::addStreamTextValues (const StreamTextEvent& e)
+Handler::Result EventListViewHandler::addStreamTextValues (const scope::StreamText& e)
 {
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    if (e.status == StreamStatus::functionBlockNameNotification)
-        eventView->addValue ("fb", juce::String ((int) e.functionBlockNumber));
+    if (e.status () == StreamStatus::functionBlockNameNotification)
+        eventView->addValue ("fb", juce::String ((int) e.functionBlockNumber ()));
     static constexpr const char* fmtNames[] = { "complete", "start", "continue", "end" };
-    const int fi                            = static_cast<int> (e.format.get ());
+    const int fi                            = static_cast<int> (e.format ());
     eventView->addValue ("fmt", (fi >= 0 && fi <= 3) ? fmtNames[fi] : "?");
     const bool isInteger = (pc.eventViewContext.valueFormatType == ValueFormatType::Decimal);
     juce::String bytesStr;
-    for (int i = 0; i < StreamTextEvent::maxBytes; ++i)
+    for (int i = 0; i < scope::StreamText::maxBytes; ++i)
     {
         const uint8_t b = e[i];
         if (b == 0)
@@ -1133,108 +1064,101 @@ Handler::Result EventListViewHandler::addStreamTextValues (const StreamTextEvent
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onEndpointNameNotificationEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onEndpointNameNotification (const scope::StreamText& e)
 {
-    StreamTextEvent e (event);
     return addStreamTextValues (e);
 }
 
-Handler::Result EventListViewHandler::onProductInstanceIdEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onProductInstanceId (const scope::StreamText& e)
 {
-    StreamTextEvent e (event);
     return addStreamTextValues (e);
 }
 
-Handler::Result EventListViewHandler::addStreamConfigValues (const UmpEvent& event, int theStatus)
+Handler::Result EventListViewHandler::addStreamConfigValues (const scope::Packet& event, int theStatus)
 {
-    StreamConfigurationRequestEvent e (event);
+    scope::StreamConfigurationRequest e (event);
     eventView->setEvent (theStatus == StreamStatus::streamConfigRequest
-                             ? juce::String (e.eventName)
+                             ? juce::String (scope::packetName (e))
                              : juce::String ("Stream: Stream Configuration Notification"));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    const int proto             = e.protocol;
+    const int proto             = e.protocol ();
     const juce::String protoStr = (proto == 1) ? "MIDI 1.0" : (proto == 2) ? "MIDI 2.0" : juce::String (proto);
     eventView->addValue ("proto", protoStr);
-    eventView->addValue ("rxJR", (bool) e.rxJrTimestamp ? "Y" : "N");
-    eventView->addValue ("txJR", (bool) e.txJrTimestamp ? "Y" : "N");
+    eventView->addValue ("rxJR", (bool) e.rxJrTimestamp () ? "Y" : "N");
+    eventView->addValue ("txJR", (bool) e.txJrTimestamp () ? "Y" : "N");
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onStreamConfigRequestEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onStreamConfigurationRequest (const scope::StreamConfigurationRequest& e)
 {
-    return addStreamConfigValues (event, StreamStatus::streamConfigRequest);
+    return addStreamConfigValues (e, StreamStatus::streamConfigRequest);
 }
 
-Handler::Result EventListViewHandler::onStreamConfigNotificationEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onStreamConfigurationNotification (const scope::StreamConfigurationNotification& e)
 {
-    return addStreamConfigValues (event, StreamStatus::streamConfigNotification);
+    return addStreamConfigValues (e, StreamStatus::streamConfigNotification);
 }
 
-Handler::Result EventListViewHandler::onFunctionBlockDiscoveryEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onFunctionBlockDiscovery (const scope::FunctionBlockDiscovery& e)
 {
-    FunctionBlockDiscoveryEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    const int fb = e.functionBlockNumber;
+    const int fb = e.functionBlockNumber ();
     eventView->addValue ("fb", fb == 0xFF ? "all" : juce::String (fb));
-    eventView->addValue ("i", (bool) e.requestInfo ? "Y" : "N");
-    eventView->addValue ("n", (bool) e.requestName ? "Y" : "N");
+    eventView->addValue ("i", (bool) e.requestInfo () ? "Y" : "N");
+    eventView->addValue ("n", (bool) e.requestName () ? "Y" : "N");
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onFunctionBlockInfoNotificationEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onFunctionBlockInfoNotification (const scope::FunctionBlockInfoNotification& e)
 {
-    FunctionBlockInfoNotificationEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("active", (bool) e.active ? "Y" : "N");
-    eventView->addValue ("fb", juce::String ((int) e.functionBlockNumber));
+    eventView->addValue ("active", (bool) e.active () ? "Y" : "N");
+    eventView->addValue ("fb", juce::String ((int) e.functionBlockNumber ()));
     static constexpr const char* dirNames[] = { "reserved", "input", "output", "bidir" };
-    eventView->addValue ("dir", dirNames[(int) e.direction & 0x3]);
-    eventView->addValue ("ui", juce::String ((int) e.uiHint));
-    eventView->addValue ("m1", juce::String ((int) e.midi1));
-    const int fg        = e.firstGroup;
-    const int ng        = e.numGroups;
+    eventView->addValue ("dir", dirNames[(int) e.direction () & 0x3]);
+    eventView->addValue ("ui", juce::String ((int) e.uiHint ()));
+    eventView->addValue ("m1", juce::String ((int) e.midi1 ()));
+    const int fg        = e.firstGroup ();
+    const int ng        = e.numGroups ();
     juce::String grpStr = juce::String (fg + 1);
     if (ng > 1)
         grpStr += "-" + juce::String (fg + ng);
     eventView->addValue ("grp", grpStr);
-    eventView->addValue ("m1ch", juce::String ((int) e.numMidi1Channels));
-    eventView->addValue ("sx8", juce::String ((int) e.maxSysex8Streams));
+    eventView->addValue ("m1ch", juce::String ((int) e.numMidi1Channels ()));
+    eventView->addValue ("sx8", juce::String ((int) e.maxSysex8Streams ()));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onFunctionBlockNameNotificationEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onFunctionBlockNameNotification (const scope::StreamText& e)
 {
-    StreamTextEvent e (event);
     return addStreamTextValues (e);
 }
 
-Handler::Result EventListViewHandler::onStartOfClipEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onStartOfClip (const scope::StartOfClip& e)
 {
-    StartOfClipEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     return Handler::Result::ok;
 }
 
-Handler::Result EventListViewHandler::onEndOfClipEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onEndOfClip (const scope::EndOfClip& e)
 {
-    EndOfClipEvent e (event);
-    eventView->setEvent (e.eventName);
+    eventView->setEvent (scope::packetName (e));
     return Handler::Result::ok;
 }
 
 // ---------------------------------------------------------------------------
 
-Handler::Result EventListViewHandler::onUmpEvent (const UmpEvent& event)
+Handler::Result EventListViewHandler::onPacket (const scope::Packet& event)
 {
-    eventView->setEvent (event.eventName);
+    eventView->setEvent (scope::packetName (event));
     if (!pc.eventViewContext.umpShowParsedData)
         return Handler::Result::ok;
-    eventView->addValue ("d0", juce::String::formatted ("%08X", event.getattr<uint32_t> (UmpWords::data0Id, 0)));
-    eventView->addValue ("d1", juce::String::formatted ("%08X", event.getattr<uint32_t> (UmpWords::data1Id, 0)));
+    eventView->addValue ("d0", juce::String::formatted ("%08X", event.word (0)));
+    eventView->addValue ("d1", juce::String::formatted ("%08X", event.size () > 1 ? event.word (1) : 0u));
     return Handler::Result::ok;
 }

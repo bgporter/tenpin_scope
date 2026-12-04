@@ -26,7 +26,6 @@
 
 #include <cello/cello.h>
 
-#include "eventList.h"
 #include "midiProperties.h"
 
 class RuntimeContext : public cello::Object
@@ -64,6 +63,5 @@ public:
     // monotonic counter; increment to trigger a clear of all endpoint event lists.
     MAKE_VALUE_MEMBER (int, clearEvents, 0);
 
-    EventList eventList;
     MidiProperties midiProperties { *this };
 };

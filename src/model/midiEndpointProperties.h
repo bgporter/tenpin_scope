@@ -26,8 +26,6 @@
 
 #include <JuceHeader.h>
 
-#include "eventList.h"
-#include "ump/umpEvent.h"
 #include "utility/variantConverters.h"
 
 namespace
@@ -89,20 +87,9 @@ public:
     /// TEMPORARY DEBUG: UUID string for debugging purposes.
     MAKE_VALUE_MEMBER (juce::String, debugUuid, juce::Uuid ().toString ());
 
-    EventList received          { "received",          *this };
-    EventList transmitted       { "transmitted",       *this };
-    EventList deferredMessages  { "deferredMessages",  *this };
-
-    void deferMessage (Event& msg) { deferredMessages.addMessage (msg); }
-
-    void drainDeferredMessages ()
-    {
-        while (deferredMessages.getNumChildren () > 0)
-        {
-            auto child = deferredMessages[0].createCopy ();
-            deferredMessages.remove (0);
-            Event msg { child.getType ().toString (), child };
-            received.addMessage (msg);
-        }
-    }
+    /// Index of this endpoint's records in the capture (see scope::Capture::addEndpoint).
+    MAKE_VALUE_MEMBER (int, endpointIndex, -1);
+    /// Records received from / sent to this endpoint since the last clear, updated once per tick.
+    MAKE_VALUE_MEMBER (int, rxCount, 0);
+    MAKE_VALUE_MEMBER (int, txCount, 0);
 };

@@ -194,7 +194,7 @@ const char* packetName (const Packet& packet)
         case MessageTypes::sysex8:            return sysex8Name ((w0 >> 20) & 0xF);
         case MessageTypes::flexData:          return flexDataName ((w0 >> 8) & 0xFF, w0 & 0xFF);
         case MessageTypes::stream:            return streamName ((w0 >> 16) & 0x3FF);
-        default:                              return "UMP Event";
+        default:                              return "Unknown Packet";
     }
 }
 } // namespace scope
