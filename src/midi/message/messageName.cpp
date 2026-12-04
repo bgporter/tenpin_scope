@@ -29,6 +29,7 @@
 
 #include <iterator>
 
+#include "midi/ci/ciParser.h"
 #include "midi/ci/peMessage.h"
 #include "midi/umpConstants.h"
 
@@ -82,7 +83,11 @@ const char* messageName (const Message& m)
             return flexTextName (t.statusBank (), t.status ());
         }
         case MessageType::streamText: return streamTextName (TextMessage (m).status ());
-        case MessageType::ci: return "MIDI-CI Message";
+        case MessageType::ci:
+        {
+            const auto* name = ciTypeName (CiMessage (m).ciType ());
+            return name != nullptr ? name : "MIDI-CI Message";
+        }
         case MessageType::propertyExchange: return peTypeName (PeMessage (m).ciType ());
     }
     return "Message";

@@ -27,7 +27,7 @@
 #include <JuceHeader.h>
 
 #include "utility/logger.h"
-#include "view/eventNameUtils.h"
+#include "model/displayFormat.h"
 
 struct EventViewContext : public cello::Object
 {
@@ -53,7 +53,10 @@ struct EventViewContext : public cello::Object
 
     // Individual cell formatting things.
     MAKE_VALUE_MEMBER (OctaveType, octaveType, OctaveType::Yamaha);
+    /// How quantities (velocity, controller values, pitch bend, ...) are written.
     MAKE_VALUE_MEMBER (ValueFormatType, valueFormatType, ValueFormatType::Hex);
+    /// How data fields (payload bytes) are written.
+    MAKE_VALUE_MEMBER (DataFormat, dataFormat, DataFormat::Hex);
     MAKE_VALUE_MEMBER (int, precision, 2);
 
     // if neither is set to true, we'll just show hex (raw) data.

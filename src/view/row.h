@@ -27,7 +27,7 @@
 #include <JuceHeader.h>
 #include <vector>
 
-#include "eventNameUtils.h"
+#include "valueFormat.h"
 
 class PersistentContext;
 
@@ -37,15 +37,12 @@ class PersistentContext;
  */
 struct RenderSettings
 {
-    ValueFormatType valueFormatType { ValueFormatType::Hex };
-    int precision { 2 };
-    OctaveType octaveType { OctaveType::Yamaha };
+    /// How field values are written.
+    fmt::Settings format;
     /// Show the decoded fields of a packet.
     bool umpShowParsedData { true };
     /// Show a packet's raw words.
     bool umpShowRawData { true };
-    /// The most payload bytes a message row lists.
-    int maxDataBytes { 32 };
 
     static RenderSettings from (const PersistentContext& pc);
 };
@@ -94,6 +91,9 @@ struct Row
     /// The fields with this label, in order.
     juce::StringArray valuesOf (const juce::String& label) const;
     bool has (const juce::String& label) const { return !valuesOf (label).isEmpty (); }
+    /// The first field with this label and the unlabelled fields that follow it on its line, joined by spaces:
+    /// the whole of a value that was split so it can wrap.
+    juce::String text (const juce::String& label) const;
 };
 
 /**
@@ -118,6 +118,9 @@ public:
 
     /// Appends a (label, value) field to the current line.
     void addValue (const juce::String& label, const juce::String& value);
+    /// Appends a value that may wrap: one field per space-separated word, the first with the label. A final
+    /// parenthesised part, such as a byte list's "(+N bytes…)", stays whole.
+    void addWords (const juce::String& label, const juce::String& value);
     /// Starts a new line.
     void addLine () { row.lines.emplace_back (); }
 

@@ -27,8 +27,11 @@
 
 #include "peMessage.h"
 
+#include "ciParser.h"
+
 #include <algorithm>
 #include <optional>
+#include <string_view>
 
 namespace scope
 {
@@ -69,17 +72,12 @@ std::vector<uint8_t> decode (std::span<const uint8_t> bytes)
 
 const char* peTypeName (int ciType)
 {
-    switch (ciType)
-    {
-        case CiType::peGetPropertyDataInquiry: return "PE Get Property Data";
-        case CiType::peGetPropertyDataReply: return "PE Get Property Data Reply";
-        case CiType::peSetPropertyDataInquiry: return "PE Set Property Data";
-        case CiType::peSetPropertyDataReply: return "PE Set Property Data Reply";
-        case CiType::peSubscriptionInquiry: return "PE Subscription";
-        case CiType::peSubscriptionReply: return "PE Subscription Reply";
-        case CiType::peNotify: return "PE Notify";
-        default: return "PE Message";
-    }
+    // the chunks' CI name without its "CI " prefix
+    static constexpr std::string_view ciPrefix { "CI " };
+    const auto* name = ciTypeName (ciType);
+    if (!isPeDataType (ciType) || name == nullptr || !std::string_view { name }.starts_with (ciPrefix))
+        return "PE Message";
+    return name + ciPrefix.size ();
 }
 
 namespace

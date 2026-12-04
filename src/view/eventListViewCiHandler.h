@@ -25,7 +25,7 @@
 #pragma once
 
 #include "midi/handler/ciHandler.h"
-#include "view/eventNameUtils.h"
+#include "view/valueFormat.h"
 
 namespace scope
 {
@@ -78,8 +78,6 @@ private:
     Handler::Result onCiInvalidateMuid    (const scope::CiInvalidateMuid& m) override;
     Handler::Result onCiNak              (const scope::CiNak& m) override;
     Handler::Result onCiAck              (const scope::CiAck& m) override;
-
-    ValueFormatType valueFormat () const;
 
     const scope::Capture& capture;
     // Set only while handle () runs.

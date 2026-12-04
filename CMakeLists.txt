@@ -93,6 +93,7 @@ set (SOURCES_MODEL
     src/model/midiEndpointProperties.h
     src/model/midiTypes.h
     src/model/midiTypes.cpp
+    src/model/displayFormat.h
     src/model/persistentContext.h
     src/model/runtimeContext.h)
 
@@ -166,7 +167,6 @@ set(SOURCES_MIDI
 set(SOURCES_CI
     src/view/eventListViewCiHandler.h
     src/view/eventListViewCiHandler.cpp
-    src/view/ciFormat.h
 )
 
 set(SOURCES_UTILITY
@@ -191,8 +191,8 @@ set(SOURCES_VIEW
     src/view/deviceView.cpp
     src/view/endpointView.h
     src/view/endpointView.cpp
-    src/view/eventNameUtils.h
-    src/view/eventNameUtils.cpp
+    src/view/valueFormat.h
+    src/view/valueFormat.cpp
     src/view/eventView.h
     src/view/eventView.cpp
     src/view/eventListView.h

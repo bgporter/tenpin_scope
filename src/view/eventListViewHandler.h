@@ -26,7 +26,7 @@
 
 #include <JuceHeader.h>
 
-#include "eventNameUtils.h"
+#include "valueFormat.h"
 #include "row.h"
 #include "midi/handler/packetHandler.h"
 
@@ -178,7 +178,7 @@ private:
     Handler::Result addMidi2ControllerValues (const scope::Midi2Controller& e);
     Handler::Result addMidi2RelativeControllerValues (const scope::Midi2RelativeController& e);
     Handler::Result addStreamTextValues (const scope::StreamText& e);
-    Handler::Result addStreamConfigValues (const scope::Packet& event, int theStatus);
+    Handler::Result addStreamConfigValues (const scope::Packet& event);
 
     const scope::Capture& capture;
     // Set only while handle () runs.

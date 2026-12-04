@@ -27,9 +27,8 @@
 
 #include "midi/message/messageName.h"
 #include "midi/capture/capture.h"
-#include "view/ciFormat.h"
 #include "view/recordRenderer.h"
-#include "view/eventNameUtils.h"
+#include "view/valueFormat.h"
 #include "view/row.h"
 
 namespace
@@ -52,8 +51,8 @@ juce::String cutToLine (const juce::String& text, size_t byteCount)
 {
     if (text.length () <= maxPeBodyChars)
         return text;
-    return text.substring (0, maxPeBodyChars) + juce::String::fromUTF8 ("\u2026 (") + juce::String (byteCount)
-           + " bytes)";
+    return text.substring (0, maxPeBodyChars) + juce::String::fromUTF8 ("\u2026 (")
+           + fmt::number (static_cast<int> (byteCount)) + " bytes)";
 }
 
 /**
@@ -78,7 +77,7 @@ void addWrappable (RowBuilder* view, const juce::String& label, const juce::Stri
 juce::String peChunkInfo (const scope::PeMessage& m)
 {
     const auto n     = m.chunkCount ();
-    juce::String txt = juce::String (n) + (n == 1 ? " chunk" : " chunks");
+    juce::String txt = fmt::number (static_cast<int> (n)) + (n == 1 ? " chunk" : " chunks");
     if (m.incomplete)
         txt += juce::String::fromUTF8 (" \u2014 incomplete");
     else if (m.isUncertain ())
@@ -113,38 +112,26 @@ Handler::Result EventListViewMsgHandler::handle (const scope::Message& m, void* 
 
 Handler::Result EventListViewMsgHandler::preDispatch (const scope::Message& m)
 {
-    row->setTime (formatTime (m.timestamp));
-    row->setEndpoint (formatEndpoint (capture, m));
+    row->setTime (fmt::time (m.timestamp));
+    row->setEndpoint (fmt::endpoint (capture, m));
     return Handler::Result::ok;
 }
 
 
 void EventListViewMsgHandler::addData (std::span<const uint8_t> bytes)
 {
-    const auto rawFormat  = settings->valueFormatType;
-    const auto formatType = (rawFormat == ValueFormatType::Decimal) ? ValueFormatType::Decimal : ValueFormatType::Hex;
-
-    row->addValue ("data", "");
-    const size_t maxBytes     = static_cast<size_t> (settings->maxDataBytes);
-    const size_t displayCount = std::min (bytes.size (), maxBytes);
-    for (size_t i = 0; i < displayCount; ++i)
-    {
-        auto val { formatValue (bytes[i], 8, formatType, 2, 0.f, 1.f, i > 0) };
-        if (i > 0)
-            val = " " + val;
-        row->addValue ("", val);
-    }
-    if (bytes.size () > maxBytes)
-    {
-        const auto remaining = static_cast<int> (bytes.size () - maxBytes);
-        row->addValue ("", juce::String::formatted ("(+%d bytes...)", remaining));
-    }
+    row->addWords ("data", fmt::data (bytes, settings->format));
 }
 
 Handler::Result EventListViewMsgHandler::onSysex7Message (const scope::Sysex7Message& m)
 {
     row->setEvent (scope::messageName (m));
-    row->addValue ("grp", juce::String (m.userGroup ()));
+    row->addValue ("grp", fmt::number (m.userGroup ()));
+    if (!m.payload.empty ())
+    {
+        const auto& p = m.payload;
+        row->addValue ("mfr", fmt::manufacturerId (p[0], p.size () > 1 ? p[1] : 0, p.size () > 2 ? p[2] : 0));
+    }
     if (m.incomplete)
         row->addValue ("", "(incomplete)");
     addData (m.payload);
@@ -154,8 +141,8 @@ Handler::Result EventListViewMsgHandler::onSysex7Message (const scope::Sysex7Mes
 Handler::Result EventListViewMsgHandler::onSysex8Message (const scope::Sysex8Message& m)
 {
     row->setEvent (scope::messageName (m));
-    row->addValue ("grp", juce::String (m.userGroup ()));
-    row->addValue ("sid", juce::String (m.streamId ()));
+    row->addValue ("grp", fmt::number (m.userGroup ()));
+    row->addValue ("sid", fmt::number (m.streamId ()));
     if (m.incomplete)
         row->addValue ("", "(incomplete)");
     addData (m.payload);
@@ -165,12 +152,12 @@ Handler::Result EventListViewMsgHandler::onSysex8Message (const scope::Sysex8Mes
 Handler::Result EventListViewMsgHandler::onMixedDataSetMessage (const scope::MixedDataSetMessage& m)
 {
     row->setEvent (scope::messageName (m));
-    row->addValue ("grp", juce::String (m.userGroup ()));
-    row->addValue ("id", juce::String (m.mdsId ()));
-    row->addValue ("mfr", juce::String::toHexString (m.manufacturerId ()));
-    row->addValue ("dev", juce::String::toHexString (m.deviceId ()));
-    row->addValue ("sub1", juce::String::toHexString (m.subId1 ()));
-    row->addValue ("sub2", juce::String::toHexString (m.subId2 ()));
+    row->addValue ("grp", fmt::number (m.userGroup ()));
+    row->addValue ("id", fmt::number (m.mdsId ()));
+    row->addValue ("mfr", fmt::identifier (static_cast<uint32_t> (m.manufacturerId ()), 16));
+    row->addValue ("dev", fmt::identifier (static_cast<uint32_t> (m.deviceId ()), 16));
+    row->addValue ("sub1", fmt::identifier (static_cast<uint32_t> (m.subId1 ()), 16));
+    row->addValue ("sub2", fmt::identifier (static_cast<uint32_t> (m.subId2 ()), 16));
     if (m.incomplete)
         row->addValue ("", "(incomplete)");
     addData (m.payload);
@@ -180,8 +167,8 @@ Handler::Result EventListViewMsgHandler::onMixedDataSetMessage (const scope::Mix
 Handler::Result EventListViewMsgHandler::onFlexDataTextMessage (const scope::TextMessage& m)
 {
     row->setEvent (scope::messageName (m));
-    row->addValue ("grp", juce::String (m.userGroup ()));
-    row->addValue ("ch", juce::String (m.channel () + 1));
+    row->addValue ("grp", fmt::number (m.userGroup ()));
+    row->addValue ("ch", fmt::number (m.channel () + 1));
     row->addValue ("text", textOf (m));
     return Handler::Result::ok;
 }
@@ -190,22 +177,19 @@ Handler::Result EventListViewMsgHandler::onStreamTextMessage (const scope::TextM
 {
     row->setEvent (scope::messageName (m));
     if (m.status () == StreamStatus::functionBlockNameNotification)
-        row->addValue ("fb", juce::String (m.functionBlockNumber ()));
+        row->addValue ("fb", fmt::number (m.functionBlockNumber ()));
     row->addValue ("text", textOf (m));
     return Handler::Result::ok;
 }
 
 Handler::Result EventListViewMsgHandler::onPeMessage (const scope::PeMessage& m)
 {
-    const auto rawFormat = settings->valueFormatType;
-    const auto fmt       = (rawFormat == ValueFormatType::Decimal) ? ValueFormatType::Decimal : ValueFormatType::Hex;
-
     row->setEvent (scope::messageName (m));
-    row->addValue ("device ID", formatDeviceId (m.deviceId ()));
-    row->addValue ("grp", juce::String (m.userGroup ()));
-    row->addValue ("src MUID", formatMuid (m.sourceMuid (), fmt));
-    row->addValue ("dst MUID", formatMuid (m.destMuid (), fmt));
-    row->addValue ("request ID", formatValue (static_cast<uint32_t> (m.requestId ()), 8, fmt));
+    row->addValue ("device ID", fmt::deviceId (m.deviceId ()));
+    row->addValue ("grp", fmt::number (m.userGroup ()));
+    row->addValue ("src MUID", fmt::muid (m.sourceMuid ()));
+    row->addValue ("dst MUID", fmt::muid (m.destMuid ()));
+    row->addValue ("request ID", fmt::number (m.requestId ()));
     row->addValue ("", peChunkInfo (m));
 
     // header: one value per top-level property
@@ -240,7 +224,7 @@ void EventListViewMsgHandler::addPeBody (const scope::PeMessage& m)
     const auto decoded = m.decodedData ();
     if (decoded.error.isNotEmpty ())
     {
-        row->addValue ("data", decoded.error + ", " + juce::String (raw.size ()) + " bytes");
+        row->addValue ("data", decoded.error + ", " + fmt::number (static_cast<int> (raw.size ())) + " bytes");
         return;
     }
 
@@ -255,12 +239,9 @@ void EventListViewMsgHandler::addPeBody (const scope::PeMessage& m)
     }
 
     // other media types: what it is, how big, and how it starts
-    constexpr size_t previewBytes = 16;
-    juce::String preview;
-    for (size_t i = 0; i < std::min (previewBytes, decoded.bytes.size ()); ++i)
-        preview += (i > 0 ? " " : "") + formatValue (decoded.bytes[i], 8, ValueFormatType::Hex);
-    if (decoded.bytes.size () > previewBytes)
-        preview += juce::String::fromUTF8 (" \u2026");
-    row->addValue ("data", m.mediaType () + ", " + juce::String (decoded.bytes.size ()) + " bytes");
-    row->addValue ("", preview);
+    constexpr int previewBytes = 16;
+    auto preview               = settings->format;
+    preview.maxDataBytes       = previewBytes;
+    row->addValue ("data", m.mediaType () + ", " + fmt::number (static_cast<int> (decoded.bytes.size ())) + " bytes");
+    row->addWords ("", fmt::data (decoded.bytes, preview));
 }
