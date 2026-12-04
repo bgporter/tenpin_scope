@@ -199,7 +199,9 @@ set(SOURCES_VIEW
     src/view/eventListView.cpp
     src/view/eventListSettingsView.h
     src/view/eventListSettingsView.cpp
-    src/view/dispatchContext.h
+    src/view/recordRenderer.h
+    src/view/recordRenderer.cpp
+    src/view/row.h
     src/view/eventListViewHandler.h
     src/view/eventListViewHandler.cpp
     src/view/eventListViewMsgHandler.h

@@ -1,0 +1,129 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#pragma once
+
+#include <JuceHeader.h>
+#include <vector>
+
+#include "eventNameUtils.h"
+
+class PersistentContext;
+
+/**
+ * @brief The display settings that change what a Row says, read once from EventViewContext so that rendering
+ * never touches cello.
+ */
+struct RenderSettings
+{
+    ValueFormatType valueFormatType { ValueFormatType::Hex };
+    int precision { 2 };
+    OctaveType octaveType { OctaveType::Yamaha };
+    /// Show the decoded fields of a packet.
+    bool umpShowParsedData { true };
+    /// Show a packet's raw words.
+    bool umpShowRawData { true };
+    /// The most payload bytes a message row lists.
+    int maxDataBytes { 32 };
+
+    static RenderSettings from (const PersistentContext& pc);
+};
+
+/// Which palette colours a row is drawn with.
+enum class RowStyle
+{
+    utility,
+    systemCommon,
+    midi1,
+    midi2,
+    sysex7,
+    sysex8,
+    flexData,
+    stream,
+    propertyExchange,
+    midiCi,
+    undefined,
+};
+
+/// One labelled value in a Row. An empty label shows the value alone.
+struct Field
+{
+    juce::String label;
+    juce::String value;
+
+    bool operator== (const Field&) const = default;
+};
+
+/**
+ * @brief What one record looks like in the event list, as text, before layout.
+ */
+struct Row
+{
+    juce::String time;
+    juce::String endpoint;
+    juce::String name;
+    RowStyle style { RowStyle::undefined };
+    /// True for a message record (drawn on a lighter background than a packet).
+    bool message { false };
+    /// The data fields, in lines. There is always at least one line; a line may be empty.
+    std::vector<std::vector<Field>> lines { {} };
+
+    /// All the fields of every line, in order.
+    std::vector<Field> fields () const;
+    /// The fields with this label, in order.
+    juce::StringArray valuesOf (const juce::String& label) const;
+    bool has (const juce::String& label) const { return !valuesOf (label).isEmpty (); }
+};
+
+/**
+ * @brief Appends fields to a Row. Handlers use this while rendering.
+ */
+class RowBuilder
+{
+public:
+    explicit RowBuilder (Row& theRow)
+    : row { theRow }
+    {
+    }
+
+    void setTime (const juce::String& value) { row.time = value; }
+    void setEndpoint (const juce::String& value) { row.endpoint = value; }
+    void setEvent (const juce::String& value) { row.name = value; }
+    void setStyle (RowStyle style, bool message)
+    {
+        row.style   = style;
+        row.message = message;
+    }
+
+    /// Appends a (label, value) field to the current line.
+    void addValue (const juce::String& label, const juce::String& value);
+    /// Starts a new line.
+    void addLine () { row.lines.emplace_back (); }
+
+    /// True once anything (a field or a line break) has been added.
+    bool hasData () const { return row.lines.size () > 1 || !row.lines.front ().empty (); }
+
+private:
+    Row& row;
+};

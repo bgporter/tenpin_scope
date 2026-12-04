@@ -27,16 +27,10 @@
 #include <JuceHeader.h>
 
 #include "eventView.h"
-#include "midi/handler/dispatcher.h"
+#include "recordRenderer.h"
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
-
-enum class EventListChange
-{
-    appended,
-    cleared
-};
 
 class EventListView : public juce::Component,
                       private scope::FilteredView::Listener
@@ -157,7 +151,9 @@ private:
     std::shared_ptr<scope::Capture> capture;
 
     juce::Viewport* viewport { nullptr };
-    std::unique_ptr<scope::Dispatcher> dispatcher;
+    RecordRenderer renderer;
+    /// Display settings used for every row; taken again on each full rebuild.
+    RenderSettings renderSettings;
     EventViewPool eventViewPool;
     std::deque<std::unique_ptr<EventView>> visibleEventViews;
     juce::Range<int> visibleEventRange;
