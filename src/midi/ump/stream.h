@@ -278,11 +278,20 @@ struct EndOfClip : public Stream
 /**
  * @brief One packet of an endpoint name, product instance ID or function block name notification.
  *
- * Text occupies bytes 4-15 (12 bytes per packet), with the function block number in byte 2.
+ * Per UMP 1.1 (sections 7.1.6, 7.1.7 and 7.1.10), endpoint name and product instance ID text starts at byte 2,
+ * giving 14 bytes per packet. A function block name carries the block number in byte 2 and its text starts at
+ * byte 3, giving 13 bytes per packet.
  */
 struct StreamText : public Stream
 {
-    static constexpr int maxBytes = 12;
+    /// The most text bytes any stream text packet carries.
+    static constexpr int maxBytes = 14;
+
+    /// Text bytes per packet for a stream text status.
+    static constexpr int textSize (int theStatus)
+    {
+        return theStatus == StreamStatus::functionBlockNameNotification ? 13 : 14;
+    }
 
     explicit StreamText (const Packet& p)
     : Stream (p)
@@ -292,15 +301,28 @@ struct StreamText : public Stream
     StreamText (StreamFormat theFormat, int theStatus, int theFunctionBlockNumber, const uint8_t* data, int count)
     : Stream (theFormat, theStatus)
     {
-        functionBlockNumber (theFunctionBlockNumber);
-        for (int i = 0; i < std::min (count, maxBytes); ++i)
-            byte (4 + i, data[i]);
+        if (isFunctionBlockName ())
+            byte (2, static_cast<uint8_t> (theFunctionBlockNumber));
+        for (int i = 0; i < std::min (count, textSize ()); ++i)
+            byte (textOffset () + i, data[i]);
     }
 
-    SCOPE_FIELD (int, functionBlockNumber, 0, 8, 8)
+    bool isFunctionBlockName () const { return status () == StreamStatus::functionBlockNameNotification; }
 
-    /// Text byte \c index (0-11); unused bytes are zero.
-    uint8_t operator[] (int index) const { return byte (4 + index); }
+    /// The function block a name belongs to; 0 for endpoint name and product instance ID.
+    int functionBlockNumber () const { return isFunctionBlockName () ? byte (2) : 0; }
+
+    /// Text bytes this packet can carry.
+    int textSize () const { return textSize (status ()); }
+
+    /// Text byte \c index (0 to textSize () - 1); unused bytes and indexes past the end are zero.
+    uint8_t operator[] (int index) const
+    {
+        return (index >= 0 && index < textSize ()) ? byte (textOffset () + index) : uint8_t { 0 };
+    }
+
+private:
+    int textOffset () const { return isFunctionBlockName () ? 3 : 2; }
 };
 
 /// Splits UTF-8 text into stream text packets (Complete, or Start / Continue... / End).
@@ -315,7 +337,8 @@ inline std::vector<StreamText> makeStreamTextPackets (int theStatus, int theFunc
         packets.emplace_back (StreamFormat::complete, theStatus, theFunctionBlockNumber, nullptr, 0);
         return packets;
     }
-    const int numPackets = (total + StreamText::maxBytes - 1) / StreamText::maxBytes;
+    const int perPacket  = StreamText::textSize (theStatus);
+    const int numPackets = (total + perPacket - 1) / perPacket;
     for (int p = 0; p < numPackets; ++p)
     {
         StreamFormat fmt;
@@ -327,9 +350,9 @@ inline std::vector<StreamText> makeStreamTextPackets (int theStatus, int theFunc
             fmt = StreamFormat::end;
         else
             fmt = StreamFormat::continue_;
-        const int offset = p * StreamText::maxBytes;
+        const int offset = p * perPacket;
         packets.emplace_back (fmt, theStatus, theFunctionBlockNumber, data + offset,
-                              std::min (StreamText::maxBytes, total - offset));
+                              std::min (perPacket, total - offset));
     }
     return packets;
 }

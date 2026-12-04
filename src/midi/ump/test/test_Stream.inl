@@ -230,52 +230,70 @@ public:
                   expect (juce::String (packetName (e)) == juce::String ("Stream: End of Clip"));
               });
 
-        test ("makeStreamTextPackets: complete packet for short name",
+        test ("endpoint name: text starts in word 0, 14 bytes per packet (UMP 1.1, 7.1.6)",
               [&] ()
               {
-                  std::vector<StreamText> packets;
-                  packets = makeStreamTextPackets (StreamStatus::endpointNameNotification, 0, "MyDevice");
-                  expect (packets.size () == 1u);
-                  expect (packets[0].format () == StreamFormat::complete);
-                  expect (packets[0].status () == StreamStatus::endpointNameNotification);
+                  const auto packets = makeStreamTextPackets (StreamStatus::endpointNameNotification, 0, "MyDevice");
+                  expectEquals ((int) packets.size (), 1);
+                  expectEquals (hexWord (packets[0].word (0)), hexWord (0xF0034D79u)); // 'M' 'y'
+                  expectEquals (hexWord (packets[0].word (1)), hexWord (0x44657669u)); // 'D' 'e' 'v' 'i'
+                  expectEquals (hexWord (packets[0].word (2)), hexWord (0x63650000u)); // 'c' 'e'
+                  expectEquals (hexWord (packets[0].word (3)), hexWord (0x00000000u));
+                  expectEquals (packets[0].textSize (), 14);
                   expect (packets[0][0] == 'M');
-                  expect (packets[0][1] == 'y');
+                  expect (packets[0][2] == 'D');
               });
 
-        test ("makeStreamTextPackets: multi-packet for long name",
+        test ("endpoint name: 25 characters split as 14 + 11",
               [&] ()
               {
-                  std::vector<StreamText> packets;
-                  // 25 chars → ceil(25/12) = 3 packets
-                  packets = makeStreamTextPackets (StreamStatus::endpointNameNotification, 0, "My Very Long Device Name!");
-                  expect (packets.size () == 3u);
+                  const auto packets =
+                      makeStreamTextPackets (StreamStatus::endpointNameNotification, 0, "My Very Long Device Name!");
+                  expectEquals ((int) packets.size (), 2);
                   expect (packets[0].format () == StreamFormat::start);
-                  expect (packets[1].format () == StreamFormat::continue_);
-                  expect (packets[2].format () == StreamFormat::end);
+                  expect (packets[1].format () == StreamFormat::end);
+                  expectEquals (hexWord (packets[0].word (3)), hexWord (0x6E672044u)); // "ng D"
+                  expectEquals (hexWord (packets[1].word (0)), hexWord (0xFC036576u)); // end, 'e' 'v'
               });
 
-        test ("makeStreamTextPackets: function block name",
+        test ("product instance ID uses the endpoint name layout",
               [&] ()
               {
-                  std::vector<StreamText> packets;
-                  packets = makeStreamTextPackets (StreamStatus::functionBlockNameNotification, 3, "Keys");
-                  expect (packets.size () == 1u);
-                  expect (packets[0].functionBlockNumber () == 3);
-                  expect (packets[0].status () == StreamStatus::functionBlockNameNotification);
+                  const auto packets = makeStreamTextPackets (StreamStatus::productInstanceId, 0, "SN12345");
+                  expectEquals ((int) packets.size (), 1);
+                  expectEquals (hexWord (packets[0].word (0)), hexWord (0xF004534Eu)); // 'S' 'N'
+                  expectEquals (hexWord (packets[0].word (1)), hexWord (0x31323334u)); // "1234"
+                  expectEquals (hexWord (packets[0].word (2)), hexWord (0x35000000u)); // "5"
+              });
+
+        test ("function block name: block number in byte 2, 13 text bytes per packet (UMP 1.1, 7.1.10)",
+              [&] ()
+              {
+                  const auto packets = makeStreamTextPackets (StreamStatus::functionBlockNameNotification, 3, "Keys");
+                  expectEquals ((int) packets.size (), 1);
+                  expectEquals (hexWord (packets[0].word (0)), hexWord (0xF012034Bu)); // fb 3, 'K'
+                  expectEquals (hexWord (packets[0].word (1)), hexWord (0x65797300u)); // 'e' 'y' 's'
+                  expectEquals (packets[0].functionBlockNumber (), 3);
+                  expectEquals (packets[0].textSize (), 13);
                   expect (packets[0][0] == 'K');
+                  expect (packets[0][4] == 0);
+
+                  // 26 characters fit in two packets, 27 need three
+                  expectEquals ((int) makeStreamTextPackets (StreamStatus::functionBlockNameNotification, 0,
+                                                             std::string (26, 'x'))
+                                    .size (),
+                                2);
+                  expectEquals ((int) makeStreamTextPackets (StreamStatus::functionBlockNameNotification, 0,
+                                                             std::string (27, 'x'))
+                                    .size (),
+                                3);
               });
 
-        test ("StreamText: roundtrip via words",
+        test ("endpoint name and product ID have no function block number",
               [&] ()
               {
-                  std::vector<StreamText> packets;
-                  packets = makeStreamTextPackets (StreamStatus::productInstanceId, 0, "SN12345");
-                  const auto& src    = packets[0];
-                  StreamText e2 (Packet { src.words () });
-                  expect (e2.format () == StreamFormat::complete);
-                  for (int i = 0; i < 7; ++i)
-                      expect (e2[i] == src[i]);
-                  expect (e2[7] == 0);
+                  const StreamText name { Packet { { 0xF0034D79u, 0, 0, 0 } } };
+                  expectEquals (name.functionBlockNumber (), 0);
               });
 
         test ("wire layout",

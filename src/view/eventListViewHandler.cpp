@@ -1046,7 +1046,7 @@ Handler::Result EventListViewHandler::addStreamTextValues (const scope::StreamTe
     eventView->addValue ("fmt", (fi >= 0 && fi <= 3) ? fmtNames[fi] : "?");
     const bool isInteger = (pc.eventViewContext.valueFormatType == ValueFormatType::Decimal);
     juce::String bytesStr;
-    for (int i = 0; i < scope::StreamText::maxBytes; ++i)
+    for (int i = 0; i < e.textSize (); ++i)
     {
         const uint8_t b = e[i];
         if (b == 0)

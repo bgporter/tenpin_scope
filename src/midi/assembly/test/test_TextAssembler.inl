@@ -102,6 +102,28 @@ public:
                   expect (out[1].bytes == bytesFrom ("Drum Pad Section"));
               });
 
+        test ("stream text: endpoint name read from the wire layout",
+              [&] ()
+              {
+                  // "Synth A" + "rp 2600" as start / end packets, text from byte 2 of word 0 (UMP 1.1, 7.1.6)
+                  const Packet start { { 0xF4035379u, 0x6E746820u, 0x41000000u, 0 } };
+                  const Packet end { { 0xFC037270u, 0x20323630u, 0x30000000u, 0 } };
+                  const auto out = assemble<TextAssembler> ({ start, end });
+                  expectEquals ((int) out.size (), 1);
+                  expect (out[0].bytes == bytesFrom ("Synth Arp 2600"));
+              });
+
+        test ("stream text: function block name read from the wire layout",
+              [&] ()
+              {
+                  // fb 5, "Pads" (UMP 1.1, 7.1.10)
+                  const Packet complete { { 0xF0120550u, 0x61647300u, 0, 0 } };
+                  const auto out = assemble<TextAssembler> ({ complete });
+                  expectEquals ((int) out.size (), 1);
+                  expectEquals (TextMessage (out[0].message).functionBlockNumber (), 5);
+                  expect (out[0].bytes == bytesFrom ("Pads"));
+              });
+
         test ("non-text flex data and stream packets are ignored",
               [&] ()
               {
