@@ -60,42 +60,14 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     messageFiltersLabel.setText ("Filters", juce::dontSendNotification);
     messageFiltersLabel.setFont (juce::Font (13.f, juce::Font::bold));
     showAllButton.setTooltip ("Turn every filter in this panel back on. Hidden endpoints stay hidden.");
-    showAllButton.onClick = [this] () { eventViewContext.showEverything (); };
+    showAllButton.onClick = [this] () { showEverything (eventViewContext); };
     addAndMakeVisible (showAllButton);
 
-    setupButton (showRxButton, "Received (RX)", eventViewContext.showRx.getId ());
-    setupButton (showTxButton, "Sent (TX)", eventViewContext.showTx.getId ());
     setupMaskSelector (groupSelector, "Groups", eventViewContext.groupMask);
     setupMaskSelector (channelSelector, "Channels", eventViewContext.channelMask);
 
-    setupButton (showPacketsButton, "Packets", eventViewContext.showUmpData.getId ());
-    setupButton (showUtilityButton, "Utility", eventViewContext.showUtility.getId ());
-    setupButton (showSystemCommonRealtimeButton, "System Common/Realtime",
-                 eventViewContext.showSystemCommonRealtime.getId ());
-    setupButton (showChannelVoiceButton, "Channel Voice (MIDI 1/2)", eventViewContext.showChannelVoice.getId ());
-    setupButton (showNoteOnOffButton, "Note On/Off", eventViewContext.showNoteOnOff.getId ());
-    setupButton (showControlChangeButton, "CC", eventViewContext.showControlChange.getId ());
-    setupButton (showProgramChangeButton, "Program Change", eventViewContext.showProgramChange.getId ());
-    setupButton (showChannelPressureButton, "Channel Pressure", eventViewContext.showChannelPressure.getId ());
-    setupButton (showPitchBendButton, "Pitch Bend", eventViewContext.showPitchBend.getId ());
-    setupButton (showPerNoteEventsButton, "Per-Note", eventViewContext.showPerNoteEvents.getId ());
-    setupButton (showSysex7Button, "Data 7 (SysEx 7)", eventViewContext.showSysex7.getId ());
-    setupButton (showSysex8Button, "Data 8", eventViewContext.showSysex8.getId ());
-    setupButton (showSysex8PacketsButton, "SysEx 8", eventViewContext.showSysex8Packets.getId ());
-    setupButton (showMixedDataButton, "Mixed Data", eventViewContext.showMixedData.getId ());
-    setupButton (showFlexDataButton, "Flex Data", eventViewContext.showFlexData.getId ());
-    setupButton (showStreamDataButton, "Stream Data", eventViewContext.showStreamData.getId ());
-    setupButton (showUndefinedButton, "Undefined", eventViewContext.showUndefined.getId ());
-
-    setupButton (showMessagesButton, "Messages", eventViewContext.showCombinedData.getId ());
-    setupButton (showSysex7MessageButton, "SysEx 7", eventViewContext.showSysex7Message.getId ());
-    setupButton (showSysex8MessageButton, "SysEx 8", eventViewContext.showSysex8Message.getId ());
-    setupButton (showMixedDataSetMessageButton, "Mixed Data Set", eventViewContext.showMixedDataSetMessage.getId ());
-    setupButton (showFlexDataTextMessageButton, "Flex Data Text", eventViewContext.showFlexDataTextMessage.getId ());
-    setupButton (showStreamTextMessageButton, "Stream Text", eventViewContext.showStreamTextMessage.getId ());
-    setupButton (showMidiCiButton, "MIDI-CI", eventViewContext.showMidiCI.getId ());
-    setupButton (showPeChunksButton, "PE chunks", eventViewContext.showPeChunks.getId ());
-    setupButton (showPeMessagesButton, "PE messages", eventViewContext.showPeMessages.getId ());
+    for (const auto& row : toggleTable)
+        setupButton (button (row.toggle), row.label, identifierOf (row.toggle), row.defaultOn);
 
     // cello calls a generic handler only for properties without their own handler on the same wrapper; on this
     // one, only the group and channel masks have their own, and they don't affect which toggles are enabled.
@@ -113,27 +85,9 @@ void EventListSettingsView::setAvailableWidth (int availableWidth)
 
 void EventListSettingsView::syncEnabled ()
 {
-    const bool packets = eventViewContext.showUmpData;
-    for (auto* btn : { &showUtilityButton, &showSystemCommonRealtimeButton, &showChannelVoiceButton,
-                       &showSysex7Button, &showSysex8Button, &showFlexDataButton, &showStreamDataButton,
-                       &showUndefinedButton })
-        btn->setEnabled (packets);
-
-    const bool channelVoice = packets && eventViewContext.showChannelVoice;
-    for (auto* btn : { &showNoteOnOffButton, &showControlChangeButton, &showProgramChangeButton,
-                       &showChannelPressureButton, &showPitchBendButton, &showPerNoteEventsButton })
-        btn->setEnabled (channelVoice);
-
-    const bool data8 = packets && eventViewContext.showSysex8;
-    showSysex8PacketsButton.setEnabled (data8);
-    showMixedDataButton.setEnabled (data8);
-
-    const bool messages = eventViewContext.showCombinedData;
-    for (auto* btn : { &showSysex7MessageButton, &showSysex8MessageButton, &showMixedDataSetMessageButton,
-                       &showFlexDataTextMessageButton, &showStreamTextMessageButton, &showMidiCiButton })
-        btn->setEnabled (messages);
-    showPeChunksButton.setEnabled (messages && eventViewContext.showMidiCI);
-    showPeMessagesButton.setEnabled (messages && eventViewContext.showMidiCI);
+    const auto settings = FilterSettings::from (eventViewContext);
+    for (const auto& row : toggleTable)
+        button (row.toggle).setEnabled (!row.parent || settings.isEffectivelyOn (*row.parent));
 }
 
 void EventListSettingsView::setupMaskSelector (MaskSelector& selector, const juce::String& name,
@@ -240,14 +194,20 @@ int EventListSettingsView::layout (bool apply)
         bounds.removeFromTop (gap);
     };
 
-    // RX / TX side by side
+    // the direction toggles side by side
     {
-        auto row = bounds.removeFromTop (buttonH);
+        const auto direction = rowsOf (ToggleSection::direction);
+        auto row             = bounds.removeFromTop (buttonH);
         bounds.removeFromTop (gap);
-        const int half = (row.getWidth () - gap) / 2;
-        place (showRxButton, row.removeFromLeft (half));
-        row.removeFromLeft (gap);
-        place (showTxButton, row);
+        const int count = static_cast<int> (direction.size ());
+        const int cellW = (row.getWidth () - (count - 1) * gap) / count;
+        for (int i = 0; i < count; ++i)
+        {
+            const bool last = i == count - 1;
+            place (*direction[static_cast<size_t> (i)].button, last ? row : row.removeFromLeft (cellW));
+            if (!last)
+                row.removeFromLeft (gap);
+        }
     }
 
     // group / channel selectors: a label row with all/none, then 16 toggles in one row
@@ -274,8 +234,8 @@ int EventListSettingsView::layout (bool apply)
 
     // the filters: Packets in the left (or only) column, Messages in the right column or below the packets
     const int columnsTop = bounds.getY () + sectionGap - gap;
-    const auto packets   = packetRows ();
-    const auto messages  = messageRows ();
+    const auto packets   = rowsOf (ToggleSection::packets);
+    const auto messages  = rowsOf (ToggleSection::messages);
     const int packetsW   = columnWidth (packets);
     const int pairLeft   = (panelWidth () - filterColumnsWidth ()) / 2;
     const auto filterColumn = [&] (int x, int w)
@@ -297,14 +257,15 @@ int EventListSettingsView::layout (bool apply)
     return std::max (packetsBottom, bounds.getY ()) - top - gap + 2 * margin;
 }
 
-void EventListSettingsView::setupButton (juce::Button& button, const juce::StringRef txt, const juce::Identifier& valId)
+void EventListSettingsView::setupButton (juce::Button& button, const juce::StringRef txt, const juce::Identifier& valId,
+                                         bool defaultValue)
 {
     addAndMakeVisible (button);
     button.setButtonText (txt);
 
-    auto setButtonStateFromContext = [this, &button, valId] ()
+    auto setButtonStateFromContext = [this, &button, valId, defaultValue] ()
     {
-        bool newValue = persistentContext.eventViewContext.getattr<bool> (valId, false);
+        bool newValue = persistentContext.eventViewContext.getattr<bool> (valId, defaultValue);
         button.setToggleState (newValue, juce::dontSendNotification);
     };
 
@@ -319,38 +280,13 @@ void EventListSettingsView::setupButton (juce::Button& button, const juce::Strin
         valId, [valId, setButtonStateFromContext] (const juce::Identifier& /*id*/) { setButtonStateFromContext (); });
 }
 
-std::vector<EventListSettingsView::FilterRow> EventListSettingsView::packetRows ()
+std::vector<EventListSettingsView::FilterRow> EventListSettingsView::rowsOf (ToggleSection section)
 {
-    return { { &showPacketsButton, 0 },
-             { &showUtilityButton, 1 },
-             { &showSystemCommonRealtimeButton, 1 },
-             { &showChannelVoiceButton, 1 },
-             { &showNoteOnOffButton, 2 },
-             { &showControlChangeButton, 2 },
-             { &showProgramChangeButton, 2 },
-             { &showChannelPressureButton, 2 },
-             { &showPitchBendButton, 2 },
-             { &showPerNoteEventsButton, 2 },
-             { &showSysex7Button, 1 },
-             { &showSysex8Button, 1 },
-             { &showSysex8PacketsButton, 2 },
-             { &showMixedDataButton, 2 },
-             { &showFlexDataButton, 1 },
-             { &showStreamDataButton, 1 },
-             { &showUndefinedButton, 1 } };
-}
-
-std::vector<EventListSettingsView::FilterRow> EventListSettingsView::messageRows ()
-{
-    return { { &showMessagesButton, 0 },
-             { &showSysex7MessageButton, 1 },
-             { &showSysex8MessageButton, 1 },
-             { &showMixedDataSetMessageButton, 1 },
-             { &showFlexDataTextMessageButton, 1 },
-             { &showStreamTextMessageButton, 1 },
-             { &showMidiCiButton, 1 },
-             { &showPeChunksButton, 2 },
-             { &showPeMessagesButton, 2 } };
+    std::vector<FilterRow> rows;
+    for (const auto& row : toggleTable)
+        if (row.section == section)
+            rows.push_back ({ &button (row.toggle), depthOf (row.toggle) });
+    return rows;
 }
 
 int EventListSettingsView::toggleWidthToFit (const juce::ToggleButton& button)

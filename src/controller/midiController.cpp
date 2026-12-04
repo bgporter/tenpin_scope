@@ -35,7 +35,6 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
 , persistentContext { appContext }
 , runtimeContext { appContext }
 , midiProperties { runtimeContext }
-, eventFilter { appContext }
 , capture { appContext.capture }
 , endpoints { juce::ump::Endpoints::getInstance () }
 , session { endpoints->makeSession (sessionName) }
@@ -241,7 +240,7 @@ void MidiController::watchHide (MidiEndpointProperties& properties, int endpoint
 void MidiController::refilter ()
 {
     refilterPending = false;
-    eventFilter.reload ();
+    eventFilter.setSettings (FilterSettings::from (persistentContext.eventViewContext));
     runtimeContext.filterNarrowed = eventFilter.isNarrowed ();
     capture->view.setFilter ([this] (const scope::CaptureLog& log, uint64_t sequence)
                              { return eventFilter.accepts (log, sequence); });

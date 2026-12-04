@@ -1,0 +1,213 @@
+
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#include <juce_core/juce_core.h>
+
+#include "model/appContext.h"
+
+class Test_FilterToggles : public TestSuite
+{
+public:
+    Test_FilterToggles ()
+    : TestSuite ("FilterToggles", "model")
+    {
+    }
+
+    void runTest () override
+    {
+        setup (
+            [this] ()
+            {
+                context = std::make_unique<AppContext> (juce::File ());
+                PersistentContext pc { *context };
+                evc = std::make_unique<EventViewContext> (pc);
+            });
+
+        tearDown (
+            [this] ()
+            {
+                evc     = nullptr;
+                context = nullptr;
+            });
+
+        // ---- the table -------------------------------------------------------------------------------------
+
+        test ("table - the saved names are the ones existing prefs files use",
+              [&] ()
+              {
+                  const juce::StringArray expected {
+                      "showRx",
+                      "showTx",
+                      "showUmpData",
+                      "showUtility",
+                      "showSystemCommonRealtime",
+                      "showChannelVoice",
+                      "showNoteOnOff",
+                      "showControlChange",
+                      "showProgramChange",
+                      "showChannelPressure",
+                      "showPitchBend",
+                      "showPerNoteEvents",
+                      "showSysex7",
+                      "showSysex8",
+                      "showSysex8Packets",
+                      "showMixedData",
+                      "showFlexData",
+                      "showStreamData",
+                      "showUndefined",
+                      "showCombinedData",
+                      "showSysex7Message",
+                      "showSysex8Message",
+                      "showMixedDataSetMessage",
+                      "showFlexDataTextMessage",
+                      "showStreamTextMessage",
+                      "showMidiCI",
+                      "showPeChunks",
+                      "showPeMessages",
+                  };
+                  expectEquals (static_cast<int> (toggleCount), expected.size ());
+                  for (std::size_t i = 0; i < toggleCount; ++i)
+                      expectEquals (identifierOf (toggleTable[i].toggle).toString (), expected[static_cast<int> (i)]);
+              });
+
+        test ("table - depth counts ancestors",
+              [&] ()
+              {
+                  expectEquals (depthOf (Toggle::rx), 0);
+                  expectEquals (depthOf (Toggle::packets), 0);
+                  expectEquals (depthOf (Toggle::channelVoice), 1);
+                  expectEquals (depthOf (Toggle::noteOnOff), 2);
+                  expectEquals (depthOf (Toggle::mixedData), 2);
+                  expectEquals (depthOf (Toggle::messages), 0);
+                  expectEquals (depthOf (Toggle::peChunks), 2);
+              });
+
+        // ---- FilterSettings --------------------------------------------------------------------------------
+
+        test ("isEffectivelyOn - a toggle counts only when every ancestor is on",
+              [&] ()
+              {
+                  FilterSettings s;
+                  expect (s.isEffectivelyOn (Toggle::noteOnOff));
+
+                  s.set (Toggle::channelVoice, false);
+                  expect (s.isOn (Toggle::noteOnOff));
+                  expect (!s.isEffectivelyOn (Toggle::noteOnOff));
+                  expect (s.isEffectivelyOn (Toggle::utility));
+
+                  s.set (Toggle::channelVoice, true);
+                  s.set (Toggle::packets, false);
+                  expect (!s.isEffectivelyOn (Toggle::noteOnOff));
+                  expect (!s.isEffectivelyOn (Toggle::utility));
+                  expect (s.isEffectivelyOn (Toggle::peChunks));
+
+                  s.set (Toggle::midiCi, false);
+                  expect (!s.isEffectivelyOn (Toggle::peChunks));
+                  expect (s.isEffectivelyOn (Toggle::sysex7Message));
+
+                  s.set (Toggle::noteOnOff, false);
+                  s.set (Toggle::packets, true);
+                  expect (!s.isEffectivelyOn (Toggle::noteOnOff));
+              });
+
+        test ("isNarrowed - false for defaults, true when any toggle or either mask is off",
+              [&] ()
+              {
+                  expect (!FilterSettings {}.isNarrowed ());
+                  for (const auto& row : toggleTable)
+                  {
+                      FilterSettings s;
+                      s.set (row.toggle, false);
+                      expect (s.isNarrowed (), row.id);
+                  }
+                  FilterSettings groups;
+                  groups.groupMask = 0xFFFE;
+                  expect (groups.isNarrowed ());
+                  FilterSettings channels;
+                  channels.channelMask = 0x7FFF;
+                  expect (channels.isNarrowed ());
+              });
+
+        test ("from - reads every toggle",
+              [&] ()
+              {
+                  for (const auto& row : toggleTable)
+                  {
+                      for (const auto& other : toggleTable)
+                          evc->setattr<bool> (identifierOf (other.toggle), true);
+                      evc->setattr<bool> (identifierOf (row.toggle), false);
+
+                      const auto s = FilterSettings::from (*evc);
+                      for (const auto& other : toggleTable)
+                          expect (s.isOn (other.toggle) == (other.toggle != row.toggle), row.id);
+                  }
+              });
+
+        test ("from - reads both masks, and a toggle never saved is at its default",
+              [&] ()
+              {
+                  evc->groupMask   = 0x0003;
+                  evc->channelMask = 0x0100;
+                  const auto s     = FilterSettings::from (*evc);
+                  expectEquals (s.groupMask, 0x0003);
+                  expectEquals (s.channelMask, 0x0100);
+                  for (const auto& row : toggleTable)
+                      expect (s.isOn (row.toggle), row.id);
+              });
+
+        test ("showEverything - writes nothing when nothing is narrowed",
+              [&] ()
+              {
+                  // a fresh context has never saved a toggle; they are all at their defaults already, so nothing
+                  // should be written (and so nothing reaches the prefs undo history)
+                  showEverything (*evc);
+                  for (const auto& row : toggleTable)
+                      expect (!evc->hasattr (identifierOf (row.toggle)), row.id);
+              });
+
+        test ("showEverything - turns every toggle and both masks back on",
+              [&] ()
+              {
+                  for (const auto& row : toggleTable)
+                      evc->setattr<bool> (identifierOf (row.toggle), false);
+                  evc->groupMask   = 0x0002;
+                  evc->channelMask = 0;
+                  expect (FilterSettings::from (*evc).isNarrowed ());
+
+                  showEverything (*evc);
+                  for (const auto& row : toggleTable)
+                      expect (evc->getattr<bool> (identifierOf (row.toggle), false), row.id);
+                  expectEquals (evc->groupMask.get (), 0xFFFF);
+                  expectEquals (evc->channelMask.get (), 0xFFFF);
+                  expect (!FilterSettings::from (*evc).isNarrowed ());
+              });
+    }
+
+private:
+    std::unique_ptr<AppContext> context;
+    std::unique_ptr<EventViewContext> evc;
+};
+
+static Test_FilterToggles testFilterToggles;

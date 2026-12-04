@@ -66,71 +66,12 @@ struct EventViewContext : public cello::Object
     /// @brief Maximum number of data bytes to display for assembled messages (e.g. Sysex7Message).
     MAKE_VALUE_MEMBER (int, maxDataBytes, 32);
 
-    // filter settings for the event list view.
-    MAKE_VALUE_MEMBER (bool, showChannelVoice, true);
-    MAKE_VALUE_MEMBER (bool, showNoteOnOff, true);
-    MAKE_VALUE_MEMBER (bool, showProgramChange, true);
-    MAKE_VALUE_MEMBER (bool, showControlChange, true);
-    MAKE_VALUE_MEMBER (bool, showPitchBend, true);
-    MAKE_VALUE_MEMBER (bool, showPerNoteEvents, true);
-    MAKE_VALUE_MEMBER (bool, showChannelPressure, true);
-
-    // top-level message type filters
-    MAKE_VALUE_MEMBER (bool, showUtility, true);
-    MAKE_VALUE_MEMBER (bool, showSystemCommonRealtime, true);
-    MAKE_VALUE_MEMBER (bool, showSysex7, true);
-    MAKE_VALUE_MEMBER (bool, showSysex8, true);
-    MAKE_VALUE_MEMBER (bool, showSysex8Packets, true);
-    MAKE_VALUE_MEMBER (bool, showMixedData, true);
-    MAKE_VALUE_MEMBER (bool, showFlexData, true);
-    MAKE_VALUE_MEMBER (bool, showStreamData, true);
-    MAKE_VALUE_MEMBER (bool, showUndefined, true);
-
-    // master switches: packets and messages are filtered independently of each other.
-    /// Show packet records at all. The packet type toggles above only apply when this is on.
-    MAKE_VALUE_MEMBER (bool, showUmpData, true);
-    /// Show message records at all. The message type toggles below only apply when this is on.
-    MAKE_VALUE_MEMBER (bool, showCombinedData, true);
-
-    // message type filters
-    MAKE_VALUE_MEMBER (bool, showSysex7Message, true);
-    MAKE_VALUE_MEMBER (bool, showSysex8Message, true);
-    MAKE_VALUE_MEMBER (bool, showMixedDataSetMessage, true);
-    MAKE_VALUE_MEMBER (bool, showFlexDataTextMessage, true);
-    MAKE_VALUE_MEMBER (bool, showStreamTextMessage, true);
-    MAKE_VALUE_MEMBER (bool, showMidiCI, true);
-    /// The MIDI-CI messages of Property Exchange (0x30-0x3F, one per chunk); only applies when showMidiCI is on.
-    MAKE_VALUE_MEMBER (bool, showPeChunks, true);
-    /// Property Exchange messages joined from their chunks; only applies when showMidiCI is on.
-    MAKE_VALUE_MEMBER (bool, showPeMessages, true);
-
-    // direction, group and channel filters
-    MAKE_VALUE_MEMBER (bool, showRx, true);
-    MAKE_VALUE_MEMBER (bool, showTx, true);
+    // filter settings for the event list view. The on/off toggles are saved here too, by the ids in
+    // model/filterToggles.h; the group and channel masks are not toggles, so they are members.
     /// Groups shown, one bit per zero-based group. Records without a group always pass.
     MAKE_VALUE_MEMBER (int, groupMask, 0xFFFF);
     /// Channels shown, one bit per zero-based channel. Records without a channel always pass.
     MAKE_VALUE_MEMBER (int, channelMask, 0xFFFF);
-
-    /// Turns every type, direction, group and channel filter back on. Endpoint hide is not a setting here.
-    void showEverything ()
-    {
-        for (auto* value : { &showChannelVoice, &showNoteOnOff, &showProgramChange, &showControlChange,
-                             &showPitchBend, &showPerNoteEvents, &showChannelPressure, &showUtility,
-                             &showSystemCommonRealtime, &showSysex7, &showSysex8, &showSysex8Packets, &showMixedData,
-                             &showFlexData, &showStreamData, &showUndefined, &showUmpData, &showCombinedData,
-                             &showSysex7Message, &showSysex8Message, &showMixedDataSetMessage,
-                             &showFlexDataTextMessage, &showStreamTextMessage, &showMidiCI, &showPeChunks, &showPeMessages,
-                             &showRx, &showTx })
-        {
-            if (!value->get ())
-                *value = true;
-        }
-        if (groupMask.get () != 0xFFFF)
-            groupMask = 0xFFFF;
-        if (channelMask.get () != 0xFFFF)
-            channelMask = 0xFFFF;
-    }
 };
 
 /**

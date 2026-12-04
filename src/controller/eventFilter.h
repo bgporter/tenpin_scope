@@ -27,36 +27,39 @@
 #include <optional>
 #include <vector>
 
-#include <JuceHeader.h>
-
 #include "midi/capture/captureLog.h"
-#include "model/appContext.h"
-#include "model/persistentContext.h"
+#include "model/filterToggles.h"
 
 
 /**
  * @brief Decides which records the filtered view shows.
  *
- * Packets and messages are filtered independently: packet type toggles never hide messages, and message type
- * toggles never hide packets. Every record also has to pass the direction, endpoint, group and channel filters;
- * a record that carries no group (or no channel) always passes that test. A MIDI-CI message's device ID counts
- * as its channel.
+ * Each record answers to one toggle, the most specific one for its type (see toggleFor ()); it is shown when that
+ * toggle and its ancestors are on, its direction is on, its endpoint is not hidden, and it passes the group and
+ * channel masks. A record that carries no group (or no channel) always passes that test. Packet toggles sit under
+ * Packets and message toggles under Messages, so packets and messages are filtered independently.
  *
- * The settings are read once by reload (), not on every record, so call it whenever they change.
+ * The filter holds a copy of the settings; call setSettings () whenever they change.
  */
 class EventFilter
 {
 public:
-    EventFilter (AppContext& appContext);
+    EventFilter () = default;
 
-    /// Re-reads the filter settings from the context.
-    void reload ();
+    /// Replaces the toggle and mask settings.
+    void setSettings (const FilterSettings& newSettings) { settings = newSettings; }
 
     /// Hides (or shows again) the records of one endpoint.
     void setEndpointHidden (int endpointIndex, bool hidden);
 
     /// True if any filter hides something: a type, direction, group or channel is off, or an endpoint is hidden.
     bool isNarrowed () const;
+
+    /// The most specific toggle that decides whether this packet is shown.
+    static Toggle toggleFor (const scope::Packet& packet);
+
+    /// The most specific toggle that decides whether this message is shown.
+    static Toggle toggleFor (const scope::Message& message);
 
     /// Whether this packet record should be shown.
     bool filterPacket (const scope::Packet& packet) const;
@@ -68,65 +71,13 @@ public:
     bool accepts (const scope::CaptureLog& log, uint64_t sequence) const;
 
 private:
-    /// A plain copy of the filter settings, so filtering a record does not read the ValueTree.
-    struct Settings
-    {
-        bool showUmpData { true };
-        bool showUtility { true };
-        bool showSystemCommonRealtime { true };
-        bool showChannelVoice { true };
-        bool showNoteOnOff { true };
-        bool showControlChange { true };
-        bool showProgramChange { true };
-        bool showChannelPressure { true };
-        bool showPitchBend { true };
-        bool showPerNoteEvents { true };
-        bool showSysex7 { true };
-        bool showSysex8 { true };
-        bool showSysex8Packets { true };
-        bool showMixedData { true };
-        bool showFlexData { true };
-        bool showStreamData { true };
-        bool showUndefined { true };
+    /// The tests every record passes, whatever its type: its toggle, direction, endpoint, group and channel.
+    bool passes (Toggle toggle, const scope::RecordInfo& record, std::optional<int> group,
+                 std::optional<int> channel) const;
 
-        bool showCombinedData { true };
-        bool showSysex7Message { true };
-        bool showSysex8Message { true };
-        bool showMixedDataSetMessage { true };
-        bool showFlexDataTextMessage { true };
-        bool showStreamTextMessage { true };
-        bool showMidiCI { true };
-        bool showPeChunks { true };
-        bool showPeMessages { true };
+    static Toggle channelVoiceToggle (const scope::Packet& packet);
 
-        bool showRx { true };
-        bool showTx { true };
-        int groupMask { allBits };
-        int channelMask { allBits };
-    };
-
-    static constexpr int allBits { 0xFFFF };
-
-    /// Direction, endpoint, group and channel tests shared by packets and messages.
-    bool passesScope (const scope::RecordInfo& record, std::optional<int> group, std::optional<int> channel) const;
-
-    bool filterPacketType (const scope::Packet& packet) const;
-    bool filterChannelVoice (const scope::Packet& packet) const;
-    bool filterData8 (const scope::Packet& packet) const;
-    bool filterMessageType (const scope::Message& message) const;
-
-    /// The zero-based group a packet carries, if its message type has one.
-    static std::optional<int> packetGroup (const scope::Packet& packet);
-    /// The zero-based channel a packet carries, if it has one.
-    static std::optional<int> packetChannel (const scope::Packet& packet);
-    /// The zero-based group a message carries, if it has one.
-    static std::optional<int> messageGroup (const scope::Message& message);
-    /// The zero-based channel a message carries, if it has one.
-    static std::optional<int> messageChannel (const scope::Message& message);
-
-private:
-    EventViewContext context;
-    Settings settings;
+    FilterSettings settings;
     /// Indexed by endpoint index; true if that endpoint is hidden.
     std::vector<bool> hiddenEndpoints;
 };
