@@ -36,6 +36,63 @@ public:
                   expectEquals (name (TextMessage (0, 0, 0, meta, 0x7F, none)), juce::String ("Flex Data Text"));
               });
 
+        test ("a MIDI-CI message is named by its CI type",
+              [&] ()
+              {
+                  auto ci = [&] (int type)
+                  {
+                      const auto bytes = CiWriter (type, 1, 0x100, 0x200).take ();
+                      return name (*classifyCi (Sysex7Message (0, bytes)));
+                  };
+                  const std::pair<int, const char*> expected[] {
+                      { CiType::profileInquiry, "CI Profile Inquiry" },
+                      { CiType::profileInquiryReply, "CI Profile Inquiry Reply" },
+                      { CiType::profileSetOn, "CI Set Profile On" },
+                      { CiType::profileSetOff, "CI Set Profile Off" },
+                      { CiType::profileEnabled, "CI Profile Enabled" },
+                      { CiType::profileDisabled, "CI Profile Disabled" },
+                      { CiType::profileAdded, "CI Profile Added" },
+                      { CiType::profileRemoved, "CI Profile Removed" },
+                      { CiType::profileDetailsInquiry, "CI Profile Details Inquiry" },
+                      { CiType::profileDetailsInquiryReply, "CI Profile Details Reply" },
+                      { CiType::profileSpecificData, "CI Profile Specific Data" },
+                      { CiType::peCapabilitiesInquiry, "CI PE Capabilities Inquiry" },
+                      { CiType::peCapabilitiesReply, "CI PE Capabilities Reply" },
+                      { CiType::peGetPropertyDataInquiry, "CI PE Get Property Data" },
+                      { CiType::peGetPropertyDataReply, "CI PE Get Property Data Reply" },
+                      { CiType::peSetPropertyDataInquiry, "CI PE Set Property Data" },
+                      { CiType::peSetPropertyDataReply, "CI PE Set Property Data Reply" },
+                      { CiType::peSubscriptionInquiry, "CI PE Subscription" },
+                      { CiType::peSubscriptionReply, "CI PE Subscription Reply" },
+                      { CiType::peNotify, "CI PE Notify (deprecated)" },
+                      { CiType::piCapabilitiesInquiry, "CI PI Capabilities Inquiry" },
+                      { CiType::piCapabilitiesReply, "CI PI Capabilities Reply" },
+                      { CiType::piMessageReportInquiry, "CI PI Message Report Inquiry" },
+                      { CiType::piMessageReportReply, "CI PI Message Report Reply" },
+                      { CiType::piMessageReportEnd, "CI PI Message Report End" },
+                      { CiType::discoveryInquiry, "CI Discovery Inquiry" },
+                      { CiType::discoveryReply, "CI Discovery Reply" },
+                      { CiType::endpointInquiry, "CI Endpoint Inquiry" },
+                      { CiType::endpointReply, "CI Endpoint Reply" },
+                      { CiType::ack, "CI ACK" },
+                      { CiType::invalidateMuid, "CI Invalidate MUID" },
+                      { CiType::nak, "CI NAK" },
+                      { 0x10, "CI Initiate Protocol Negotiation" },
+                      { 0x15, "CI Confirmation of New Protocol" },
+                  };
+                  for (const auto& [type, expectedName] : expected)
+                      expectEquals (ci (type), juce::String (expectedName));
+                  expectEquals (ci (0x01), juce::String ("MIDI-CI Message"));
+              });
+
+        test ("a joined Property Exchange message is named like its chunks, without the CI prefix",
+              [&] ()
+              {
+                  expectEquals (juce::String (peTypeName (CiType::peGetPropertyDataReply)),
+                                juce::String ("PE Get Property Data Reply"));
+                  expectEquals (juce::String (peTypeName (CiType::discoveryInquiry)), juce::String ("PE Message"));
+              });
+
         test ("stream text by status",
               [&] ()
               {

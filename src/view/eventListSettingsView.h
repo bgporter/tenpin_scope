@@ -26,9 +26,9 @@
 
 #include <JuceHeader.h>
 
-#include "eventNameUtils.h"
 #include "labeledComboBox.h"
 #include "model/appContext.h"
+#include "model/displayFormat.h"
 #include "model/persistentContext.h"
 
 /**
@@ -157,6 +157,7 @@ private:
 
     LabeledComboBox octaveTypeComboBox { "Octave type" };
     LabeledComboBox valueFormatTypeComboBox { "Value format" };
+    LabeledComboBox dataFormatComboBox { "Data format" };
     LabeledComboBox precisionDigitsComboBox { "Precision" };
 
     // filter section label

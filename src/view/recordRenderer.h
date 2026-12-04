@@ -36,6 +36,9 @@ struct Message;
 class Packet;
 } // namespace scope
 
+/// A packet's raw words, as a row shows them.
+juce::String rawWords (const scope::Packet& packet);
+
 /// The style for a packet row, by message type.
 RowStyle rowStyleFor (const scope::Packet& packet);
 /// The style for a message row, by message type.

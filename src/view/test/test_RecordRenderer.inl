@@ -1,6 +1,7 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/management.h"
+#include "midi/ump/channelVoice1.h"
 #include "midi/ump/channelVoice2.h"
 #include "midi/ump/sysex7.h"
 
@@ -43,7 +44,7 @@ public:
                   expect (row.style == RowStyle::midi2);
                   expect (!row.message);
                   expectEquals (row.endpoint, juce::String ("Synth"));
-                  expectEquals (row.time, formatTime (1.5));
+                  expectEquals (row.time, fmt::time (1.5));
                   expectEquals (row.valuesOf ("grp")[0], juce::String ("1"));
                   expectEquals (row.valuesOf ("ch")[0], juce::String ("2"));
                   expectEquals (row.valuesOf ("vel")[0], juce::String ("0x8000"));
@@ -78,7 +79,7 @@ public:
                   Capture capture;
                   const auto seq = capture.log.append (noteOn (capture.addEndpoint ("A")));
                   RenderSettings decimal;
-                  decimal.valueFormatType = ValueFormatType::Decimal;
+                  decimal.format.value = ValueFormatType::Decimal;
                   const auto row = RecordRenderer { capture }.render (seq, decimal);
                   expectEquals (row.valuesOf ("vel")[0], juce::String ("32768"));
               });
@@ -93,9 +94,47 @@ public:
                   const auto row = RecordRenderer { capture }.render (seq, RenderSettings {});
                   expect (row.style == RowStyle::sysex7);
                   expect (row.message);
-                  expect (row.has ("data"));
-                  expect (row.valuesOf ("").contains (" 42"));
+                  expectEquals (row.text ("data"), juce::String ("41 10 42 12 00 01 02 03"));
                   expect (!row.valuesOf ("").contains ("(incomplete)"));
+              });
+
+        test ("Data format Decimal lists a sysex7 message's bytes in decimal; its manufacturer ID stays hex",
+              [&] ()
+              {
+                  Capture capture;
+                  const std::vector<uint8_t> bytes { 0x41, 0x10, 0x42, 0x12, 0x00, 0x01, 0x02, 0x03 };
+                  const auto seq = receiveSysex (capture, bytes);
+                  RenderSettings settings;
+                  settings.format.data = DataFormat::Decimal;
+                  const auto row = RecordRenderer { capture }.render (seq, settings);
+                  expectEquals (row.text ("data"), juce::String ("65 16 66 18 0 1 2 3"));
+                  expectEquals (row.valuesOf ("mfr")[0], juce::String ("0x41"));
+              });
+
+        test ("Value format Midi shows a centred pitch bend as 64",
+              [&] ()
+              {
+                  Capture capture;
+                  const auto ep = capture.addEndpoint ("A");
+                  Packet p { Midi1PitchBend (1_gr, 1_ch, (uint16_t) 8192) };
+                  p.endpointIndex = ep;
+                  const auto seq  = capture.log.append (p);
+                  RenderSettings settings;
+                  settings.format.value = ValueFormatType::Midi;
+                  const auto row = RecordRenderer { capture }.render (seq, settings);
+                  expectEquals (row.valuesOf ("val")[0], juce::String ("64.00"));
+              });
+
+        test ("a CI message's MUIDs are identifiers and its device ID is named",
+              [&] ()
+              {
+                  Capture capture;
+                  const auto seq = receiveSysex (capture, CiInvalidateMuid::make (1, 0x100, 0x200));
+                  RenderSettings settings;
+                  settings.format.value = ValueFormatType::Decimal;
+                  const auto row = RecordRenderer { capture }.render (seq, settings);
+                  expectEquals (row.valuesOf ("src MUID")[0], juce::String ("0x0000100"));
+                  expectEquals (row.valuesOf ("device ID")[0], juce::String ("function block (0x7F)"));
               });
 
         test ("an incomplete message says so",
@@ -134,7 +173,7 @@ public:
                   expectEquals (row.name, juce::String (messageName (capture.log.message (seq))));
                   expect (row.style == RowStyle::midiCi);
                   expect (row.message);
-                  expect (row.valuesOf ("data")[0].startsWith ("7e"));
+                  expect (row.text ("data").startsWith ("7E 7F 0D 10"));
               });
 
         test ("a fallback row caps the payload at maxDataBytes",
@@ -145,9 +184,10 @@ public:
                   bytes[3]   = 0x10;
                   const auto seq = receiveSysex (capture, bytes);
                   RenderSettings settings;
-                  settings.maxDataBytes = 4;
+                  settings.format.maxDataBytes = 4;
                   const auto row = RecordRenderer { capture }.render (seq, settings);
-                  expect (row.valuesOf ("data")[0].endsWith ("bytes...)"));
+                  expect (row.text ("data").startsWith ("7E 7F 0D 10 (+"));
+                  expect (row.text ("data").endsWith (juce::String::fromUTF8 (" bytes\u2026)")));
               });
     }
 };

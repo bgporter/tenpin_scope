@@ -87,3 +87,33 @@ _Avoid_: event view (that is the component that draws a row), cell
 Turning a record and the current display settings into its row. It reads nothing else, so a row can be checked
 without drawing it.
 _Avoid_: formatting (that is turning one value into text), displaying
+
+**Field kind**:
+What sort of value a field in a row holds. The kind decides how the value is written and which display setting,
+if any, applies. Every field has exactly one kind: identifier, data, number, quantity or named.
+_Avoid_: format type, value type
+
+**Identifier**:
+A field that names something rather than measuring it: a status, raw words, a manufacturer or sub ID, a device
+identity, a profile ID, a MUID. Always hex, at its fixed width; no setting changes it.
+_Avoid_: ID value, code
+
+**Data**:
+A field that lists payload bytes: sysex and Mixed Data Set data, MIDI-CI extra and detail bytes, a Property
+Exchange body preview. Written in the Data format setting (hex or decimal), up to the most bytes a row shows.
+_Avoid_: dump, raw (that is a packet's words)
+
+**Number**:
+A field that counts or picks out: group, channel, an ID that is just a number, chunk N of M, a byte count. Always
+plain decimal; group and channel are 1-based.
+_Avoid_: index, value
+
+**Quantity**:
+A field that measures something on a scale: velocity, a controller value, pressure, pitch bend. Written in the
+Value format setting (decimal, hex, float, MIDI or percent) and its precision.
+_Avoid_: value (every field has one), level
+
+**Named field**:
+A field whose numbers mean names: a note, a controller, an enum, a MIDI-CI device ID. Written `Name (n)`, with the
+number as the specification writes it; one the app doesn't know reads `Reserved (n)`.
+_Avoid_: label (that is a field's caption), enum field

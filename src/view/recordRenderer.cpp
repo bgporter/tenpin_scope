@@ -27,7 +27,6 @@
 #include "eventListViewCiHandler.h"
 #include "eventListViewHandler.h"
 #include "eventListViewMsgHandler.h"
-#include "eventNameUtils.h"
 #include "midi/capture/capture.h"
 #include "midi/handler/dispatcher.h"
 #include "midi/message/messageName.h"
@@ -38,12 +37,13 @@ RenderSettings RenderSettings::from (const PersistentContext& pc)
 {
     const auto& evc = pc.eventViewContext;
     RenderSettings s;
-    s.valueFormatType   = evc.valueFormatType.get ();
-    s.precision         = evc.precision.get ();
-    s.octaveType        = evc.octaveType.get ();
-    s.umpShowParsedData = evc.umpShowParsedData.get ();
-    s.umpShowRawData    = evc.umpShowRawData.get ();
-    s.maxDataBytes      = evc.maxDataBytes.get ();
+    s.format.value        = evc.valueFormatType.get ();
+    s.format.data         = evc.dataFormat.get ();
+    s.format.precision    = evc.precision.get ();
+    s.format.octave       = evc.octaveType.get ();
+    s.format.maxDataBytes = evc.maxDataBytes.get ();
+    s.umpShowParsedData   = evc.umpShowParsedData.get ();
+    s.umpShowRawData      = evc.umpShowRawData.get ();
     return s;
 }
 
@@ -65,6 +65,45 @@ juce::StringArray Row::valuesOf (const juce::String& label) const
     return out;
 }
 
+juce::String Row::text (const juce::String& label) const
+{
+    for (const auto& line : lines)
+    {
+        for (auto it = line.begin (); it != line.end (); ++it)
+        {
+            if (it->label != label)
+                continue;
+            juce::StringArray parts { it->value };
+            for (auto next = it + 1; next != line.end () && next->label.isEmpty (); ++next)
+                parts.add (next->value);
+            return parts.joinIntoString (" ");
+        }
+    }
+    return {};
+}
+
+void RowBuilder::addWords (const juce::String& label, const juce::String& value)
+{
+    auto words      = value;
+    juce::String tail;
+    if (const auto paren = value.indexOf ("("); paren >= 0)
+    {
+        words = value.substring (0, paren).trimEnd ();
+        tail  = value.substring (paren);
+    }
+
+    juce::StringArray pieces;
+    pieces.addTokens (words, " ", "");
+    pieces.removeEmptyStrings ();
+    if (tail.isNotEmpty ())
+        pieces.add (tail);
+    if (pieces.isEmpty ())
+        pieces.add ({});
+
+    for (int i = 0; i < pieces.size (); ++i)
+        row.lines.back ().push_back ({ i == 0 ? label : juce::String (), pieces[i] });
+}
+
 void RowBuilder::addValue (const juce::String& label, const juce::String& value)
 {
     // An empty label and value is the old line-break marker: keep honouring it.
@@ -72,6 +111,15 @@ void RowBuilder::addValue (const juce::String& label, const juce::String& value)
         addLine ();
     else
         row.lines.back ().push_back ({ label, value });
+}
+
+juce::String rawWords (const scope::Packet& packet)
+{
+    uint32_t words[4] {};
+    const int count = std::clamp (packet.size (), 0, 4);
+    for (int i = 0; i < count; ++i)
+        words[i] = packet.word (i);
+    return fmt::words ({ words, static_cast<size_t> (count) });
 }
 
 RowStyle rowStyleFor (const scope::Packet& packet)
@@ -135,32 +183,22 @@ Row RecordRenderer::fallback (uint64_t sequence, const RenderSettings& settings)
     {
         const auto packet = capture.log.packet (sequence);
         builder.setStyle (rowStyleFor (packet), false);
-        builder.setTime (formatTime (packet.timestamp));
-        builder.setEndpoint (formatEndpoint (capture, packet));
+        builder.setTime (fmt::time (packet.timestamp));
+        builder.setEndpoint (fmt::endpoint (capture, packet));
         builder.setEvent (scope::packetName (packet));
 
-        juce::String words;
-        for (int i = 0; i < packet.size (); ++i)
-            words << formatValue (packet.word (i), 32, ValueFormatType::Hex) << " ";
-        builder.addValue ("ump", words.trimEnd ());
+        builder.addValue ("ump", rawWords (packet));
         return row;
     }
 
     const auto message = capture.log.message (sequence);
     builder.setStyle (rowStyleFor (message), true);
-    builder.setTime (formatTime (message.timestamp));
-    builder.setEndpoint (formatEndpoint (capture, message));
+    builder.setTime (fmt::time (message.timestamp));
+    builder.setEndpoint (fmt::endpoint (capture, message));
     builder.setEvent (scope::messageName (message));
     if (message.incomplete)
         builder.addValue ("", "(incomplete)");
-
-    const auto shown = std::min (message.payload.size (), static_cast<size_t> (std::max (0, settings.maxDataBytes)));
-    juce::String bytes;
-    for (size_t i = 0; i < shown; ++i)
-        bytes << formatValue (message.payload[i], 8, ValueFormatType::Hex, 2, 0.f, 1.f, true) << " ";
-    if (message.payload.size () > shown)
-        bytes << juce::String::formatted ("(+%d bytes...)", static_cast<int> (message.payload.size () - shown));
-    builder.addValue ("data", bytes.trimEnd ());
+    builder.addWords ("data", fmt::data (message.payload, settings.format));
     return row;
 }
 

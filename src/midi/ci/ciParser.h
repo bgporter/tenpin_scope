@@ -41,4 +41,7 @@ namespace scope
  */
 std::optional<Message> classifyCi (const Message& sysex7);
 
+/// The display name of a MIDI-CI message type, e.g. "CI Discovery Inquiry", or nullptr for a type it doesn't know.
+const char* ciTypeName (int ciType);
+
 } // namespace scope

@@ -37,6 +37,18 @@
 
 #include "recordRenderer.h"
 
+namespace
+{
+/// The first \c count data bytes of a packet that has operator[].
+template <typename P> std::vector<uint8_t> bytesOf (const P& packet, int count)
+{
+    std::vector<uint8_t> out;
+    for (int i = 0; i < count; ++i)
+        out.push_back (static_cast<uint8_t> (packet[i]));
+    return out;
+}
+} // namespace
+
 EventListViewHandler::EventListViewHandler (const scope::Capture& theCapture)
 : capture { theCapture }
 {
@@ -63,9 +75,9 @@ Handler::Result EventListViewHandler::handle (const scope::Packet& event, void* 
 
 Handler::Result EventListViewHandler::preDispatch (const scope::Packet& event)
 {
-    row->setTime (formatTime ((double) event.timestamp));
+    row->setTime (fmt::time ((double) event.timestamp));
 
-    row->setEndpoint (formatEndpoint (capture, event));
+    row->setEndpoint (fmt::endpoint (capture, event));
 
     return Handler::Result::ok;
 }
@@ -81,11 +93,7 @@ Handler::Result EventListViewHandler::postDispatch (const scope::Packet& event, 
             if (settings->umpShowParsedData && row->hasData ())
                 row->addLine ();
 
-            juce::String rawDataStr;
-            for (int i = 0; i < event.size (); ++i)
-                rawDataStr += formatValue (event.word (i), 32, ValueFormatType::Hex) + " ";
-
-            row->addValue ("ump", rawDataStr.trimEnd ());
+            row->addValue ("ump", rawWords (event));
         }
     }
     return pendingResult;
@@ -96,7 +104,7 @@ Handler::Result EventListViewHandler::addSystemCommonNoDataValues (const scope::
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
     return Handler::Result::ok;
 }
 
@@ -105,8 +113,8 @@ Handler::Result EventListViewHandler::onSystemCommon (const scope::SystemCommon&
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("status", formatValue ((uint32_t) e.status (), 8, ValueFormatType::Hex));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("status", fmt::identifier ((uint32_t) e.status (), 8));
     return Handler::Result::ok;
 }
 
@@ -115,9 +123,9 @@ Handler::Result EventListViewHandler::onMidiTimeCode (const scope::MidiTimeCode&
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("type", getMtcMessageTypeName (e.mtcType ()));
-    row->addValue ("data", juce::String ((int) e.mtcData ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("type", fmt::mtcType (e.mtcType ()));
+    row->addValue ("data", fmt::number ((int) e.mtcData ()));
     return Handler::Result::ok;
 }
 
@@ -126,8 +134,8 @@ Handler::Result EventListViewHandler::onSongPositionPointer (const scope::SongPo
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("pos", juce::String ((int) e.value ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("pos", fmt::number ((int) e.value ()));
     return Handler::Result::ok;
 }
 
@@ -136,8 +144,8 @@ Handler::Result EventListViewHandler::onSongSelect (const scope::SongSelect& e)
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("song", juce::String ((int) e.song ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("song", fmt::number ((int) e.song ()));
     return Handler::Result::ok;
 }
 
@@ -222,11 +230,10 @@ Handler::Result EventListViewHandler::onMidi1PolyPressure (const scope::Midi1Pol
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("note", getNoteName ((int) e.note (), settings->octaveType));
-    row->addValue ("val", formatValue ((uint32_t) e.pressure (), 7, settings->valueFormatType,
-                                       settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("note", fmt::note ((int) e.note (), settings->format.octave));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.pressure (), 7, fmt::Scale::unipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -235,11 +242,10 @@ Handler::Result EventListViewHandler::onMidi1ControlChange (const scope::Midi1Co
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("ctrl", getControllerName ((int) e.controller ()));
-    row->addValue (
-  "val", formatValue ((uint32_t) e.value (), 7, settings->valueFormatType, settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("ctrl", fmt::controller ((int) e.controller ()));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.value (), 7, fmt::Scale::unipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -248,9 +254,9 @@ Handler::Result EventListViewHandler::onMidi1ProgramChange (const scope::Midi1Pr
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("prog", juce::String ((int) e.program ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("prog", fmt::number ((int) e.program ()));
     return Handler::Result::ok;
 }
 
@@ -259,10 +265,9 @@ Handler::Result EventListViewHandler::onMidi1ChannelPressure (const scope::Midi1
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("val", formatValue ((uint32_t) e.pressure (), 7, settings->valueFormatType,
-                                       settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.pressure (), 7, fmt::Scale::unipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -271,10 +276,9 @@ Handler::Result EventListViewHandler::onMidi1PitchBend (const scope::Midi1PitchB
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("val", formatValue ((uint32_t) e.value (), 14, settings->valueFormatType,
-                                       settings->precision, -1.f, 1.f));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.value (), 14, fmt::Scale::bipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -283,8 +287,8 @@ Handler::Result EventListViewHandler::onMidi1ChannelVoice (const scope::Midi1Cha
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
     return Handler::Result::ok;
 }
 
@@ -293,17 +297,15 @@ Handler::Result EventListViewHandler::addMidi2NoteValues (const scope::Midi2Note
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("note", getNoteName ((int) e.note (), settings->octaveType));
-    row->addValue ("vel", formatValue ((uint32_t) e.velocity (), 16, settings->valueFormatType,
-                                       settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("note", fmt::note ((int) e.note (), settings->format.octave));
+    row->addValue ("vel", fmt::quantity ((uint32_t) e.velocity (), 16, fmt::Scale::unipolar, settings->format));
     if (e.attributeType () != 0)
     {
-        row->addValue ("attrType", getNoteAttributeName ((int) e.attributeType ()));
+        row->addValue ("attrType", fmt::noteAttribute ((int) e.attributeType ()));
         row->addValue ("attrVal",
-                       formatValue ((uint32_t) e.attributeValue (), 16, settings->valueFormatType,
-                                    settings->precision));
+                       fmt::quantity ((uint32_t) e.attributeValue (), 16, fmt::Scale::unipolar, settings->format));
     }
     return Handler::Result::ok;
 }
@@ -313,7 +315,7 @@ Handler::Result EventListViewHandler::addUtilityTicksValues (const scope::Utilit
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("ticks", juce::String ((int) e.ticks ()));
+    row->addValue ("ticks", fmt::number ((int) e.ticks ()));
     return Handler::Result::ok;
 }
 
@@ -322,7 +324,7 @@ Handler::Result EventListViewHandler::addUtilityTicksValues (const scope::DeltaT
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("ticks", juce::String ((int) e.ticks ()));
+    row->addValue ("ticks", fmt::number ((int) e.ticks ()));
     return Handler::Result::ok;
 }
 
@@ -331,11 +333,10 @@ Handler::Result EventListViewHandler::addMidi1NoteValues (const scope::Midi1Note
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("note", getNoteName ((int) e.note (), settings->octaveType));
-    row->addValue ("vel", formatValue ((uint32_t) e.velocity (), 7, settings->valueFormatType,
-                                       settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("note", fmt::note ((int) e.note (), settings->format.octave));
+    row->addValue ("vel", fmt::quantity ((uint32_t) e.velocity (), 7, fmt::Scale::unipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -344,12 +345,11 @@ Handler::Result EventListViewHandler::addMidi2PerNoteValues (const scope::Midi2P
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("note", getNoteName ((int) e.note (), settings->octaveType));
-    row->addValue ("ctrl", getControllerName ((int) e.controller ()));
-    row->addValue ("val", formatValue ((uint32_t) e.value (), 32, settings->valueFormatType,
-                                       settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("note", fmt::note ((int) e.note (), settings->format.octave));
+    row->addValue ("ctrl", fmt::number ((int) e.controller ()));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.value (), 32, fmt::Scale::unipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -358,12 +358,11 @@ Handler::Result EventListViewHandler::addMidi2ControllerValues (const scope::Mid
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("bank", juce::String ((int) e.bank ()));
-    row->addValue ("ctrl", juce::String ((int) e.controller ()));
-    row->addValue ("val", formatValue ((uint32_t) e.value (), 32, settings->valueFormatType,
-                                       settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("bank", fmt::number ((int) e.bank ()));
+    row->addValue ("ctrl", fmt::number ((int) e.controller ()));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.value (), 32, fmt::Scale::unipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -372,12 +371,11 @@ Handler::Result EventListViewHandler::addMidi2RelativeControllerValues (const sc
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("bank", juce::String ((int) e.bank ()));
-    row->addValue ("ctrl", juce::String ((int) e.controller ()));
-    row->addValue ("val", formatValue ((uint32_t) e.value (), 32, settings->valueFormatType,
-                                       settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("bank", fmt::number ((int) e.bank ()));
+    row->addValue ("ctrl", fmt::number ((int) e.controller ()));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.value (), 32, fmt::Scale::unipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -416,11 +414,10 @@ Handler::Result EventListViewHandler::onMidi2PerNotePitchBend (const scope::Midi
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("note", getNoteName ((int) e.note (), settings->octaveType));
-    row->addValue ("val", formatValue ((uint32_t) e.value (), 32, settings->valueFormatType,
-                                       settings->precision, -1.f, 1.f));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("note", fmt::note ((int) e.note (), settings->format.octave));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.value (), 32, fmt::Scale::bipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -429,11 +426,10 @@ Handler::Result EventListViewHandler::onMidi2ControlChange (const scope::Midi2Co
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("ctrl", getControllerName ((int) e.controller ()));
-    row->addValue ("val", formatValue ((uint32_t) e.value (), 32, settings->valueFormatType,
-                                       settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("ctrl", fmt::controller ((int) e.controller ()));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.value (), 32, fmt::Scale::unipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -442,11 +438,11 @@ Handler::Result EventListViewHandler::onMidi2ProgramChange (const scope::Midi2Pr
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("prog", juce::String ((int) e.program ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("prog", fmt::number ((int) e.program ()));
     if ((bool) e.bankValid ())
-        row->addValue ("bank", juce::String ((int) e.bank ()));
+        row->addValue ("bank", fmt::number ((int) e.bank ()));
     return Handler::Result::ok;
 }
 
@@ -455,11 +451,11 @@ Handler::Result EventListViewHandler::onMidi2PerNoteManagement (const scope::Mid
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("note", getNoteName ((int) e.note (), settings->octaveType));
-    row->addValue ("detach", (bool) e.detach () ? "Y" : "N");
-    row->addValue ("reset", (bool) e.reset () ? "Y" : "N");
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("note", fmt::note ((int) e.note (), settings->format.octave));
+    row->addValue ("detach", fmt::flag ((bool) e.detach ()));
+    row->addValue ("reset", fmt::flag ((bool) e.reset ()));
     return Handler::Result::ok;
 }
 
@@ -468,11 +464,10 @@ Handler::Result EventListViewHandler::onMidi2PolyPressure (const scope::Midi2Pol
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("note", getNoteName ((int) e.note (), settings->octaveType));
-    row->addValue ("val", formatValue ((uint32_t) e.value (), 32, settings->valueFormatType,
-                                       settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("note", fmt::note ((int) e.note (), settings->format.octave));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.value (), 32, fmt::Scale::unipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -481,10 +476,9 @@ Handler::Result EventListViewHandler::onMidi2ChannelPressure (const scope::Midi2
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("val", formatValue ((uint32_t) e.value (), 32, settings->valueFormatType,
-                                       settings->precision));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.value (), 32, fmt::Scale::unipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -493,10 +487,9 @@ Handler::Result EventListViewHandler::onMidi2PitchBend (const scope::Midi2PitchB
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
-    row->addValue ("val", formatValue ((uint32_t) e.value (), 32, settings->valueFormatType,
-                                       settings->precision, -1.f, 1.f));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
+    row->addValue ("val", fmt::quantity ((uint32_t) e.value (), 32, fmt::Scale::bipolar, settings->format));
     return Handler::Result::ok;
 }
 
@@ -535,8 +528,8 @@ Handler::Result EventListViewHandler::onMidi2ChannelVoice (const scope::Midi2Cha
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("ch", juce::String ((int) e.userChannel ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("ch", fmt::number ((int) e.userChannel ()));
     return Handler::Result::ok;
 }
 
@@ -545,19 +538,10 @@ Handler::Result EventListViewHandler::addSysex7DataValues (const scope::Sysex7& 
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("status", getSysexStatusName (e.status ()));
-    const bool isInteger = (settings->valueFormatType == ValueFormatType::Decimal);
-    juce::String bytesStr;
-    for (int i = 0; i < (int) e.numBytes (); ++i)
-    {
-        if (i > 0)
-            bytesStr += " ";
-        const int b = e[i];
-        bytesStr += isInteger ? juce::String (b) : juce::String::toHexString (b).paddedLeft ('0', 2).toUpperCase ();
-    }
-    if (bytesStr.isNotEmpty ())
-        row->addValue ("data", bytesStr);
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("status", fmt::sysexStatus (e.status ()));
+    if (const int n = std::clamp ((int) e.numBytes (), 0, scope::Sysex7::maxDataBytes); n > 0)
+        row->addValue ("data", fmt::data (bytesOf (e, n), settings->format));
     return Handler::Result::ok;
 }
 
@@ -592,27 +576,15 @@ Handler::Result EventListViewHandler::addSysex8DataValues (const scope::Sysex8& 
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
 
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("status", getSysexStatusName (e.status ()));
-    row->addValue ("sid", juce::String::toHexString ((int) e.streamId ()).paddedLeft ('0', 2).toUpperCase ());
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("status", fmt::sysexStatus (e.status ()));
+    row->addValue ("sid", fmt::number ((int) e.streamId ()));
 
     // numBytes includes the stream ID; actual data byte count is numBytes - 1,
     // clamped to 0–13. The special unknown-quality value (0xF) produces 14 here
     // and is intentionally skipped.
-    const int numDataBytes = std::min ((int) e.numBytes () - 1, 13);
-    if (numDataBytes > 0)
-    {
-        const bool isInteger = (settings->valueFormatType == ValueFormatType::Decimal);
-        juce::String bytesStr;
-        for (int i = 0; i < numDataBytes; ++i)
-        {
-            if (i > 0)
-                bytesStr += " ";
-            const int b = e[i];
-            bytesStr += isInteger ? juce::String (b) : juce::String::toHexString (b).paddedLeft ('0', 2).toUpperCase ();
-        }
-        row->addValue ("data", bytesStr);
-    }
+    if (const int n = std::min ((int) e.numBytes () - 1, scope::Sysex8::maxDataBytes); n > 0)
+        row->addValue ("data", fmt::data (bytesOf (e, n), settings->format));
 
     return Handler::Result::ok;
 }
@@ -647,15 +619,15 @@ Handler::Result EventListViewHandler::onMixedDataSetHeader (const scope::MixedDa
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("mds", juce::String ((int) e.mdsId ()));
-    row->addValue ("bytes", juce::String ((int) e.numValidBytes ()));
-    row->addValue ("chunks", juce::String ((int) e.numChunks ()));
-    row->addValue ("chunk", juce::String ((int) e.chunkNumber ()));
-    row->addValue ("mfr", juce::String::toHexString ((int) e.manufacturerId ()).paddedLeft ('0', 4).toUpperCase ());
-    row->addValue ("dev", juce::String::toHexString ((int) e.deviceId ()).paddedLeft ('0', 4).toUpperCase ());
-    row->addValue ("sub1", juce::String::toHexString ((int) e.subId1 ()).paddedLeft ('0', 4).toUpperCase ());
-    row->addValue ("sub2", juce::String::toHexString ((int) e.subId2 ()).paddedLeft ('0', 4).toUpperCase ());
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("mds", fmt::number ((int) e.mdsId ()));
+    row->addValue ("bytes", fmt::number ((int) e.numValidBytes ()));
+    row->addValue ("chunks", fmt::number ((int) e.numChunks ()));
+    row->addValue ("chunk", fmt::number ((int) e.chunkNumber ()));
+    row->addValue ("mfr", fmt::identifier ((uint32_t) e.manufacturerId (), 16));
+    row->addValue ("dev", fmt::identifier ((uint32_t) e.deviceId (), 16));
+    row->addValue ("sub1", fmt::identifier ((uint32_t) e.subId1 (), 16));
+    row->addValue ("sub2", fmt::identifier ((uint32_t) e.subId2 (), 16));
     return Handler::Result::ok;
 }
 
@@ -664,18 +636,9 @@ Handler::Result EventListViewHandler::onMixedDataSetPayload (const scope::MixedD
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("mds", juce::String ((int) e.mdsId ()));
-    const bool isInteger = (settings->valueFormatType == ValueFormatType::Decimal);
-    juce::String bytesStr;
-    for (int i = 0; i < 14; ++i)
-    {
-        if (i > 0)
-            bytesStr += " ";
-        const int b = e[i];
-        bytesStr += isInteger ? juce::String (b) : juce::String::toHexString (b).paddedLeft ('0', 2).toUpperCase ();
-    }
-    row->addValue ("data", bytesStr);
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("mds", fmt::number ((int) e.mdsId ()));
+    row->addValue ("data", fmt::data (bytesOf (e, scope::MixedDataSetPayload::maxDataBytes), settings->format));
     return Handler::Result::ok;
 }
 
@@ -684,10 +647,10 @@ Handler::Result EventListViewHandler::onSetTempo (const scope::SetTempo& e)
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
     const uint32_t tenNs = e.tenNsPerQuarterNote ();
     const double bpm     = scope::tenNsToBpm (tenNs);
-    row->addValue ("tempo", juce::String (tenNs) + " (" + juce::String (bpm, 3) + " bpm)");
+    row->addValue ("tempo", juce::String (static_cast<juce::uint64> (tenNs)) + " (" + juce::String (bpm, 3) + " bpm)");
     return Handler::Result::ok;
 }
 
@@ -696,12 +659,11 @@ Handler::Result EventListViewHandler::onSetTimeSignature (const scope::SetTimeSi
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("num", juce::String ((int) e.numerator ()));
-    const int dp                = e.denominatorPower ();
-    const juce::String denomStr = (dp == 0) ? "non-standard" : juce::String (1 << dp);
-    row->addValue ("denom", denomStr);
-    row->addValue ("32nds", juce::String ((int) e.num32ndNotes ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("num", fmt::number ((int) e.numerator ()));
+    const int dp = e.denominatorPower ();
+    row->addValue ("denom", (dp == 0) ? juce::String ("non-standard") : fmt::number (1 << std::min (dp, 30)));
+    row->addValue ("32nds", fmt::number ((int) e.num32ndNotes ()));
     return Handler::Result::ok;
 }
 
@@ -710,22 +672,22 @@ Handler::Result EventListViewHandler::onSetMetronome (const scope::SetMetronome&
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-    row->addValue ("clocks", juce::String ((int) e.numClocksPerPrimaryClick ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("clocks", fmt::number ((int) e.numClocksPerPrimaryClick ()));
 
-    juce::String accentStr = juce::String ((int) e.barAccentPart1 ());
+    juce::String accentStr = fmt::number ((int) e.barAccentPart1 ());
     if (const int p2 = e.barAccentPart2 (); p2 != 0)
     {
-        accentStr += "+" + juce::String (p2);
+        accentStr += "+" + fmt::number (p2);
         if (const int p3 = e.barAccentPart3 (); p3 != 0)
-            accentStr += "+" + juce::String (p3);
+            accentStr += "+" + fmt::number (p3);
     }
     row->addValue ("acc", accentStr);
 
     if (const int s1 = e.numSubdivisionClicks1 (); s1 != 0)
-        row->addValue ("sub1", juce::String (s1));
+        row->addValue ("sub1", fmt::number (s1));
     if (const int s2 = e.numSubdivisionClicks2 (); s2 != 0)
-        row->addValue ("sub2", juce::String (s2));
+        row->addValue ("sub2", fmt::number (s2));
 
     return Handler::Result::ok;
 }
@@ -735,24 +697,9 @@ Handler::Result EventListViewHandler::onSetKeySignature (const scope::SetKeySign
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-
-    const int sf = e.sharpsFlats ();
-    juce::String sfStr;
-    if (sf == -8)
-        sfStr = "unknown";
-    else if (sf == 0)
-        sfStr = "0";
-    else if (sf > 0)
-        sfStr = "+" + juce::String (sf) + " (" + juce::String (sf) + " sharp" + (sf == 1 ? "" : "s") + ")";
-    else
-        sfStr = juce::String (sf) + " (" + juce::String (-sf) + " flat" + (sf == -1 ? "" : "s") + ")";
-    row->addValue ("key", sfStr);
-
-    static constexpr const char* noteNames[] = { "unknown", "A", "B", "C", "D", "E", "F", "G" };
-    const int tn                             = static_cast<int> (e.tonicNote ());
-    row->addValue ("tonic", (tn >= 0 && tn <= 7) ? noteNames[tn] : "reserved");
-
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("key", fmt::keySignature (e.sharpsFlats ()));
+    row->addValue ("tonic", fmt::tonic (static_cast<int> (e.tonicNote ()), 0));
     return Handler::Result::ok;
 }
 
@@ -773,29 +720,10 @@ Handler::Result EventListViewHandler::handleTextEvent (const scope::Packet& even
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
 
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
-
-    static constexpr const char* fmtNames[] = { "complete", "start", "continue", "end" };
-    const int fi                            = static_cast<int> (e.format ());
-    row->addValue ("fmt", (fi >= 0 && fi <= 3) ? fmtNames[fi] : "?");
-
-    const bool isInteger = (settings->valueFormatType == ValueFormatType::Decimal);
-    juce::String bytesStr;
-    for (int i = 0; i < scope::FlexDataText::maxBytes; ++i)
-    {
-        const uint8_t b = e[i];
-        if (b == 0)
-            break;
-        if (i > 0)
-            bytesStr += " ";
-        if (b >= 0x20 && b <= 0x7E)
-            bytesStr += juce::String ("'") + juce::String::charToString ((juce::juce_wchar) b) + "'";
-        else
-            bytesStr += isInteger ? juce::String ((int) b)
-                                  : juce::String::toHexString ((int) b).paddedLeft ('0', 2).toUpperCase ();
-    }
-    if (bytesStr.isNotEmpty ())
-        row->addValue ("data", bytesStr);
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
+    row->addValue ("fmt", fmt::textFormat (static_cast<int> (e.format ())));
+    if (const auto bytes = bytesOf (e, scope::FlexDataText::maxBytes); !bytes.empty () && bytes.front () != 0)
+        row->addValue ("text", fmt::text (bytes));
 
     return Handler::Result::ok;
 }
@@ -805,117 +733,15 @@ Handler::Result EventListViewHandler::onSetChord (const scope::SetChord& e)
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("grp", juce::String ((int) e.userGroup ()));
+    row->addValue ("grp", fmt::number ((int) e.userGroup ()));
 
-    static constexpr const char* noteNames[] = { "unknown", "A", "B", "C", "D", "E", "F", "G" };
-
-    auto accStr = [] (int sf) -> const char*
-    {
-        switch (sf)
-        {
-            case -2:
-                return "bb";
-            case -1:
-                return "b";
-            case 1:
-                return "#";
-            case 2:
-                return "x";
-            default:
-                return "";
-        }
-    };
-
-    auto chordName = [] (ChordType ct) -> const char*
-    {
-        switch (ct)
-        {
-            case ChordType::noChord:
-                return "No Chord";
-            case ChordType::major:
-                return "Major";
-            case ChordType::major6th:
-                return "Major 6th";
-            case ChordType::major7th:
-                return "Major 7th";
-            case ChordType::major9th:
-                return "Major 9th";
-            case ChordType::major11th:
-                return "Major 11th";
-            case ChordType::major13th:
-                return "Major 13th";
-            case ChordType::minor:
-                return "Minor";
-            case ChordType::minor6th:
-                return "Minor 6th";
-            case ChordType::minor7th:
-                return "Minor 7th";
-            case ChordType::minor9th:
-                return "Minor 9th";
-            case ChordType::minor11th:
-                return "Minor 11th";
-            case ChordType::minor13th:
-                return "Minor 13th";
-            case ChordType::dominant:
-                return "Dominant";
-            case ChordType::dominant9th:
-                return "Dominant 9th";
-            case ChordType::dominant11th:
-                return "Dominant 11th";
-            case ChordType::dominant13th:
-                return "Dominant 13th";
-            case ChordType::augmented:
-                return "Augmented";
-            case ChordType::augmented7th:
-                return "Augmented 7th";
-            case ChordType::diminished:
-                return "Diminished";
-            case ChordType::diminished7th:
-                return "Diminished 7th";
-            case ChordType::halfDiminished:
-                return "Half Dim.";
-            case ChordType::majorMinor:
-                return "Major-Minor";
-            case ChordType::pedal:
-                return "Pedal";
-            case ChordType::power:
-                return "Power";
-            case ChordType::suspended2nd:
-                return "Sus2";
-            case ChordType::suspended4th:
-                return "Sus4";
-            case ChordType::sevenSuspended4th:
-                return "7Sus4";
-            default:
-                return "reserved";
-        }
-    };
-
-    auto alterStr = [] (AlterationType t) -> const char*
-    {
-        switch (t)
-        {
-            case AlterationType::add:
-                return "add";
-            case AlterationType::subtract:
-                return "sub";
-            case AlterationType::raise:
-                return "raise";
-            case AlterationType::lower:
-                return "lower";
-            default:
-                return "";
-        }
-    };
-
-    const int tn                = static_cast<int> (e.chordTonic ());
-    const juce::String tonicStr = juce::String (noteNames[tn >= 0 && tn <= 7 ? tn : 0]) + accStr (e.chordSharpsFlats ());
-    row->addValue ("chord", tonicStr + " " + chordName (e.chordType ()));
+    row->addValue ("chord", fmt::tonic (static_cast<int> (e.chordTonic ()), e.chordSharpsFlats ()) + " "
+                                + fmt::chordType (e.chordType ()));
 
     auto showAlter = [&] (AlterationType t, int deg, const juce::String& label)
     {
         if (t != AlterationType::none)
-            row->addValue (label, juce::String (alterStr (t)) + " " + juce::String (deg));
+            row->addValue (label, fmt::alteration (t, deg));
     };
     showAlter (e.alter1Type (), e.alter1Degree (), "alt1");
     showAlter (e.alter2Type (), e.alter2Degree (), "alt2");
@@ -924,10 +750,9 @@ Handler::Result EventListViewHandler::onSetChord (const scope::SetChord& e)
 
     if (e.bassSharpsFlats () != -8)
     {
-        const int bn         = static_cast<int> (e.bassNote ());
-        juce::String bassStr = juce::String (noteNames[bn >= 0 && bn <= 7 ? bn : 0]) + accStr (e.bassSharpsFlats ());
+        auto bassStr = fmt::tonic (static_cast<int> (e.bassNote ()), e.bassSharpsFlats ());
         if (e.bassChordType () != ChordType::noChord)
-            bassStr += juce::String (" / ") + chordName (e.bassChordType ());
+            bassStr += " / " + fmt::chordType (e.bassChordType ());
         row->addValue ("bass", bassStr);
     }
 
@@ -942,12 +767,12 @@ Handler::Result EventListViewHandler::onEndpointDiscovery (const scope::Endpoint
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("ver", juce::String ((int) e.umpVersionMajor ()) + "." + juce::String ((int) e.umpVersionMinor ()));
-    row->addValue ("e", (bool) e.requestEndpointInfo () ? "Y" : "N");
-    row->addValue ("d", (bool) e.requestDeviceIdentity () ? "Y" : "N");
-    row->addValue ("n", (bool) e.requestEndpointName () ? "Y" : "N");
-    row->addValue ("i", (bool) e.requestProductInstanceId () ? "Y" : "N");
-    row->addValue ("s", (bool) e.requestStreamConfig () ? "Y" : "N");
+    row->addValue ("ver", fmt::number ((int) e.umpVersionMajor ()) + "." + fmt::number ((int) e.umpVersionMinor ()));
+    row->addValue ("e", fmt::flag ((bool) e.requestEndpointInfo ()));
+    row->addValue ("d", fmt::flag ((bool) e.requestDeviceIdentity ()));
+    row->addValue ("n", fmt::flag ((bool) e.requestEndpointName ()));
+    row->addValue ("i", fmt::flag ((bool) e.requestProductInstanceId ()));
+    row->addValue ("s", fmt::flag ((bool) e.requestStreamConfig ()));
     return Handler::Result::ok;
 }
 
@@ -956,13 +781,13 @@ Handler::Result EventListViewHandler::onEndpointInfoNotification (const scope::E
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("ver", juce::String ((int) e.umpVersionMajor ()) + "." + juce::String ((int) e.umpVersionMinor ()));
-    row->addValue ("static", (bool) e.staticFunctionBlocks () ? "Y" : "N");
-    row->addValue ("fb", juce::String ((int) e.numFunctionBlocks ()));
-    row->addValue ("m2", (bool) e.midi2Protocol () ? "Y" : "N");
-    row->addValue ("m1", (bool) e.midi1Protocol () ? "Y" : "N");
-    row->addValue ("rxJR", (bool) e.rxJrTimestamp () ? "Y" : "N");
-    row->addValue ("txJR", (bool) e.txJrTimestamp () ? "Y" : "N");
+    row->addValue ("ver", fmt::number ((int) e.umpVersionMajor ()) + "." + fmt::number ((int) e.umpVersionMinor ()));
+    row->addValue ("static", fmt::flag ((bool) e.staticFunctionBlocks ()));
+    row->addValue ("fb", fmt::number ((int) e.numFunctionBlocks ()));
+    row->addValue ("m2", fmt::flag ((bool) e.midi2Protocol ()));
+    row->addValue ("m1", fmt::flag ((bool) e.midi1Protocol ()));
+    row->addValue ("rxJR", fmt::flag ((bool) e.rxJrTimestamp ()));
+    row->addValue ("txJR", fmt::flag ((bool) e.txJrTimestamp ()));
     return Handler::Result::ok;
 }
 
@@ -971,13 +796,12 @@ Handler::Result EventListViewHandler::onDeviceIdentityNotification (const scope:
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    auto hex2                 = [] (int v) { return juce::String::toHexString (v).paddedLeft ('0', 2).toUpperCase (); };
-    const juce::String mfrStr = hex2 (e.mfrId1 ()) + " " + hex2 (e.mfrId2 ()) + " " + hex2 (e.mfrId3 ());
-    row->addValue ("mfr", mfrStr);
-    row->addValue ("family", juce::String ((int) e.deviceFamily ()));
-    row->addValue ("model", juce::String ((int) e.modelNumber ()));
-    row->addValue ("rev",
-                   hex2 (e.swRev1 ()) + " " + hex2 (e.swRev2 ()) + " " + hex2 (e.swRev3 ()) + " " + hex2 (e.swRev4 ()));
+    const uint8_t mfr[] { (uint8_t) e.mfrId1 (), (uint8_t) e.mfrId2 (), (uint8_t) e.mfrId3 () };
+    row->addValue ("mfr", fmt::identifierBytes (mfr));
+    row->addValue ("family", fmt::identifier ((uint32_t) e.deviceFamily (), 14));
+    row->addValue ("model", fmt::identifier ((uint32_t) e.modelNumber (), 14));
+    const uint8_t rev[] { (uint8_t) e.swRev1 (), (uint8_t) e.swRev2 (), (uint8_t) e.swRev3 (), (uint8_t) e.swRev4 () };
+    row->addValue ("rev", fmt::identifierBytes (rev));
     return Handler::Result::ok;
 }
 
@@ -987,27 +811,10 @@ Handler::Result EventListViewHandler::addStreamTextValues (const scope::StreamTe
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
     if (e.status () == StreamStatus::functionBlockNameNotification)
-        row->addValue ("fb", juce::String ((int) e.functionBlockNumber ()));
-    static constexpr const char* fmtNames[] = { "complete", "start", "continue", "end" };
-    const int fi                            = static_cast<int> (e.format ());
-    row->addValue ("fmt", (fi >= 0 && fi <= 3) ? fmtNames[fi] : "?");
-    const bool isInteger = (settings->valueFormatType == ValueFormatType::Decimal);
-    juce::String bytesStr;
-    for (int i = 0; i < e.textSize (); ++i)
-    {
-        const uint8_t b = e[i];
-        if (b == 0)
-            break;
-        if (i > 0)
-            bytesStr += " ";
-        if (b >= 0x20 && b <= 0x7E)
-            bytesStr += juce::String ("'") + juce::String::charToString ((juce::juce_wchar) b) + "'";
-        else
-            bytesStr += isInteger ? juce::String ((int) b)
-                                  : juce::String::toHexString ((int) b).paddedLeft ('0', 2).toUpperCase ();
-    }
-    if (bytesStr.isNotEmpty ())
-        row->addValue ("data", bytesStr);
+        row->addValue ("fb", fmt::number ((int) e.functionBlockNumber ()));
+    row->addValue ("fmt", fmt::textFormat (static_cast<int> (e.format ())));
+    if (const auto bytes = bytesOf (e, e.textSize ()); !bytes.empty () && bytes.front () != 0)
+        row->addValue ("text", fmt::text (bytes));
     return Handler::Result::ok;
 }
 
@@ -1021,30 +828,26 @@ Handler::Result EventListViewHandler::onProductInstanceId (const scope::StreamTe
     return addStreamTextValues (e);
 }
 
-Handler::Result EventListViewHandler::addStreamConfigValues (const scope::Packet& event, int theStatus)
+Handler::Result EventListViewHandler::addStreamConfigValues (const scope::Packet& event)
 {
     scope::StreamConfigurationRequest e (event);
-    row->setEvent (theStatus == StreamStatus::streamConfigRequest
-                       ? juce::String (scope::packetName (e))
-                       : juce::String ("Stream: Stream Configuration Notification"));
+    row->setEvent (scope::packetName (event));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    const int proto             = e.protocol ();
-    const juce::String protoStr = (proto == 1) ? "MIDI 1.0" : (proto == 2) ? "MIDI 2.0" : juce::String (proto);
-    row->addValue ("proto", protoStr);
-    row->addValue ("rxJR", (bool) e.rxJrTimestamp () ? "Y" : "N");
-    row->addValue ("txJR", (bool) e.txJrTimestamp () ? "Y" : "N");
+    row->addValue ("proto", fmt::protocol ((int) e.protocol ()));
+    row->addValue ("rxJR", fmt::flag ((bool) e.rxJrTimestamp ()));
+    row->addValue ("txJR", fmt::flag ((bool) e.txJrTimestamp ()));
     return Handler::Result::ok;
 }
 
 Handler::Result EventListViewHandler::onStreamConfigurationRequest (const scope::StreamConfigurationRequest& e)
 {
-    return addStreamConfigValues (e, StreamStatus::streamConfigRequest);
+    return addStreamConfigValues (e);
 }
 
 Handler::Result EventListViewHandler::onStreamConfigurationNotification (const scope::StreamConfigurationNotification& e)
 {
-    return addStreamConfigValues (e, StreamStatus::streamConfigNotification);
+    return addStreamConfigValues (e);
 }
 
 Handler::Result EventListViewHandler::onFunctionBlockDiscovery (const scope::FunctionBlockDiscovery& e)
@@ -1053,9 +856,9 @@ Handler::Result EventListViewHandler::onFunctionBlockDiscovery (const scope::Fun
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
     const int fb = e.functionBlockNumber ();
-    row->addValue ("fb", fb == 0xFF ? "all" : juce::String (fb));
-    row->addValue ("i", (bool) e.requestInfo () ? "Y" : "N");
-    row->addValue ("n", (bool) e.requestName () ? "Y" : "N");
+    row->addValue ("fb", fb == 0xFF ? juce::String ("all") : fmt::number (fb));
+    row->addValue ("i", fmt::flag ((bool) e.requestInfo ()));
+    row->addValue ("n", fmt::flag ((bool) e.requestName ()));
     return Handler::Result::ok;
 }
 
@@ -1064,20 +867,19 @@ Handler::Result EventListViewHandler::onFunctionBlockInfoNotification (const sco
     row->setEvent (scope::packetName (e));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("active", (bool) e.active () ? "Y" : "N");
-    row->addValue ("fb", juce::String ((int) e.functionBlockNumber ()));
-    static constexpr const char* dirNames[] = { "reserved", "input", "output", "bidir" };
-    row->addValue ("dir", dirNames[(int) e.direction () & 0x3]);
-    row->addValue ("ui", juce::String ((int) e.uiHint ()));
-    row->addValue ("m1", juce::String ((int) e.midi1 ()));
+    row->addValue ("active", fmt::flag ((bool) e.active ()));
+    row->addValue ("fb", fmt::number ((int) e.functionBlockNumber ()));
+    row->addValue ("dir", fmt::direction ((int) e.direction ()));
+    row->addValue ("ui", fmt::number ((int) e.uiHint ()));
+    row->addValue ("m1", fmt::number ((int) e.midi1 ()));
     const int fg        = e.firstGroup ();
     const int ng        = e.numGroups ();
-    juce::String grpStr = juce::String (fg + 1);
+    juce::String grpStr = fmt::number (fg + 1);
     if (ng > 1)
-        grpStr += "-" + juce::String (fg + ng);
+        grpStr += "-" + fmt::number (fg + ng);
     row->addValue ("grp", grpStr);
-    row->addValue ("m1ch", juce::String ((int) e.numMidi1Channels ()));
-    row->addValue ("sx8", juce::String ((int) e.maxSysex8Streams ()));
+    row->addValue ("m1ch", fmt::number ((int) e.numMidi1Channels ()));
+    row->addValue ("sx8", fmt::number ((int) e.maxSysex8Streams ()));
     return Handler::Result::ok;
 }
 
@@ -1105,7 +907,8 @@ Handler::Result EventListViewHandler::onPacket (const scope::Packet& event)
     row->setEvent (scope::packetName (event));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;
-    row->addValue ("d0", juce::String::formatted ("%08X", event.word (0)));
-    row->addValue ("d1", juce::String::formatted ("%08X", event.size () > 1 ? event.word (1) : 0u));
+    const uint32_t w[] { event.word (0), event.size () > 1 ? event.word (1) : 0u };
+    row->addValue ("d0", fmt::words ({ w, 1 }));
+    row->addValue ("d1", fmt::words ({ w + 1, 1 }));
     return Handler::Result::ok;
 }
