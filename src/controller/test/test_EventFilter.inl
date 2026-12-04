@@ -2,7 +2,7 @@
 
 #include <juce_core/juce_core.h>
 
-#include "model/appContext.h"
+#include "midi/ump/channelVoice1.h"
 #include "midi/ump/channelVoice2.h"
 #include "midi/ump/systemCommon.h"
 #include "midi/ump/utility.h"
@@ -11,6 +11,7 @@
 #include "midi/ump/stream.h"
 #include "midi/ump/sysex8.h"
 #include "midi/ci/ciMessage.h"
+#include "midi/ci/peMessage.h"
 
 class Test_EventFilter : public TestSuite
 {
@@ -26,18 +27,14 @@ public:
         setup (
             [this] ()
             {
-                context = std::make_unique<AppContext> (juce::File ());
-                filter  = std::make_unique<EventFilter> (*context);
-                PersistentContext pc { *context };
-                evc = std::make_unique<EventViewContext> (pc);
+                filter   = std::make_unique<EventFilter> ();
+                settings = FilterSettings {};
             });
 
         tearDown (
             [this] ()
             {
-                evc     = nullptr;
-                filter  = nullptr;
-                context = nullptr;
+                filter = nullptr;
             });
 
         test ("note on/off - passes by default",
@@ -50,7 +47,7 @@ public:
         test ("note on/off - showNoteOnOff blocks notes",
               [&] ()
               {
-                  evc->showNoteOnOff = false;
+                  settings.set (Toggle::noteOnOff, false);
                   expect (!shows (scope::Midi2NoteOn (1, 1, 60, uint16_t (32768))));
                   expect (!shows (scope::Midi2NoteOff (1, 1, 60, uint16_t (32768))));
               });
@@ -58,7 +55,7 @@ public:
         test ("showChannelVoice blocks all channel voice events",
               [&] ()
               {
-                  evc->showChannelVoice = false;
+                  settings.set (Toggle::channelVoice, false);
                   expect (!shows (scope::Midi2NoteOn (1, 1, 60, uint16_t (32768))));
                   expect (!shows (scope::Midi2NoteOff (1, 1, 60, uint16_t (32768))));
                   expect (!shows (scope::Midi2PolyPressure (1, 1, 60, uint32_t (0))));
@@ -81,7 +78,7 @@ public:
         test ("per-note events - showPerNoteEvents blocks all per-note types",
               [&] ()
               {
-                  evc->showPerNoteEvents = false;
+                  settings.set (Toggle::perNote, false);
                   expect (!shows (scope::Midi2PolyPressure (1, 1, 60, uint32_t (0))));
                   expect (!shows (scope::Midi2PerNotePitchBend (1, 1, 60, int32_t (0))));
                   expect (!shows (scope::Midi2PerNoteManagement (1, 1, 60, true, false)));
@@ -102,7 +99,7 @@ public:
         test ("control change - showControlChange blocks all controller types",
               [&] ()
               {
-                  evc->showControlChange = false;
+                  settings.set (Toggle::controlChange, false);
                   expect (!shows (scope::Midi2ControlChange (1, 1, 7, uint32_t (0))));
                   expect (!shows (scope::Midi2RegisteredController (1, 1, 0, 7, uint32_t (0))));
                   expect (!shows (scope::Midi2AssignableController (1, 1, 0, 7, uint32_t (0))));
@@ -116,7 +113,7 @@ public:
         test ("program change - showProgramChange blocks program change",
               [&] ()
               {
-                  evc->showProgramChange = false;
+                  settings.set (Toggle::programChange, false);
                   expect (!shows (scope::Midi2ProgramChange (1, 1, 0)));
               });
 
@@ -126,7 +123,7 @@ public:
         test ("channel pressure - showChannelPressure blocks channel pressure",
               [&] ()
               {
-                  evc->showChannelPressure = false;
+                  settings.set (Toggle::channelPressure, false);
                   expect (!shows (scope::Midi2ChannelPressure (1, 1, uint32_t (0))));
               });
 
@@ -136,7 +133,7 @@ public:
         test ("pitch bend - showPitchBend blocks pitch bend",
               [&] ()
               {
-                  evc->showPitchBend = false;
+                  settings.set (Toggle::pitchBend, false);
                   expect (!shows (scope::Midi2PitchBend (1, 1, int32_t (0))));
               });
 
@@ -149,7 +146,7 @@ public:
                   const auto mds = mdsHeaderPacket ();
                   expect (shows (sx8));
                   expect (shows (mds));
-                  evc->showSysex8 = false;
+                  settings.set (Toggle::data8, false);
                   expect (!shows (sx8));
                   expect (!shows (mds));
               });
@@ -157,11 +154,11 @@ public:
         test ("data 8 - sysex 8 and mixed data packets have their own toggles",
               [&] ()
               {
-                  evc->showMixedData = false;
+                  settings.set (Toggle::mixedData, false);
                   expect (shows (sysex8Packet ()));
                   expect (!shows (mdsHeaderPacket ()));
-                  evc->showMixedData     = true;
-                  evc->showSysex8Packets = false;
+                  settings.set (Toggle::mixedData, true);
+                  settings.set (Toggle::sysex8Packets, false);
                   expect (!shows (sysex8Packet ()));
                   expect (shows (mdsHeaderPacket ()));
               });
@@ -171,8 +168,8 @@ public:
         test ("packet toggles do not hide messages",
               [&] ()
               {
-                  evc->showSysex7 = false;
-                  evc->showUmpData = false;
+                  settings.set (Toggle::sysex7, false);
+                  settings.set (Toggle::packets, false);
                   expect (!shows (scope::Midi2NoteOn (1, 1, 60, uint16_t (1))));
                   expect (shows (sysex7Message ()));
                   expect (shows (ciMessage (scope::CiType::discoveryInquiry)));
@@ -181,8 +178,8 @@ public:
         test ("message toggles do not hide packets",
               [&] ()
               {
-                  evc->showSysex7Message = false;
-                  evc->showCombinedData  = false;
+                  settings.set (Toggle::sysex7Message, false);
+                  settings.set (Toggle::messages, false);
                   expect (!shows (sysex7Message ()));
                   expect (shows (scope::Midi2NoteOn (1, 1, 60, uint16_t (1))));
               });
@@ -198,15 +195,15 @@ public:
 
                   expect (shows (sx7) && shows (sx8) && shows (mds) && shows (flex) && shows (strm));
 
-                  evc->showSysex7Message = false;
+                  settings.set (Toggle::sysex7Message, false);
                   expect (!shows (sx7) && shows (sx8));
-                  evc->showSysex8Message = false;
+                  settings.set (Toggle::sysex8Message, false);
                   expect (!shows (sx8) && shows (mds));
-                  evc->showMixedDataSetMessage = false;
+                  settings.set (Toggle::mixedDataSetMessage, false);
                   expect (!shows (mds) && shows (flex));
-                  evc->showFlexDataTextMessage = false;
+                  settings.set (Toggle::flexDataTextMessage, false);
                   expect (!shows (flex) && shows (strm));
-                  evc->showStreamTextMessage = false;
+                  settings.set (Toggle::streamTextMessage, false);
                   expect (!shows (strm));
               });
 
@@ -218,18 +215,18 @@ public:
                   const auto payload   = scope::PeMessage::make ("{}", "");
                   const scope::PeMessage joined { 0, {}, payload };
 
-                  evc->showPeChunks = false;
+                  settings.set (Toggle::peChunks, false);
                   expect (shows (discovery));
                   expect (!shows (chunk));
                   expect (shows (joined));
 
-                  evc->showPeChunks   = true;
-                  evc->showPeMessages = false;
+                  settings.set (Toggle::peChunks, true);
+                  settings.set (Toggle::peMessages, false);
                   expect (shows (chunk));
                   expect (!shows (joined));
 
-                  evc->showPeMessages = true;
-                  evc->showMidiCI     = false;
+                  settings.set (Toggle::peMessages, true);
+                  settings.set (Toggle::midiCi, false);
                   expect (!shows (discovery));
                   expect (!shows (chunk));
                   expect (!shows (joined));
@@ -241,7 +238,7 @@ public:
                   const auto payload = scope::PeMessage::make ("{}", "");
                   const scope::PeMessage channel3 { 0, { scope::CiType::peNotify, 2, 2, 1, 2, 0 }, payload };
                   const scope::PeMessage block { 0, { scope::CiType::peNotify, 2, 0x7F, 1, 2, 0 }, payload };
-                  evc->channelMask = 0xFFFF & ~(1 << 2);
+                  settings.channelMask = 0xFFFF & ~(1 << 2);
                   expect (!shows (channel3));
                   expect (shows (block));
               });
@@ -257,12 +254,12 @@ public:
                   auto txMsg   = sysex7Message ();
                   txMsg.direction = scope::Direction::tx;
 
-                  evc->showTx = false;
+                  settings.set (Toggle::tx, false);
                   expect (shows (rx));
                   expect (!shows (tx));
                   expect (!shows (txMsg));
-                  evc->showTx = true;
-                  evc->showRx = false;
+                  settings.set (Toggle::tx, true);
+                  settings.set (Toggle::rx, false);
                   expect (!shows (rx));
                   expect (shows (tx));
               });
@@ -293,7 +290,7 @@ public:
         test ("group filter - tests records with a group",
               [&] ()
               {
-                  evc->groupMask = 1 << 1; // group 2 only
+                  settings.groupMask = 1 << 1; // group 2 only
                   expect (shows (scope::Midi2NoteOn (2, 1, 60, uint16_t (1))));
                   expect (!shows (scope::Midi2NoteOn (1, 1, 60, uint16_t (1))));
                   expect (!shows (scope::TimingClock (1)));
@@ -305,7 +302,7 @@ public:
         test ("group filter - groupless records pass",
               [&] ()
               {
-                  evc->groupMask = 0;
+                  settings.groupMask = 0;
                   expect (shows (scope::NoOp ()));
                   expect (shows (scope::EndpointDiscovery (1, 1, true, true, true, true, true)));
                   expect (shows (messageOf (scope::MessageType::streamText)));
@@ -314,7 +311,7 @@ public:
         test ("channel filter - tests records with a channel",
               [&] ()
               {
-                  evc->channelMask = 1 << 4; // channel 5 only
+                  settings.channelMask = 1 << 4; // channel 5 only
                   expect (shows (scope::Midi2NoteOn (1, 5, 60, uint16_t (1))));
                   expect (!shows (scope::Midi2NoteOn (1, 3, 60, uint16_t (1))));
                   expect (shows (flexPacket (FlexDataAddress::channel, 4)));
@@ -326,7 +323,7 @@ public:
         test ("channel filter - records without a channel pass",
               [&] ()
               {
-                  evc->channelMask = 0;
+                  settings.channelMask = 0;
                   expect (shows (scope::TimingClock (1)));
                   expect (shows (sysex8Packet ()));
                   expect (shows (flexPacket (FlexDataAddress::group, 2)));
@@ -338,7 +335,7 @@ public:
         test ("channel filter - a CI device ID counts as a channel",
               [&] ()
               {
-                  evc->channelMask = 1 << 4; // channel 5 only
+                  settings.channelMask = 1 << 4; // channel 5 only
                   expect (shows (ciMessage (scope::CiType::discoveryInquiry, 4)));
                   expect (!shows (ciMessage (scope::CiType::discoveryInquiry, 2)));
                   expect (shows (ciMessage (scope::CiType::discoveryInquiry, scope::CiDeviceId::group)));
@@ -347,71 +344,151 @@ public:
 
         // ---- narrowed --------------------------------------------------------------------------------------
 
-        test ("isNarrowed - reports any narrowed setting",
+        test ("isNarrowed - reports narrowed settings and hidden endpoints",
               [&] ()
               {
-                  filter->reload ();
                   expect (!filter->isNarrowed ());
 
-                  evc->showPeMessages = false;
-                  filter->reload ();
+                  settings.set (Toggle::peMessages, false);
+                  filter->setSettings (settings);
                   expect (filter->isNarrowed ());
-                  evc->showPeMessages = true;
 
-                  evc->channelMask = 0xFFFE;
-                  filter->reload ();
+                  settings = FilterSettings {};
+                  settings.channelMask = 0xFFFE;
+                  filter->setSettings (settings);
                   expect (filter->isNarrowed ());
-                  evc->channelMask = 0xFFFF;
 
-                  evc->showTx = false;
-                  filter->reload ();
-                  expect (filter->isNarrowed ());
-                  evc->showTx = true;
-
-                  filter->reload ();
+                  filter->setSettings (FilterSettings {});
                   expect (!filter->isNarrowed ());
-              });
-
-        test ("showEverything - turns every setting back on",
-              [&] ()
-              {
-                  evc->showUmpData          = false;
-                  evc->showNoteOnOff        = false;
-                  evc->showMixedData        = false;
-                  evc->showPeChunks         = false;
-                  evc->showPeMessages       = false;
-                  evc->showStreamTextMessage = false;
-                  evc->showRx               = false;
-                  evc->groupMask            = 0x0002;
-                  evc->channelMask          = 0;
-                  filter->reload ();
-                  expect (filter->isNarrowed ());
-
-                  evc->showEverything ();
-                  filter->reload ();
-                  expect (!filter->isNarrowed ());
-              });
-
-        test ("showEverything - leaves hidden endpoints hidden",
-              [&] ()
-              {
                   filter->setEndpointHidden (0, true);
-                  evc->showEverything ();
-                  filter->reload ();
                   expect (filter->isNarrowed ());
+              });
+
+        // ---- reserved packet types -------------------------------------------------------------------------
+
+        test ("undefined - every reserved packet type answers to Undefined",
+              [&] ()
+              {
+                  for (int type : { 0x6, 0x7, 0x8, 0x9, 0xA, 0xB, 0xC, 0xE })
+                  {
+                      const auto packet = reservedPacket (type);
+                      expect (shows (packet), juce::String (type));
+                      settings.set (Toggle::undefined, false);
+                      expect (!shows (packet), juce::String (type));
+                      settings.set (Toggle::undefined, true);
+                  }
+              });
+
+        // ---- toggleFor -------------------------------------------------------------------------------------
+
+        test ("toggleFor - each packet message type",
+              [&] ()
+              {
+                  expectToggle (scope::NoOp (), Toggle::utility);
+                  expectToggle (scope::TimingClock (1), Toggle::systemCommonRealtime);
+                  expectToggle (scope::Midi1NoteOn (MidiGroup (1), MidiChannel (1), MidiByte (60), MidiByte (1)),
+                                Toggle::noteOnOff);
+                  expectToggle (scope::Sysex7 (MidiGroup (1), SysexStatus::complete, 0), Toggle::sysex7);
+                  expectToggle (scope::Midi2NoteOn (1, 1, 60, uint16_t (1)), Toggle::noteOnOff);
+                  expectToggle (sysex8Packet (), Toggle::sysex8Packets);
+                  expectToggle (flexPacket (FlexDataAddress::group, 0), Toggle::flexData);
+                  expectToggle (scope::EndpointDiscovery (1, 1, true, true, true, true, true), Toggle::streamData);
+                  for (int type : { 0x6, 0x7, 0x8, 0x9, 0xA, 0xB, 0xC, 0xE })
+                      expectToggle (reservedPacket (type), Toggle::undefined);
+              });
+
+        test ("toggleFor - each channel voice status group, MIDI 1 and MIDI 2",
+              [&] ()
+              {
+                  using namespace scope;
+                  const MidiGroup g (1);
+                  const MidiChannel c (1);
+                  expectToggle (Midi1NoteOff (g, c, MidiByte (60), MidiByte (0)), Toggle::noteOnOff);
+                  expectToggle (Midi1PolyPressure (g, c, MidiByte (60), MidiByte (0)), Toggle::perNote);
+                  expectToggle (Midi1ControlChange (g, c, MidiByte (7), MidiByte (0)), Toggle::controlChange);
+                  expectToggle (Midi1ProgramChange (g, c, MidiByte (0)), Toggle::programChange);
+                  expectToggle (Midi1ChannelPressure (g, c, MidiByte (0)), Toggle::channelPressure);
+                  expectToggle (Midi1PitchBend (g, c, MidiWord (0)), Toggle::pitchBend);
+
+                  expectToggle (Midi2NoteOff (1, 1, 60, uint16_t (0)), Toggle::noteOnOff);
+                  expectToggle (Midi2PolyPressure (1, 1, 60, uint32_t (0)), Toggle::perNote);
+                  expectToggle (Midi2PerNotePitchBend (1, 1, 60, int32_t (0)), Toggle::perNote);
+                  expectToggle (Midi2PerNoteManagement (1, 1, 60, true, false), Toggle::perNote);
+                  expectToggle (Midi2RegisteredPerNoteController (1, 1, 60, 0, uint32_t (0)), Toggle::perNote);
+                  expectToggle (Midi2AssignablePerNoteController (1, 1, 60, 0, uint32_t (0)), Toggle::perNote);
+                  expectToggle (Midi2ControlChange (1, 1, 7, uint32_t (0)), Toggle::controlChange);
+                  expectToggle (Midi2RegisteredController (1, 1, 0, 7, uint32_t (0)), Toggle::controlChange);
+                  expectToggle (Midi2AssignableController (1, 1, 0, 7, uint32_t (0)), Toggle::controlChange);
+                  expectToggle (Midi2RelativeRegisteredController (1, 1, 0, 7, int32_t (0)), Toggle::controlChange);
+                  expectToggle (Midi2RelativeAssignableController (1, 1, 0, 7, int32_t (0)), Toggle::controlChange);
+                  expectToggle (Midi2ProgramChange (1, 1, 0), Toggle::programChange);
+                  expectToggle (Midi2ChannelPressure (1, 1, uint32_t (0)), Toggle::channelPressure);
+                  expectToggle (Midi2PitchBend (1, 1, int32_t (0)), Toggle::pitchBend);
+              });
+
+        test ("toggleFor - sysex 8 vs mixed data set packets",
+              [&] ()
+              {
+                  expectToggle (sysex8Packet (), Toggle::sysex8Packets);
+                  expectToggle (mdsHeaderPacket (), Toggle::mixedData);
+                  expectToggle (scope::MixedDataSetPayload (1, 0, {}), Toggle::mixedData);
+              });
+
+        test ("toggleFor - each message type",
+              [&] ()
+              {
+                  expectToggle (sysex7Message (), Toggle::sysex7Message);
+                  expectToggle (messageOf (scope::MessageType::sysex8), Toggle::sysex8Message);
+                  expectToggle (messageOf (scope::MessageType::mixedDataSet), Toggle::mixedDataSetMessage);
+                  expectToggle (flexTextMessage (0, 0, FlexDataAddress::group), Toggle::flexDataTextMessage);
+                  expectToggle (messageOf (scope::MessageType::streamText), Toggle::streamTextMessage);
+              });
+
+        test ("toggleFor - CI outside 0x30-0x3F is MIDI-CI, inside is a PE chunk; joined PE is a PE message",
+              [&] ()
+              {
+                  expectToggle (ciMessage (scope::CiType::discoveryInquiry), Toggle::midiCi);
+                  expectToggle (ciMessage (0x2F), Toggle::midiCi);
+                  expectToggle (ciMessage (0x30), Toggle::peChunks);
+                  expectToggle (ciMessage (scope::CiType::peGetPropertyDataInquiry), Toggle::peChunks);
+                  expectToggle (ciMessage (0x3F), Toggle::peChunks);
+                  expectToggle (ciMessage (0x40), Toggle::midiCi);
+
+                  const auto payload = scope::PeMessage::make ("{}", "");
+                  expectToggle (scope::PeMessage { 0, {}, payload }, Toggle::peMessages);
               });
     }
 
 private:
+    void expectToggle (const scope::Packet& packet, Toggle expected)
+    {
+        expect (EventFilter::toggleFor (packet) == expected,
+                rowOf (EventFilter::toggleFor (packet)).id + juce::String (" for packet ")
+                    + juce::String::toHexString (static_cast<int> (packet.word (0))));
+    }
+
+    void expectToggle (const scope::Message& message, Toggle expected)
+    {
+        expect (EventFilter::toggleFor (message) == expected,
+                rowOf (EventFilter::toggleFor (message)).id + juce::String (" for message type ")
+                    + juce::String (static_cast<int> (message.type)));
+    }
+
+    /// A one-word packet of a reserved message type.
+    static scope::Packet reservedPacket (int type)
+    {
+        return scope::Packet { scope::Packet::Words { static_cast<uint32_t> (type) << 28, 0, 0, 0 } };
+    }
+
     bool shows (const scope::Packet& packet)
     {
-        filter->reload ();
+        filter->setSettings (settings);
         return filter->filterPacket (packet);
     }
 
     bool shows (const scope::Message& message)
     {
-        filter->reload ();
+        filter->setSettings (settings);
         return filter->filterMessage (message);
     }
 
@@ -452,9 +529,8 @@ private:
     }
 
     std::vector<uint8_t> ciPayload;
-    std::unique_ptr<AppContext> context;
+    FilterSettings settings;
     std::unique_ptr<EventFilter> filter;
-    std::unique_ptr<EventViewContext> evc;
 };
 
 static Test_EventFilter testEventFilter;

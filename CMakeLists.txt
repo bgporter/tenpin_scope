@@ -95,6 +95,8 @@ set (SOURCES_MODEL
     src/model/midiTypes.cpp
     src/model/displayFormat.h
     src/model/persistentContext.h
+    src/model/filterToggles.h
+    src/model/filterToggles.cpp
     src/model/runtimeContext.h)
 
 
@@ -102,6 +104,8 @@ set(SOURCES_MIDI
     src/midi/umpConstants.h
     src/midi/packet.h
     src/midi/packet.cpp
+    src/midi/address.h
+    src/midi/address.cpp
     src/midi/ump/utility.h
     src/midi/ump/utility.cpp
     src/midi/ump/systemCommon.h

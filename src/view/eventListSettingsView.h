@@ -29,6 +29,7 @@
 #include "labeledComboBox.h"
 #include "model/appContext.h"
 #include "model/displayFormat.h"
+#include "model/filterToggles.h"
 #include "model/persistentContext.h"
 
 /**
@@ -75,7 +76,11 @@ private:
     int layout (bool apply);
 
     /// Width of the two filter columns together: each as wide as its widest toggle at its indent, plus the gap.
-    int filterColumnsWidth () { return columnWidth (packetRows ()) + kColumnGap + columnWidth (messageRows ()); }
+    int filterColumnsWidth ()
+    {
+        return columnWidth (rowsOf (ToggleSection::packets)) + kColumnGap
+               + columnWidth (rowsOf (ToggleSection::messages));
+    }
     int twoColumnPanelWidth () { return std::max (kColumnWidth, filterColumnsWidth ()); }
     /// The panel's width in the current mode.
     int panelWidth () { return twoColumns ? twoColumnPanelWidth () : kColumnWidth; }
@@ -88,13 +93,12 @@ private:
         juce::ToggleButton* button;
         int level;
     };
-    /// The Packets and Messages filter toggles, top to bottom.
-    std::vector<FilterRow> packetRows ();
-    std::vector<FilterRow> messageRows ();
+    /// One section's filter toggles, top to bottom, each indented by its depth in the toggle table.
+    std::vector<FilterRow> rowsOf (ToggleSection section);
     /// The width a column needs for these rows: the widest toggle at its indent, plus margins.
     static int columnWidth (const std::vector<FilterRow>& rows);
 
-    /// Greys out each filter toggle whose parent toggle is off.
+    /// Greys out each filter toggle whose parent is not effectively on.
     void syncEnabled ();
 
     /// Sixteen toggles (groups or channels 1-16) bound to one bit each of an int mask, plus all/none buttons.
@@ -114,8 +118,13 @@ private:
      * @param button
      * @param txt
      * @param valId
+     * @param defaultValue what the button shows while the context has no value for valId yet.
      */
-    void setupButton (juce::Button& button, const juce::StringRef txt, const juce::Identifier& valId);
+    void setupButton (juce::Button& button, const juce::StringRef txt, const juce::Identifier& valId,
+                      bool defaultValue = false);
+
+    /// The button for one filter toggle.
+    juce::ToggleButton& button (Toggle toggle) { return toggleButtons[indexOf (toggle)]; }
 
     /**
      * @brief Initialize and populate a combo box, connecting it to a
@@ -165,45 +174,10 @@ private:
     /// Turns every filter in this panel back on (hidden endpoints stay hidden).
     juce::TextButton showAllButton { "show all" };
 
-    // direction, group and channel filters
-    juce::ToggleButton showRxButton;
-    juce::ToggleButton showTxButton;
+    // group and channel filters
     MaskSelector groupSelector;
     MaskSelector channelSelector;
 
-    // master switches for packet and message records
-    juce::ToggleButton showPacketsButton;
-    juce::ToggleButton showMessagesButton;
-
-    // message type toggles (indented under Messages)
-    juce::ToggleButton showSysex7MessageButton;
-    juce::ToggleButton showSysex8MessageButton;
-    juce::ToggleButton showMixedDataSetMessageButton;
-    juce::ToggleButton showFlexDataTextMessageButton;
-    juce::ToggleButton showStreamTextMessageButton;
-    juce::ToggleButton showMidiCiButton;
-    juce::ToggleButton showPeChunksButton;
-    juce::ToggleButton showPeMessagesButton;
-
-    // packet type toggles (indented under Packets)
-    juce::ToggleButton showUtilityButton;
-    juce::ToggleButton showSystemCommonRealtimeButton;
-    juce::ToggleButton showChannelVoiceButton;
-    juce::ToggleButton showSysex7Button;
-    juce::ToggleButton showSysex8Button;
-    juce::ToggleButton showFlexDataButton;
-    juce::ToggleButton showStreamDataButton;
-    juce::ToggleButton showUndefinedButton;
-
-    // channel voice sub-filters (indented, disabled when parent is off)
-    juce::ToggleButton showNoteOnOffButton;
-    juce::ToggleButton showControlChangeButton;
-    juce::ToggleButton showProgramChangeButton;
-    juce::ToggleButton showChannelPressureButton;
-    juce::ToggleButton showPitchBendButton;
-    juce::ToggleButton showPerNoteEventsButton;
-
-    // data8 sub-filters (indented, disabled when parent is off)
-    juce::ToggleButton showSysex8PacketsButton;
-    juce::ToggleButton showMixedDataButton;
+    /// One button per filter toggle, indexed by Toggle; see button ().
+    std::array<juce::ToggleButton, toggleCount> toggleButtons;
 };
