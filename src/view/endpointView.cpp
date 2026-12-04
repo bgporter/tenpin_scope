@@ -88,6 +88,20 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     };
     addAndMakeVisible (pauseButton);
 
+    hideButton.setClickingTogglesState (true);
+    hideButton.setButtonText ("hide");
+    hideButton.setTooltip ("Show or hide this endpoint's records in the event list. They are still recorded.");
+    hideButton.setToggleState (endpointProperties.hide.get (), juce::dontSendNotification);
+    hideButton.onClick = [this] () { endpointProperties.hide = hideButton.getToggleState (); };
+    endpointProperties.hide.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            hideButton.setToggleState (endpointProperties.hide.get (), juce::dontSendNotification);
+            applyHideButtonImage ();
+            updateColors ();
+        });
+    addAndMakeVisible (hideButton);
+
     updateColors ();
 
     auto updatePauseEnabled = [this] ()
@@ -180,8 +194,18 @@ void EndpointView::updateColors ()
         svgFillColor, data, 24);
     applyPauseButtonImage ();
 
+    shownImg = renderSvgWithColor (
+        ImageData::visibility_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+        ImageData::visibility_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
+        svgFillColor, data, 24);
+    hiddenImg = renderSvgWithColor (
+        ImageData::visibility_off_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+        ImageData::visibility_off_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
+        svgFillColor, data, 24);
+    applyHideButtonImage ();
+
     const bool paused = runtimeContext.midiProperties.pause.get () || endpointProperties.pause.get ();
-    setAlpha (paused ? 0.5f : 1.0f);
+    setAlpha (paused || endpointProperties.hide.get () ? 0.5f : 1.0f);
 
     repaint ();
 }
@@ -190,6 +214,16 @@ void EndpointView::applyPauseButtonImage ()
 {
     const auto& img = pauseButton.getToggleState () ? playImg : pauseImg;
     pauseButton.setImages (
+        false, true, true,
+        img, 0.7f, juce::Colours::transparentBlack,
+        img, 1.0f, juce::Colours::transparentBlack,
+        img, 1.0f, juce::Colours::transparentBlack);
+}
+
+void EndpointView::applyHideButtonImage ()
+{
+    const auto& img = hideButton.getToggleState () ? hiddenImg : shownImg;
+    hideButton.setImages (
         false, true, true,
         img, 0.7f, juce::Colours::transparentBlack,
         img, 1.0f, juce::Colours::transparentBlack,
@@ -223,6 +257,10 @@ void EndpointView::resized ()
     {
         auto slot = topRow.removeFromRight (slotW);
         pauseButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
+    }
+    {
+        auto slot = topRow.removeFromRight (slotW);
+        hideButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
     }
     nameLabel.setBounds (topRow);
 

@@ -62,6 +62,11 @@ public:
     MAKE_VALUE_MEMBER (float, settingsPos, 0.f);
     // monotonic counter; increment to trigger a clear of all endpoint event lists.
     MAKE_VALUE_MEMBER (int, clearEvents, 0);
+    /// True while any filter hides something (a type, direction, group or channel off, or an endpoint hidden).
+    MAKE_VALUE_MEMBER (bool, filterNarrowed, false);
+    /// Records in the filtered view and in the capture log, updated once per tick.
+    MAKE_VALUE_MEMBER (int, shownRecords, 0);
+    MAKE_VALUE_MEMBER (int, totalRecords, 0);
 
     MidiProperties midiProperties { *this };
 };

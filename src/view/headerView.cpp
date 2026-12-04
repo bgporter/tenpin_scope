@@ -98,6 +98,33 @@ HeaderView::HeaderView (AppContext& context)
         setPauseButtonImage ();
     };
     addAndMakeVisible (pauseButton);
+
+    filterStatusLabel.setJustificationType (juce::Justification::centredRight);
+    filterStatusLabel.setColour (juce::Label::textColourId, iconColor);
+    addChildComponent (filterStatusLabel);
+
+    auto onFilterStatusChange = [this] (const juce::Identifier&) { updateFilterStatus (); };
+    runtimeContext.filterNarrowed.onPropertyChange (onFilterStatusChange);
+    runtimeContext.shownRecords.onPropertyChange (onFilterStatusChange);
+    runtimeContext.totalRecords.onPropertyChange (onFilterStatusChange);
+    updateFilterStatus ();
+}
+
+void HeaderView::updateFilterStatus ()
+{
+    const bool narrowed = runtimeContext.filterNarrowed.get ();
+    if (narrowed)
+    {
+        const auto shown = runtimeContext.shownRecords.get ();
+        const auto total = runtimeContext.totalRecords.get ();
+        filterStatusLabel.setText ("showing " + juce::String (shown) + " of " + juce::String (total) + " records",
+                                   juce::dontSendNotification);
+    }
+    if (filterStatusLabel.isVisible () != narrowed)
+    {
+        filterStatusLabel.setVisible (narrowed);
+        repaint ();
+    }
 }
 
 void HeaderView::dismissSettings ()
@@ -110,6 +137,13 @@ void HeaderView::paint (juce::Graphics& g)
 {
     Palette palette { PersistentContext { appContext } };
     g.fillAll (palette.windowBackground.get ());
+
+    // a narrowed filter is easy to forget, so its button stands out while one is active.
+    if (runtimeContext.filterNarrowed.get ())
+    {
+        g.setColour (palette.highlightedFill.get ());
+        g.fillRoundedRectangle (filterButton.getBounds ().expanded (2).toFloat (), 4.0f);
+    }
 
     g.setColour (palette.defaultText.get ());
     g.drawHorizontalLine (getHeight () - 1, 0.0f, static_cast<float> (getWidth ()));
@@ -128,6 +162,9 @@ void HeaderView::resized ()
 
     clearButton.setBounds  (4, yOffset, buttonSize, buttonSize);
     filterButton.setBounds (getWidth () - buttonSize - 4, yOffset, buttonSize, buttonSize);
+
+    constexpr int labelW = 220;
+    filterStatusLabel.setBounds (filterButton.getX () - labelW - 6, 0, labelW, getHeight ());
 
     pauseButton.setBounds (sidebarW - buttonSize - 4, yOffset, buttonSize, buttonSize);
 }

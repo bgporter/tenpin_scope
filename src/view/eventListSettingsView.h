@@ -40,6 +40,28 @@ public:
 
 private:
     /**
+     * @brief Places every control below the display format section, top to bottom.
+     *
+     * @param apply false to measure only.
+     * @return int the height the panel needs.
+     */
+    int layout (bool apply);
+
+    /// Greys out each filter toggle whose parent toggle is off.
+    void syncEnabled ();
+
+    /// Sixteen toggles (groups or channels 1-16) bound to one bit each of an int mask, plus all/none buttons.
+    struct MaskSelector
+    {
+        std::array<juce::TextButton, 16> buttons;
+        juce::TextButton allButton { "all" };
+        juce::TextButton noneButton { "none" };
+        juce::Label label;
+    };
+
+    void setupMaskSelector (MaskSelector& selector, const juce::String& name, cello::Value<int>& mask);
+
+    /**
      * @brief Connect the button to the cello::Value in the context.
      *
      * @param button
@@ -89,10 +111,31 @@ private:
     LabeledComboBox valueFormatTypeComboBox { "Value format" };
     LabeledComboBox precisionDigitsComboBox { "Precision" };
 
-    // message type filter section label
+    // filter section label
     juce::Label messageFiltersLabel;
+    /// Turns every filter in this panel back on (hidden endpoints stay hidden).
+    juce::TextButton showAllButton { "show all" };
 
-    // top-level message type toggles
+    // direction, group and channel filters
+    juce::ToggleButton showRxButton;
+    juce::ToggleButton showTxButton;
+    MaskSelector groupSelector;
+    MaskSelector channelSelector;
+
+    // master switches for packet and message records
+    juce::ToggleButton showPacketsButton;
+    juce::ToggleButton showMessagesButton;
+
+    // message type toggles (indented under Messages)
+    juce::ToggleButton showSysex7MessageButton;
+    juce::ToggleButton showSysex8MessageButton;
+    juce::ToggleButton showMixedDataSetMessageButton;
+    juce::ToggleButton showFlexDataTextMessageButton;
+    juce::ToggleButton showStreamTextMessageButton;
+    juce::ToggleButton showMidiCiButton;
+    juce::ToggleButton showPropertyExchangeButton;
+
+    // packet type toggles (indented under Packets)
     juce::ToggleButton showUtilityButton;
     juce::ToggleButton showSystemCommonRealtimeButton;
     juce::ToggleButton showChannelVoiceButton;
