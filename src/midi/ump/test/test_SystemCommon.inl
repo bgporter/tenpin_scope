@@ -33,7 +33,7 @@ public:
               [&] ()
               {
                   MidiTimeCode event (1_gr, MtcMessageType::secondsCountMsb, 7);
-                                    MidiTimeCode event2 (Packet { event.words () });
+                  MidiTimeCode event2 (Packet { event.words () });
                   expect (event2.userGroup () == 1);
                   expect (event2.group () == 0);
                   expect (event2.status () == UmpValues::SystemCommon::midiTimeCode);
@@ -56,7 +56,7 @@ public:
               [&] ()
               {
                   SongPositionPointer event (2_gr, 8192);
-                                    SongPositionPointer event2 (Packet { event.words () });
+                  SongPositionPointer event2 (Packet { event.words () });
                   expect (event2.userGroup () == 2);
                   expect (event2.value () == 8192);
               });

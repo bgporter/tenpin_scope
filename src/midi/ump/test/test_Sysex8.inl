@@ -102,7 +102,7 @@ public:
               {
                   const uint8_t buf[] = { 0xFF, 0x80, 0x42 };
                   Sysex8 event (1_gr, SysexStatus::complete, 0xAB, std::span (buf));
-                                    Sysex8 event2 (Packet { event.words () });
+                  Sysex8 event2 (Packet { event.words () });
                   expect (event2.userGroup () == 1);
                   expect (event2.status () == SysexStatus::complete);
                   expect (event2.streamId () == 0xAB);
@@ -233,7 +233,7 @@ public:
               [&] ()
               {
                   MixedDataSetHeader e (1_gr, 5, 28, 2, 1, 0x1234, 0x5678, 0xAB, 0xCD);
-                                    MixedDataSetHeader e2 (Packet { e.words () });
+                  MixedDataSetHeader e2 (Packet { e.words () });
                   expect (e2.userGroup ()     == 1);
                   expect (e2.mdsId ()         == 5);
                   expect (e2.numValidBytes () == 28);

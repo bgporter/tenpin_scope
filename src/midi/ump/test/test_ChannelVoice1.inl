@@ -47,7 +47,7 @@ public:
               [&] ()
               {
                   Midi1NoteOff event (1, 2, 60, 100);
-                                    Midi1NoteOff event2 (Packet { event.words () });
+                  Midi1NoteOff event2 (Packet { event.words () });
                   expect (event2.userGroup () == 1);
                   expect (event2.group () == 0);
                   expect (event2.status () == UmpValues::ChannelVoice::noteOff);
