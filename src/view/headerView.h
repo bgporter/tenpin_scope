@@ -46,6 +46,9 @@ public:
     static constexpr int kHeight { 32 };
 
 private:
+    /// Shows the record count while a filter is narrowing the view, and hides it otherwise.
+    void updateFilterStatus ();
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HeaderView)
     AppContext appContext;
     PersistentContext persistentContext;
@@ -53,4 +56,6 @@ private:
     juce::ImageButton clearButton;
     juce::ImageButton pauseButton;
     juce::ImageButton filterButton;
+    /// "showing N of M records" while any filter is narrowing the view.
+    juce::Label filterStatusLabel;
 };

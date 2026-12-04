@@ -40,6 +40,7 @@ public:
 private:
     void updateColors ();
     void applyPauseButtonImage ();
+    void applyHideButtonImage ();
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EndpointView)
     AppContext appContext;
     RuntimeContext runtimeContext;
@@ -53,6 +54,10 @@ private:
     juce::ImageButton pauseButton;
     juce::Image pauseImg;
     juce::Image playImg;
+    /// Shows or hides this endpoint's records in the event list; they are recorded either way.
+    juce::ImageButton hideButton;
+    juce::Image shownImg;
+    juce::Image hiddenImg;
     juce::Colour bgColor;
     bool seenRx { false };
     bool seenTx { false };

@@ -83,15 +83,49 @@ struct EventViewContext : public cello::Object
     MAKE_VALUE_MEMBER (bool, showStreamData, true);
     MAKE_VALUE_MEMBER (bool, showUndefined, true);
 
-    // filter settings for data granularity
-    // show individual UMP packets? IF nothing else is enabled, we'll just show the raw UMP data.
+    // master switches: packets and messages are filtered independently of each other.
+    /// Show packet records at all. The packet type toggles above only apply when this is on.
     MAKE_VALUE_MEMBER (bool, showUmpData, true);
-    // display combined sysex / mixed data as a unit when complete.
+    /// Show message records at all. The message type toggles below only apply when this is on.
     MAKE_VALUE_MEMBER (bool, showCombinedData, true);
-    // show MIDI CI messages as parsed data (when complete)
+
+    // message type filters
+    MAKE_VALUE_MEMBER (bool, showSysex7Message, true);
+    MAKE_VALUE_MEMBER (bool, showSysex8Message, true);
+    MAKE_VALUE_MEMBER (bool, showMixedDataSetMessage, true);
+    MAKE_VALUE_MEMBER (bool, showFlexDataTextMessage, true);
+    MAKE_VALUE_MEMBER (bool, showStreamTextMessage, true);
     MAKE_VALUE_MEMBER (bool, showMidiCI, true);
-    // show complete property exchange messages as parsed data (when complete)
+    /// Property Exchange messages; only applies when showMidiCI is on.
     MAKE_VALUE_MEMBER (bool, showPropertyExchange, true);
+
+    // direction, group and channel filters
+    MAKE_VALUE_MEMBER (bool, showRx, true);
+    MAKE_VALUE_MEMBER (bool, showTx, true);
+    /// Groups shown, one bit per zero-based group. Records without a group always pass.
+    MAKE_VALUE_MEMBER (int, groupMask, 0xFFFF);
+    /// Channels shown, one bit per zero-based channel. Records without a channel always pass.
+    MAKE_VALUE_MEMBER (int, channelMask, 0xFFFF);
+
+    /// Turns every type, direction, group and channel filter back on. Endpoint hide is not a setting here.
+    void showEverything ()
+    {
+        for (auto* value : { &showChannelVoice, &showNoteOnOff, &showProgramChange, &showControlChange,
+                             &showPitchBend, &showPerNoteEvents, &showChannelPressure, &showUtility,
+                             &showSystemCommonRealtime, &showSysex7, &showSysex8, &showSysex8Packets, &showMixedData,
+                             &showFlexData, &showStreamData, &showUndefined, &showUmpData, &showCombinedData,
+                             &showSysex7Message, &showSysex8Message, &showMixedDataSetMessage,
+                             &showFlexDataTextMessage, &showStreamTextMessage, &showMidiCI, &showPropertyExchange,
+                             &showRx, &showTx })
+        {
+            if (!value->get ())
+                *value = true;
+        }
+        if (groupMask.get () != 0xFFFF)
+            groupMask = 0xFFFF;
+        if (channelMask.get () != 0xFFFF)
+            channelMask = 0xFFFF;
+    }
 };
 
 /**
