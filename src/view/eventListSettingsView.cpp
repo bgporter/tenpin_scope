@@ -96,7 +96,13 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     eventViewContext.onPropertyChange ([this] (const juce::Identifier&) { syncEnabled (); });
     syncEnabled ();
 
-    setSize (400, layout (false));
+    setSize (panelWidth (), layout (false));
+}
+
+void EventListSettingsView::setAvailableWidth (int availableWidth)
+{
+    twoColumns = availableWidth >= twoColumnThreshold ();
+    setSize (panelWidth (), layout (false));
 }
 
 void EventListSettingsView::syncEnabled ()
@@ -184,8 +190,10 @@ void EventListSettingsView::resized ()
 
 int EventListSettingsView::layout (bool apply)
 {
-    auto bounds    = juce::Rectangle<int> { 0, 0, getWidth () > 0 ? getWidth () : 400, 100000 }.reduced (margin);
-    const int top  = bounds.getY ();
+    // the top block is one column wide, centred; the columns below it start at the left edge
+    const auto column = [] (int x) { return juce::Rectangle<int> { x, 0, kColumnWidth, 100000 }.reduced (margin); };
+    auto bounds       = column ((panelWidth () - kColumnWidth) / 2);
+    const int top     = bounds.getY ();
     auto place     = [apply] (juce::Component& c, juce::Rectangle<int> r)
     {
         if (apply)
@@ -256,40 +264,29 @@ int EventListSettingsView::layout (bool apply)
     placeSelector (groupSelector);
     placeSelector (channelSelector);
 
-    // packet records
-    bounds.removeFromTop (sectionGap - gap);
-    placeAt (showPacketsButton, 0);
-    placeAt (showUtilityButton, 1);
-    placeAt (showSystemCommonRealtimeButton, 1);
-    placeAt (showChannelVoiceButton, 1);
-    placeAt (showNoteOnOffButton, 2);
-    placeAt (showControlChangeButton, 2);
-    placeAt (showProgramChangeButton, 2);
-    placeAt (showChannelPressureButton, 2);
-    placeAt (showPitchBendButton, 2);
-    placeAt (showPerNoteEventsButton, 2);
-    placeAt (showSysex7Button, 1);
-    placeAt (showSysex8Button, 1);
-    placeAt (showSysex8PacketsButton, 2);
-    placeAt (showMixedDataButton, 2);
-    placeAt (showFlexDataButton, 1);
-    placeAt (showStreamDataButton, 1);
-    placeAt (showUndefinedButton, 1);
+    // the filters: Packets in the left (or only) column, Messages in the right column or below the packets
+    const int columnsTop = bounds.getY () + sectionGap - gap;
+    const auto packets   = packetRows ();
+    const auto messages  = messageRows ();
+    const int packetsW   = columnWidth (packets);
+    const int pairLeft   = (panelWidth () - filterColumnsWidth ()) / 2;
+    const auto filterColumn = [&] (int x, int w)
+    { return juce::Rectangle<int> { x, columnsTop, w, 100000 }.reduced (margin, 0); };
 
-    // message records
-    bounds.removeFromTop (sectionGap - gap);
-    placeAt (showMessagesButton, 0);
-    placeAt (showSysex7MessageButton, 1);
-    placeAt (showSysex8MessageButton, 1);
-    placeAt (showMixedDataSetMessageButton, 1);
-    placeAt (showFlexDataTextMessageButton, 1);
-    placeAt (showStreamTextMessageButton, 1);
-    placeAt (showMidiCiButton, 1);
-    placeAt (showPeChunksButton, 2);
-    placeAt (showPeMessagesButton, 2);
+    bounds = twoColumns ? filterColumn (pairLeft, packetsW) : column (0).withTop (columnsTop);
+    for (const auto& row : packets)
+        placeAt (*row.button, row.level);
+
+    const int packetsBottom = bounds.getY ();
+    if (twoColumns)
+        bounds = filterColumn (pairLeft + packetsW + kColumnGap, columnWidth (messages));
+    else
+        bounds.removeFromTop (sectionGap - gap);
+    for (const auto& row : messages)
+        placeAt (*row.button, row.level);
 
     // the last row's trailing gap stands in for the bottom margin's first pixels
-    return bounds.getY () - top - gap + 2 * margin;
+    return std::max (packetsBottom, bounds.getY ()) - top - gap + 2 * margin;
 }
 
 void EventListSettingsView::setupButton (juce::Button& button, const juce::StringRef txt, const juce::Identifier& valId)
@@ -313,3 +310,60 @@ void EventListSettingsView::setupButton (juce::Button& button, const juce::Strin
     persistentContext.eventViewContext.onPropertyChange (
         valId, [valId, setButtonStateFromContext] (const juce::Identifier& /*id*/) { setButtonStateFromContext (); });
 }
+
+std::vector<EventListSettingsView::FilterRow> EventListSettingsView::packetRows ()
+{
+    return { { &showPacketsButton, 0 },
+             { &showUtilityButton, 1 },
+             { &showSystemCommonRealtimeButton, 1 },
+             { &showChannelVoiceButton, 1 },
+             { &showNoteOnOffButton, 2 },
+             { &showControlChangeButton, 2 },
+             { &showProgramChangeButton, 2 },
+             { &showChannelPressureButton, 2 },
+             { &showPitchBendButton, 2 },
+             { &showPerNoteEventsButton, 2 },
+             { &showSysex7Button, 1 },
+             { &showSysex8Button, 1 },
+             { &showSysex8PacketsButton, 2 },
+             { &showMixedDataButton, 2 },
+             { &showFlexDataButton, 1 },
+             { &showStreamDataButton, 1 },
+             { &showUndefinedButton, 1 } };
+}
+
+std::vector<EventListSettingsView::FilterRow> EventListSettingsView::messageRows ()
+{
+    return { { &showMessagesButton, 0 },
+             { &showSysex7MessageButton, 1 },
+             { &showSysex8MessageButton, 1 },
+             { &showMixedDataSetMessageButton, 1 },
+             { &showFlexDataTextMessageButton, 1 },
+             { &showStreamTextMessageButton, 1 },
+             { &showMidiCiButton, 1 },
+             { &showPeChunksButton, 2 },
+             { &showPeMessagesButton, 2 } };
+}
+
+int EventListSettingsView::toggleWidthToFit (const juce::ToggleButton& button)
+{
+    // the same font and tick box size LookAndFeel_V4::drawToggleButton uses for a buttonH-high toggle
+    const auto fontSize  = std::min (15.0f, static_cast<float> (buttonH) * 0.75f);
+    const auto tickWidth = fontSize * 1.1f;
+    const juce::Font font { button.getLookAndFeel ().withDefaultMetrics (juce::FontOptions { fontSize }) };
+    // drawn from tickWidth + 10 to 2 short of the right edge
+    return juce::GlyphArrangement::getStringWidthInt (font, button.getButtonText ()) + juce::roundToInt (tickWidth)
+           + 12;
+}
+
+int EventListSettingsView::columnWidth (const std::vector<FilterRow>& rows)
+{
+    int widest = 0;
+    for (const auto& row : rows)
+        widest = std::max (widest, row.level * indent + toggleWidthToFit (*row.button));
+    return widest + 2 * margin;
+}
+
+#if RUN_UNIT_TESTS
+#include "test/test_EventListSettingsView.inl"
+#endif
