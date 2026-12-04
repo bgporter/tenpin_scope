@@ -154,6 +154,17 @@ set(SOURCES_MIDI
     src/midi/assembly/mixedDataSetAssembler.cpp
     src/midi/assembly/textAssembler.h
     src/midi/assembly/textAssembler.cpp
+    src/midi/ci/ciMessage.h
+    src/midi/ci/discovery.h
+    src/midi/ci/discovery.cpp
+    src/midi/ci/management.h
+    src/midi/ci/management.cpp
+    src/midi/ci/profile.h
+    src/midi/ci/profile.cpp
+    src/midi/ci/propertyExchange.h
+    src/midi/ci/propertyExchange.cpp
+    src/midi/ci/ciParser.h
+    src/midi/ci/ciParser.cpp
 )
 
 set(SOURCES_SYSEX
