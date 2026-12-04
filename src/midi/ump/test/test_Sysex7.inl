@@ -193,7 +193,7 @@ public:
               [&] ()
               {
                   Sysex7 event (1_gr, SysexStatus::complete, 3, 0x7E, 0x01, 0x06);
-                                    Sysex7 event2 (Packet { event.words () });
+                  Sysex7 event2 (Packet { event.words () });
                   expect (event2.userGroup () == 1);
                   expect (event2.status () == SysexStatus::complete);
                   expect (event2.numBytes () == 3);

@@ -138,6 +138,12 @@ set(SOURCES_MIDI
     src/midi/ump/sysex7.cpp
     src/midi/ump/sysex8.h
     src/midi/ump/sysex8.cpp
+    src/midi/ump/flexData.h
+    src/midi/ump/flexData.cpp
+    src/midi/ump/stream.h
+    src/midi/ump/stream.cpp
+    src/midi/ump/packetName.h
+    src/midi/ump/packetName.cpp
 )
 
 set(SOURCES_SYSEX

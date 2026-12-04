@@ -1,0 +1,337 @@
+
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+#pragma once
+
+#include <algorithm>
+#include <string_view>
+#include <vector>
+
+#include "midi/packet.h"
+#include "model/midiTypes.h"
+
+namespace scope
+{
+
+/// UMP message type 0xF: UMP stream messages (endpoint and function block discovery, clips).
+struct Stream : public Packet
+{
+    explicit Stream (const Packet& p)
+    : Packet (p)
+    {
+    }
+
+    SCOPE_FIELD (StreamFormat, format, 0, 2, 26)
+    SCOPE_FIELD (int, status, 0, 10, 16)
+
+protected:
+    Stream (StreamFormat theFormat, int theStatus)
+    {
+        messageType (MessageTypes::stream);
+        format (theFormat);
+        status (theStatus);
+    }
+};
+
+struct EndpointDiscovery : public Stream
+{
+    explicit EndpointDiscovery (const Packet& p)
+    : Stream (p)
+    {
+    }
+    EndpointDiscovery (int theUmpVersionMajor, int theUmpVersionMinor, bool theRequestEndpointInfo, bool theRequestDeviceIdentity, bool theRequestEndpointName, bool theRequestProductInstanceId, bool theRequestStreamConfig)
+    : Stream (StreamFormat::complete, StreamStatus::endpointDiscovery)
+    {
+        umpVersionMajor (theUmpVersionMajor);
+        umpVersionMinor (theUmpVersionMinor);
+        requestEndpointInfo (theRequestEndpointInfo);
+        requestDeviceIdentity (theRequestDeviceIdentity);
+        requestEndpointName (theRequestEndpointName);
+        requestProductInstanceId (theRequestProductInstanceId);
+        requestStreamConfig (theRequestStreamConfig);
+    }
+
+    SCOPE_FIELD (int, umpVersionMajor, 0, 8, 8)
+    SCOPE_FIELD (int, umpVersionMinor, 0, 8, 0)
+    SCOPE_FIELD (bool, requestEndpointInfo, 1, 1, 0)
+    SCOPE_FIELD (bool, requestDeviceIdentity, 1, 1, 1)
+    SCOPE_FIELD (bool, requestEndpointName, 1, 1, 2)
+    SCOPE_FIELD (bool, requestProductInstanceId, 1, 1, 3)
+    SCOPE_FIELD (bool, requestStreamConfig, 1, 1, 4)
+};
+
+struct EndpointInfoNotification : public Stream
+{
+    explicit EndpointInfoNotification (const Packet& p)
+    : Stream (p)
+    {
+    }
+    EndpointInfoNotification (int theUmpVersionMajor, int theUmpVersionMinor, bool theStaticFunctionBlocks, int theNumFunctionBlocks, bool theMidi2Protocol, bool theMidi1Protocol, bool theRxJrTimestamp, bool theTxJrTimestamp)
+    : Stream (StreamFormat::complete, StreamStatus::endpointInfoNotification)
+    {
+        umpVersionMajor (theUmpVersionMajor);
+        umpVersionMinor (theUmpVersionMinor);
+        staticFunctionBlocks (theStaticFunctionBlocks);
+        numFunctionBlocks (theNumFunctionBlocks);
+        midi2Protocol (theMidi2Protocol);
+        midi1Protocol (theMidi1Protocol);
+        rxJrTimestamp (theRxJrTimestamp);
+        txJrTimestamp (theTxJrTimestamp);
+    }
+
+    SCOPE_FIELD (int, umpVersionMajor, 0, 8, 8)
+    SCOPE_FIELD (int, umpVersionMinor, 0, 8, 0)
+    SCOPE_FIELD (bool, staticFunctionBlocks, 1, 1, 31)
+    SCOPE_FIELD (int, numFunctionBlocks, 1, 7, 24)
+    SCOPE_FIELD (bool, midi2Protocol, 1, 1, 9)
+    SCOPE_FIELD (bool, midi1Protocol, 1, 1, 8)
+    SCOPE_FIELD (bool, rxJrTimestamp, 1, 1, 1)
+    SCOPE_FIELD (bool, txJrTimestamp, 1, 1, 0)
+};
+
+struct DeviceIdentityNotification : public Stream
+{
+    explicit DeviceIdentityNotification (const Packet& p)
+    : Stream (p)
+    {
+    }
+    DeviceIdentityNotification (MidiByte theMfrId1, MidiByte theMfrId2, MidiByte theMfrId3, MidiWord theDeviceFamily,
+                                MidiWord theModelNumber, MidiByte theSwRev1, MidiByte theSwRev2, MidiByte theSwRev3,
+                                MidiByte theSwRev4)
+    : Stream (StreamFormat::complete, StreamStatus::deviceIdentityNotification)
+    {
+        mfrId1 (theMfrId1);
+        mfrId2 (theMfrId2);
+        mfrId3 (theMfrId3);
+        deviceFamily (theDeviceFamily);
+        modelNumber (theModelNumber);
+        swRev1 (theSwRev1);
+        swRev2 (theSwRev2);
+        swRev3 (theSwRev3);
+        swRev4 (theSwRev4);
+    }
+
+    SCOPE_FIELD (int, mfrId1, 1, 7, 16)
+    SCOPE_FIELD (int, mfrId2, 1, 7, 8)
+    SCOPE_FIELD (int, mfrId3, 1, 7, 0)
+    SCOPE_FIELD (int, swRev1, 3, 7, 24)
+    SCOPE_FIELD (int, swRev2, 3, 7, 16)
+    SCOPE_FIELD (int, swRev3, 3, 7, 8)
+    SCOPE_FIELD (int, swRev4, 3, 7, 0)
+
+    /// 14-bit device family, sent LSB first.
+    int deviceFamily () const { return (familyMsb () << 7) | familyLsb (); }
+    void deviceFamily (int value)
+    {
+        familyLsb (value & 0x7F);
+        familyMsb ((value >> 7) & 0x7F);
+    }
+
+    /// 14-bit model number, sent LSB first.
+    int modelNumber () const { return (modelMsb () << 7) | modelLsb (); }
+    void modelNumber (int value)
+    {
+        modelLsb (value & 0x7F);
+        modelMsb ((value >> 7) & 0x7F);
+    }
+
+private:
+    SCOPE_FIELD (int, familyLsb, 2, 7, 24)
+    SCOPE_FIELD (int, familyMsb, 2, 7, 16)
+    SCOPE_FIELD (int, modelLsb, 2, 7, 8)
+    SCOPE_FIELD (int, modelMsb, 2, 7, 0)
+};
+
+struct StreamConfigurationRequest : public Stream
+{
+    explicit StreamConfigurationRequest (const Packet& p)
+    : Stream (p)
+    {
+    }
+    StreamConfigurationRequest (int theProtocol, bool theRxJrTimestamp, bool theTxJrTimestamp)
+    : Stream (StreamFormat::complete, StreamStatus::streamConfigRequest)
+    {
+        protocol (theProtocol);
+        rxJrTimestamp (theRxJrTimestamp);
+        txJrTimestamp (theTxJrTimestamp);
+    }
+
+    SCOPE_FIELD (int, protocol, 0, 8, 8)
+    SCOPE_FIELD (bool, rxJrTimestamp, 0, 1, 1)
+    SCOPE_FIELD (bool, txJrTimestamp, 0, 1, 0)
+};
+
+struct StreamConfigurationNotification : public Stream
+{
+    explicit StreamConfigurationNotification (const Packet& p)
+    : Stream (p)
+    {
+    }
+    StreamConfigurationNotification (int theProtocol, bool theRxJrTimestamp, bool theTxJrTimestamp)
+    : Stream (StreamFormat::complete, StreamStatus::streamConfigNotification)
+    {
+        protocol (theProtocol);
+        rxJrTimestamp (theRxJrTimestamp);
+        txJrTimestamp (theTxJrTimestamp);
+    }
+
+    SCOPE_FIELD (int, protocol, 0, 8, 8)
+    SCOPE_FIELD (bool, rxJrTimestamp, 0, 1, 1)
+    SCOPE_FIELD (bool, txJrTimestamp, 0, 1, 0)
+};
+
+struct FunctionBlockDiscovery : public Stream
+{
+    explicit FunctionBlockDiscovery (const Packet& p)
+    : Stream (p)
+    {
+    }
+    FunctionBlockDiscovery (int theFunctionBlockNumber, bool theRequestInfo, bool theRequestName)
+    : Stream (StreamFormat::complete, StreamStatus::functionBlockDiscovery)
+    {
+        functionBlockNumber (theFunctionBlockNumber);
+        requestInfo (theRequestInfo);
+        requestName (theRequestName);
+    }
+
+    SCOPE_FIELD (int, functionBlockNumber, 0, 8, 8)
+    SCOPE_FIELD (bool, requestInfo, 0, 1, 0)
+    SCOPE_FIELD (bool, requestName, 0, 1, 1)
+};
+
+struct FunctionBlockInfoNotification : public Stream
+{
+    explicit FunctionBlockInfoNotification (const Packet& p)
+    : Stream (p)
+    {
+    }
+    FunctionBlockInfoNotification (bool theActive, int theFunctionBlockNumber, int theUiHint, int theMidi1, int theDirection, int theFirstGroup, int theNumGroups, int theNumMidi1Channels, int theMaxSysex8Streams)
+    : Stream (StreamFormat::complete, StreamStatus::functionBlockInfoNotification)
+    {
+        active (theActive);
+        functionBlockNumber (theFunctionBlockNumber);
+        uiHint (theUiHint);
+        midi1 (theMidi1);
+        direction (theDirection);
+        firstGroup (theFirstGroup);
+        numGroups (theNumGroups);
+        numMidi1Channels (theNumMidi1Channels);
+        maxSysex8Streams (theMaxSysex8Streams);
+    }
+
+    SCOPE_FIELD (bool, active, 0, 1, 15)
+    SCOPE_FIELD (int, functionBlockNumber, 0, 7, 8)
+    SCOPE_FIELD (int, uiHint, 0, 2, 6)
+    SCOPE_FIELD (int, midi1, 0, 2, 4)
+    SCOPE_FIELD (int, direction, 0, 2, 2)
+    SCOPE_FIELD (int, firstGroup, 1, 8, 24)
+    SCOPE_FIELD (int, numGroups, 1, 8, 16)
+    SCOPE_FIELD (int, numMidi1Channels, 1, 8, 8)
+    SCOPE_FIELD (int, maxSysex8Streams, 1, 8, 0)
+};
+
+struct StartOfClip : public Stream
+{
+    explicit StartOfClip (const Packet& p)
+    : Stream (p)
+    {
+    }
+    StartOfClip ()
+    : Stream (StreamFormat::complete, StreamStatus::startOfClip)
+    {
+    }
+};
+
+struct EndOfClip : public Stream
+{
+    explicit EndOfClip (const Packet& p)
+    : Stream (p)
+    {
+    }
+    EndOfClip ()
+    : Stream (StreamFormat::complete, StreamStatus::endOfClip)
+    {
+    }
+};
+
+/**
+ * @brief One packet of an endpoint name, product instance ID or function block name notification.
+ *
+ * Text occupies bytes 4-15 (12 bytes per packet), with the function block number in byte 2.
+ */
+struct StreamText : public Stream
+{
+    static constexpr int maxBytes = 12;
+
+    explicit StreamText (const Packet& p)
+    : Stream (p)
+    {
+    }
+
+    StreamText (StreamFormat theFormat, int theStatus, int theFunctionBlockNumber, const uint8_t* data, int count)
+    : Stream (theFormat, theStatus)
+    {
+        functionBlockNumber (theFunctionBlockNumber);
+        for (int i = 0; i < std::min (count, maxBytes); ++i)
+            byte (4 + i, data[i]);
+    }
+
+    SCOPE_FIELD (int, functionBlockNumber, 0, 8, 8)
+
+    /// Text byte \c index (0-11); unused bytes are zero.
+    uint8_t operator[] (int index) const { return byte (4 + index); }
+};
+
+/// Splits UTF-8 text into stream text packets (Complete, or Start / Continue... / End).
+inline std::vector<StreamText> makeStreamTextPackets (int theStatus, int theFunctionBlockNumber,
+                                                      std::string_view utf8Text)
+{
+    std::vector<StreamText> packets;
+    const auto* data = reinterpret_cast<const uint8_t*> (utf8Text.data ());
+    const int total  = static_cast<int> (utf8Text.size ());
+    if (total == 0)
+    {
+        packets.emplace_back (StreamFormat::complete, theStatus, theFunctionBlockNumber, nullptr, 0);
+        return packets;
+    }
+    const int numPackets = (total + StreamText::maxBytes - 1) / StreamText::maxBytes;
+    for (int p = 0; p < numPackets; ++p)
+    {
+        StreamFormat fmt;
+        if (numPackets == 1)
+            fmt = StreamFormat::complete;
+        else if (p == 0)
+            fmt = StreamFormat::start;
+        else if (p == numPackets - 1)
+            fmt = StreamFormat::end;
+        else
+            fmt = StreamFormat::continue_;
+        const int offset = p * StreamText::maxBytes;
+        packets.emplace_back (fmt, theStatus, theFunctionBlockNumber, data + offset,
+                              std::min (StreamText::maxBytes, total - offset));
+    }
+    return packets;
+}
+
+} // namespace scope
