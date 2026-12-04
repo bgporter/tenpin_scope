@@ -88,7 +88,8 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     setupButton (showFlexDataTextMessageButton, "Flex Data Text", eventViewContext.showFlexDataTextMessage.getId ());
     setupButton (showStreamTextMessageButton, "Stream Text", eventViewContext.showStreamTextMessage.getId ());
     setupButton (showMidiCiButton, "MIDI-CI", eventViewContext.showMidiCI.getId ());
-    setupButton (showPropertyExchangeButton, "Property Exchange", eventViewContext.showPropertyExchange.getId ());
+    setupButton (showPeChunksButton, "PE chunks", eventViewContext.showPeChunks.getId ());
+    setupButton (showPeMessagesButton, "PE messages", eventViewContext.showPeMessages.getId ());
 
     // cello calls a generic handler only for properties without their own handler on the same wrapper; on this
     // one, only the group and channel masks have their own, and they don't affect which toggles are enabled.
@@ -119,7 +120,8 @@ void EventListSettingsView::syncEnabled ()
     for (auto* btn : { &showSysex7MessageButton, &showSysex8MessageButton, &showMixedDataSetMessageButton,
                        &showFlexDataTextMessageButton, &showStreamTextMessageButton, &showMidiCiButton })
         btn->setEnabled (messages);
-    showPropertyExchangeButton.setEnabled (messages && eventViewContext.showMidiCI);
+    showPeChunksButton.setEnabled (messages && eventViewContext.showMidiCI);
+    showPeMessagesButton.setEnabled (messages && eventViewContext.showMidiCI);
 }
 
 void EventListSettingsView::setupMaskSelector (MaskSelector& selector, const juce::String& name,
@@ -283,7 +285,8 @@ int EventListSettingsView::layout (bool apply)
     placeAt (showFlexDataTextMessageButton, 1);
     placeAt (showStreamTextMessageButton, 1);
     placeAt (showMidiCiButton, 1);
-    placeAt (showPropertyExchangeButton, 2);
+    placeAt (showPeChunksButton, 2);
+    placeAt (showPeMessagesButton, 2);
 
     // the last row's trailing gap stands in for the bottom margin's first pixels
     return bounds.getY () - top - gap + 2 * margin;

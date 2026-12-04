@@ -96,7 +96,8 @@ private:
         bool showFlexDataTextMessage { true };
         bool showStreamTextMessage { true };
         bool showMidiCI { true };
-        bool showPropertyExchange { true };
+        bool showPeChunks { true };
+        bool showPeMessages { true };
 
         bool showRx { true };
         bool showTx { true };

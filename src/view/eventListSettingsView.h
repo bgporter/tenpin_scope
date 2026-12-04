@@ -133,7 +133,8 @@ private:
     juce::ToggleButton showFlexDataTextMessageButton;
     juce::ToggleButton showStreamTextMessageButton;
     juce::ToggleButton showMidiCiButton;
-    juce::ToggleButton showPropertyExchangeButton;
+    juce::ToggleButton showPeChunksButton;
+    juce::ToggleButton showPeMessagesButton;
 
     // packet type toggles (indented under Packets)
     juce::ToggleButton showUtilityButton;

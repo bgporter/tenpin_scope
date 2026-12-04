@@ -73,6 +73,12 @@ public:
     /// A raw send: the packets go out unchanged and are recorded as TX packets only.
     bool send (int endpointIndex, std::span<const scope::Packet> packets);
 
+    /**
+     * @brief Sends a Property Exchange message as MIDI-CI chunks of at most \c maxChunkBytes property data bytes.
+     * Recorded as the PE message, then each chunk's CI message and its packets. False as for send (message).
+     */
+    bool send (int endpointIndex, const scope::PeMessage& message, int maxChunkBytes);
+
 private:
     void addEndpointController (juce::ump::EndpointId endpointId);
     void updateEndpointController (juce::ump::EndpointId endpointId);

@@ -70,6 +70,8 @@ public:
     bool send (const scope::Message& message) { return sendPath.send (message); }
     /// Records sent packets as TX, then drops them. Message thread only.
     bool send (std::span<const scope::Packet> packets) { return sendPath.send (packets); }
+    /// Sends a Property Exchange message in chunks; see SendPath::send. Message thread only.
+    bool send (const scope::PeMessage& message, int maxChunkBytes) { return sendPath.send (message, maxChunkBytes); }
 
 private:
     void buildDefaultEventList ();
@@ -93,6 +95,7 @@ private:
     void addCiPeGetPropertyDataEvents ();
     void addCiPeSetPropertyDataEvents ();
     void addCiPeSubscriptionEvents ();
+    void addCiPeChunkedEvents ();
     void addCiPeNotifyEvent ();
     void addCiProcessInquiryEvents ();
     void addCiProfileEvents ();
