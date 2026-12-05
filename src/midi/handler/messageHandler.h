@@ -25,7 +25,7 @@
 
 #pragma once
 
-#include "handler/handlerResult.h"
+#include "midi/handler/handlerResult.h"
 #include "midi/ci/peMessage.h"
 #include "midi/message/message.h"
 

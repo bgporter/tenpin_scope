@@ -37,10 +37,7 @@ juce::String makeEndpointIdString (juce::ump::EndpointId endpointId)
 } // namespace
 
 /**
- * @brief We'll maintain two lists of events as we send/receive to/from
- * this endpoint. Initially, these will only store UmpEvents, but as we add
- * support for more complex/compound events (Sysex, CI, PE, etc) we'll also
- *
+ * @brief The app state for one endpoint: its name and ID, connection state, pause and hide flags, and record counts.
  */
 class MidiEndpointProperties : public cello::Object
 {

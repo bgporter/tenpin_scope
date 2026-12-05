@@ -26,8 +26,6 @@
 
 #include <JuceHeader.h>
 
-#include "utility/logger.h"
-
 /**
  * @brief A class that represents a MIDI nibble, clamped to the range 0-15.
  */
@@ -37,8 +35,7 @@ public:
     static const inline int maxValue = 15; // 0x0F
     MidiNibble (int theValue)
     {
-        if (theValue < 0 || theValue > maxValue)
-            ERROR_ ("value must be between 0 and 15");
+        jassert (theValue >= 0 && theValue <= maxValue);
         value = std::clamp (theValue, 0, maxValue);
     }
 
@@ -59,8 +56,7 @@ public:
     static const inline int maxValue = 16; // 0x10
     MidiRange1To16 (int theValue)
     {
-        if (theValue < minValue || theValue > maxValue)
-            ERROR_ ("Value must be between 1 and 16");
+        jassert (theValue >= minValue && theValue <= maxValue);
         value = std::clamp (theValue, minValue, maxValue);
     }
 
@@ -103,8 +99,7 @@ public:
     static const inline int maxValue = 127; // 0x7F
     MidiByte (int theValue)
     {
-        if (theValue < 0 || theValue > maxValue)
-            ERROR_ ("value must be between 0 and 127");
+        jassert (theValue >= 0 && theValue <= maxValue);
         value = std::clamp (theValue, 0, maxValue);
     }
     int get () const { return value; }
@@ -123,8 +118,7 @@ public:
     static const inline int maxValue = 16383; // 0x3FFF
     MidiWord (int theValue)
     {
-        if (theValue < 0 || theValue > maxValue)
-            ERROR_ ("value must be between 0 and 16383");
+        jassert (theValue >= 0 && theValue <= maxValue);
         value = std::clamp (theValue, 0, maxValue);
     }
 
@@ -148,8 +142,7 @@ public:
     static const inline int maxValue = 268435455; // 0x0FFFFFFF
     MidiLong (int theValue)
     {
-        if (theValue < 0 || theValue > maxValue)
-            ERROR_ ("value must be between 0 and 268435455");
+        jassert (theValue >= 0 && theValue <= maxValue);
         value = std::clamp (theValue, 0, maxValue);
     }
 
@@ -209,8 +202,7 @@ class MidiUnipolarFloat
 public:
     MidiUnipolarFloat (float theValue)
     {
-        if (theValue < 0.0f || theValue > 1.0f)
-            ERROR_ ("value must be between 0.0f and 1.0f");
+        jassert (theValue >= 0.0f && theValue <= 1.0f);
         value = std::clamp (theValue, 0.0f, 1.0f);
     }
     float get () const { return value; }
@@ -234,8 +226,7 @@ class MidiBipolarFloat
 public:
     MidiBipolarFloat (float theValue)
     {
-        if (theValue < -1.0f || theValue > 1.0f)
-            ERROR_ ("value must be between -1.0f and 1.0f");
+        jassert (theValue >= -1.0f && theValue <= 1.0f);
         value = std::clamp (theValue, -1.0f, 1.0f);
     }
     float get () const { return value; }

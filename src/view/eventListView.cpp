@@ -311,26 +311,6 @@ void EventListView::paint (juce::Graphics& g)
     g.drawHorizontalLine (bounds.getBottom () - 1, bounds.getX (), bounds.getRight ());
 }
 
-void EventListView::resized ()
-{
-    // const int width = getWidth ();
-    // for (auto& [index, view] : activeViews)
-    // {
-    //     int oldHeight = eventHeights[index];
-    //     int newHeight = view->getContentHeight (width);
-
-    //     if (newHeight != oldHeight)
-    //     {
-    //         eventHeights[index] = newHeight;
-    //         recalculateCumulativeHeightsFrom (index);
-    //     }
-
-    //     positionView (index);
-    // }
-
-    // updateContentSize ();
-}
-
 void EventListView::visibleAreaChanged (const juce::Rectangle<int>& newVisibleArea)
 {
     if (isRecalculating)
