@@ -904,6 +904,8 @@ Handler::Result EventListViewHandler::onEndOfClip (const scope::EndOfClip& e)
 
 Handler::Result EventListViewHandler::onPacket (const scope::Packet& event)
 {
+    // no specific display for this packet
+    row->markFallback ();
     row->setEvent (scope::packetName (event));
     if (!settings->umpShowParsedData)
         return Handler::Result::ok;

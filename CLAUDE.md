@@ -28,8 +28,10 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
 - `src/model/` — cello app state: contexts, settings, endpoint properties; `filterToggles.h` is the one table of
   event list filter toggles (saved id, label, parent, panel section) and `FilterSettings`, the plain copy `EventFilter`
   reads
-- `src/controller/` — `MidiController` (session, endpoints), `EndpointController` (real endpoints), `SendPath`,
-  `SyntheticEndpointController` (Debug-only fake endpoint that plays scripted test traffic), `EventFilter`
+- `src/controller/` — `MidiController` (session, the list of endpoints), `Endpoint` (one recorded endpoint: capture
+  registration, timestamps, pause, `SendPath`, counts) over a `TrafficSource`: `DeviceSource` (a real device's
+  juce::ump input and output) or `ScriptSource` (plays `syntheticScript ()`, the scripted test traffic; only the
+  Debug build adds a scripted endpoint), `EventFilter`
 - `src/view/` — UI; `EventListView` does virtual scrolling with a pooled set of `EventView`s; `rowLayout.h` places a Row's
   fields and measures its height without an `EventView`, so only visible rows get one
 

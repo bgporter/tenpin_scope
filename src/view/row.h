@@ -83,6 +83,9 @@ struct Row
     RowStyle style { RowStyle::undefined };
     /// True for a message record (drawn on a lighter background than a packet).
     bool message { false };
+    /// True if the app has no specific display for the record, so the row shows its generic name and raw
+    /// contents (for a MIDI-CI message, its address, then the rest of its payload).
+    bool fallback { false };
     /// The data fields, in lines. There is always at least one line; a line may be empty.
     std::vector<std::vector<Field>> lines { {} };
 
@@ -123,6 +126,8 @@ public:
     void addWords (const juce::String& label, const juce::String& value);
     /// Starts a new line.
     void addLine () { row.lines.emplace_back (); }
+    /// Marks the row as a fallback: the app has no specific display for this record.
+    void markFallback () { row.fallback = true; }
 
     /// True once anything (a field or a line break) has been added.
     bool hasData () const { return row.lines.size () > 1 || !row.lines.front ().empty (); }

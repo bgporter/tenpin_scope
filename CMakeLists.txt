@@ -70,8 +70,6 @@ set(SOURCES_MAIN
 )
 
 set (SOURCES_CONTROLLER
-    src/controller/endpointController.h
-    src/controller/endpointController.cpp
     src/controller/eventFilter.h
     src/controller/eventFilter.cpp
     src/controller/pendingPackets.h
@@ -80,8 +78,15 @@ set (SOURCES_CONTROLLER
     src/controller/sendPath.cpp
     src/controller/midiController.h
     src/controller/midiController.cpp
-    src/controller/syntheticEndpointController.h
-    src/controller/syntheticEndpointController.cpp)
+    src/controller/deviceSource.h
+    src/controller/deviceSource.cpp
+    src/controller/syntheticScript.h
+    src/controller/syntheticScript.cpp
+    src/controller/trafficSource.h
+    src/controller/scriptSource.h
+    src/controller/scriptSource.cpp
+    src/controller/endpoint.h
+    src/controller/endpoint.cpp)
 
 set (SOURCES_HANDLER
     src/handler/handlerResult.h)

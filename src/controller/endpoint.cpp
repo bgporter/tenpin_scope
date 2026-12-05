@@ -1,0 +1,95 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#include "endpoint.h"
+
+#include "utility/logger.h"
+
+Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& identity, const MidiProperties& mp,
+                    AppContext& appContext, CaptureClock& theClock, std::function<void ()> flushReceived)
+: source { std::move (theSource) }
+, midiProperties { mp }
+, properties { identity.id }
+, runtimeContext { appContext }
+, capture { appContext.capture }
+, endpointIndex { capture->addEndpoint (identity.name.toStdString ()) }
+, clock { theClock }
+, sendPath { capture->ingest, theClock, endpointIndex,
+             { [this] (std::span<const scope::Packet> packets) { return source->send (packets); },
+               [this] { return isPaused (); }, std::move (flushReceived), nullptr } }
+{
+    properties.name          = identity.name;
+    properties.isSynthetic   = identity.synthetic;
+    properties.endpointIndex = endpointIndex;
+    // last, so whatever is built from the list sees the whole identity
+    midiProperties.endpoints.append (&properties);
+
+    // Packets still waiting when the capture is cleared belong to the old capture: drop them.
+    runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&) { source->clear (); });
+}
+
+void Endpoint::setName (const juce::String& name)
+{
+    properties.name = name;
+    capture->setEndpointName (endpointIndex, name.toStdString ());
+}
+
+bool Endpoint::isPaused () const
+{
+    return midiProperties.pause.get () || properties.pause.get ();
+}
+
+void Endpoint::processPackets ()
+{
+    jassert (juce::MessageManager::getInstanceWithoutCreating () == nullptr
+             || juce::MessageManager::getInstance ()->isThisTheMessageThread ());
+
+    if (processing)
+        return;
+    const juce::ScopedValueSetter<bool> guard { processing, true };
+
+    source->poll (
+        [this] (const scope::Packet& received, double arrivalTime)
+        {
+            // dropped before it is timed, so packets that arrive while paused do not start the capture clock
+            if (isPaused ())
+                return;
+            auto packet          = received;
+            packet.timestamp     = clock.elapsed (arrivalTime);
+            packet.endpointIndex = endpointIndex;
+            packet.direction     = scope::Direction::rx;
+            capture->ingest.receive (packet);
+        });
+}
+
+void Endpoint::updateCounts ()
+{
+    const auto counts  = capture->ingest.counts (endpointIndex);
+    properties.rxCount = static_cast<int> (counts.received);
+    properties.txCount = static_cast<int> (counts.transmitted);
+}
+
+#if RUN_UNIT_TESTS
+#include "test/test_Endpoint.inl"
+#endif

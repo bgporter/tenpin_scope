@@ -27,6 +27,7 @@
 #include <JuceHeader.h>
 
 #include "eventFilter.h"
+#include "controller/endpoint.h"
 #include "controller/pendingPackets.h"
 #include "midi/message/message.h"
 #include "model/appContext.h"
@@ -35,10 +36,8 @@
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 
-class EndpointController;
-#if JUCE_DEBUG
-class SyntheticEndpointController;
-#endif
+class DeviceSource;
+
 class MidiController : public juce::ump::EndpointsListener,
                        public juce::Timer
 {
@@ -80,11 +79,20 @@ public:
     bool send (int endpointIndex, const scope::PeMessage& message, int maxChunkBytes);
 
 private:
-    void addEndpointController (juce::ump::EndpointId endpointId);
-    void updateEndpointController (juce::ump::EndpointId endpointId);
+    /// Adds an endpoint for a device the session can see, and connects it.
+    void addDeviceEndpoint (juce::ump::EndpointId endpointId);
+    /// (Re)connects a device endpoint, and updates its properties with what the connection found.
+    void connect (Endpoint& endpoint, DeviceSource& device);
+    /// Adds an endpoint on this source to the list, keeping the filter in step with its hide flag.
+    Endpoint& addEndpoint (std::unique_ptr<TrafficSource> source, const Endpoint::Identity& identity);
+    /// Adds the synthetic endpoint, which plays syntheticScript () when its Play button is pressed. Debug builds
+    /// call it.
+    void addScriptEndpoint ();
+    /// The device source of an endpoint; null for one that is not a device.
+    static DeviceSource* deviceOf (Endpoint& endpoint);
     /// Records the waiting received packets of every endpoint.
     void processPackets ();
-    /// Calls `fn` with the controller for an endpoint index; false if there is none.
+    /// Calls `fn` with the endpoint for an endpoint index; false if there is none.
     template <typename Fn> bool withEndpoint (int endpointIndex, Fn&& fn);
     /// Rebuilds the filtered view from the whole capture log with the current filter settings.
     void refilter ();
@@ -105,8 +113,6 @@ private:
     CaptureClock clock;
     juce::ump::Endpoints* endpoints;
     juce::ump::Session session;
-    std::vector<std::unique_ptr<EndpointController>> endpointControllers;
-#if JUCE_DEBUG
-    std::unique_ptr<SyntheticEndpointController> syntheticController;
-#endif
+    /// Every endpoint the app records: the devices, and in Debug builds the synthetic one.
+    std::vector<std::unique_ptr<Endpoint>> recordedEndpoints;
 };
