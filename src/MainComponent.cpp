@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "view/rowLayout.h"
 #include "model/persistentContext.h"
 
 static constexpr int kSettingsAnimId { 1 };
@@ -89,15 +90,12 @@ void MainComponent::resized ()
 
     // Position resizers spanning from the top of the DataViewHeader to the
     // bottom of the window, centred on each column boundary.
-    constexpr int kDividerWidth = 5;
-    const int sidebarW          = runtimeContext.sidebarWidth;
-    const int col1W             = runtimeContext.col1Width;
-    const int col2W             = runtimeContext.col2Width;
-    const int col3W             = runtimeContext.col3Width;
-    const int half              = kDividerWidth / 2;
-    const int handleY           = HeaderView::kHeight;
-    const int handleH           = getHeight () - handleY;
-    sidebarResizer.setBounds (sidebarW - kDividerWidth, handleY, kDividerWidth, handleH);
+    constexpr int dividerW = rowLayout::dividerWidth;
+    const int sidebarW     = runtimeContext.sidebarWidth;
+    const auto columns     = rowLayout::Columns::from (runtimeContext);
+    const int handleY      = HeaderView::kHeight;
+    const int handleH      = getHeight () - handleY;
+    sidebarResizer.setBounds (sidebarW - dividerW, handleY, dividerW, handleH);
 
     // Settings panel: centered over the DataView area, slides in from above.
     const float settingsPos  = runtimeContext.settingsPos;
@@ -110,7 +108,8 @@ void MainComponent::resized ()
     const int settingsX      = sidebarW + (dataViewW - settingsW) / 2;
     const int settingsY      = juce::roundToInt (settingsPos * (float) (settingsH + dataViewY)) - settingsH;
     settingsViewport.setBounds (settingsX, settingsY, settingsW, settingsH);
-    col1Resizer.setBounds (sidebarW + col1W - half,                                         handleY, kDividerWidth, handleH);
-    col2Resizer.setBounds (sidebarW + col1W + kDividerWidth + col2W - half,                 handleY, kDividerWidth, handleH);
-    col3Resizer.setBounds (sidebarW + col1W + kDividerWidth + col2W + kDividerWidth + col3W - half, handleY, kDividerWidth, handleH);
+    const int handleOrigin = sidebarW - dividerW / 2;
+    col1Resizer.setBounds (handleOrigin + columns.timeDividerX (), handleY, dividerW, handleH);
+    col2Resizer.setBounds (handleOrigin + columns.endpointDividerX (), handleY, dividerW, handleH);
+    col3Resizer.setBounds (handleOrigin + columns.eventDividerX (), handleY, dividerW, handleH);
 }

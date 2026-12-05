@@ -209,6 +209,8 @@ set(SOURCES_VIEW
     src/view/recordRenderer.h
     src/view/recordRenderer.cpp
     src/view/row.h
+    src/view/labeledText.h
+    src/view/labeledText.cpp
     src/view/rowLayout.h
     src/view/rowLayout.cpp
     src/view/peFields.h

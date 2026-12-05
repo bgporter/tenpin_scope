@@ -9,7 +9,7 @@
  in the Software without restriction, including without limitation the rights
  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
  copies of the Software, and to permit persons to whom the Software is
- furnished to so, subject to the following conditions:
+ furnished to do so, subject to the following conditions:
 
  The above copyright notice and this permission notice shall be included in all
  copies or substantial portions of the Software.
@@ -105,8 +105,8 @@ public:
               [&] ()
               {
                   view->setAvailableWidth (view->twoColumnThreshold () + 300);
-                  const int packetsW  = View::columnWidth (view->rowsOf (ToggleSection::packets));
-                  const int messagesW = View::columnWidth (view->rowsOf (ToggleSection::messages));
+                  const int packetsW  = View::columnWidth (view->togglesOf (ToggleSection::packets));
+                  const int messagesW = View::columnWidth (view->togglesOf (ToggleSection::messages));
                   expectEquals (view->button (Toggle::messages).getX () - view->button (Toggle::packets).getX (),
                                 packetsW + View::kColumnGap);
                   const int pairLeft  = view->button (Toggle::packets).getX ();
@@ -120,12 +120,12 @@ public:
                   for (int available : { view->twoColumnThreshold () - 1, view->twoColumnThreshold () })
                   {
                       view->setAvailableWidth (available);
-                      for (const auto& rows : { view->rowsOf (ToggleSection::packets), view->rowsOf (ToggleSection::messages) })
-                          for (const auto& row : rows)
+                      for (const auto& toggles : { view->togglesOf (ToggleSection::packets), view->togglesOf (ToggleSection::messages) })
+                          for (const auto& item : toggles)
                           {
-                              expect (row.button->getWidth () >= View::toggleWidthToFit (*row.button),
-                                      row.button->getButtonText ());
-                              expect (row.button->getRight () <= view->getWidth (), row.button->getButtonText ());
+                              expect (item.button->getWidth () >= View::toggleWidthToFit (*item.button),
+                                      item.button->getButtonText ());
+                              expect (item.button->getRight () <= view->getWidth (), item.button->getButtonText ());
                           }
                   }
               });
@@ -135,21 +135,21 @@ public:
               {
                   PersistentContext pc { *context };
                   auto& evc = pc.eventViewContext;
-                  for (const auto& row : toggleTable)
+                  for (const auto& spec : toggleTable)
                   {
-                      auto& b        = view->button (row.toggle);
-                      const auto& id = identifierOf (row.toggle);
-                      expectEquals (b.getButtonText (), juce::String (row.label));
-                      expect (b.getToggleState (), row.id);
+                      auto& b        = view->button (spec.toggle);
+                      const auto& id = identifierOf (spec.toggle);
+                      expectEquals (b.getButtonText (), juce::String (spec.label));
+                      expect (b.getToggleState (), spec.id);
 
                       b.setToggleState (false, juce::sendNotificationSync);
-                      expect (!evc.getattr<bool> (id, true), row.id);
+                      expect (!evc.getattr<bool> (id, true), spec.id);
                       b.setToggleState (true, juce::sendNotificationSync);
-                      expect (evc.getattr<bool> (id, false), row.id);
+                      expect (evc.getattr<bool> (id, false), spec.id);
 
                       // and follows the property when something else changes it
                       evc.setattr<bool> (id, false);
-                      expect (!b.getToggleState (), row.id);
+                      expect (!b.getToggleState (), spec.id);
                       evc.setattr<bool> (id, true);
                   }
               });
@@ -159,8 +159,8 @@ public:
               {
                   PersistentContext pc { *context };
                   auto& evc = pc.eventViewContext;
-                  for (const auto& row : toggleTable)
-                      expect (view->button (row.toggle).isEnabled (), row.id);
+                  for (const auto& spec : toggleTable)
+                      expect (view->button (spec.toggle).isEnabled (), spec.id);
 
                   evc.setattr<bool> (identifierOf (Toggle::packets), false);
                   expect (view->button (Toggle::packets).isEnabled ());
@@ -184,11 +184,11 @@ public:
               [&] ()
               {
                   PersistentContext pc { *context };
-                  for (const auto& row : toggleTable)
-                      view->button (row.toggle).setToggleState (false, juce::sendNotificationSync);
+                  for (const auto& spec : toggleTable)
+                      view->button (spec.toggle).setToggleState (false, juce::sendNotificationSync);
                   view->showAllButton.onClick ();
-                  for (const auto& row : toggleTable)
-                      expect (view->button (row.toggle).getToggleState (), row.id);
+                  for (const auto& spec : toggleTable)
+                      expect (view->button (spec.toggle).getToggleState (), spec.id);
                   expect (!FilterSettings::from (pc.eventViewContext).isNarrowed ());
               });
 

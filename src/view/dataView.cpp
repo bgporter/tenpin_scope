@@ -23,6 +23,7 @@
  */
 
 #include "dataView.h"
+#include "rowLayout.h"
 
 #include "palette.h"
 
@@ -55,17 +56,11 @@ void DataView::paint (juce::Graphics& g)
     Palette palette { PersistentContext { appContext } };
     g.fillAll (palette.deepBackground.get ());
 
-    constexpr int kDividerWidth = 5;
-    const int col1Width         = runtimeContext.col1Width.get ();
-    const int col2Width         = runtimeContext.col2Width.get ();
-    const int col3Width         = runtimeContext.col3Width.get ();
-    const int line1X            = col1Width;
-    const int line2X            = col1Width + kDividerWidth + col2Width;
-    const int line3X            = line2X + kDividerWidth + col3Width;
+    const auto columns = rowLayout::Columns::from (runtimeContext);
     g.setColour (palette.outline.get ());
-    g.drawVerticalLine (line1X, 0.f, static_cast<float> (getHeight ()));
-    g.drawVerticalLine (line2X, 0.f, static_cast<float> (getHeight ()));
-    g.drawVerticalLine (line3X, 0.f, static_cast<float> (getHeight ()));
+    g.drawVerticalLine (columns.timeDividerX (), 0.f, static_cast<float> (getHeight ()));
+    g.drawVerticalLine (columns.endpointDividerX (), 0.f, static_cast<float> (getHeight ()));
+    g.drawVerticalLine (columns.eventDividerX (), 0.f, static_cast<float> (getHeight ()));
 }
 
 void DataView::resized ()

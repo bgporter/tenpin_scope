@@ -39,43 +39,40 @@ const juce::Identifier& identifierOf (Toggle toggle)
 std::bitset<toggleCount> FilterSettings::defaults ()
 {
     std::bitset<toggleCount> bits;
-    for (const auto& row : toggleTable)
-        bits.set (indexOf (row.toggle), row.defaultOn);
+    for (const auto& spec : toggleTable)
+        bits.set (indexOf (spec.toggle), spec.defaultOn);
     return bits;
 }
 
 FilterSettings FilterSettings::from (const EventViewContext& context)
 {
     FilterSettings settings;
-    for (const auto& row : toggleTable)
-        settings.set (row.toggle, context.getattr<bool> (identifierOf (row.toggle), row.defaultOn));
-    settings.groupMask   = context.groupMask.get () & allBits;
-    settings.channelMask = context.channelMask.get () & allBits;
+    for (const auto& spec : toggleTable)
+        settings.set (spec.toggle, context.getattr<bool> (identifierOf (spec.toggle), spec.defaultOn));
+    // a mask keeps only its 16 bits
+    settings.groupMask   = AddressMask (static_cast<unsigned> (context.groupMask.get ()));
+    settings.channelMask = AddressMask (static_cast<unsigned> (context.channelMask.get ()));
     return settings;
 }
 
 bool FilterSettings::isEffectivelyOn (Toggle toggle) const
 {
-    for (std::optional<Toggle> t = toggle; t; t = rowOf (*t).parent)
-        if (!isOn (*t))
-            return false;
-    return true;
+    bool allOn = isOn (toggle);
+    forEachAncestor (toggle, [this, &allOn] (Toggle ancestor) { allOn = allOn && isOn (ancestor); });
+    return allOn;
 }
 
 bool FilterSettings::isNarrowed () const
 {
-    return !on.all () || groupMask != allBits || channelMask != allBits;
+    return !on.all () || !groupMask.all () || !channelMask.all ();
 }
 
 bool isFilterSetting (const juce::Identifier& id)
 {
-    // the names of EventViewContext's groupMask and channelMask members
-    static const juce::Identifier groupMask { "groupMask" };
-    static const juce::Identifier channelMask { "channelMask" };
-    if (id == groupMask || id == channelMask)
+    if (id == EventViewContext::groupMaskId || id == EventViewContext::channelMaskId)
         return true;
-    for (const auto& row : toggleTable)
-        if (id == identifierOf (row.toggle))
+    for (const auto& spec : toggleTable)
+        if (id == identifierOf (spec.toggle))
             return true;
     return false;
 }
@@ -83,10 +80,10 @@ bool isFilterSetting (const juce::Identifier& id)
 void showEverything (EventViewContext& context)
 {
     // only write what changes, so an already-clear filter adds nothing to the prefs undo history
-    for (const auto& row : toggleTable)
+    for (const auto& spec : toggleTable)
     {
-        const auto& id = identifierOf (row.toggle);
-        if (!context.getattr<bool> (id, row.defaultOn))
+        const auto& id = identifierOf (spec.toggle);
+        if (!context.getattr<bool> (id, spec.defaultOn))
             context.setattr<bool> (id, true);
     }
     if (context.groupMask.get () != FilterSettings::allBits)

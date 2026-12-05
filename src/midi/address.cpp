@@ -99,6 +99,16 @@ std::optional<int> channelOf (const Message& message)
     }
 }
 
+Address addressOf (const Packet& packet)
+{
+    return { groupOf (packet), channelOf (packet) };
+}
+
+Address addressOf (const Message& message)
+{
+    return { groupOf (message), channelOf (message) };
+}
+
 } // namespace scope
 
 #if RUN_UNIT_TESTS

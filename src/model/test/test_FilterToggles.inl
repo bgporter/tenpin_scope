@@ -106,8 +106,8 @@ public:
         test ("isFilterSetting - true for every toggle and both masks",
               [&] ()
               {
-                  for (const auto& row : toggleTable)
-                      expect (isFilterSetting (identifierOf (row.toggle)), row.id);
+                  for (const auto& spec : toggleTable)
+                      expect (isFilterSetting (identifierOf (spec.toggle)), spec.id);
                   expect (isFilterSetting (evc->groupMask.getId ()));
                   expect (isFilterSetting (evc->channelMask.getId ()));
               });
@@ -155,11 +155,11 @@ public:
               [&] ()
               {
                   expect (!FilterSettings {}.isNarrowed ());
-                  for (const auto& row : toggleTable)
+                  for (const auto& spec : toggleTable)
                   {
                       FilterSettings s;
-                      s.set (row.toggle, false);
-                      expect (s.isNarrowed (), row.id);
+                      s.set (spec.toggle, false);
+                      expect (s.isNarrowed (), spec.id);
                   }
                   FilterSettings groups;
                   groups.groupMask = 0xFFFE;
@@ -172,15 +172,15 @@ public:
         test ("from - reads every toggle",
               [&] ()
               {
-                  for (const auto& row : toggleTable)
+                  for (const auto& spec : toggleTable)
                   {
                       for (const auto& other : toggleTable)
                           evc->setattr<bool> (identifierOf (other.toggle), true);
-                      evc->setattr<bool> (identifierOf (row.toggle), false);
+                      evc->setattr<bool> (identifierOf (spec.toggle), false);
 
                       const auto s = FilterSettings::from (*evc);
                       for (const auto& other : toggleTable)
-                          expect (s.isOn (other.toggle) == (other.toggle != row.toggle), row.id);
+                          expect (s.isOn (other.toggle) == (other.toggle != spec.toggle), spec.id);
                   }
               });
 
@@ -190,10 +190,10 @@ public:
                   evc->groupMask   = 0x0003;
                   evc->channelMask = 0x0100;
                   const auto s     = FilterSettings::from (*evc);
-                  expectEquals (s.groupMask, 0x0003);
-                  expectEquals (s.channelMask, 0x0100);
-                  for (const auto& row : toggleTable)
-                      expect (s.isOn (row.toggle), row.id);
+                  expect (s.groupMask == AddressMask (0x0003));
+                  expect (s.channelMask == AddressMask (0x0100));
+                  for (const auto& spec : toggleTable)
+                      expect (s.isOn (spec.toggle), spec.id);
               });
 
         test ("showEverything - writes nothing when nothing is narrowed",
@@ -202,22 +202,22 @@ public:
                   // a fresh context has never saved a toggle; they are all at their defaults already, so nothing
                   // should be written (and so nothing reaches the prefs undo history)
                   showEverything (*evc);
-                  for (const auto& row : toggleTable)
-                      expect (!evc->hasattr (identifierOf (row.toggle)), row.id);
+                  for (const auto& spec : toggleTable)
+                      expect (!evc->hasattr (identifierOf (spec.toggle)), spec.id);
               });
 
         test ("showEverything - turns every toggle and both masks back on",
               [&] ()
               {
-                  for (const auto& row : toggleTable)
-                      evc->setattr<bool> (identifierOf (row.toggle), false);
+                  for (const auto& spec : toggleTable)
+                      evc->setattr<bool> (identifierOf (spec.toggle), false);
                   evc->groupMask   = 0x0002;
                   evc->channelMask = 0;
                   expect (FilterSettings::from (*evc).isNarrowed ());
 
                   showEverything (*evc);
-                  for (const auto& row : toggleTable)
-                      expect (evc->getattr<bool> (identifierOf (row.toggle), false), row.id);
+                  for (const auto& spec : toggleTable)
+                      expect (evc->getattr<bool> (identifierOf (spec.toggle), false), spec.id);
                   expectEquals (evc->groupMask.get (), 0xFFFF);
                   expectEquals (evc->channelMask.get (), 0xFFFF);
                   expect (!FilterSettings::from (*evc).isNarrowed ());

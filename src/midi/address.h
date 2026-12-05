@@ -54,4 +54,17 @@ std::optional<int> groupOf (const Message& message);
  */
 std::optional<int> channelOf (const Message& message);
 
+/// Where a record is addressed: its zero-based group and channel, each only if it carries one.
+struct Address
+{
+    std::optional<int> group;
+    std::optional<int> channel;
+};
+
+/// A packet's groupOf () and channelOf () together.
+Address addressOf (const Packet& packet);
+
+/// A message's groupOf () and channelOf () together.
+Address addressOf (const Message& message);
+
 } // namespace scope

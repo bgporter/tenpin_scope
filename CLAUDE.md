@@ -18,7 +18,8 @@ cello (ValueTree-backed objects), animator (friz), and testSuite as submodules u
 Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-model.md`); cello holds app state only.
 
 - `src/midi/` — the capture model: `packet.h` (one UMP packet record), `midiTypes.h` (range-clamped MIDI value
-  types), `address.h` (`groupOf` / `channelOf`: the group and channel a record carries, for filtering), `ump/`
+  types), `address.h` (`groupOf` / `channelOf`: the group and channel a record carries, for filtering,
+  and `addressOf` for both), `ump/`
   (typed packet value classes, one file per UMP message type), `message/` (`Message` record and its assembled-message views), `assembly/` (assemblers
   that join packets into sysex7/8, Mixed Data Set and text messages, and `PeAssembler`, which joins Property Exchange
   MIDI-CI chunks into `PeMessage`s), `ci/` (MIDI-CI view structs over a message payload; `classifyCi` relabels a
