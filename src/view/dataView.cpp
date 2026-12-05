@@ -65,12 +65,9 @@ void DataView::paint (juce::Graphics& g)
 
 void DataView::resized ()
 {
-    auto bounds = getLocalBounds ();
-    viewport.setBounds (bounds);
     // The list always leaves room for the vertical scroll bar, which can appear without a resize: the rows,
     // the header and the resize handles then all fit their columns to the same width.
-    eventListView.widthChanged (rowLayout::listWidth (getWidth (), getLookAndFeel ()));
-    eventListView.visibleAreaChanged (viewport.getViewArea ());
+    eventListView.resizeViewport (getLocalBounds (), rowLayout::listWidth (getWidth (), getLookAndFeel ()));
 }
 
 void DataView::scrollBarMoved (juce::ScrollBar* scrollBar, double newRangeStart)

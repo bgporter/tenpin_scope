@@ -55,7 +55,9 @@ EventListView::EventListView (AppContext& theAppContext)
     persistentContext.dragging.onPropertyChange (
         [this] (const juce::Identifier&)
         {
-            if (!persistentContext.dragging.get ())
+            if (persistentContext.dragging.get ())
+                stopTimer (); // the end of the drag rebuilds
+            else
                 rebuildSoon ();
         });
 
@@ -71,6 +73,7 @@ EventListView::EventListView (AppContext& theAppContext)
 
 EventListView::~EventListView ()
 {
+    stopTimer ();
     cancelPendingUpdate ();
     capture->view.removeListener (this);
 }
@@ -152,8 +155,8 @@ void EventListView::addRow (int index)
     // Decide whether the viewport was following the bottom before this event.
     // "At bottom" means the previous last event was visible; we check against
     // its top pixel rather than the exact content-bottom to avoid a permanent
-    // failure from the small rounding/scrollbar discrepancy in
-    // setViewPositionProportionately (observed ~8 px in practice).
+    // failure from a small rounding/scrollbar discrepancy (observed ~8 px
+    // in practice).
     const auto viewportHeight = viewport->getMaximumVisibleHeight ();
     const auto viewPosY       = viewport->getViewPositionY ();
     const bool wasAtBottom =
@@ -170,7 +173,7 @@ void EventListView::addRow (int index)
     // scrollBarMoved notification -- without this, many events accumulate in
     // the deque between message-loop cycles before a single batch trim fires.
     displayEvent (createEventView (row, getWidth ()), index, InsertionPoint::bottom);
-    viewport->setViewPositionProportionately (0.0, 1.0);
+    scrollToBottom ();
     visibleAreaChanged (viewport->getViewArea ());
 }
 
@@ -235,27 +238,61 @@ void EventListView::widthChanged (int newWidth)
     if (newWidth == getWidth ())
         return;
     DBG ("EventListView::widthChanged: " << newWidth);
+    const bool firstWidth = getWidth () == 0;
     setSize (newWidth, getHeight ()); // update width so forceRebuild() sees the new value
-    if (persistentContext.dragging.get ())
-    {
-        for (auto& eventView : visibleEventViews)
-            eventView->sizeToWidth (newWidth);
-    }
-    else
+    if (firstWidth)
     {
         forceRebuild ();
+        return;
     }
+
+    for (auto& eventView : visibleEventViews)
+        eventView->sizeToWidth (newWidth);
+
+    if (!persistentContext.dragging.get ())
+        startTimer (rebuildDelayMs); // restarts a running timer
+}
+
+void EventListView::resizeViewport (juce::Rectangle<int> viewportBounds, int listWidth)
+{
+    if (viewport == nullptr)
+        return;
+
+    // ask before resizing: the viewport reports its new area while it is being resized
+    const bool following    = showsLastRow (viewport->getViewArea ());
+    const bool widthChanges = listWidth != getWidth ();
+    viewport->setBounds (viewportBounds);
+    widthChanged (listWidth);
+    // a shorter viewport would otherwise leave the last row below it
+    if (following && widthChanges)
+        scrollToBottom ();
+    visibleAreaChanged (viewport->getViewArea ());
+}
+
+bool EventListView::showsLastRow (const juce::Rectangle<int>& area) const
+{
+    return !area.isEmpty () && !eventPositions.empty () && area.getBottom () > eventPositions.back ();
+}
+
+void EventListView::scrollToBottom ()
+{
+    if (viewport != nullptr)
+        viewport->setViewPosition (0, getHeight ()); // the viewport limits this to its last position
 }
 
 void EventListView::forceRebuild ()
 {
     const int newWidth = getWidth ();
     DBG ("EventListView::forceRebuild at width: " << newWidth);
+    // this rebuild does the work of any that is waiting
+    stopTimer ();
+    cancelPendingUpdate ();
 
     // Save scroll position before clear(): setting content height to 0 forces the
     // viewport back to the top, losing where the user was.
     const int savedViewY = (viewport != nullptr) ? viewport->getViewPositionY () : 0;
     const int oldHeight  = getHeight ();
+    const bool following = viewport != nullptr && showsLastRow (viewport->getViewArea ());
 
     renderSettings = RenderSettings::from (persistentContext);
 
@@ -281,10 +318,12 @@ void EventListView::forceRebuild ()
 
     if (viewport != nullptr)
     {
-        // Restore proportional scroll position. Event heights may differ after a
-        // settings change (e.g. number format), so map proportionally rather than
-        // using the raw pixel offset.
-        if (oldHeight > 0 && newHeight > 0)
+        // A list showing the last row stays at the bottom. Otherwise restore the proportional scroll
+        // position: event heights may differ after a settings change (e.g. number format) or a new
+        // width, so map proportionally rather than using the raw pixel offset.
+        if (following)
+            scrollToBottom ();
+        else if (oldHeight > 0 && newHeight > 0)
             viewport->setViewPosition (0, juce::roundToInt ((double) savedViewY / oldHeight * newHeight));
 
         // Unconditionally populate the visible views for whatever position we're at now.
@@ -415,3 +454,5 @@ int EventListView::findEventAtYPosition (int yPos) const
         return 0;
     return static_cast<int> (std::distance (eventPositions.begin (), std::prev (it)));
 }
+
+#include "test/test_EventListView.inl"
