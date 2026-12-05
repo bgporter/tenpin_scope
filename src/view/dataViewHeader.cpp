@@ -66,7 +66,7 @@ void DataViewHeader::paint (juce::Graphics& g)
 void DataViewHeader::resized ()
 {
     const int xBase    = runtimeContext.sidebarWidth;
-    const auto columns = rowLayout::Columns::from (runtimeContext);
+    const auto columns = rowLayout::Columns::drawn (runtimeContext, getWidth () - xBase, getLookAndFeel ());
     // the labels sit half a divider left of the rows' columns, centred on the resize handles
     const int origin  = xBase - rowLayout::dividerWidth / 2;
     const int valuesX = origin + columns.valuesOriginX ();

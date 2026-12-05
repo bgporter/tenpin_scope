@@ -47,6 +47,8 @@ public:
 
     bool okayToClose ();
 
+    static constexpr int kMinWidth { 600 };
+
     /**
      * @name MenuBarModel overrides.
      */

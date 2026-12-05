@@ -76,7 +76,7 @@ void ResizeHandle::paint (juce::Graphics& g)
 void ResizeHandle::mouseDown (const juce::MouseEvent&)
 {
     stopTimer ();
-    dragStartValue = pcValue.get ();
+    hasMoved       = false;
     dragging       = true;
     isBeingDragged = true;
     repaint ();
@@ -94,7 +94,14 @@ void ResizeHandle::mouseUp (const juce::MouseEvent&)
 
 void ResizeHandle::mouseDrag (const juce::MouseEvent& e)
 {
-    rcValue = dragStartValue + e.getDistanceFromDragStartX ();
+    // a click that never moves starts no drag
+    if (!hasMoved)
+    {
+        hasMoved       = true;
+        dragMaxValue   = onDragStart ? onDragStart () : std::numeric_limits<int>::max ();
+        dragStartValue = rcValue.get ();
+    }
+    rcValue = juce::jmin (dragStartValue + e.getDistanceFromDragStartX (), dragMaxValue);
 }
 
 void ResizeHandle::mouseEnter (const juce::MouseEvent&)

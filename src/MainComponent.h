@@ -15,6 +15,7 @@
 #include "view/eventListSettingsView.h"
 #include "view/headerView.h"
 #include "view/resizeHandle.h"
+#include "view/rowLayout.h"
 
 //==============================================================================
 /*
@@ -33,7 +34,13 @@ public:
 
 private:
     //==============================================================================
-    // Your private member variables go here...
+    /// The width of the area right of the sidebar, which holds the event list.
+    int listAreaWidth ();
+    /// The column widths the event list draws.
+    rowLayout::Columns drawnColumns ();
+    /// Saves the drawn widths as a column drag starts; returns the widest the dragged column may become.
+    int startColumnDrag (int rowLayout::Columns::* column);
+
     AppContext appContext;
     PersistentContext persistentContext;
     RuntimeContext runtimeContext;

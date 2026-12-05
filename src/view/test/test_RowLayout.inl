@@ -92,6 +92,68 @@ public:
                   expect (measure ().height (row, 1200, columns ()) > small);
               });
 
+        test ("columns keep their saved widths when there is room",
+              [&] ()
+              {
+                  // 90 + 140 + 160, three dividers and 150 for Data
+                  for (int listWidth : { 555, 1200 })
+                      expectColumns (saved ().fitted (listWidth), 90, 140, 160);
+              });
+
+        test ("Source and Event shrink in proportion while Time keeps its width",
+              [&] ()
+              {
+                  const auto drawn = saved ().fitted (405);
+                  expectColumns (drawn, 90, 70, 80);
+                  expectEquals (405 - drawn.valuesOriginX (), 150);
+              });
+
+        test ("Source and Event each stop at 20",
+              [&] ()
+              {
+                  // Source reaches 20 first; Event goes on shrinking
+                  expectColumns (rowLayout::Columns { 90, 40, 360 }.fitted (355), 90, 20, 80);
+                  expectColumns (rowLayout::Columns { 90, 360, 40 }.fitted (355), 90, 80, 20);
+                  expectColumns (saved ().fitted (295), 90, 20, 20);
+              });
+
+        test ("Data gets less than 150 only once Source and Event are both 20",
+              [&] ()
+              {
+                  for (int listWidth = 296; listWidth <= 555; ++listWidth)
+                      expectEquals (listWidth - saved ().fitted (listWidth).valuesOriginX (), 150);
+
+                  expectColumns (saved ().fitted (245), 90, 20, 20);
+                  expectEquals (245 - saved ().fitted (245).valuesOriginX (), 100);
+                  expectColumns (saved ().fitted (0), 90, 20, 20);
+              });
+
+        test ("saved widths return when the list widens",
+              [&] ()
+              {
+                  const auto columnsSaved = saved ();
+                  expectColumns (columnsSaved.fitted (300), 90, 21, 24);
+                  expectColumns (columnsSaved.fitted (800), 90, 140, 160);
+              });
+
+        test ("a drag can widen a column only until Data is down to 150",
+              [&] ()
+              {
+                  expectEquals (saved ().dragSlack (700), 145);
+                  expectEquals (saved ().dragSlack (555), 0);
+                  // Data already has less than that
+                  expectEquals (rowLayout::Columns { 90, 20, 20 }.dragSlack (245), 0);
+              });
+
+        test ("a row too narrow for the saved widths is laid out with the drawn ones",
+              [&] ()
+              {
+                  // two values that fit side by side in the 150 Data keeps, but not after the saved columns
+                  const std::vector<rowLayout::ValueWidth> widths { 70, 70 };
+                  const auto placements = rowLayout::place (widths, 600, { 90, 200, 400 }, 0);
+                  expectEquals (placements.back ().line, 0);
+              });
+
         test ("matches the height EventView takes for the same Row",
               [&] ()
               {
@@ -128,6 +190,16 @@ private:
     {
         RuntimeContext rc { *context };
         return rowLayout::Columns::from (rc);
+    }
+
+    /// The default saved widths.
+    static rowLayout::Columns saved () { return { 90, 140, 160 }; }
+
+    void expectColumns (const rowLayout::Columns& columns, int time, int endpoint, int event)
+    {
+        expectEquals (columns.time, time);
+        expectEquals (columns.endpoint, endpoint);
+        expectEquals (columns.event, event);
     }
 
     /// The height of a one-line row, from the font: the time text's height plus its padding.

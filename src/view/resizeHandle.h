@@ -55,6 +55,12 @@ public:
 
     void setHeaderHeight (int h) { headerHeight = h; }
 
+    /**
+     * @brief If set, called as each drag starts, before the dragged value is read; returns the largest value
+     * this drag may reach.
+     */
+    std::function<int ()> onDragStart;
+
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ResizeHandle)
     cello::Value<int>& rcValue;
@@ -63,6 +69,8 @@ private:
     LinePosition linePosition;
     int headerHeight { 0 };
     int dragStartValue { 0 };
+    int dragMaxValue { 0 };
     bool isHovered { false };
     bool isBeingDragged { false };
+    bool hasMoved { false };
 };

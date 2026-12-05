@@ -41,7 +41,7 @@ void EventView::paint (juce::Graphics& g)
 
     RuntimeContext rc { appContext };
     const float h       = static_cast<float> (getHeight ());
-    const auto columns  = rowLayout::Columns::from (rc);
+    const auto columns  = rowLayout::Columns::from (rc).fitted (getWidth ());
 
     // column divider lines
     g.setColour (palette.outline.get ());
@@ -60,7 +60,7 @@ void EventView::resized ()
         return;
 
     RuntimeContext rc { appContext };
-    const auto columns   = rowLayout::Columns::from (rc);
+    const auto columns   = rowLayout::Columns::from (rc).fitted (getWidth ());
     const int valuesX    = columns.valuesOriginX ();
     const float naturalH = timeValue->getHeight ();
     const int padding    = rowLayout::padding (naturalH);
