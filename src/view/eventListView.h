@@ -35,13 +35,17 @@
 
 class EventListView : public juce::Component,
                       private scope::FilteredView::Listener,
-                      private juce::AsyncUpdater
+                      private juce::AsyncUpdater,
+                      private juce::Timer
 {
 public:
     EventListView (AppContext& theAppContext);
     ~EventListView () override;
 
     void paint (juce::Graphics& g) override;
+
+    /// How long the width must stay the same before the rows are measured again.
+    static constexpr int rebuildDelayMs { 100 };
 
     /**
      * @brief Removes all EventViews from the list/display, returning them to the pool
@@ -61,9 +65,18 @@ public:
     void visibleAreaChanged (const juce::Rectangle<int>& newVisibleArea);
 
     /**
-     * @brief Called when the width of the list changes, so we can recalculate the positions of the events.
+     * @brief Called when the width of the list changes. Resizes the visible views at once, and rebuilds the
+     * positions of all rows after the width has stopped changing for rebuildDelayMs (at once for the first
+     * width; while a resize handle is dragged, when the drag ends). Until then the positions are those of the
+     * old width.
      */
     void widthChanged (int newWidth);
+
+    /**
+     * @brief Resizes the viewport that owns the list, and the list to the new width (see widthChanged). A list
+     * that was showing its last row before the resize stays at the bottom when the width changes.
+     */
+    void resizeViewport (juce::Rectangle<int> viewportBounds, int listWidth);
 
     /**
      * @brief Force a full rebuild at the current width: re-reads the display settings, re-measures every row's
@@ -103,6 +116,11 @@ private:
     /// Rebuilds once for any number of display changes in one message loop pass (a drag end sends two).
     void rebuildSoon () { triggerAsyncUpdate (); }
     void handleAsyncUpdate () override { forceRebuild (); }
+    void timerCallback () override { forceRebuild (); }
+
+    /// Does this area reach past the top of the last row? If so, the list stays at the bottom.
+    bool showsLastRow (const juce::Rectangle<int>& area) const;
+    void scrollToBottom ();
 
     /// Measures rows in the current fonts.
     RowMeasure rowMeasure ();
