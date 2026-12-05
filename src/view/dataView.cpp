@@ -56,7 +56,7 @@ void DataView::paint (juce::Graphics& g)
     Palette palette { PersistentContext { appContext } };
     g.fillAll (palette.deepBackground.get ());
 
-    const auto columns = rowLayout::Columns::from (runtimeContext);
+    const auto columns = rowLayout::Columns::drawn (runtimeContext, getWidth (), getLookAndFeel ());
     g.setColour (palette.outline.get ());
     g.drawVerticalLine (columns.timeDividerX (), 0.f, static_cast<float> (getHeight ()));
     g.drawVerticalLine (columns.endpointDividerX (), 0.f, static_cast<float> (getHeight ()));
@@ -67,10 +67,9 @@ void DataView::resized ()
 {
     auto bounds = getLocalBounds ();
     viewport.setBounds (bounds);
-    // Use the viewport's visible content width rather than the full DataView
-    // width: when the vertical scrollbar is visible it occupies some pixels
-    // on the right, so the content area is narrower than getWidth().
-    eventListView.widthChanged (viewport.getMaximumVisibleWidth ());
+    // The list always leaves room for the vertical scroll bar, which can appear without a resize: the rows,
+    // the header and the resize handles then all fit their columns to the same width.
+    eventListView.widthChanged (rowLayout::listWidth (getWidth (), getLookAndFeel ()));
     eventListView.visibleAreaChanged (viewport.getViewArea ());
 }
 

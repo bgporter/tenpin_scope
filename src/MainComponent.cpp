@@ -1,5 +1,4 @@
 #include "MainComponent.h"
-#include "view/rowLayout.h"
 #include "model/persistentContext.h"
 
 static constexpr int kSettingsAnimId { 1 };
@@ -75,10 +74,39 @@ MainComponent::MainComponent (AppContext& theAppContext)
     runtimeContext.col3Width.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
     persistentContext.eventViewContext.textHeight.onPropertyChange (
         [this] (const juce::Identifier&) { sendLookAndFeelChange (); });
+    col1Resizer.onDragStart = [this] { return startColumnDrag (&rowLayout::Columns::time); };
+    col2Resizer.onDragStart = [this] { return startColumnDrag (&rowLayout::Columns::endpoint); };
+    col3Resizer.onDragStart = [this] { return startColumnDrag (&rowLayout::Columns::event); };
+
     setSize (600, 400);
 }
 
 void MainComponent::paint (juce::Graphics&) {}
+
+int MainComponent::listAreaWidth ()
+{
+    return getWidth () - runtimeContext.sidebarWidth;
+}
+
+rowLayout::Columns MainComponent::drawnColumns ()
+{
+    return rowLayout::Columns::drawn (runtimeContext, listAreaWidth (), getLookAndFeel ());
+}
+
+int MainComponent::startColumnDrag (int rowLayout::Columns::* column)
+{
+    const auto drawn = drawnColumns ();
+    auto& saved      = persistentContext.eventViewContext;
+
+    runtimeContext.col1Width = drawn.time;
+    saved.col1Width          = drawn.time;
+    runtimeContext.col2Width = drawn.endpoint;
+    saved.col2Width          = drawn.endpoint;
+    runtimeContext.col3Width = drawn.event;
+    saved.col3Width          = drawn.event;
+
+    return drawn.*column + drawn.dragSlack (rowLayout::listWidth (listAreaWidth (), getLookAndFeel ()));
+}
 
 void MainComponent::resized ()
 {
@@ -92,7 +120,7 @@ void MainComponent::resized ()
     // bottom of the window, centred on each column boundary.
     constexpr int dividerW = rowLayout::dividerWidth;
     const int sidebarW     = runtimeContext.sidebarWidth;
-    const auto columns     = rowLayout::Columns::from (runtimeContext);
+    const auto columns     = drawnColumns ();
     const int handleY      = HeaderView::kHeight;
     const int handleH      = getHeight () - handleY;
     sidebarResizer.setBounds (sidebarW - dividerW, handleY, dividerW, handleH);

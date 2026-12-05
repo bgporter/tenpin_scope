@@ -35,6 +35,33 @@ Columns Columns::from (RuntimeContext& runtimeContext)
     return { runtimeContext.col1Width.get (), runtimeContext.col2Width.get (), runtimeContext.col3Width.get () };
 }
 
+Columns Columns::fitted (int listWidth) const
+{
+    const int wanted    = endpoint + event;
+    const int available = listWidth - time - 3 * dividerWidth - minDataWidth;
+    if (available >= wanted)
+        return *this;
+
+    const int shared        = juce::jmax (available, 2 * minColumnWidth);
+    const int drawnEndpoint = juce::jlimit (minColumnWidth, shared - minColumnWidth, shared * endpoint / wanted);
+    return { time, drawnEndpoint, shared - drawnEndpoint };
+}
+
+Columns Columns::drawn (RuntimeContext& runtimeContext, int areaWidth, juce::LookAndFeel& lookAndFeel)
+{
+    return from (runtimeContext).fitted (listWidth (areaWidth, lookAndFeel));
+}
+
+int Columns::dragSlack (int listWidth) const
+{
+    return juce::jmax (0, listWidth - valuesOriginX () - minDataWidth);
+}
+
+int listWidth (int areaWidth, juce::LookAndFeel& lookAndFeel)
+{
+    return juce::jmax (0, areaWidth - lookAndFeel.getDefaultScrollbarWidth ());
+}
+
 int padding (float naturalTextHeight)
 {
     return static_cast<int> (naturalTextHeight * paddingFraction);
@@ -48,7 +75,7 @@ int lineHeight (float naturalTextHeight)
 std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding)
 {
     const bool wrap          = width >= minWrapWidth;
-    const int availableWidth = width - columns.valuesOriginX ();
+    const int availableWidth = width - columns.fitted (width).valuesOriginX ();
     std::vector<Placement> placements;
     placements.reserve (valueWidths.size ());
     int line = 0;

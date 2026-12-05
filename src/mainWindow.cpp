@@ -53,6 +53,8 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
     setFullScreen (true);
 #else
     setResizable (true, true);
+    // only the width is limited
+    setResizeLimits (kMinWidth, 1, std::numeric_limits<int>::max (), std::numeric_limits<int>::max ());
     centreWithSize (getWidth (), getHeight ());
 #endif
 

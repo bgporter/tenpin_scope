@@ -41,12 +41,17 @@ namespace rowLayout
 {
 /// Width of the divider between two columns, and of the ResizeHandle that drags it.
 inline constexpr int dividerWidth = 5;
+/// The width the Data column keeps: Source and Event are drawn narrower before it gets less.
+inline constexpr int minDataWidth = 150;
+/// The narrowest Source and Event are drawn.
+inline constexpr int minColumnWidth = 20;
 /// Below this width values stop wrapping; only a row's own line breaks start new lines.
 inline constexpr int minWrapWidth = 500;
 /// Fraction of the natural text height added as padding on each side (top, bottom, left, right).
 inline constexpr float paddingFraction = 0.25f;
 
-/// The widths of the Time, Endpoint and Event columns; the values start after them.
+/// The widths of the Time, Endpoint (headed Source) and Event columns; the values, headed Data, start after
+/// them. from () gives the widths as set; fitted () and drawn () give the widths a list draws.
 struct Columns
 {
     int time { 90 };
@@ -54,6 +59,19 @@ struct Columns
     int event { 160 };
 
     static Columns from (RuntimeContext& runtimeContext);
+
+    /**
+     * @brief The widths to draw in a list this wide. When Data would get less than minDataWidth, Endpoint and
+     * Event shrink in proportion to each other, each down to minColumnWidth; Time keeps its width.
+     * Fitting fitted widths to the same list width changes nothing.
+     */
+    Columns fitted (int listWidth) const;
+
+    /// The widths drawn by a list in an area this wide: from () fitted to listWidth ().
+    static Columns drawn (RuntimeContext& runtimeContext, int areaWidth, juce::LookAndFeel& lookAndFeel);
+
+    /// How much wider a drag can make one of these drawn columns before Data is down to minDataWidth.
+    int dragSlack (int listWidth) const;
 
     // x offsets from the left edge of a row: each column's divider, and where the next column starts
     int timeDividerX () const { return time; }
@@ -63,6 +81,9 @@ struct Columns
     int eventDividerX () const { return eventX () + event; }
     int valuesOriginX () const { return eventDividerX () + dividerWidth; }
 };
+
+/// The width of the list in an area this wide: what its vertical scroll bar leaves, whether or not it shows.
+int listWidth (int areaWidth, juce::LookAndFeel& lookAndFeel);
 
 /// The padding around a value whose text is this high.
 int padding (float naturalTextHeight);
@@ -88,11 +109,12 @@ struct Placement
 };
 
 /**
- * @brief Places a row's values: each starts a new line after a line break, or when the row is at least
- * minWrapWidth wide and the value would overflow it.
+ * @brief Places a row's values, after the columns as fitted to the row's width: each starts a new line after a line
+ * break, or when the row is at least minWrapWidth wide and the value would overflow it.
  *
  * @param valueWidths each value's natural width or line break, in order.
  * @param width the row's width.
+ * @param columns saved or fitted widths.
  * @return one Placement per value, line breaks included.
  */
 std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding);
