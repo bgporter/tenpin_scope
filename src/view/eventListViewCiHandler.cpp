@@ -500,6 +500,7 @@ Handler::Result EventListViewCiHandler::onCiDiscoveryReply (const scope::CiDisco
 Handler::Result EventListViewCiHandler::onCiMessage (const scope::CiMessage& m)
 {
     // a type with no rendering of its own: what every CI message has, then the rest as data
+    row->markFallback ();
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     if (m.payload.size () > scope::ciHeaderSize)

@@ -178,6 +178,7 @@ Row RecordRenderer::fallback (uint64_t sequence, const RenderSettings& settings)
 {
     Row row;
     RowBuilder builder { row };
+    builder.markFallback ();
 
     if (capture.log.kind (sequence) == scope::RecordKind::packet)
     {

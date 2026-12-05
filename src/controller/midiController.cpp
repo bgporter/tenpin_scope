@@ -24,10 +24,10 @@
 
 #include "midiController.h"
 
-#include "endpointController.h"
-#if JUCE_DEBUG
-#include "syntheticEndpointController.h"
-#endif
+#include "deviceSource.h"
+#include "endpoint.h"
+#include "scriptSource.h"
+#include "syntheticScript.h"
 #include "utility/logger.h"
 
 MidiController::MidiController (juce::StringRef sessionName, AppContext& appContext)
@@ -58,7 +58,7 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
     {
         if (auto endpoint = endpoints->getEndpoint (endpointId))
         {
-            addEndpointController (endpointId);
+            addDeviceEndpoint (endpointId);
             ++i;
         }
     }
@@ -70,9 +70,7 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
     endpoints->addListener (*this);
     startTimer (33); // 30 times per second (30 Hz)
 #if JUCE_DEBUG
-    syntheticController = std::make_unique<SyntheticEndpointController> (
-        midiProperties, "Synthetic Input", appContext, clock, [this] { processPackets (); });
-    watchHide (syntheticController->getMidiEndpointProperties (), syntheticController->getEndpointIndex ());
+    addScriptEndpoint ();
 #endif
 
     refilter ();
@@ -96,100 +94,129 @@ MidiController::~MidiController ()
     stopTimer ();
     capture->view.setFilter ({}); // the filter refers to this object
     endpoints->removeListener (*this);
-    endpointControllers.clear ();
+    recordedEndpoints.clear ();
 }
 
 void MidiController::endpointsChanged ()
 {
     INFO_ ("Endpoints changed");
 
-    // posibilities:
-    // an endpoint was disconnected
-    const auto availableEndpoints = endpoints->getEndpoints ();
-    for (const auto& endpointController : endpointControllers)
+    const auto available = endpoints->getEndpoints ();
+    const auto isAvailable = [&] (juce::ump::EndpointId id)
+    { return std::find (available.begin (), available.end (), id) != available.end (); };
+
+    // a device we know about that the session no longer lists has been disconnected. We mark it as such but
+    // keep it: its records stay in the capture.
+    for (auto& endpoint : recordedEndpoints)
     {
-        // any endpoints IDs that we know about but are no longer present in the
-        // vector of connected endpoints has been disconnected. We set it
-        // as such but do NOT delete it.
-        if (std::find_if (availableEndpoints.begin (), availableEndpoints.end (), [&] (const auto& endpointId)
-                          { return endpointController->getEndpointId () == endpointId; }) == availableEndpoints.end ())
-            endpointController->disconnected ();
+        if (auto* device = deviceOf (*endpoint); device != nullptr && !isAvailable (device->getEndpointId ()))
+        {
+            INFO_ ("Endpoint disconnected");
+            device->disconnect ();
+            endpoint->getMidiEndpointProperties ().isInputAlive  = false;
+            endpoint->getMidiEndpointProperties ().isOutputAlive = false;
+        }
     }
-    // an endpoint was added or otherwise modified.
-    for (const auto& endpointId : availableEndpoints)
+
+    // a device was added, or one we know about was modified
+    for (const auto& endpointId : available)
     {
-        if (auto ec = std::find_if (endpointControllers.begin (), endpointControllers.end (),
-                                    [&] (const auto& endpointController)
-                                    { return endpointController->getEndpointId () == endpointId; });
-            ec != endpointControllers.end ())
-            updateEndpointController (endpointId);
+        const auto known = std::find_if (recordedEndpoints.begin (), recordedEndpoints.end (),
+                                         [&] (const auto& endpoint)
+                                         {
+                                             auto* device = deviceOf (*endpoint);
+                                             return device != nullptr && device->getEndpointId () == endpointId;
+                                         });
+        if (known != recordedEndpoints.end ())
+            connect (**known, *deviceOf (**known));
         else
-            addEndpointController (endpointId);
+            addDeviceEndpoint (endpointId);
     }
 }
 
-void MidiController::addEndpointController (juce::ump::EndpointId endpointId)
+DeviceSource* MidiController::deviceOf (Endpoint& endpoint)
 {
-    DEBUG_ ("Adding endpoint controller");
+    return dynamic_cast<DeviceSource*> (&endpoint.getSource ());
+}
+
+Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, const Endpoint::Identity& identity)
+{
     jassert (juce::MessageManager::getInstance ()->isThisTheMessageThread ());
-    auto endpoint = endpoints->getEndpoint (endpointId);
+    auto endpoint = std::make_unique<Endpoint> (std::move (source), identity, midiProperties, appContext, clock,
+                                                [this] { processPackets (); });
+    watchHide (endpoint->getMidiEndpointProperties (), endpoint->getEndpointIndex ());
+    recordedEndpoints.push_back (std::move (endpoint));
+    return *recordedEndpoints.back ();
+}
+
+void MidiController::addDeviceEndpoint (juce::ump::EndpointId endpointId)
+{
+    auto found = endpoints->getEndpoint (endpointId);
+    const juce::String name { found ? found->getName () : juce::String () };
     INFO_ ({
         {   "msg",                          "Device found" },
-        {  "name",                    endpoint->getName () },
+        {  "name",                                    name },
         { "srcId", endpointId.get (juce::ump::IOKind::src) },
         { "dstId", endpointId.get (juce::ump::IOKind::dst) }
     });
-    auto endpointController = std::make_unique<EndpointController> (endpointId, midiProperties, appContext,
-                                                                      clock, [this] { processPackets (); });
-    endpointController->connectEndpoint (&session);
-    watchHide (endpointController->getMidiEndpointProperties (), endpointController->getEndpointIndex ());
 
-    // we keep track of two things:
-    // 1. the EndpointController object (which only we here inside the MidiController
-    //    have direct access to)
-    // 2. the MidiEndpointProperties object (which we use to track the state of the
-    //    endpoint and is shared with the rest of the app, available via the RuntimeContext/MidiProperties object)
-    endpointControllers.push_back (std::move (endpointController));
+    auto source  = std::make_unique<DeviceSource> (endpointId);
+    auto& device = *source;
+    auto& endpoint = addEndpoint (std::move (source), { endpointId, name });
+    connect (endpoint, device);
 }
 
-void MidiController::updateEndpointController (juce::ump::EndpointId endpointId)
+void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
 {
-    // 1. find the endpoint controller in our list of endpoint controllers
-    auto endpointController =
-        std::find_if (endpointControllers.begin (), endpointControllers.end (),
-                      [&] (const auto& controller) { return controller->getEndpointId () == endpointId; });
-    if (endpointController == endpointControllers.end ())
-    {
-        ERROR_ ({
-            { "msg",                                                         "Endpoint controller not found" },
-            {  "id", endpointId.get (juce::ump::IOKind::src) + "-" + endpointId.get (juce::ump::IOKind::dst) }
-        });
+    const auto found = device.connect (session);
+    if (!found)
         return;
-    }
-    // 2. update the endpoint controller
-    (*endpointController)->connectEndpoint (&session);
+    const auto& connection = *found;
+    auto& properties       = endpoint.getMidiEndpointProperties ();
+    if (connection.name.isNotEmpty ())
+        endpoint.setName (connection.name);
+    properties.isInputAlive  = connection.inputAlive;
+    properties.isOutputAlive = connection.outputAlive;
+
+    INFO_ ({
+        {   "msg",                       "Connected endpoint"},
+        {  "name",                    properties.name.get ()},
+        {    "id",        properties.endpointIdString.get ()},
+        { "input",  connection.inputAlive ? "alive" : "dead"},
+        {"output", connection.outputAlive ? "alive" : "dead"}
+    });
+}
+
+void MidiController::addScriptEndpoint ()
+{
+    auto source  = std::make_unique<ScriptSource> (syntheticScript ());
+    auto& script = *source;
+    auto& endpoint = addEndpoint (std::move (source), { {}, "Synthetic Input", true });
+    auto& properties        = endpoint.getMidiEndpointProperties ();
+    properties.isInputAlive = true;
+    properties.playRequested.onPropertyChange (
+        [&properties, &script] (const juce::Identifier&)
+        {
+            if (properties.playRequested.get ())
+            {
+                script.play ();
+                properties.playRequested = false;
+            }
+        });
 }
 
 void MidiController::processPackets ()
 {
-    for (auto& endpointController : endpointControllers)
-        endpointController->processPackets ();
-#if JUCE_DEBUG
-    if (syntheticController)
-        syntheticController->processPackets ();
-#endif
+    for (auto& endpoint : recordedEndpoints)
+        endpoint->processPackets ();
 }
 
 template <typename Fn> bool MidiController::withEndpoint (int endpointIndex, Fn&& fn)
 {
     jassert (juce::MessageManager::getInstance ()->isThisTheMessageThread ());
-    for (auto& endpointController : endpointControllers)
-        if (endpointController->getEndpointIndex () == endpointIndex)
-            return fn (*endpointController);
-#if JUCE_DEBUG
-    if (syntheticController && syntheticController->getEndpointIndex () == endpointIndex)
-        return fn (*syntheticController);
-#endif
+    for (auto& endpoint : recordedEndpoints)
+        if (endpoint->getEndpointIndex () == endpointIndex)
+            return fn (*endpoint);
     WARN_ ({
         {     "msg", "Send to an unknown endpoint"},
         {"endpoint",                 endpointIndex}
@@ -217,12 +244,8 @@ void MidiController::timerCallback ()
     processPackets ();
 
     // once per tick: counts into the endpoint properties, new rows to the filtered view
-    for (auto& endpointController : endpointControllers)
-        endpointController->updateCounts ();
-#if JUCE_DEBUG
-    if (syntheticController)
-        syntheticController->updateCounts ();
-#endif
+    for (auto& endpoint : recordedEndpoints)
+        endpoint->updateCounts ();
     if (refilterPending)
         refilter ();
     capture->view.update ();

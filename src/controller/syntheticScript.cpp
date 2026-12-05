@@ -22,7 +22,7 @@
  SOFTWARE.
  */
 
-#include "syntheticEndpointController.h"
+#include "syntheticScript.h"
 
 #include "midi/ci/discovery.h"
 #include "midi/ci/management.h"
@@ -40,77 +40,64 @@
 #include "midi/ump/systemCommon.h"
 #include "midi/ump/utility.h"
 
-
-SyntheticEndpointController::SyntheticEndpointController (const MidiProperties& mp,
-                                                           const juce::String& name,
-                                                           AppContext& ac, CaptureClock& theClock,
-                                                           std::function<void ()> flushReceived)
-: midiProperties { mp }
-, midiEndpointProperties { juce::ump::EndpointId {} }
-, runtimeContext { ac }
-, capture { ac.capture }
-, endpointIndex { ac.capture->addEndpoint (name.toStdString ()) }
-, clock { theClock }
-, sendPath { capture->ingest, theClock, endpointIndex,
-             { [] (std::span<const scope::Packet>) { return true; }, // no output: sends are dropped
-               [this] { return midiProperties.pause.get () || midiEndpointProperties.pause.get (); },
-               std::move (flushReceived), nullptr } }
+namespace
 {
-    midiEndpointProperties.name         = name;
-    midiEndpointProperties.isInputAlive = true;
-    midiEndpointProperties.isSynthetic  = true;
-    midiProperties.endpoints.append (&midiEndpointProperties);
-    midiEndpointProperties.endpointIndex = endpointIndex;
-
-    midiEndpointProperties.playRequested.onPropertyChange (
-        [this] (const juce::Identifier&)
-        {
-            if (midiEndpointProperties.playRequested.get ())
-                startPlayback ();
-        });
-
-    buildDefaultEventList ();
-}
-
-void SyntheticEndpointController::startPlayback ()
+/// Builds the script one family at a time.
+class ScriptBuilder
 {
-    if (eventList.eventList.empty ())
-        return;
-    nextEventIndex = 0;
-    nextFireTimeMs = juce::Time::currentTimeMillis () + eventList.eventList[0].deltaTimeMs;
-    playing        = true;
-    midiEndpointProperties.playRequested = false;
-}
+public:
+    std::vector<ScriptEvent> events;
 
-void SyntheticEndpointController::processPackets ()
-{
-    if (!playing || processing)
-        return;
-    const juce::ScopedValueSetter<bool> guard { processing, true };
+    void build ();
 
-    const auto nowMs = juce::Time::currentTimeMillis ();
-    while (playing && nowMs >= nextFireTimeMs)
+private:
+    void addUtilityEvents ();
+    void addSystemCommonEvents ();
+    void addSysex7Events ();
+    void addSysex8Events ();
+    void addFlexDataTextEvents ();
+    void addMidi1Events ();
+    void addFlexDataEvents ();
+    void addMidi2Events ();
+    void addStreamEvents ();
+    void addCiMessage (const std::vector<uint8_t>& bytes);
+    void addCiPeCapabilitiesEvents ();
+    void addCiPeGetPropertyDataEvents ();
+    void addCiPeSetPropertyDataEvents ();
+    void addCiPeSubscriptionEvents ();
+    void addCiPeNotifyEvent ();
+    void addCiPeChunkedEvents ();
+    void addCiProcessInquiryEvents ();
+    void addCiProfileEvents ();
+    void addCiProfileSetEvents ();
+    void addCiProfileDetailsEvents ();
+    void addCiProfileEnabledDisabledEvents ();
+    void addCiProfileReportEvents ();
+    void addCiProfileSpecificDataEvent ();
+    void addCiDiscoveryEvents ();
+    void addCiEndpointEvents ();
+    void addCiInvalidateMuidEvent ();
+    void addCiNakEvent ();
+    void addCiAckEvent ();
+    void addMixedDataSetEvents ();
+
+    void addEvent (uint32_t deltaTimeMs, const scope::Packet& packet) { events.push_back ({ deltaTimeMs, packet }); }
+    template <typename PacketRange> void addPackets (const PacketRange& packets)
     {
-        const double elapsed = clock.elapsed (juce::Time::getMillisecondCounterHiRes () * 0.001);
-
-        auto& entry = eventList.eventList[nextEventIndex];
-        auto packet          = entry.packet;
-        packet.timestamp     = elapsed;
-        packet.endpointIndex = endpointIndex;
-        if (!midiProperties.pause.get () && !midiEndpointProperties.pause.get ())
-            capture->ingest.receive (packet);
-
-        ++nextEventIndex;
-        if (nextEventIndex >= eventList.eventList.size ())
-        {
-            playing = false;
-            break;
-        }
-        nextFireTimeMs += eventList.eventList[nextEventIndex].deltaTimeMs;
+        for (const auto& p : packets)
+            addEvent (100, p);
     }
+};
+} // namespace
+
+std::vector<ScriptEvent> syntheticScript ()
+{
+    ScriptBuilder builder;
+    builder.build ();
+    return std::move (builder.events);
 }
 
-void SyntheticEndpointController::buildDefaultEventList ()
+void ScriptBuilder::build ()
 {
     addUtilityEvents ();
     addSystemCommonEvents ();
@@ -142,41 +129,41 @@ void SyntheticEndpointController::buildDefaultEventList ()
     addCiAckEvent ();
 }
 
-void SyntheticEndpointController::addUtilityEvents ()
+void ScriptBuilder::addUtilityEvents ()
 {
-    eventList.addEvent (100, scope::NoOp ());
-    eventList.addEvent (100, scope::JrClock (480));
-    eventList.addEvent (100, scope::JrTimestamp (960));
-    eventList.addEvent (100, scope::DeltaTicksPerQuarter (480));
-    eventList.addEvent (100, scope::DeltaTicksSinceLast (240));
+    addEvent (100, scope::NoOp ());
+    addEvent (100, scope::JrClock (480));
+    addEvent (100, scope::JrTimestamp (960));
+    addEvent (100, scope::DeltaTicksPerQuarter (480));
+    addEvent (100, scope::DeltaTicksSinceLast (240));
 }
 
-void SyntheticEndpointController::addSystemCommonEvents ()
+void ScriptBuilder::addSystemCommonEvents ()
 {
-    eventList.addEvent (100, scope::MidiTimeCode       (1, MtcMessageType::secondsCountMsb, 9));
-    eventList.addEvent (100, scope::SongPositionPointer (1, MidiWord { 1024 }));
-    eventList.addEvent (100, scope::SongSelect          (1, MidiByte { 3 }));
-    eventList.addEvent (100, scope::TuneRequest         (1));
-    eventList.addEvent (100, scope::TimingClock         (1));
-    eventList.addEvent (100, scope::Start               (1));
-    eventList.addEvent (100, scope::Continue            (1));
-    eventList.addEvent (100, scope::Stop                (1));
-    eventList.addEvent (100, scope::ActiveSensing       (1));
-    eventList.addEvent (100, scope::SystemReset         (1));
+    addEvent (100, scope::MidiTimeCode       (1, MtcMessageType::secondsCountMsb, 9));
+    addEvent (100, scope::SongPositionPointer (1, MidiWord { 1024 }));
+    addEvent (100, scope::SongSelect          (1, MidiByte { 3 }));
+    addEvent (100, scope::TuneRequest         (1));
+    addEvent (100, scope::TimingClock         (1));
+    addEvent (100, scope::Start               (1));
+    addEvent (100, scope::Continue            (1));
+    addEvent (100, scope::Stop                (1));
+    addEvent (100, scope::ActiveSensing       (1));
+    addEvent (100, scope::SystemReset         (1));
 }
 
-void SyntheticEndpointController::addSysex7Events ()
+void ScriptBuilder::addSysex7Events ()
 {
     // Complete messages: varying byte counts
-    eventList.addEvent (100, scope::Sysex7 (1, SysexStatus::complete, 0));
-    eventList.addEvent (100, scope::Sysex7 (1, SysexStatus::complete, 1, 0x41));
-    eventList.addEvent (100, scope::Sysex7 (1, SysexStatus::complete, 3, 0x7E, 0x7F, 0x06));
-    eventList.addEvent (100, scope::Sysex7 (1, SysexStatus::complete, 6, 0x7E, 0x7F, 0x09, 0x01, 0x00, 0x00));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::complete, 0));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::complete, 1, 0x41));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::complete, 3, 0x7E, 0x7F, 0x06));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::complete, 6, 0x7E, 0x7F, 0x09, 0x01, 0x00, 0x00));
 
     // Multi-packet: 16-byte payload split across start / continue / end
-    eventList.addEvent (100, scope::Sysex7 (1, SysexStatus::start,     6, 0x41, 0x10, 0x42, 0x12, 0x40, 0x00));
-    eventList.addEvent (100, scope::Sysex7 (1, SysexStatus::continue_, 6, 0x00, 0x7F, 0x00, 0x00, 0x41, 0x00));
-    eventList.addEvent (100, scope::Sysex7 (1, SysexStatus::end,       4, 0x01, 0x02, 0x03, 0x00));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::start,     6, 0x41, 0x10, 0x42, 0x12, 0x40, 0x00));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::continue_, 6, 0x00, 0x7F, 0x00, 0x00, 0x41, 0x00));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::end,       4, 0x01, 0x02, 0x03, 0x00));
 
     // Factory: 20-byte payload auto-sliced into start / continue / continue / end
     const uint8_t payload[] = {
@@ -188,26 +175,26 @@ void SyntheticEndpointController::addSysex7Events ()
     addPackets (scope::makeSysex7Packets (1, std::span (payload)));
 }
 
-void SyntheticEndpointController::addSysex8Events ()
+void ScriptBuilder::addSysex8Events ()
 {
     // Complete messages: empty (stream ID only), small, and full 13-byte
-    eventList.addEvent (100, scope::Sysex8 (1, SysexStatus::complete, 0x01, std::span<const uint8_t> {}));
+    addEvent (100, scope::Sysex8 (1, SysexStatus::complete, 0x01, std::span<const uint8_t> {}));
     const uint8_t threeBytes[] = { 0x41, 0x10, 0x42 };
-    eventList.addEvent (100, scope::Sysex8 (1, SysexStatus::complete, 0x01, std::span (threeBytes)));
+    addEvent (100, scope::Sysex8 (1, SysexStatus::complete, 0x01, std::span (threeBytes)));
     const uint8_t fullPacket[] = { 0xFF, 0x80, 0xC0, 0xA0, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09 };
-    eventList.addEvent (100, scope::Sysex8 (1, SysexStatus::complete, 0x01, std::span (fullPacket)));
+    addEvent (100, scope::Sysex8 (1, SysexStatus::complete, 0x01, std::span (fullPacket)));
 
     // Hand-built multi-packet sequence (stream ID 0x02)
     const uint8_t startBytes[]    = { 0x41, 0x10, 0x42, 0x12, 0x40, 0x00, 0x7F, 0x00, 0x41, 0xFE, 0xDC, 0xBA, 0x98 };
     const uint8_t continueBytes[] = { 0x76, 0x54, 0x32, 0x10, 0xFF, 0xEE, 0xDD, 0xCC, 0xBB, 0xAA, 0x99, 0x88, 0x77 };
     const uint8_t endBytes[]      = { 0x01, 0x02, 0x03 };
-    eventList.addEvent (100, scope::Sysex8 (1, SysexStatus::start,     0x02, std::span (startBytes)));
-    eventList.addEvent (100, scope::Sysex8 (1, SysexStatus::continue_, 0x02, std::span (continueBytes)));
-    eventList.addEvent (100, scope::Sysex8 (1, SysexStatus::end,       0x02, std::span (endBytes)));
+    addEvent (100, scope::Sysex8 (1, SysexStatus::start,     0x02, std::span (startBytes)));
+    addEvent (100, scope::Sysex8 (1, SysexStatus::continue_, 0x02, std::span (continueBytes)));
+    addEvent (100, scope::Sysex8 (1, SysexStatus::end,       0x02, std::span (endBytes)));
 
     // Special early-termination end packets
-    eventList.addEvent (100, scope::Sysex8 (1, 0x03, scope::Sysex8EndType::valid));
-    eventList.addEvent (100, scope::Sysex8 (1, 0x03, scope::Sysex8EndType::unknown));
+    addEvent (100, scope::Sysex8 (1, 0x03, scope::Sysex8EndType::valid));
+    addEvent (100, scope::Sysex8 (1, 0x03, scope::Sysex8EndType::unknown));
 
     // Factory: 30-byte payload auto-sliced into start / continue / end (stream ID 0x04)
     const uint8_t payload[] = {
@@ -218,7 +205,7 @@ void SyntheticEndpointController::addSysex8Events ()
     addPackets (scope::makeSysex8Packets (1, 0x04, std::span (payload)));
 }
 
-void SyntheticEndpointController::addFlexDataTextEvents ()
+void ScriptBuilder::addFlexDataTextEvents ()
 {
     auto addText = [this] (FlexDataStatusBank bank, int status, std::string_view text)
     { addPackets (scope::makeFlexDataTextPackets (1, bank, status, text)); };
@@ -237,67 +224,67 @@ void SyntheticEndpointController::addFlexDataTextEvents ()
     addText (FlexDataStatusBank::performanceText, static_cast<int> (PerformanceTextStatus::lyrics), "Twinkle");
 }
 
-void SyntheticEndpointController::addMidi1Events ()
+void ScriptBuilder::addMidi1Events ()
 {
-    eventList.addEvent (500, scope::Midi1NoteOn          (1, 1, 60, 100));
-    eventList.addEvent (250, scope::Midi1NoteOff         (1, 1, 60, 0));
-    eventList.addEvent (100, scope::Midi1ControlChange   (1, 1, 7, 100));
-    eventList.addEvent (100, scope::Midi1PitchBend       (1, 1, MidiWord { 12288 }));
-    eventList.addEvent (100, scope::Midi1PitchBend       (1, 1, MidiWord { 8192 }));
-    eventList.addEvent (150, scope::Midi1PolyPressure    (1, 1, 60, 64));
-    eventList.addEvent (150, scope::Midi1ChannelPressure (1, 1, 80));
-    eventList.addEvent (150, scope::Midi1ProgramChange   (1, 1, 42));
+    addEvent (500, scope::Midi1NoteOn          (1, 1, 60, 100));
+    addEvent (250, scope::Midi1NoteOff         (1, 1, 60, 0));
+    addEvent (100, scope::Midi1ControlChange   (1, 1, 7, 100));
+    addEvent (100, scope::Midi1PitchBend       (1, 1, MidiWord { 12288 }));
+    addEvent (100, scope::Midi1PitchBend       (1, 1, MidiWord { 8192 }));
+    addEvent (150, scope::Midi1PolyPressure    (1, 1, 60, 64));
+    addEvent (150, scope::Midi1ChannelPressure (1, 1, 80));
+    addEvent (150, scope::Midi1ProgramChange   (1, 1, 42));
 }
 
-void SyntheticEndpointController::addFlexDataEvents ()
+void ScriptBuilder::addFlexDataEvents ()
 {
-    eventList.addEvent (100, scope::SetTempo (1, 120.0));
-    eventList.addEvent (100, scope::SetTempo (1, 93.5));
-    eventList.addEvent (100, scope::SetTimeSignature (1, 4, 2, 8));    // 4/4, 8 x 1/32nd notes
-    eventList.addEvent (100, scope::SetTimeSignature (1, 6, 3, 8));    // 6/8, 8 x 1/32nd notes
-    eventList.addEvent (100, scope::SetMetronome (1, 24, 4, 0, 0, 2, 0));  // 4/4: 24 clocks/click, 4-beat accent, 2 subdivisions
-    eventList.addEvent (100, scope::SetMetronome (1, 12, 3, 2, 0, 3, 0));  // 5/4 (3+2), 12 clocks/click, 3 subdivisions
-    eventList.addEvent (100, scope::SetKeySignature (1,  0, TonicNote::c));  // C major
-    eventList.addEvent (100, scope::SetKeySignature (1,  1, TonicNote::g));  // G major (1 sharp)
-    eventList.addEvent (100, scope::SetKeySignature (1, -1, TonicNote::f));  // F major (1 flat)
-    eventList.addEvent (100, scope::SetKeySignature (1, -8, TonicNote::unknown));  // unknown key
+    addEvent (100, scope::SetTempo (1, 120.0));
+    addEvent (100, scope::SetTempo (1, 93.5));
+    addEvent (100, scope::SetTimeSignature (1, 4, 2, 8));    // 4/4, 8 x 1/32nd notes
+    addEvent (100, scope::SetTimeSignature (1, 6, 3, 8));    // 6/8, 8 x 1/32nd notes
+    addEvent (100, scope::SetMetronome (1, 24, 4, 0, 0, 2, 0));  // 4/4: 24 clocks/click, 4-beat accent, 2 subdivisions
+    addEvent (100, scope::SetMetronome (1, 12, 3, 2, 0, 3, 0));  // 5/4 (3+2), 12 clocks/click, 3 subdivisions
+    addEvent (100, scope::SetKeySignature (1,  0, TonicNote::c));  // C major
+    addEvent (100, scope::SetKeySignature (1,  1, TonicNote::g));  // G major (1 sharp)
+    addEvent (100, scope::SetKeySignature (1, -1, TonicNote::f));  // F major (1 flat)
+    addEvent (100, scope::SetKeySignature (1, -8, TonicNote::unknown));  // unknown key
 
     // No chord (clear)
-    eventList.addEvent (100, scope::SetChord (1, 0, TonicNote::unknown, ChordType::noChord));
+    addEvent (100, scope::SetChord (1, 0, TonicNote::unknown, ChordType::noChord));
     // Bb Minor (spec example)
-    eventList.addEvent (100, scope::SetChord (1, -1, TonicNote::b, ChordType::minor));
+    addEvent (100, scope::SetChord (1, -1, TonicNote::b, ChordType::minor));
     // D Major / F# bass (spec example)
     {
         scope::SetChord e (1, 0, TonicNote::d, ChordType::major);
         e.bassSharpsFlats (1);
         e.bassNote (TonicNote::f);
-        eventList.addEvent (100, e);
+        addEvent (100, e);
     }
     // C Major 7th with raised 11th (spec example CMaj7#11)
     {
         scope::SetChord e (1, 0, TonicNote::c, ChordType::major7th);
         e.alter1Type (AlterationType::raise);
         e.alter1Degree (11);
-        eventList.addEvent (100, e);
+        addEvent (100, e);
     }
 }
 
-void SyntheticEndpointController::addMidi2Events ()
+void ScriptBuilder::addMidi2Events ()
 {
-    eventList.addEvent (1000, scope::Midi2NoteOn  (1, 1, 62, MidiUnipolarFloat (0.8f)));
-    eventList.addEvent (250,  scope::Midi2NoteOff (1, 1, 62, MidiUnipolarFloat (0.25f)));
+    addEvent (1000, scope::Midi2NoteOn  (1, 1, 62, MidiUnipolarFloat (0.8f)));
+    addEvent (250,  scope::Midi2NoteOff (1, 1, 62, MidiUnipolarFloat (0.25f)));
 }
 
-void SyntheticEndpointController::addStreamEvents ()
+void ScriptBuilder::addStreamEvents ()
 {
     // Endpoint Discovery — request all notification types
-    eventList.addEvent (100, scope::EndpointDiscovery (1, 1, true, true, true, true, true));
+    addEvent (100, scope::EndpointDiscovery (1, 1, true, true, true, true, true));
 
     // Endpoint Info — 2 static function blocks, supports both MIDI 1.0 and 2.0
-    eventList.addEvent (100, scope::EndpointInfoNotification (1, 1, true, 2, true, true, false, false));
+    addEvent (100, scope::EndpointInfoNotification (1, 1, true, 2, true, true, false, false));
 
     // Device Identity — Yamaha (0x43), family 5, model 3, revision 1.0.0.0
-    eventList.addEvent (100, scope::DeviceIdentityNotification (0x43, 0, 0,
+    addEvent (100, scope::DeviceIdentityNotification (0x43, 0, 0,
                                                                MidiWord (5), MidiWord (3),
                                                                1, 0, 0, 0));
 
@@ -306,27 +293,27 @@ void SyntheticEndpointController::addStreamEvents ()
     addPackets (scope::makeStreamTextPackets (StreamStatus::productInstanceId, 0, "SN20250401"));
 
     // Stream configuration — request MIDI 2.0, no JR timestamps; device confirms
-    eventList.addEvent (100, scope::StreamConfigurationRequest      (2, false, false));
-    eventList.addEvent (100, scope::StreamConfigurationNotification (2, false, false));
+    addEvent (100, scope::StreamConfigurationRequest      (2, false, false));
+    addEvent (100, scope::StreamConfigurationNotification (2, false, false));
 
     // Function Block Discovery — all blocks, request info and name for each
-    eventList.addEvent (100, scope::FunctionBlockDiscovery (0xFF, true, true));
+    addEvent (100, scope::FunctionBlockDiscovery (0xFF, true, true));
 
     // Function Block 0: Keys — bidirectional, MIDI 2.0, group 0, 16 SysEx8 streams
     //   uiHint=3 (sender+receiver), midi1=0 (no restriction), direction=3 (bidirectional)
-    eventList.addEvent (100, scope::FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 16, 16));
+    addEvent (100, scope::FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 16, 16));
 
     // Function Block 1: Pads — input only, MIDI 2.0, group 1, 8 SysEx8 streams
     //   uiHint=2 (sender), midi1=0, direction=1 (input to MIDI device)
-    eventList.addEvent (100, scope::FunctionBlockInfoNotification (true, 1, 2, 0, 1, 1, 1, 16, 8));
+    addEvent (100, scope::FunctionBlockInfoNotification (true, 1, 2, 0, 1, 1, 1, 16, 8));
 
     // Function block names
     addPackets (scope::makeStreamTextPackets (StreamStatus::functionBlockNameNotification, 0, "Keys"));
     addPackets (scope::makeStreamTextPackets (StreamStatus::functionBlockNameNotification, 1, "Pads"));
 
     // Clip markers
-    eventList.addEvent (100, scope::StartOfClip ());
-    eventList.addEvent (100, scope::EndOfClip   ());
+    addEvent (100, scope::StartOfClip ());
+    addEvent (100, scope::EndOfClip   ());
 }
 
 namespace
@@ -338,12 +325,12 @@ constexpr int ciFormat      = scope::ciMessageFormatLatest;
 const scope::ProfileId pianoProfile { 0x7E, 0x00, 0x21, 0x01, 0x01 }; // Standard Piano profile
 } // namespace
 
-void SyntheticEndpointController::addCiMessage (const std::vector<uint8_t>& bytes)
+void ScriptBuilder::addCiMessage (const std::vector<uint8_t>& bytes)
 {
     addPackets (scope::makeSysex7Packets (ciGroup, bytes));
 }
 
-void SyntheticEndpointController::addCiPeCapabilitiesEvents ()
+void ScriptBuilder::addCiPeCapabilitiesEvents ()
 {
     // Initiator asks responder about PE capabilities (v2: major=1, minor=0)
     addCiMessage (scope::CiPeCapabilitiesInquiry::make (ciFormat, initiatorMuid, responderMuid, 3, 1, 0));
@@ -351,7 +338,7 @@ void SyntheticEndpointController::addCiPeCapabilitiesEvents ()
     addCiMessage (scope::CiPeCapabilitiesReply::make (ciFormat, responderMuid, initiatorMuid, 2, 1, 0));
 }
 
-void SyntheticEndpointController::addCiPeGetPropertyDataEvents ()
+void ScriptBuilder::addCiPeGetPropertyDataEvents ()
 {
     // Inquiry: request the value of the "X-DeviceName" resource
     addCiMessage (scope::CiPeGetPropertyDataInquiry::make (ciFormat, initiatorMuid, responderMuid, 1,
@@ -361,7 +348,7 @@ void SyntheticEndpointController::addCiPeGetPropertyDataEvents ()
                                                          R"({"status":200})", 1, 1, R"("Synth Piano")"));
 }
 
-void SyntheticEndpointController::addCiPeSetPropertyDataEvents ()
+void ScriptBuilder::addCiPeSetPropertyDataEvents ()
 {
     // Inquiry: write a new value to "X-DeviceName"
     addCiMessage (scope::CiPeSetPropertyDataInquiry::make (ciFormat, initiatorMuid, responderMuid, 2,
@@ -372,7 +359,7 @@ void SyntheticEndpointController::addCiPeSetPropertyDataEvents ()
         scope::CiPeSetPropertyDataReply::make (ciFormat, responderMuid, initiatorMuid, 2, R"({"status":200})"));
 }
 
-void SyntheticEndpointController::addCiPeSubscriptionEvents ()
+void ScriptBuilder::addCiPeSubscriptionEvents ()
 {
     // Inquiry: subscribe to "X-State" property updates
     addCiMessage (scope::CiPeSubscriptionInquiry::make (ciFormat, initiatorMuid, responderMuid, 3,
@@ -383,14 +370,14 @@ void SyntheticEndpointController::addCiPeSubscriptionEvents ()
                                                       R"({"active":true})"));
 }
 
-void SyntheticEndpointController::addCiPeNotifyEvent ()
+void ScriptBuilder::addCiPeNotifyEvent ()
 {
     // Notify (0x3F) is deprecated; emitted here only to exercise legacy-device parsing.
     // 144 = 0x90, an example error code
     addCiMessage (scope::CiPeNotify::make (ciFormat, responderMuid, initiatorMuid, 1, R"({"status":144})", 1, 1, {}));
 }
 
-void SyntheticEndpointController::addCiPeChunkedEvents ()
+void ScriptBuilder::addCiPeChunkedEvents ()
 {
     using namespace scope;
     const auto getReply = [] (int requestId)
@@ -458,7 +445,7 @@ void SyntheticEndpointController::addCiPeChunkedEvents ()
                                CiNakStatus::responderTerminates, 0x01, { 15, 0, 0, 0, 0 }, "Initiator stopped"));
 }
 
-void SyntheticEndpointController::addCiProcessInquiryEvents ()
+void ScriptBuilder::addCiProcessInquiryEvents ()
 {
     using namespace scope;
     // Initiator asks which Process Inquiry features the responder supports; it supports MIDI Message Report
@@ -477,14 +464,14 @@ void SyntheticEndpointController::addCiProcessInquiryEvents ()
     addCiMessage (CiPiMessageReportReply::make (ciFormat, responderMuid, initiatorMuid, channel1, reported));
 
     // The report itself: ordinary channel voice messages carrying the current values
-    eventList.addEvent (100, Midi2ControlChange (ciGroup, 1, 7, MidiUnipolarFloat (0.6f)));
-    eventList.addEvent (100, Midi2ControlChange (ciGroup, 1, 74, MidiUnipolarFloat (0.25f)));
-    eventList.addEvent (100, Midi2ProgramChange (ciGroup, 1, 0, 5));
+    addEvent (100, Midi2ControlChange (ciGroup, 1, 7, MidiUnipolarFloat (0.6f)));
+    addEvent (100, Midi2ControlChange (ciGroup, 1, 74, MidiUnipolarFloat (0.25f)));
+    addEvent (100, Midi2ProgramChange (ciGroup, 1, 0, 5));
 
     addCiMessage (CiPiMessageReportEnd::make (ciFormat, responderMuid, initiatorMuid, channel1));
 }
 
-void SyntheticEndpointController::addCiProfileEvents ()
+void ScriptBuilder::addCiProfileEvents ()
 {
     // Inquiry: initiator asks responder which profiles it supports
     addCiMessage (scope::CiProfileInquiry::make (ciFormat, initiatorMuid, responderMuid));
@@ -500,14 +487,14 @@ void SyntheticEndpointController::addCiProfileEvents ()
     addCiMessage (scope::CiProfileInquiryReply::make (ciFormat, responderMuid, initiatorMuid, enabled, disabled));
 }
 
-void SyntheticEndpointController::addCiProfileSetEvents ()
+void ScriptBuilder::addCiProfileSetEvents ()
 {
     // Initiator enables the Piano profile on 2 channels, then disables it
     addCiMessage (scope::CiProfileSetOn::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 2));
     addCiMessage (scope::CiProfileSetOff::make (ciFormat, initiatorMuid, responderMuid, pianoProfile));
 }
 
-void SyntheticEndpointController::addCiProfileDetailsEvents ()
+void ScriptBuilder::addCiProfileDetailsEvents ()
 {
     // Inquiry: initiator asks for registered target data (0x01)
     addCiMessage (scope::CiProfileDetailsInquiry::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 0x01));
@@ -516,27 +503,27 @@ void SyntheticEndpointController::addCiProfileDetailsEvents ()
     addCiMessage (scope::CiProfileDetailsInquiryReply::make (responderMuid, initiatorMuid, pianoProfile, 0x01, data));
 }
 
-void SyntheticEndpointController::addCiProfileEnabledDisabledEvents ()
+void ScriptBuilder::addCiProfileEnabledDisabledEvents ()
 {
     // Responder reports the Piano profile enabled on 2 channels, then disabled on them
     addCiMessage (scope::CiProfileEnabled::make (ciFormat, responderMuid, pianoProfile, 2));
     addCiMessage (scope::CiProfileDisabled::make (ciFormat, responderMuid, pianoProfile, 2));
 }
 
-void SyntheticEndpointController::addCiProfileReportEvents ()
+void ScriptBuilder::addCiProfileReportEvents ()
 {
     // Responder announces a newly available standard profile, and one it no longer supports.
     addCiMessage (scope::CiProfileAdded::make (ciFormat, responderMuid, { 0x7E, 0x00, 0x2B, 0x01, 0x01 }));
     addCiMessage (scope::CiProfileRemoved::make (ciFormat, responderMuid, pianoProfile));
 }
 
-void SyntheticEndpointController::addCiProfileSpecificDataEvent ()
+void ScriptBuilder::addCiProfileSpecificDataEvent ()
 {
     const std::vector<uint8_t> data { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06 };
     addCiMessage (scope::CiProfileSpecificData::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, data));
 }
 
-void SyntheticEndpointController::addCiDiscoveryEvents ()
+void ScriptBuilder::addCiDiscoveryEvents ()
 {
     const int categories = scope::CiCategory::profileConfiguration | scope::CiCategory::propertyExchange;
 
@@ -550,7 +537,7 @@ void SyntheticEndpointController::addCiDiscoveryEvents ()
         scope::CiDiscoveryReply::make (ciFormat, responderMuid, initiatorMuid, responder, categories, 512));
 }
 
-void SyntheticEndpointController::addCiEndpointEvents ()
+void ScriptBuilder::addCiEndpointEvents ()
 {
     constexpr int productInstanceId = 0x00;
     // Inquiry: initiator asks responder for its Product Instance ID
@@ -560,12 +547,12 @@ void SyntheticEndpointController::addCiEndpointEvents ()
                                                 "SN20250401-SYNTH"));
 }
 
-void SyntheticEndpointController::addCiInvalidateMuidEvent ()
+void ScriptBuilder::addCiInvalidateMuidEvent ()
 {
     addCiMessage (scope::CiInvalidateMuid::make (ciFormat, initiatorMuid, responderMuid));
 }
 
-void SyntheticEndpointController::addCiNakEvent ()
+void ScriptBuilder::addCiNakEvent ()
 {
     // NAK from responder: Discovery is not supported.
     addCiMessage (scope::CiNak::make (ciFormat, responderMuid, initiatorMuid, scope::CiType::discoveryInquiry,
@@ -573,23 +560,23 @@ void SyntheticEndpointController::addCiNakEvent ()
                                       "Discovery not supported on this device"));
 }
 
-void SyntheticEndpointController::addCiAckEvent ()
+void ScriptBuilder::addCiAckEvent ()
 {
     // ACK from responder confirming the Discovery Inquiry was received.
     addCiMessage (scope::CiAck::make (ciFormat, responderMuid, initiatorMuid, scope::CiType::discoveryInquiry,
                                       scope::CiAckStatus::ack, 0, {}, "Discovery acknowledged"));
 }
 
-void SyntheticEndpointController::addMixedDataSetEvents ()
+void ScriptBuilder::addMixedDataSetEvents ()
 {
     // Hand-constructed: header + 2 payloads (20 bytes total, MDS ID 1)
     const uint8_t p1[] = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
                             0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E };
     const uint8_t p2[] = { 0x0F, 0x10, 0x11, 0x12, 0x13 };
     // totalBytes = 14 + 5 = 19, 2 payload packets
-    eventList.addEvent (100, scope::MixedDataSetHeader  (1, 1, 19, 2, 1, 0x0041, 0x0010, 0x01, 0x01));
-    eventList.addEvent (100, scope::MixedDataSetPayload (1, 1, std::span (p1)));
-    eventList.addEvent (100, scope::MixedDataSetPayload (1, 1, std::span (p2)));
+    addEvent (100, scope::MixedDataSetHeader  (1, 1, 19, 2, 1, 0x0041, 0x0010, 0x01, 0x01));
+    addEvent (100, scope::MixedDataSetPayload (1, 1, std::span (p1)));
+    addEvent (100, scope::MixedDataSetPayload (1, 1, std::span (p2)));
 
     // Factory: 30-byte payload → 1 header + 3 payloads (last has 2 bytes), MDS ID 2
     const uint8_t payload[] = {
@@ -600,9 +587,6 @@ void SyntheticEndpointController::addMixedDataSetEvents ()
     addPackets (scope::makeMixedDataSetPackets (1, 2, 0x0041, 0x0010, 0x02, 0x03, std::span (payload)));
 }
 
-void SyntheticEndpointController::updateCounts ()
-{
-    const auto counts              = capture->ingest.counts (endpointIndex);
-    midiEndpointProperties.rxCount = static_cast<int> (counts.received);
-    midiEndpointProperties.txCount = static_cast<int> (counts.transmitted);
-}
+#if RUN_UNIT_TESTS
+#include "test/test_SyntheticScript.inl"
+#endif

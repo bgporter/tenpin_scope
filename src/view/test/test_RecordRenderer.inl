@@ -52,6 +52,18 @@ public:
                   expectEquals (row.valuesOf ("vel")[0], juce::String ("0x8000"));
                   expectEquals ((int) row.lines.size (), 2);
                   expectEquals (row.lines[1].front ().label, juce::String ("ump"));
+                  expect (!row.fallback);
+              });
+
+        test ("a record no handler recognises gets a fallback row, marked as one",
+              [&] ()
+              {
+                  Capture capture;
+                  // a reserved message type (0xC)
+                  const auto seq = capture.log.append (Packet { Packet::Words { 0xC0000000, 0, 0, 0 } });
+                  const auto row = RecordRenderer { capture }.render (seq, RenderSettings {});
+                  expect (row.fallback);
+                  expect (row.has ("d0"));
               });
 
         test ("showParsed off leaves only the raw words; showRaw off leaves only the fields",
@@ -181,6 +193,8 @@ public:
                   expectEquals (row.valuesOf ("dst MUID")[0], juce::String ("broadcast"));
                   // after the 13-byte common header: the target MUID 0x200, 7 bits a byte, LSB first
                   expectEquals (row.text ("data"), juce::String ("00 04 00 00"));
+                  // no specific display: the CI family's generic rendering is a fallback row
+                  expect (row.fallback);
               });
 
         test ("the rest of a CI payload is capped at maxDataBytes",
