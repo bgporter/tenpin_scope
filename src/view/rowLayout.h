@@ -24,6 +24,7 @@
 
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include <JuceHeader.h>
@@ -38,7 +39,7 @@ class RuntimeContext;
  */
 namespace rowLayout
 {
-/// Width of each inter-column ResizeHandle, matching DataViewHeader::kDividerWidth.
+/// Width of the divider between two columns, and of the ResizeHandle that drags it.
 inline constexpr int dividerWidth = 5;
 /// Below this width values stop wrapping; only a row's own line breaks start new lines.
 inline constexpr int minWrapWidth = 500;
@@ -54,7 +55,13 @@ struct Columns
 
     static Columns from (RuntimeContext& runtimeContext);
 
-    int valuesOriginX () const { return time + dividerWidth + endpoint + dividerWidth + event + dividerWidth; }
+    // x offsets from the left edge of a row: each column's divider, and where the next column starts
+    int timeDividerX () const { return time; }
+    int endpointX () const { return timeDividerX () + dividerWidth; }
+    int endpointDividerX () const { return endpointX () + endpoint; }
+    int eventX () const { return endpointDividerX () + dividerWidth; }
+    int eventDividerX () const { return eventX () + event; }
+    int valuesOriginX () const { return eventDividerX () + dividerWidth; }
 };
 
 /// The padding around a value whose text is this high.
@@ -62,6 +69,16 @@ int padding (float naturalTextHeight);
 
 /// The height of one line of a row whose text is this high.
 int lineHeight (float naturalTextHeight);
+
+/// One value's natural width, or lineBreak.
+using ValueWidth = std::optional<int>;
+inline constexpr ValueWidth lineBreak {};
+
+/// The ValueWidth of a value this wide: a value with no width, having neither label nor text, is a line break.
+inline ValueWidth widthOrBreak (int naturalWidth)
+{
+    return naturalWidth == 0 ? lineBreak : ValueWidth { naturalWidth };
+}
 
 /// Where one value goes: its line, and its x offset from the start of the values.
 struct Placement
@@ -74,22 +91,14 @@ struct Placement
  * @brief Places a row's values: each starts a new line after a line break, or when the row is at least
  * minWrapWidth wide and the value would overflow it.
  *
- * @param valueWidths each value's natural width, in order; 0 is a line break.
+ * @param valueWidths each value's natural width or line break, in order.
  * @param width the row's width.
  * @return one Placement per value, line breaks included.
  */
-std::vector<Placement> place (const std::vector<int>& valueWidths, int width, const Columns& columns, int padding);
+std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding);
 
 /// How many lines a row's values take, as place () lays them out.
-int lineCount (const std::vector<int>& valueWidths, int width, const Columns& columns, int padding);
-
-/// The text of one labelled value: "label: value", label and value in their own fonts and colours.
-juce::AttributedString labeledText (const juce::String& label, juce::Colour labelColour, const juce::String& value,
-                                    juce::Colour valueColour, const juce::Font& labelFont,
-                                    const juce::Font& valueFont);
-
-/// Lays out labelled text on one unbroken line.
-juce::TextLayout singleLineLayout (const juce::AttributedString& text);
+int lineCount (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding);
 } // namespace rowLayout
 
 /**

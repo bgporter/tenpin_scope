@@ -25,7 +25,7 @@
 #include "labeledValue.h"
 
 #include "lookAndFeel.h"
-#include "rowLayout.h"
+#include "labeledText.h"
 
 namespace
 {
@@ -39,8 +39,8 @@ LabeledValue::LabeledValue (AppContext& /* ctx */, juce::StringRef label, juce::
                             juce::StringRef value, juce::Colour valueColor)
 {
     auto& lnf = dynamic_cast<_10PinLookAndFeel&> (getLookAndFeel ());
-    text      = rowLayout::singleLineLayout (rowLayout::labeledText (juce::String (label), labelColor, juce::String (value),
-                                                           valueColor, lnf.getLabelFont (), lnf.getValueFont ()));
+    text      = valueText::singleLineLayout (valueText::labeledText (
+        juce::String (label), labelColor, juce::String (value), valueColor, lnf.getLabelFont (), lnf.getValueFont ()));
 }
 
 void LabeledValue::paint (juce::Graphics& g)

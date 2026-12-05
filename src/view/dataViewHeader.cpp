@@ -23,6 +23,7 @@
  */
 
 #include "dataViewHeader.h"
+#include "rowLayout.h"
 
 #include "palette.h"
 
@@ -64,18 +65,15 @@ void DataViewHeader::paint (juce::Graphics& g)
 
 void DataViewHeader::resized ()
 {
-    const int xBase     = runtimeContext.sidebarWidth;
-    const int col1Width = runtimeContext.col1Width;
-    const int col2Width = runtimeContext.col2Width;
-    const int col3Width = runtimeContext.col3Width;
-    const int half      = kDividerWidth / 2;
-    const int h1        = xBase + col1Width - half;
-    const int h2        = h1 + kDividerWidth + col2Width;
-    const int h3        = h2 + kDividerWidth + col3Width;
+    const int xBase    = runtimeContext.sidebarWidth;
+    const auto columns = rowLayout::Columns::from (runtimeContext);
+    // the labels sit half a divider left of the rows' columns, centred on the resize handles
+    const int origin  = xBase - rowLayout::dividerWidth / 2;
+    const int valuesX = origin + columns.valuesOriginX ();
 
     endpointsLabel.setBounds (0, 0, xBase, getHeight ());
-    timeLabel.setBounds (xBase, 0, h1 - xBase, getHeight ());
-    endpointLabel.setBounds (h1 + kDividerWidth, 0, col2Width, getHeight ());
-    eventLabel.setBounds (h2 + kDividerWidth, 0, col3Width, getHeight ());
-    dataLabel.setBounds (h3 + kDividerWidth, 0, getWidth () - h3 - kDividerWidth, getHeight ());
+    timeLabel.setBounds (xBase, 0, origin + columns.timeDividerX () - xBase, getHeight ());
+    endpointLabel.setBounds (origin + columns.endpointX (), 0, columns.endpoint, getHeight ());
+    eventLabel.setBounds (origin + columns.eventX (), 0, columns.event, getHeight ());
+    dataLabel.setBounds (valuesX, 0, getWidth () - valuesX, getHeight ());
 }

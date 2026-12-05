@@ -122,6 +122,17 @@ public:
                   expect (channelOf (PeMessage { 0, { CiType::peNotify, 2, 0x7F, 1, 2, 0 }, payload }) == none);
               });
 
+        test ("addressOf - a record's group and channel together",
+              [&] ()
+              {
+                  const auto note = addressOf (Midi2NoteOn (5, 12, 60, uint16_t (1)));
+                  expect (note.group == 4);
+                  expect (note.channel == 11);
+                  const auto text = addressOf (TextMessage (0x03, 0, {}));
+                  expect (text.group == none);
+                  expect (text.channel == none);
+              });
+
         test ("message channel - other messages have none",
               [&] ()
               {

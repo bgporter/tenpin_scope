@@ -29,6 +29,7 @@
 
 #include "labeledValue.h"
 #include "row.h"
+#include "rowLayout.h"
 #include "model/appContext.h"
 
 class EventView : public juce::Component
@@ -83,11 +84,11 @@ private:
     void setEndpoint (const juce::String& value);
     void setEvent (const juce::String& value);
     void addValue (const juce::String& label, const juce::String& value);
-    /// An empty LabeledValue, which the layout reads as a line break.
+    /// An empty LabeledValue, which has no width, so the layout reads it as a line break.
     void addLine () { addValue ("", ""); }
 
-    /// Each data value's natural width, in order; 0 is a line break.
-    std::vector<int> valueWidths () const;
+    /// Each data value's natural width or line break, in order.
+    std::vector<rowLayout::ValueWidth> valueWidths () const;
 
     /** @brief Compute the pixel height of one row from the timestamp label's natural height. */
     int getLineHeight () const;

@@ -24,6 +24,7 @@
 
 #include "rowLayout.h"
 
+#include "labeledText.h"
 #include "model/runtimeContext.h"
 
 namespace rowLayout
@@ -44,7 +45,7 @@ int lineHeight (float naturalTextHeight)
     return static_cast<int> (std::ceil (naturalTextHeight * (1.0f + 2.0f * paddingFraction)));
 }
 
-std::vector<Placement> place (const std::vector<int>& valueWidths, int width, const Columns& columns, int padding)
+std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding)
 {
     const bool wrap          = width >= minWrapWidth;
     const int availableWidth = width - columns.valuesOriginX ();
@@ -52,56 +53,25 @@ std::vector<Placement> place (const std::vector<int>& valueWidths, int width, co
     placements.reserve (valueWidths.size ());
     int line = 0;
     int x    = 0;
-    for (const int valueWidth : valueWidths)
+    for (const auto& valueWidth : valueWidths)
     {
-        const bool isLineBreak = valueWidth == 0;
-        const int spanned      = valueWidth + padding;
-        if (isLineBreak || (wrap && x > 0 && x + spanned > availableWidth))
+        const int spanned = valueWidth.value_or (0) + padding;
+        if (!valueWidth || (wrap && x > 0 && x + spanned > availableWidth))
         {
             ++line;
             x = 0;
         }
         placements.push_back ({ line, x });
-        if (!isLineBreak)
+        if (valueWidth)
             x += spanned;
     }
     return placements;
 }
 
-int lineCount (const std::vector<int>& valueWidths, int width, const Columns& columns, int padding)
+int lineCount (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding)
 {
     const auto placements = place (valueWidths, width, columns, padding);
     return placements.empty () ? 1 : placements.back ().line + 1;
-}
-
-namespace
-{
-/// The colon between a label and its value is always this grey, whatever the label's colour.
-const juce::Colour colonColour { 0xFF555555 };
-} // namespace
-
-juce::AttributedString labeledText (const juce::String& label, juce::Colour labelColour, const juce::String& value,
-                                    juce::Colour valueColour, const juce::Font& labelFont, const juce::Font& valueFont)
-{
-    juce::AttributedString text;
-    if (label.isNotEmpty ())
-    {
-        text.append (label, labelFont, labelColour);
-        // a label alone gets no colon
-        if (value.isNotEmpty ())
-            text.append (": ", labelFont, colonColour);
-    }
-    if (value.isNotEmpty ())
-        text.append (value, valueFont, valueColour);
-    return text;
-}
-
-juce::TextLayout singleLineLayout (const juce::AttributedString& text)
-{
-    constexpr float veryLargeWidth = 10000.0f;
-    juce::TextLayout layout;
-    layout.createLayout (text, veryLargeWidth);
-    return layout;
 }
 
 } // namespace rowLayout
@@ -116,17 +86,18 @@ int RowMeasure::height (const Row& row, int width, const rowLayout::Columns& col
 {
     using namespace rowLayout;
     // EventView's line height comes from its time value's text
-    const auto naturalHeight = singleLineLayout (labeledText ({}, {}, row.time, {}, labelFont, valueFont)).getHeight ();
+    const auto layoutOf      = [this] (const juce::String& label, const juce::String& value)
+    { return valueText::singleLineLayout (valueText::labeledText (label, {}, value, {}, labelFont, valueFont)); };
+    const auto naturalHeight = layoutOf ({}, row.time).getHeight ();
 
     // EventView shows a line break before every line but the first
-    std::vector<int> widths;
+    std::vector<ValueWidth> widths;
     for (size_t i = 0; i < row.lines.size (); ++i)
     {
         if (i > 0)
-            widths.push_back (0);
+            widths.push_back (lineBreak);
         for (const auto& field : row.lines[i])
-            widths.push_back (
-                static_cast<int> (singleLineLayout (labeledText (field.label, {}, field.value, {}, labelFont, valueFont)).getWidth ()));
+            widths.push_back (widthOrBreak (static_cast<int> (layoutOf (field.label, field.value).getWidth ())));
     }
 
     return lineCount (widths, width, columns, padding (naturalHeight)) * lineHeight (naturalHeight);

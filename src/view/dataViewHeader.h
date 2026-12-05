@@ -41,8 +41,6 @@ public:
     static constexpr int kHeaderHeight { 32 };
 
 private:
-    static constexpr int kDividerWidth { 5 };
-
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DataViewHeader)
     AppContext appContext;
     PersistentContext persistentContext;

@@ -66,8 +66,8 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     setupMaskSelector (groupSelector, "Groups", eventViewContext.groupMask);
     setupMaskSelector (channelSelector, "Channels", eventViewContext.channelMask);
 
-    for (const auto& row : toggleTable)
-        setupButton (button (row.toggle), row.label, identifierOf (row.toggle), row.defaultOn);
+    for (const auto& spec : toggleTable)
+        setupButton (button (spec.toggle), spec.label, identifierOf (spec.toggle), spec.defaultOn);
 
     // cello calls a generic handler only for properties without their own handler on the same wrapper; on this
     // one, only the group and channel masks have their own, and they don't affect which toggles are enabled.
@@ -86,8 +86,8 @@ void EventListSettingsView::setAvailableWidth (int availableWidth)
 void EventListSettingsView::syncEnabled ()
 {
     const auto settings = FilterSettings::from (eventViewContext);
-    for (const auto& row : toggleTable)
-        button (row.toggle).setEnabled (!row.parent || settings.isEffectivelyOn (*row.parent));
+    for (const auto& spec : toggleTable)
+        button (spec.toggle).setEnabled (!spec.parent || settings.isEffectivelyOn (*spec.parent));
 }
 
 void EventListSettingsView::setupMaskSelector (MaskSelector& selector, const juce::String& name,
@@ -196,7 +196,7 @@ int EventListSettingsView::layout (bool apply)
 
     // the direction toggles side by side
     {
-        const auto direction = rowsOf (ToggleSection::direction);
+        const auto direction = togglesOf (ToggleSection::direction);
         auto row             = bounds.removeFromTop (buttonH);
         bounds.removeFromTop (gap);
         const int count = static_cast<int> (direction.size ());
@@ -234,24 +234,24 @@ int EventListSettingsView::layout (bool apply)
 
     // the filters: Packets in the left (or only) column, Messages in the right column or below the packets
     const int columnsTop = bounds.getY () + sectionGap - gap;
-    const auto packets   = rowsOf (ToggleSection::packets);
-    const auto messages  = rowsOf (ToggleSection::messages);
+    const auto packets   = togglesOf (ToggleSection::packets);
+    const auto messages  = togglesOf (ToggleSection::messages);
     const int packetsW   = columnWidth (packets);
     const int pairLeft   = (panelWidth () - filterColumnsWidth ()) / 2;
     const auto filterColumn = [&] (int x, int w)
     { return juce::Rectangle<int> { x, columnsTop, w, 100000 }.reduced (margin, 0); };
 
     bounds = twoColumns ? filterColumn (pairLeft, packetsW) : column (0).withTop (columnsTop);
-    for (const auto& row : packets)
-        placeAt (*row.button, row.level);
+    for (const auto& item : packets)
+        placeAt (*item.button, item.level);
 
     const int packetsBottom = bounds.getY ();
     if (twoColumns)
         bounds = filterColumn (pairLeft + packetsW + kColumnGap, columnWidth (messages));
     else
         bounds.removeFromTop (sectionGap - gap);
-    for (const auto& row : messages)
-        placeAt (*row.button, row.level);
+    for (const auto& item : messages)
+        placeAt (*item.button, item.level);
 
     // the last row's trailing gap stands in for the bottom margin's first pixels
     return std::max (packetsBottom, bounds.getY ()) - top - gap + 2 * margin;
@@ -280,13 +280,13 @@ void EventListSettingsView::setupButton (juce::Button& button, const juce::Strin
         valId, [valId, setButtonStateFromContext] (const juce::Identifier& /*id*/) { setButtonStateFromContext (); });
 }
 
-std::vector<EventListSettingsView::FilterRow> EventListSettingsView::rowsOf (ToggleSection section)
+std::vector<EventListSettingsView::SectionToggle> EventListSettingsView::togglesOf (ToggleSection section)
 {
-    std::vector<FilterRow> rows;
-    for (const auto& row : toggleTable)
-        if (row.section == section)
-            rows.push_back ({ &button (row.toggle), depthOf (row.toggle) });
-    return rows;
+    std::vector<SectionToggle> toggles;
+    for (const auto& spec : toggleTable)
+        if (spec.section == section)
+            toggles.push_back ({ &button (spec.toggle), depthOf (spec.toggle) });
+    return toggles;
 }
 
 int EventListSettingsView::toggleWidthToFit (const juce::ToggleButton& button)
@@ -300,11 +300,11 @@ int EventListSettingsView::toggleWidthToFit (const juce::ToggleButton& button)
            + 12;
 }
 
-int EventListSettingsView::columnWidth (const std::vector<FilterRow>& rows)
+int EventListSettingsView::columnWidth (const std::vector<SectionToggle>& toggles)
 {
     int widest = 0;
-    for (const auto& row : rows)
-        widest = std::max (widest, row.level * indent + toggleWidthToFit (*row.button));
+    for (const auto& item : toggles)
+        widest = std::max (widest, item.level * indent + toggleWidthToFit (*item.button));
     return widest + 2 * margin;
 }
 

@@ -463,14 +463,14 @@ private:
     void expectToggle (const scope::Packet& packet, Toggle expected)
     {
         expect (EventFilter::toggleFor (packet) == expected,
-                rowOf (EventFilter::toggleFor (packet)).id + juce::String (" for packet ")
+                specOf (EventFilter::toggleFor (packet)).id + juce::String (" for packet ")
                     + juce::String::toHexString (static_cast<int> (packet.word (0))));
     }
 
     void expectToggle (const scope::Message& message, Toggle expected)
     {
         expect (EventFilter::toggleFor (message) == expected,
-                rowOf (EventFilter::toggleFor (message)).id + juce::String (" for message type ")
+                specOf (EventFilter::toggleFor (message)).id + juce::String (" for message type ")
                     + juce::String (static_cast<int> (message.type)));
     }
 

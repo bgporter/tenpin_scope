@@ -24,16 +24,15 @@
 
 #include "eventFilter.h"
 
-#include "midi/address.h"
 #include "midi/ci/ciMessage.h"
 #include "midi/ump/channelVoice2.h"
 #include "midi/ump/sysex8.h"
 
 namespace
 {
-bool hasBit (int mask, int bit)
+bool includes (const AddressMask& mask, int number)
 {
-    return bit >= 0 && bit < 16 && ((mask >> bit) & 1) != 0;
+    return number >= 0 && number < static_cast<int> (mask.size ()) && mask.test (static_cast<size_t> (number));
 }
 
 bool isPropertyExchange (int ciType)
@@ -67,16 +66,15 @@ bool EventFilter::accepts (const scope::CaptureLog& log, uint64_t sequence) cons
 
 bool EventFilter::filterPacket (const scope::Packet& packet) const
 {
-    return passes (toggleFor (packet), packet, scope::groupOf (packet), scope::channelOf (packet));
+    return passes (toggleFor (packet), packet, scope::addressOf (packet));
 }
 
 bool EventFilter::filterMessage (const scope::Message& message) const
 {
-    return passes (toggleFor (message), message, scope::groupOf (message), scope::channelOf (message));
+    return passes (toggleFor (message), message, scope::addressOf (message));
 }
 
-bool EventFilter::passes (Toggle toggle, const scope::RecordInfo& record, std::optional<int> group,
-                          std::optional<int> channel) const
+bool EventFilter::passes (Toggle toggle, const scope::RecordInfo& record, const scope::Address& address) const
 {
     if (!settings.isEffectivelyOn (toggle))
         return false;
@@ -88,10 +86,10 @@ bool EventFilter::passes (Toggle toggle, const scope::RecordInfo& record, std::o
         && hiddenEndpoints[static_cast<size_t> (record.endpointIndex)])
         return false;
 
-    if (group && !hasBit (settings.groupMask, *group))
+    if (address.group && !includes (settings.groupMask, *address.group))
         return false;
 
-    if (channel && !hasBit (settings.channelMask, *channel))
+    if (address.channel && !includes (settings.channelMask, *address.channel))
         return false;
 
     return true;

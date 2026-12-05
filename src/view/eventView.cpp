@@ -42,15 +42,12 @@ void EventView::paint (juce::Graphics& g)
     RuntimeContext rc { appContext };
     const float h       = static_cast<float> (getHeight ());
     const auto columns  = rowLayout::Columns::from (rc);
-    const int divider1X = columns.time;
-    const int divider2X = divider1X + rowLayout::dividerWidth + columns.endpoint;
-    const int divider3X = divider2X + rowLayout::dividerWidth + columns.event;
 
     // column divider lines
     g.setColour (palette.outline.get ());
-    g.drawVerticalLine (divider1X, 0.0f, h);
-    g.drawVerticalLine (divider2X, 0.0f, h);
-    g.drawVerticalLine (divider3X, 0.0f, h);
+    g.drawVerticalLine (columns.timeDividerX (), 0.0f, h);
+    g.drawVerticalLine (columns.endpointDividerX (), 0.0f, h);
+    g.drawVerticalLine (columns.eventDividerX (), 0.0f, h);
 
     // bottom border between events
     g.setColour (palette.outline.get ());
@@ -64,8 +61,6 @@ void EventView::resized ()
 
     RuntimeContext rc { appContext };
     const auto columns   = rowLayout::Columns::from (rc);
-    const int col2StartX = columns.time + rowLayout::dividerWidth;
-    const int col3StartX = col2StartX + columns.endpoint + rowLayout::dividerWidth;
     const int valuesX    = columns.valuesOriginX ();
     const float naturalH = timeValue->getHeight ();
     const int padding    = rowLayout::padding (naturalH);
@@ -75,25 +70,25 @@ void EventView::resized ()
     timeValue->setBounds (rowLayout::dividerWidth, padding, columns.time - rowLayout::dividerWidth, contentH);
 
     if (endpointValue)
-        endpointValue->setBounds (col2StartX, padding, columns.endpoint, contentH);
+        endpointValue->setBounds (columns.endpointX (), padding, columns.endpoint, contentH);
 
     if (eventValue)
-        eventValue->setBounds (col3StartX, padding, columns.event, contentH);
+        eventValue->setBounds (columns.eventX (), padding, columns.event, contentH);
 
     const auto widths     = valueWidths ();
     const auto placements = rowLayout::place (widths, getWidth (), columns, padding);
     for (size_t i = 0; i < dataValues.size (); ++i)
-        if (widths[i] != 0)
-            dataValues[i]->setBounds (valuesX + placements[i].x, placements[i].line * lineH + padding, widths[i],
+        if (widths[i])
+            dataValues[i]->setBounds (valuesX + placements[i].x, placements[i].line * lineH + padding, *widths[i],
                                       contentH);
 }
 
-std::vector<int> EventView::valueWidths () const
+std::vector<rowLayout::ValueWidth> EventView::valueWidths () const
 {
-    std::vector<int> widths;
+    std::vector<rowLayout::ValueWidth> widths;
     widths.reserve (dataValues.size ());
     for (const auto& value : dataValues)
-        widths.push_back (static_cast<int> (value->getWidth ()));
+        widths.push_back (rowLayout::widthOrBreak (static_cast<int> (value->getWidth ())));
     return widths;
 }
 

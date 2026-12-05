@@ -78,8 +78,8 @@ private:
     /// Width of the two filter columns together: each as wide as its widest toggle at its indent, plus the gap.
     int filterColumnsWidth ()
     {
-        return columnWidth (rowsOf (ToggleSection::packets)) + kColumnGap
-               + columnWidth (rowsOf (ToggleSection::messages));
+        return columnWidth (togglesOf (ToggleSection::packets)) + kColumnGap
+               + columnWidth (togglesOf (ToggleSection::messages));
     }
     int twoColumnPanelWidth () { return std::max (kColumnWidth, filterColumnsWidth ()); }
     /// The panel's width in the current mode.
@@ -88,15 +88,15 @@ private:
     static int toggleWidthToFit (const juce::ToggleButton& button);
 
     /// One filter toggle and how many steps it is indented under its parent.
-    struct FilterRow
+    struct SectionToggle
     {
         juce::ToggleButton* button;
         int level;
     };
     /// One section's filter toggles, top to bottom, each indented by its depth in the toggle table.
-    std::vector<FilterRow> rowsOf (ToggleSection section);
-    /// The width a column needs for these rows: the widest toggle at its indent, plus margins.
-    static int columnWidth (const std::vector<FilterRow>& rows);
+    std::vector<SectionToggle> togglesOf (ToggleSection section);
+    /// The width a column needs for these toggles: the widest one at its indent, plus margins.
+    static int columnWidth (const std::vector<SectionToggle>& toggles);
 
     /// Greys out each filter toggle whose parent is not effectively on.
     void syncEnabled ();

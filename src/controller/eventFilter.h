@@ -24,9 +24,9 @@
 
 #pragma once
 
-#include <optional>
 #include <vector>
 
+#include "midi/address.h"
 #include "midi/capture/captureLog.h"
 #include "model/filterToggles.h"
 
@@ -72,8 +72,7 @@ public:
 
 private:
     /// The tests every record passes, whatever its type: its toggle, direction, endpoint, group and channel.
-    bool passes (Toggle toggle, const scope::RecordInfo& record, std::optional<int> group,
-                 std::optional<int> channel) const;
+    bool passes (Toggle toggle, const scope::RecordInfo& record, const scope::Address& address) const;
 
     static Toggle channelVoiceToggle (const scope::Packet& packet);
 
