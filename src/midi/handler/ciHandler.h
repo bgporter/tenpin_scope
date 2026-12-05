@@ -25,7 +25,7 @@
 
 #pragma once
 
-#include "handler/handlerResult.h"
+#include "midi/handler/handlerResult.h"
 #include "midi/ci/discovery.h"
 #include "midi/ci/management.h"
 #include "midi/ci/processInquiry.h"

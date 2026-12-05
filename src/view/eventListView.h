@@ -43,8 +43,6 @@ public:
 
     void paint (juce::Graphics& g) override;
 
-    void resized () override;
-
     /**
      * @brief Removes all EventViews from the list/display, returning them to the pool
      * and clears the event positions.

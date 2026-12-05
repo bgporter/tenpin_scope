@@ -27,7 +27,7 @@
 #include <cstdint>
 
 #include "midi/packet.h"
-#include "model/midiTypes.h"
+#include "midi/midiTypes.h"
 
 namespace scope
 {

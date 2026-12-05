@@ -88,16 +88,11 @@ set (SOURCES_CONTROLLER
     src/controller/endpoint.h
     src/controller/endpoint.cpp)
 
-set (SOURCES_HANDLER
-    src/handler/handlerResult.h)
-
 set (SOURCES_MODEL
     src/model/appContext.h
     src/model/commands.h
     src/model/midiProperties.h
     src/model/midiEndpointProperties.h
-    src/model/midiTypes.h
-    src/model/midiTypes.cpp
     src/model/displayFormat.h
     src/model/persistentContext.h
     src/model/filterToggles.h
@@ -165,6 +160,9 @@ set(SOURCES_MIDI
     src/midi/capture/filteredView.cpp
     src/midi/capture/ingest.h
     src/midi/capture/ingest.cpp
+    src/midi/midiTypes.h
+    src/midi/midiTypes.cpp
+    src/midi/handler/handlerResult.h
     src/midi/handler/packetHandler.h
     src/midi/handler/packetHandler.cpp
     src/midi/handler/messageHandler.h
@@ -236,7 +234,6 @@ set(SOURCES_VIEW
 set(APP_SOURCES
     ${SOURCES_MAIN}
     ${SOURCES_CONTROLLER}
-    ${SOURCES_HANDLER}
     ${SOURCES_MODEL}
     ${SOURCES_MIDI}
     ${SOURCES_CI}

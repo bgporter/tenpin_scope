@@ -25,7 +25,7 @@
 
 #pragma once
 
-#include "handler/handlerResult.h"
+#include "midi/handler/handlerResult.h"
 #include "midi/ump/channelVoice1.h"
 #include "midi/ump/channelVoice2.h"
 #include "midi/ump/flexData.h"
