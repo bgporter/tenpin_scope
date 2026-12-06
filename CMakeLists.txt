@@ -162,6 +162,8 @@ set(SOURCES_MIDI
     src/midi/ci/peMessage.cpp
     src/midi/ci/peDisplay.h
     src/midi/ci/peDisplay.cpp
+    src/midi/ci/peSet.h
+    src/midi/ci/peSet.cpp
     src/midi/ci/ciParser.h
     src/midi/ci/ciParser.cpp
     src/midi/capture/capture.h

@@ -41,6 +41,11 @@
  * supported"). The data is the decoded property data: JSON pretty-printed, other text as it is, anything else as a
  * hex dump, cut off at scope::kPeViewMaxChars.
  *
+ * A resource the device lets us set has an Edit button: the data becomes an editable JSON text, sent as typed with
+ * Send (a full Set, or a partial one of JSON Pointer to value where the device allows it, in the encoding chosen),
+ * and Revert puts back what the device last said. The view only asks for the Set (ResourceInfo::requestSet); the
+ * CiInitiator sends it. Editing ends when the device accepts the Set, which reads the value again.
+ *
  * Shows a snapshot of a DeviceInfo, taken by update (); the owner calls it when the DeviceInfo may have changed.
  * Unlike the other tabs it fills the space it is given, with a scroll bar of its own for each side.
  */
@@ -50,8 +55,9 @@ class PropertiesView : public juce::Component,
 public:
     PropertiesView ();
 
-    /// Takes a fresh snapshot of this DeviceInfo (none: shows nothing) and updates what changed.
-    void update (std::optional<DeviceInfo> info);
+    /// Takes a fresh snapshot of this DeviceInfo (none: shows nothing) and updates what changed. \c canSend is
+    /// false while nothing may be sent to the device (recording is paused): editing cannot start, nor Send.
+    void update (std::optional<DeviceInfo> info, bool canSend = true);
 
     void resized () override;
     void paint (juce::Graphics& g) override;
@@ -90,7 +96,33 @@ private:
         juce::String capabilities;
         juce::String summary;
         juce::String text;
+        /// A resource is selected.
+        bool resource { false };
+        /// Its ResourceList entry says it can be set.
+        bool settable { false };
+        /// Why it cannot be edited, or empty if it can.
+        juce::String editNote;
+        /// Where its last Set stands, or empty.
+        juce::String setStatus;
+        /// A Set is on its way: another cannot be sent.
+        bool setBusy { false };
+        /// The device accepted the last Set.
+        bool setOk { false };
+        /// It takes partial Sets as well as full ones.
+        bool canSetPartial { false };
+        /// The encodings it takes besides ASCII.
+        juce::StringArray encodings;
         bool operator== (const Detail&) const = default;
+    };
+
+    /// The edit in progress: which resource, and what the user has chosen.
+    struct Edit
+    {
+        int block { -1 };
+        juce::String resource;
+        bool partial { false };
+        /// A Set has been sent from this edit: when the device takes it, the edit is over.
+        bool sent { false };
     };
 
     // ListBoxModel
@@ -100,6 +132,16 @@ private:
 
     void applyColours ();
     void showDetail (const Detail& detail);
+    /// Shows the buttons that fit what is going on, and what the Set, the text or the resource has to say.
+    void updateEditControls ();
+    void startEditing ();
+    void stopEditing ();
+    void setPartial (bool partial);
+    void send ();
+    /// The selected resource in the last snapshot, if it is still there.
+    std::optional<ResourceInfo> selectedResourceInfo ();
+    /// The device's value as text to edit: the decoded data as it is, "{}" if there is none.
+    static juce::String editableText (ResourceInfo& resource);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PropertiesView)
     std::vector<Row> rows;
@@ -116,4 +158,15 @@ private:
     juce::Label capabilitiesLabel;
     juce::Label summaryLabel;
     juce::TextEditor viewer;
+
+    bool canSend { true };
+    std::optional<Edit> editing;
+    juce::TextButton editButton { "Edit" };
+    juce::TextButton fullButton { "Full" };
+    juce::TextButton partialButton { "Partial" };
+    juce::ComboBox encodingBox;
+    juce::TextButton sendButton { "Send" };
+    juce::TextButton revertButton { "Revert" };
+    /// The Set's state, what is wrong with the text, or why the resource cannot be edited.
+    juce::Label editStatusLabel;
 };

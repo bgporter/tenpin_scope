@@ -310,6 +310,36 @@ juce::String resourceCapabilitiesText (ResourceInfo& resource)
     return parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
 }
 
+juce::String setStatusText (ResourceInfo& resource, double now)
+{
+    switch (resource.setStatus (now))
+    {
+        case SetStatus::idle: return {};
+        case SetStatus::pending:
+        case SetStatus::waiting: return "Setting...";
+        case SetStatus::ok: return "Set OK";
+        case SetStatus::noReply: return "Set: no reply";
+        case SetStatus::rejected: return "Set failed: " + resource.setRejection.get ();
+    }
+    return {};
+}
+
+juce::String editUnavailableText (ResourceInfo& resource)
+{
+    if (resource.canSet.get () == "none")
+        return "This resource cannot be set";
+    if (resource.requireResId.get ())
+        return "Needs a resource ID";
+    // what the data is, once it has been read; until then, what the list says it holds
+    const bool read      = resource.hasReply.get () && resource.status.get () == 200 && resource.mediaType.get ().isNotEmpty ();
+    const auto declared  = resource.mediaTypes.get ();
+    const auto mediaType = read ? resource.mediaType.get ()
+                                : (declared.isEmpty () ? juce::String ("application/json") : declared[0]);
+    if (mediaType != "application/json")
+        return "Only JSON can be edited (this is " + mediaType + ")";
+    return {};
+}
+
 juce::String byteSizeText (int bytes)
 {
     if (bytes < 1024)

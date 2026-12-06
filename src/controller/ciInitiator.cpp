@@ -29,6 +29,7 @@
 
 #include "midi/ci/discovery.h"
 #include "midi/ci/profile.h"
+#include "midi/ci/peSet.h"
 #include "midi/ci/propertyExchange.h"
 
 namespace
@@ -37,6 +38,10 @@ namespace
 constexpr uint8_t kDevelopmentManufacturerId { 0x7D };
 /// The largest sysex message the app says it can take. Profiles and Property Exchange need at least 512.
 constexpr int kMaxSysexSize { 512 };
+/// What a Property Exchange chunk carries besides its header and property data, counting the sysex F0 and F7:
+/// the MIDI-CI header (universal sysex ID, device ID, sub-IDs, version, two MUIDs), the request ID, and the
+/// header length, chunk count, chunk number and data length.
+constexpr int kPeChunkOverhead { 24 };
 /// The MUIDs above this are reserved (0x0FFFFF00 to 0x0FFFFFFF, which includes the broadcast MUID).
 constexpr int kFirstReservedMuid { 0x0FFFFF00 };
 } // namespace
@@ -48,10 +53,11 @@ int appMuid ()
     return muid;
 }
 
-CiInitiator::CiInitiator (DeviceInfo theInfo, int muid, Sender theSend, CanSend theCanSend)
+CiInitiator::CiInitiator (DeviceInfo theInfo, int muid, Sender theSend, PeSender theSendPe, CanSend theCanSend)
 : info { theInfo }
 , sourceMuid { muid }
 , send { std::move (theSend) }
+, sendPe { std::move (theSendPe) }
 , canSend { std::move (theCanSend) }
 {
 }
@@ -145,6 +151,9 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
         return;
     }
 
+    // what the user asked for goes ahead of what the panel reads by itself
+    sendSets (block, now);
+
     for (auto& resource : block.resources ())
     {
         if (block.requestsInFlight (now) >= std::max (1, block.peSimultaneous.get ()))
@@ -156,6 +165,43 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
         // marked first: sending can run the endpoints' receive paths
         resource.ask (now, block.takeRequestId ());
         sendGet (block, resource.resource.get (), resource.requestId.get ());
+    }
+}
+
+void CiInitiator::sendSets (FunctionBlockInfo& block, double now)
+{
+    for (auto& resource : block.resources ())
+    {
+        if (!resource.setPending.get ())
+            continue;
+        if (block.requestsInFlight (now) >= std::max (1, block.peSimultaneous.get ()))
+            return;
+
+        const auto encodingName = resource.setEncoding.get ();
+        const auto encoding     = scope::peEncodingNamed (encodingName);
+        const auto body         = scope::peSetBody (resource.setBody.get (), encoding);
+        if (body.error.isNotEmpty ())
+        {
+            resource.setFailed (body.error);
+            continue;
+        }
+        const auto header = scope::peSetHeader (resource.resource.get (), resource.setPartial.get (), encodingName);
+
+        // marked first: sending can run the endpoints' receive paths
+        resource.setSent (now, block.takeRequestId ());
+        const auto payload = scope::PeMessage::make (header.toStdString (), body.bytes, encoding);
+        const scope::PeMessage message { block.firstGroup.get (),
+                                         { scope::CiType::peSetPropertyDataInquiry, format (block),
+                                           scope::CiDeviceId::functionBlock, sourceMuid, block.ciMuid.get (),
+                                           resource.setRequestId.get () },
+                                         payload };
+
+        // the first chunk carries the header too; a block that did not say how much it takes gets the least MIDI-CI
+        // allows for Property Exchange
+        const int maxSysex  = block.ciMaxSysex.get () > 0 ? block.ciMaxSysex.get () : kMaxSysexSize;
+        const int chunkSize = std::max (1, maxSysex - kPeChunkOverhead - static_cast<int> (message.headerData ().size ()));
+        if (!sendPe || !sendPe (message, chunkSize))
+            resource.setFailed ("Could not be sent");
     }
 }
 
