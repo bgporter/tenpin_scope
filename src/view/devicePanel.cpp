@@ -38,11 +38,20 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
     addAndMakeVisible (titleLabel);
     addChildComponent (statusLabel);
 
-    // Only the Endpoint tab exists so far; the others join this row as they are built.
-    endpointTab.setClickingTogglesState (true);
-    endpointTab.setRadioGroupId (1);
-    endpointTab.setToggleState (true, juce::dontSendNotification);
-    addAndMakeVisible (endpointTab);
+    // The tabs are in the order of devicePanelTab's values; a tab joins this row when it is built.
+    juce::TextButton* const tabs[] { &endpointTab, &profilesTab };
+    for (size_t i = 0; i < std::size (tabs); ++i)
+    {
+        auto* tab = tabs[i];
+        tab->setClickingTogglesState (true);
+        tab->setRadioGroupId (1);
+        tab->onClick = [this, i]
+        {
+            persistentContext.devicePanelTab = static_cast<int> (i);
+            showTab ();
+        };
+        addAndMakeVisible (tab);
+    }
 
     refreshButton.setTooltip ("Ask the device about itself again");
     refreshButton.onClick = [this]
@@ -52,9 +61,9 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
     };
     addAndMakeVisible (refreshButton);
 
-    viewport.setViewedComponent (&infoView, false);
     viewport.setScrollBarsShown (true, true);
     addAndMakeVisible (viewport);
+    showTab ();
 
     runtimeContext.selectedEndpoint.onPropertyChange (
         [this] (const juce::Identifier&)
@@ -98,6 +107,8 @@ void DevicePanel::resized ()
     auto header = bounds.removeFromTop (kHeaderHeight).reduced (6, 2);
     refreshButton.setBounds (header.removeFromRight (80));
     header.removeFromRight (6);
+    profilesTab.setBounds (header.removeFromRight (90));
+    header.removeFromRight (2);
     endpointTab.setBounds (header.removeFromRight (90));
     header.removeFromRight (6);
     titleLabel.setBounds (header);
@@ -110,7 +121,21 @@ void DevicePanel::resized ()
 
 void DevicePanel::layoutBody ()
 {
-    infoView.layoutForWidth (viewport.getMaximumVisibleWidth ());
+    const int width = viewport.getMaximumVisibleWidth ();
+    infoView.layoutForWidth (width);
+    profilesView.layoutForWidth (width);
+}
+
+void DevicePanel::showTab ()
+{
+    const bool profiles = persistentContext.devicePanelTab.get () == 1;
+    endpointTab.setToggleState (!profiles, juce::dontSendNotification);
+    profilesTab.setToggleState (profiles, juce::dontSendNotification);
+    if (profiles)
+        viewport.setViewedComponent (&profilesView, false);
+    else
+        viewport.setViewedComponent (&infoView, false);
+    layoutBody ();
 }
 
 void DevicePanel::visibilityChanged ()
@@ -251,6 +276,7 @@ void DevicePanel::update ()
     }
     refreshButton.setEnabled (asker () != nullptr);
     infoView.update (info, kind == Kind::ump);
+    profilesView.update (info);
     layoutBody ();
 }
 

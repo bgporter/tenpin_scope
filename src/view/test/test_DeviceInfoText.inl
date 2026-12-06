@@ -179,6 +179,42 @@ public:
                   expectEquals (functionBlockRow (block)[3], juce::String ("1"));
               });
 
+        test ("a profile reads as its ID, where it is and whether it is on",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  auto p     = block.profile ({ 0x7E, 0x00, 0x01, 0x02, 0x0A }, 2);
+                  expectEquals (profileRow (p)[0], juce::String ("7E 00 01 02 0A"));
+                  expectEquals (profileRow (p)[1], juce::String ("Channel 3"));
+                  expectEquals (profileRow (p)[2], juce::String ("Disabled"));
+
+                  p.enabled  = true;
+                  p.address  = ProfileInfo::addressFunctionBlock;
+                  p.channels = 4;
+                  expectEquals (profileRow (p)[1], juce::String ("Function block (4 channels)"));
+                  expectEquals (profileRow (p)[2], juce::String ("Enabled"));
+
+                  p.address  = ProfileInfo::addressGroup;
+                  p.channels = 1;
+                  expectEquals (profileTargetText (p), juce::String ("Group (1 channel)"));
+                  p.address = 0x30;
+                  p.channels = 0;
+                  expectEquals (profileTargetText (p), juce::String ("Device ID 0x30"));
+                  expectEquals ((int) profileColumns ().size (), (int) profileRow (p).size ());
+              });
+
+        test ("every Profiles state but data has something to say",
+              [&] ()
+              {
+                  for (auto s : { FeatureStatus::noCi, FeatureStatus::discoveryWaiting, FeatureStatus::discoveryNoReply,
+                                  FeatureStatus::notSupported, FeatureStatus::notAsked, FeatureStatus::waiting,
+                                  FeatureStatus::noReply })
+                      expect (profileStatusText (s).isNotEmpty ());
+                  expect (profileStatusText (FeatureStatus::data).isEmpty ());
+                  expectEquals (profileStatusText (FeatureStatus::notSupported), juce::String ("Profiles not supported"));
+              });
+
         test ("only data needs no status line",
               [&] ()
               {

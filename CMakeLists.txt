@@ -208,6 +208,8 @@ set(SOURCES_VIEW
     src/view/devicePanel.cpp
     src/view/endpointInfoView.h
     src/view/endpointInfoView.cpp
+    src/view/profilesView.h
+    src/view/profilesView.cpp
     src/view/panelDivider.h
     src/view/panelDivider.cpp
     src/view/deviceView.h

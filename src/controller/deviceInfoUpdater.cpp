@@ -25,6 +25,7 @@
 #include "deviceInfoUpdater.h"
 
 #include <algorithm>
+#include <map>
 
 namespace
 {
@@ -151,7 +152,99 @@ protected:
         return Result::ok;
     }
 
+    Result onCiProfileInquiryReply (const scope::CiProfileInquiryReply& reply) override
+    {
+        auto block = profileBlock (reply);
+        if (!block)
+            return Result::notHandled;
+
+        // The counts must fit in the message: the two lists, each after its 14-bit count, follow the header. One
+        // that does not is damaged, and nothing in it can be trusted.
+        constexpr size_t headerSize = 13;
+        const size_t enabledCount   = static_cast<size_t> (reply.enabledCount ());
+        const size_t disabledCount  = static_cast<size_t> (reply.disabledCount ());
+        if (headerSize + 2 + 5 * enabledCount + 2 + 5 * disabledCount > reply.size ())
+            return Result::notHandled;
+
+        // The header's device ID is where these profiles are; what it lists is everything there, so it replaces what
+        // we had, except that a profile that stays on keeps the channel count its report gave.
+        const int address = reply.deviceId ();
+        std::map<juce::String, int> channelsBefore;
+        for (auto& old : block->profiles ())
+            if (old.address.get () == address && old.enabled.get ())
+                channelsBefore[old.profileId.get ()] = old.channels.get ();
+        block->removeProfilesAt (address);
+        for (int i = 0; i < static_cast<int> (enabledCount); ++i)
+        {
+            auto profile    = block->profile (reply.enabled (i), address);
+            profile.enabled = true;
+            if (const auto before = channelsBefore.find (profile.profileId.get ()); before != channelsBefore.end ())
+                profile.channels = before->second;
+        }
+        for (int i = 0; i < static_cast<int> (disabledCount); ++i)
+            block->profile (reply.disabled (i), address).enabled = false;
+
+        block->hasProfileReply = true;
+        block->profileAwaiting = false;
+        info.gotReply ();
+        return Result::ok;
+    }
+
+    Result onCiProfileEnabled (const scope::CiProfileEnabled& report) override
+    {
+        return setEnabled (report, true, report.numChannels ());
+    }
+
+    Result onCiProfileDisabled (const scope::CiProfileDisabled& report) override
+    {
+        return setEnabled (report, false, report.numChannels ());
+    }
+
+    Result onCiProfileAdded (const scope::CiProfileAdded& report) override
+    {
+        auto block = profileBlock (report);
+        if (!block)
+            return Result::notHandled;
+        block->profile (report.profile (), report.deviceId ()); // new ones are off
+        return Result::ok;
+    }
+
+    Result onCiProfileRemoved (const scope::CiProfileRemoved& report) override
+    {
+        auto block = profileBlock (report);
+        if (!block)
+            return Result::notHandled;
+        block->removeProfile (report.profile (), report.deviceId ());
+        return Result::ok;
+    }
+
 private:
+    /**
+     * The block a profile message belongs to. A block's MIDI-CI is on its first group, which is where the
+     * inquiries go, so the profiles of one block are not mixed up with what the other groups it spans say. Once the
+     * block has told us its MUID, only that MUID's messages are its profiles.
+     */
+    std::optional<FunctionBlockInfo> profileBlock (const scope::CiMessage& message)
+    {
+        auto block = info.functionBlockForGroup (message.group);
+        if (!block || block->firstGroup.get () != message.group)
+            return std::nullopt;
+        if (block->hasCiReply.get () && block->ciMuid.get () != message.sourceMuid ())
+            return std::nullopt;
+        return block;
+    }
+
+    Result setEnabled (const scope::CiProfileMessage& report, bool enabled, int channels)
+    {
+        auto block = profileBlock (report);
+        if (!block)
+            return Result::notHandled;
+        auto profile     = block->profile (report.profile (), report.deviceId ());
+        profile.enabled  = enabled;
+        profile.channels = channels;
+        return Result::ok;
+    }
+
     DeviceInfo info;
 };
 } // namespace

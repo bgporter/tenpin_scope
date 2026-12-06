@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "midi/ci/discovery.h"
+#include "midi/ci/profile.h"
 
 namespace
 {
@@ -62,8 +63,28 @@ void CiInitiator::update (double now)
         return;
 
     for (auto& block : info.functionBlocks ())
-        if (block.hasInfo.get () && block.active.get () && block.claimsCi () && !block.ciQueried.get ())
+    {
+        if (!block.hasInfo.get () || !block.active.get () || !block.claimsCi ())
+            continue;
+        if (!block.ciQueried.get ())
             ask (block, now);
+        // once it has answered Discovery, and said it does Profiles
+        else if (block.supportsProfiles () && !block.profileQueried.get ())
+            askProfiles (block, now);
+    }
+}
+
+void CiInitiator::askProfiles (FunctionBlockInfo& block, double now)
+{
+    block.profileQueried   = true;
+    block.profileAwaiting  = true;
+    block.profileQueryTime = now;
+
+    // in the format it answered Discovery in, which is one it understands
+    const int format = std::clamp (block.ciFormat.get (), scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
+    const auto bytes = scope::CiProfileInquiry::make (format, sourceMuid, block.ciMuid.get ());
+    const scope::Message message { scope::MessageType::ci, block.firstGroup.get (), bytes };
+    send (message);
 }
 
 void CiInitiator::ask (FunctionBlockInfo& block, double now)

@@ -39,8 +39,9 @@ int appMuid ();
  * @brief Sends the app's MIDI-CI requests to one endpoint.
  *
  * It does not read replies: the DeviceInfoUpdater records them in the DeviceInfo, and the initiator looks at the
- * DeviceInfo to see what to ask next. So it asks the same questions however the answers got there. Today the only
- * question is a Discovery Inquiry for each function block that claims MIDI-CI. Message thread only.
+ * DeviceInfo to see what to ask next. So it asks the same questions however the answers got there. It asks each
+ * function block that claims MIDI-CI for Discovery, and each one that answers that it does Profiles for its
+ * profiles. Message thread only.
  */
 class CiInitiator
 {
@@ -60,8 +61,9 @@ public:
 
     /**
      * @brief Sends a Discovery Inquiry for each active function block that claims MIDI-CI and has not been asked,
-     * on that block's first group. Nothing goes out until the endpoint's own inquiries have (the DeviceInfo has
-     * been queried), and nothing while sending is not allowed.
+     * on that block's first group, and a Profile Inquiry for each that has answered that it supports Profiles.
+     * Nothing goes out until the endpoint's own inquiries have (the DeviceInfo has been queried), and nothing while
+     * sending is not allowed.
      */
     void update (double now = DeviceInfo::now ());
 
@@ -69,6 +71,7 @@ public:
 
 private:
     void ask (FunctionBlockInfo& block, double now);
+    void askProfiles (FunctionBlockInfo& block, double now);
 
     DeviceInfo info;
     int sourceMuid;

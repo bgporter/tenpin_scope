@@ -25,6 +25,7 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/discovery.h"
+#include "midi/ci/profile.h"
 
 class Test_CiInitiator : public TestSuite
 {
@@ -196,6 +197,96 @@ public:
                   rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (2.0);
                   rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 2);
+              });
+
+        /// A block that has answered Discovery, as the updater would have recorded it.
+        auto answered = [] (FunctionBlockInfo block, int categories, int blockMuid, int format = 2)
+        {
+            block.hasCiReply   = true;
+            block.ciAwaiting   = false;
+            block.ciMuid       = blockMuid;
+            block.ciFormat     = format;
+            block.ciCategories = categories;
+        };
+
+        test ("no Profile Inquiry goes out until the block has answered Discovery",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  expectEquals ((int) rig.payloads.size (), 1); // only the Discovery Inquiry
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 1);
+              });
+
+        test ("a block that supports Profiles is sent a Profile Inquiry, from our MUID to its own, once",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 4, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::profileConfiguration, 0x0ABCDEF, 2);
+                  rig.initiator.update (5.5);
+                  rig.initiator.update (6.0);
+
+                  expectEquals ((int) rig.payloads.size (), 2);
+                  expectEquals (rig.groups[1], 4);
+                  scope::Message m { MessageType::ci, 4, rig.payloads[1] };
+                  CiProfileInquiry inquiry { m };
+                  expectEquals (inquiry.ciType (), CiType::profileInquiry);
+                  expectEquals (inquiry.sourceMuid (), muid);
+                  expectEquals (inquiry.destMuid (), 0x0ABCDEF);
+                  expectEquals (inquiry.messageFormat (), 2);
+
+                  auto after = rig.props.deviceInfo.findFunctionBlock (0);
+                  expect (after->profileQueried.get ());
+                  expect (after->profileAwaiting.get ());
+                  expectEquals (after->profileQueryTime.get (), 5.5);
+                  expect (after->profileStatus (6.0) == FeatureStatus::waiting);
+              });
+
+        test ("the Profile Inquiry uses the format the block answered in",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 1);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::profileConfiguration, 0x42, 1);
+                  rig.initiator.update (2.0);
+                  scope::Message m { MessageType::ci, 0, rig.payloads[1] };
+                  expectEquals (CiMessage { m }.messageFormat (), 1);
+              });
+
+        test ("a block that does not support Profiles is not sent a Profile Inquiry",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::propertyExchange, 0x42);
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 1);
+              });
+
+        test ("no Profile Inquiry while sending is not allowed; it goes out afterwards",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::profileConfiguration, 0x42);
+                  rig.allowed = false;
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 1);
+                  rig.allowed = true;
+                  rig.initiator.update (3.0);
                   expectEquals ((int) rig.payloads.size (), 2);
               });
 

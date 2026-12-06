@@ -173,6 +173,56 @@ std::vector<juce::String> functionBlockRow (FunctionBlockInfo& block, double now
              juce::String (block.maxSysex8Streams.get ()), claimed, muid, supports };
 }
 
+juce::String profileIdText (const scope::ProfileId& id)
+{
+    return juce::String::formatted ("%02X %02X %02X %02X %02X", id.byte1, id.byte2, id.byte3, id.byte4, id.byte5);
+}
+
+juce::String profileTargetText (ProfileInfo& profile)
+{
+    const int address = profile.address.get ();
+    juce::String where;
+    if (address >= 0 && address <= 15)
+        where = "Channel " + juce::String (address + 1);
+    else if (address == ProfileInfo::addressGroup)
+        where = "Group";
+    else if (address == ProfileInfo::addressFunctionBlock)
+        where = "Function block";
+    else
+        where = "Device ID 0x" + juce::String::toHexString (address).toUpperCase ();
+
+    const int channels = profile.channels.get ();
+    if (profile.enabled.get () && channels > 0)
+        where += " (" + juce::String (channels) + (channels == 1 ? " channel)" : " channels)");
+    return where;
+}
+
+std::vector<juce::String> profileColumns ()
+{
+    return { "Profile ID", "Target", "State" };
+}
+
+std::vector<juce::String> profileRow (ProfileInfo& profile)
+{
+    return { profileIdText (profile.id ()), profileTargetText (profile), profile.enabled.get () ? "Enabled" : "Disabled" };
+}
+
+juce::String profileStatusText (FeatureStatus status)
+{
+    switch (status)
+    {
+        case FeatureStatus::noCi: return "No MIDI-CI";
+        case FeatureStatus::discoveryWaiting: return "Waiting for MIDI-CI Discovery...";
+        case FeatureStatus::discoveryNoReply: return "No reply to MIDI-CI Discovery";
+        case FeatureStatus::notSupported: return "Profiles not supported";
+        case FeatureStatus::notAsked: return "Not asked yet";
+        case FeatureStatus::waiting: return "Waiting for a reply...";
+        case FeatureStatus::noReply: return "No reply";
+        case FeatureStatus::data: break;
+    }
+    return {};
+}
+
 juce::String statusText (DeviceInfo::Status status)
 {
     switch (status)
