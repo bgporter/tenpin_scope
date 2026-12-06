@@ -24,10 +24,12 @@
 
 #include "ciInitiator.h"
 
+#include <algorithm>
 #include <vector>
 
 #include "midi/ci/discovery.h"
 #include "midi/ci/profile.h"
+#include "midi/ci/propertyExchange.h"
 
 namespace
 {
@@ -69,9 +71,73 @@ void CiInitiator::update (double now)
         if (!block.ciQueried.get ())
             ask (block, now);
         // once it has answered Discovery, and said it does Profiles
-        else if (block.supportsProfiles () && !block.profileQueried.get ())
-            askProfiles (block, now);
+        else
+        {
+            if (block.supportsProfiles () && !block.profileQueried.get ())
+                askProfiles (block, now);
+            if (block.supportsPropertyExchange ())
+                askProperties (block, now);
+        }
     }
+}
+
+int CiInitiator::format (FunctionBlockInfo& block) const
+{
+    // in the format it answered Discovery in, which is one it understands
+    return std::clamp (block.ciFormat.get (), scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
+}
+
+void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
+{
+    if (!block.peQueried.get ())
+    {
+        block.peQueried   = true;
+        block.peAwaiting  = true;
+        block.peQueryTime = now;
+        // we work on one request at a time, and say PE 1.0
+        const auto bytes = scope::CiPeCapabilitiesInquiry::make (format (block), sourceMuid, block.ciMuid.get (), 1, 1, 0);
+        send ({ scope::MessageType::ci, block.firstGroup.get (), bytes });
+        return;
+    }
+    if (!block.hasPeReply.get ())
+        return;
+
+    // the list of resources is what says what to ask for; if someone else's request got it first, ours is not needed
+    if (!block.listQueried.get () && !block.hasResourceList.get ())
+    {
+        block.listQueried   = true;
+        block.listAwaiting  = true;
+        block.listQueryTime = now;
+        block.listRequestId = sendGet (block, "ResourceList");
+        return;
+    }
+
+    for (auto& resource : block.resources ())
+    {
+        if (block.requestsInFlight (now) >= std::max (1, block.peSimultaneous.get ()))
+            return;
+        // the list is itself a resource some devices list
+        if (resource.queried.get () || !resource.canGet.get () || resource.resource.get () == "ResourceList")
+            continue;
+        // marked first: sending can run the endpoints' receive paths
+        resource.queried   = true;
+        resource.awaiting  = true;
+        resource.queryTime = now;
+        resource.requestId = sendGet (block, resource.resource.get ());
+    }
+}
+
+int CiInitiator::sendGet (FunctionBlockInfo& block, const juce::String& resource)
+{
+    const int requestId = nextRequestId;
+    nextRequestId       = (nextRequestId + 1) & 0x7F;
+
+    auto* header = new juce::DynamicObject ();
+    header->setProperty ("resource", resource);
+    const auto text  = juce::JSON::toString (juce::var { header }, true).toStdString ();
+    const auto bytes = scope::CiPeGetPropertyDataInquiry::make (format (block), sourceMuid, block.ciMuid.get (), requestId, text);
+    send ({ scope::MessageType::ci, block.firstGroup.get (), bytes });
+    return requestId;
 }
 
 void CiInitiator::askProfiles (FunctionBlockInfo& block, double now)
@@ -80,9 +146,7 @@ void CiInitiator::askProfiles (FunctionBlockInfo& block, double now)
     block.profileAwaiting  = true;
     block.profileQueryTime = now;
 
-    // in the format it answered Discovery in, which is one it understands
-    const int format = std::clamp (block.ciFormat.get (), scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
-    const auto bytes = scope::CiProfileInquiry::make (format, sourceMuid, block.ciMuid.get ());
+    const auto bytes = scope::CiProfileInquiry::make (format (block), sourceMuid, block.ciMuid.get ());
     const scope::Message message { scope::MessageType::ci, block.firstGroup.get (), bytes };
     send (message);
 }

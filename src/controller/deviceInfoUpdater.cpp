@@ -27,6 +27,9 @@
 #include <algorithm>
 #include <map>
 
+#include "ciInitiator.h"
+#include "midi/ci/peDisplay.h"
+
 namespace
 {
 using Result = Handler::Result;
@@ -38,6 +41,21 @@ int pack (std::initializer_list<int> bytes)
     for (const auto b : bytes)
         value = (value << 8) | (b & 0xFF);
     return value;
+}
+
+/**
+ * The block a MIDI-CI message belongs to. A block's MIDI-CI is on its first group, which is where the inquiries go,
+ * so what one block says is not mixed up with what the other groups it spans say. Once the block has told us its
+ * MUID, only that MUID's messages are its.
+ */
+std::optional<FunctionBlockInfo> ciBlock (DeviceInfo& info, int group, int sourceMuid)
+{
+    auto block = info.functionBlockForGroup (group);
+    if (!block || block->firstGroup.get () != group)
+        return std::nullopt;
+    if (block->hasCiReply.get () && block->ciMuid.get () != sourceMuid)
+        return std::nullopt;
+    return block;
 }
 
 /// What the Stream packets tell us.
@@ -121,7 +139,100 @@ protected:
         return Result::ok;
     }
 
+    Result onPeMessage (const scope::PeMessage& message) override
+    {
+        if (message.ciType () != scope::CiType::peGetPropertyDataReply)
+            return Result::notHandled;
+        auto block = ciBlock (info, message.group, message.sourceMuid ());
+        if (!block)
+            return Result::notHandled;
+
+        const auto header = message.header ();
+        const int status  = header.getProperty ("status", 200);
+        const int id      = message.requestId ();
+
+        // The replies to our own requests are known by their request ID, which is only ours when the reply is to us:
+        // another initiator's request may use the same one.
+        const bool toUs = message.destMuid () == appMuid ();
+        if (toUs && block->listAwaiting.get () && block->listRequestId.get () == id)
+        {
+            block->listAwaiting = false;
+            return recordList (*block, message, status);
+        }
+        for (auto& resource : block->resources ())
+        {
+            if (toUs && resource.awaiting.get () && resource.requestId.get () == id)
+            {
+                resource.awaiting = false;
+                return recordResource (resource, message, header, status);
+            }
+        }
+
+        // A reply to someone else's request names no resource, but a ResourceList is recognisable by its shape.
+        if (status == 200 && looksLikeResourceList (message.body ()))
+            return recordList (*block, message, status);
+        return Result::notHandled;
+    }
+
 private:
+    static bool looksLikeResourceList (const juce::var& body)
+    {
+        if (!body.isArray () || body.size () == 0)
+            return false;
+        for (const auto& entry : *body.getArray ())
+            if (!entry.isObject () || !entry.hasProperty ("resource"))
+                return false;
+        return true;
+    }
+
+    Result recordList (FunctionBlockInfo& block, const scope::PeMessage& message, int status)
+    {
+        const auto body = message.body ();
+        if (status != 200 || !body.isArray ())
+        {
+            // what the device said instead of a list
+            const auto note = message.header ().getProperty ("message", {}).toString ();
+            block.listError = status != 200 ? "Status " + juce::String (status) + (note.isEmpty () ? "" : ": " + note)
+                                            : juce::String ("The ResourceList was not a list");
+            info.gotReply ();
+            return Result::ok;
+        }
+
+        juce::StringArray names;
+        for (const auto& entry : *body.getArray ())
+        {
+            const auto name = entry.getProperty ("resource", {}).toString ();
+            if (name.isEmpty () || names.contains (name))
+                continue;
+            names.add (name);
+            auto resource   = block.resource (name);
+            resource.canGet = entry.hasProperty ("canGet") ? static_cast<bool> (entry["canGet"]) : true;
+            resource.canSet = entry.getProperty ("canSet", "none").toString ();
+        }
+        block.keepResources (names);
+        block.hasResourceList = true;
+        block.listError       = "";
+        info.gotReply ();
+        return Result::ok;
+    }
+
+    Result recordResource (ResourceInfo& resource, const scope::PeMessage& message, const juce::var& header, int status)
+    {
+        const auto view = scope::peDataView (message);
+        resource.hasReply      = true;
+        resource.status        = status;
+        resource.statusMessage = header.getProperty ("message", {}).toString ();
+        resource.mediaType     = message.mediaType ();
+        resource.encoding      = message.encodingName ();
+        resource.dataSize      = static_cast<int> (view.decodedSize);
+        resource.text          = view.text;
+        resource.truncated     = view.truncated;
+        resource.decodeError   = view.error;
+        resource.incomplete    = message.incomplete;
+        info.gotReply ();
+        return Result::ok;
+    }
+
     DeviceInfo info;
 };
 
@@ -190,6 +301,18 @@ protected:
         return Result::ok;
     }
 
+    Result onCiPeCapabilitiesReply (const scope::CiPeCapabilitiesReply& reply) override
+    {
+        auto block = ciBlock (info, reply.group, reply.sourceMuid ());
+        if (!block)
+            return Result::notHandled;
+        block->hasPeReply     = true;
+        block->peAwaiting     = false;
+        block->peSimultaneous = std::max (1, reply.simultaneousRequests ());
+        info.gotReply ();
+        return Result::ok;
+    }
+
     Result onCiProfileEnabled (const scope::CiProfileEnabled& report) override
     {
         return setEnabled (report, true, report.numChannels ());
@@ -219,19 +342,9 @@ protected:
     }
 
 private:
-    /**
-     * The block a profile message belongs to. A block's MIDI-CI is on its first group, which is where the
-     * inquiries go, so the profiles of one block are not mixed up with what the other groups it spans say. Once the
-     * block has told us its MUID, only that MUID's messages are its profiles.
-     */
     std::optional<FunctionBlockInfo> profileBlock (const scope::CiMessage& message)
     {
-        auto block = info.functionBlockForGroup (message.group);
-        if (!block || block->firstGroup.get () != message.group)
-            return std::nullopt;
-        if (block->hasCiReply.get () && block->ciMuid.get () != message.sourceMuid ())
-            return std::nullopt;
-        return block;
+        return ciBlock (info, message.group, message.sourceMuid ());
     }
 
     Result setEnabled (const scope::CiProfileMessage& report, bool enabled, int channels)

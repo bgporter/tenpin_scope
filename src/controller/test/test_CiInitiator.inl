@@ -26,6 +26,9 @@
 
 #include "midi/ci/discovery.h"
 #include "midi/ci/profile.h"
+#include "midi/ci/propertyExchange.h"
+
+#include <set>
 
 class Test_CiInitiator : public TestSuite
 {
@@ -269,7 +272,7 @@ public:
                   auto block = rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
                   rig.initiator.update (1.0);
-                  answered (block, CiCategory::propertyExchange, 0x42);
+                  answered (block, CiCategory::processInquiry, 0x42);
                   rig.initiator.update (2.0);
                   expectEquals ((int) rig.payloads.size (), 1);
               });
@@ -288,6 +291,175 @@ public:
                   rig.allowed = true;
                   rig.initiator.update (3.0);
                   expectEquals ((int) rig.payloads.size (), 2);
+              });
+
+        /// The header text of a Get Property Data Inquiry sent as payload i.
+        auto getHeader = [] (const std::vector<uint8_t>& payload)
+        {
+            scope::Message m { MessageType::ci, 0, payload };
+            CiPeGetPropertyDataInquiry inquiry { m };
+            const auto h = inquiry.headerData ();
+            return juce::JSON::fromString (juce::String::fromUTF8 (reinterpret_cast<const char*> (h.data ()), (int) h.size ()));
+        };
+
+        test ("a block that does not support Property Exchange is never sent PE messages",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::profileConfiguration, 0x42);
+                  rig.initiator.update (2.0);
+                  rig.initiator.update (3.0);
+                  expectEquals ((int) rig.payloads.size (), 2); // Discovery, Profile Inquiry
+                  expect (!block.peQueried.get ());
+              });
+
+        test ("a block that supports Property Exchange is sent PE Capabilities, from our MUID to its own, once",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 3, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::propertyExchange, 0x0ABCDEF, 2);
+                  rig.initiator.update (5.5);
+                  rig.initiator.update (6.0);
+
+                  expectEquals ((int) rig.payloads.size (), 2);
+                  expectEquals (rig.groups[1], 3);
+                  scope::Message m { MessageType::ci, 3, rig.payloads[1] };
+                  CiPeCapabilitiesInquiry inquiry { m };
+                  expectEquals (inquiry.ciType (), CiType::peCapabilitiesInquiry);
+                  expectEquals (inquiry.sourceMuid (), muid);
+                  expectEquals (inquiry.destMuid (), 0x0ABCDEF);
+                  expect (block.peQueried.get () && block.peAwaiting.get ());
+                  expectEquals (block.peQueryTime.get (), 5.5);
+              });
+
+        test ("Get ResourceList goes out once the capabilities have been answered, and only once",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::propertyExchange, 0x42);
+                  rig.initiator.update (2.0);
+                  rig.initiator.update (3.0); // still no capabilities reply
+                  expectEquals ((int) rig.payloads.size (), 2);
+
+                  block.hasPeReply = true;
+                  rig.initiator.update (4.0);
+                  rig.initiator.update (5.0);
+                  expectEquals ((int) rig.payloads.size (), 3);
+
+                  scope::Message m { MessageType::ci, 0, rig.payloads[2] };
+                  CiPeGetPropertyDataInquiry inquiry { m };
+                  expectEquals (inquiry.ciType (), CiType::peGetPropertyDataInquiry);
+                  expectEquals (inquiry.destMuid (), 0x42);
+                  expectEquals (getHeader (rig.payloads[2]).getProperty ("resource", {}).toString (),
+                                juce::String ("ResourceList"));
+                  expectEquals (inquiry.requestId (), block.listRequestId.get ());
+                  expect (block.listAwaiting.get ());
+              });
+
+        test ("a ResourceList someone else got first is not asked for again",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::propertyExchange, 0x42);
+                  block.peQueried       = true;
+                  block.hasPeReply      = true;
+                  block.hasResourceList = true;
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 1);
+              });
+
+        test ("each resource that can be got is asked for, one at a time when the block says so, with its own request ID",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::propertyExchange, 0x42);
+                  block.peQueried       = true;
+                  block.hasPeReply      = true;
+                  block.peSimultaneous  = 1;
+                  block.listQueried     = true;
+                  block.hasResourceList = true;
+                  block.resource ("DeviceInfo");
+                  block.resource ("ChannelList");
+                  block.resource ("Secret").canGet = false;
+                  block.resource ("ResourceList");
+
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 2); // Discovery and DeviceInfo
+                  expectEquals (getHeader (rig.payloads[1]).getProperty ("resource", {}).toString (), juce::String ("DeviceInfo"));
+                  rig.initiator.update (2.5);
+                  expectEquals ((int) rig.payloads.size (), 2); // waiting for the first
+
+                  // its reply arrives: the next goes out
+                  auto first      = block.findResource ("DeviceInfo");
+                  first->awaiting = false;
+                  first->hasReply = true;
+                  rig.initiator.update (3.0);
+                  expectEquals ((int) rig.payloads.size (), 3);
+                  expectEquals (getHeader (rig.payloads[2]).getProperty ("resource", {}).toString (), juce::String ("ChannelList"));
+                  expect (block.findResource ("ChannelList")->requestId.get () != first->requestId.get ());
+
+                  block.findResource ("ChannelList")->awaiting = false;
+                  rig.initiator.update (4.0);
+                  expectEquals ((int) rig.payloads.size (), 3); // Secret and ResourceList are not asked for
+              });
+
+        test ("a resource that never answers does not hold up the rest",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::propertyExchange, 0x42);
+                  block.peQueried       = true;
+                  block.hasPeReply      = true;
+                  block.peSimultaneous  = 1;
+                  block.listQueried     = true;
+                  block.hasResourceList = true;
+                  block.resource ("A");
+                  block.resource ("B");
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 2);
+                  rig.initiator.update (2.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  expectEquals ((int) rig.payloads.size (), 3);
+              });
+
+        test ("a block asked for resources more than once in a row gets distinct request IDs",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  answered (block, CiCategory::propertyExchange, 0x42);
+                  block.peQueried       = true;
+                  block.hasPeReply      = true;
+                  block.peSimultaneous  = 4;
+                  block.listQueried     = true;
+                  block.hasResourceList = true;
+                  for (const char* name : { "A", "B", "C" })
+                      block.resource (name);
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 4);
+                  std::set<int> ids;
+                  for (auto& r : block.resources ())
+                      ids.insert (r.requestId.get ());
+                  expectEquals ((int) ids.size (), 3);
               });
 
         test ("the app's MUID is stable, valid and not the broadcast MUID",

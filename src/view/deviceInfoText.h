@@ -76,6 +76,15 @@ juce::String profileIdText (const scope::ProfileId& id);
 juce::String profileTargetText (ProfileInfo& profile);
 /// What a block's Profiles section says when there are no profiles to list; empty for \c data.
 juce::String profileStatusText (FeatureStatus status);
+/// What a block's Properties section says when there is no resource list to show; empty for \c data.
+juce::String propertiesStatusText (FeatureStatus status);
+/// What the list says beside a resource that has no data to show: "Waiting...", "No reply", "Status 404"; empty when
+/// it has data or has not been asked for.
+juce::String resourceStatusText (ResourceInfo& resource, double now = DeviceInfo::now ());
+/// The line above a resource's data: its status, media type, encoding and size.
+juce::String resourceSummaryText (ResourceInfo& resource);
+/// A size in bytes as people write it: "312 bytes", "1.5 KB", "2.0 MB".
+juce::String byteSizeText (int bytes);
 /// The one-line status above the fields: empty when there is nothing to say.
 juce::String statusText (DeviceInfo::Status status);
 

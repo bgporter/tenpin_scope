@@ -159,6 +159,8 @@ set(SOURCES_MIDI
     src/midi/ci/propertyExchange.cpp
     src/midi/ci/peMessage.h
     src/midi/ci/peMessage.cpp
+    src/midi/ci/peDisplay.h
+    src/midi/ci/peDisplay.cpp
     src/midi/ci/ciParser.h
     src/midi/ci/ciParser.cpp
     src/midi/capture/capture.h
@@ -210,6 +212,8 @@ set(SOURCES_VIEW
     src/view/endpointInfoView.cpp
     src/view/profilesView.h
     src/view/profilesView.cpp
+    src/view/propertiesView.h
+    src/view/propertiesView.cpp
     src/view/panelDivider.h
     src/view/panelDivider.cpp
     src/view/deviceView.h
