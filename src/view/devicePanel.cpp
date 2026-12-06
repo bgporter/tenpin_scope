@@ -284,7 +284,8 @@ void DevicePanel::update ()
     }
     refreshButton.setEnabled (asker () != nullptr);
     infoView.update (info, kind == Kind::ump);
-    profilesView.update (info);
+    // a switch sends a message, which needs an endpoint that can send and recording not paused
+    profilesView.update (info, asker () != nullptr && !runtimeContext.midiProperties.pause.get () && !asker ()->pause.get ());
     propertiesView.update (info);
     layoutBody ();
 }

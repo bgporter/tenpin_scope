@@ -270,6 +270,33 @@ public:
                   expectEquals (resourceSummaryText (r), juce::String ("Status 404 (No such resource)"));
               });
 
+        test ("a profile's switch offers the opposite of what it is, and says what is in progress or went wrong",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto p = props.deviceInfo.functionBlock (0).profile ({ 0x7E, 0, 1, 2, 3 }, 1);
+                  expectEquals (profileSwitchLabel (p, 1.0), juce::String ("Turn on"));
+                  p.enabled = true;
+                  expectEquals (profileSwitchLabel (p, 1.0), juce::String ("Turn off"));
+                  expectEquals (profileSwitchNote (p, 1.0), juce::String ());
+
+                  p.requestSwitch (false, 1.0);
+                  expectEquals (profileSwitchLabel (p, 1.0), juce::String ("Sending..."));
+                  expectEquals (profileSwitchNote (p, 100.0), juce::String ("Not sent"));
+                  p.switchRequest  = 0;
+                  p.switchAwaiting = true;
+                  p.switchTarget   = false;
+                  p.switchTime     = 1.0;
+                  expectEquals (profileSwitchLabel (p, 2.0), juce::String ("Waiting..."));
+                  expectEquals (profileSwitchLabel (p, 100.0), juce::String ("Retry"));
+                  expectEquals (profileSwitchNote (p, 100.0), juce::String ("No reply: the device did not report it off"));
+
+                  p.switchAwaiting  = false;
+                  p.switchRejection = "Busy";
+                  expectEquals (profileSwitchLabel (p, 100.0), juce::String ("Retry"));
+                  expectEquals (profileSwitchNote (p, 100.0), juce::String ("Rejected: Busy"));
+              });
+
         test ("byte sizes read in bytes, KB and MB",
               [&] ()
               {

@@ -207,6 +207,36 @@ std::vector<juce::String> profileRow (ProfileInfo& profile)
     return { profileIdText (profile.id ()), profileTargetText (profile), profile.enabled.get () ? "Enabled" : "Disabled" };
 }
 
+juce::String profileSwitchLabel (ProfileInfo& profile, double now)
+{
+    switch (profile.switchStatus (now))
+    {
+        case SwitchStatus::pending: return "Sending...";
+        case SwitchStatus::waiting: return "Waiting...";
+        case SwitchStatus::noReply:
+        case SwitchStatus::rejected: return "Retry";
+        case SwitchStatus::idle: break;
+    }
+    return profile.enabled.get () ? "Turn off" : "Turn on";
+}
+
+juce::String profileSwitchNote (ProfileInfo& profile, double now)
+{
+    switch (profile.switchStatus (now))
+    {
+        case SwitchStatus::noReply:
+            // asked for and never sent, which is not the device's doing
+            if (profile.switchRequest.get () != 0)
+                return "Not sent";
+            return juce::String ("No reply: the device did not report it ") + (profile.switchTarget.get () ? "on" : "off");
+        case SwitchStatus::rejected: return "Rejected: " + profile.switchRejection.get ();
+        case SwitchStatus::pending:
+        case SwitchStatus::waiting:
+        case SwitchStatus::idle: break;
+    }
+    return {};
+}
+
 namespace
 {
 juce::String featureStatusText (FeatureStatus status, const juce::String& notSupported)

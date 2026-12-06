@@ -70,6 +70,10 @@ juce::String revisionText (int packed);
 std::vector<juce::String> profileColumns ();
 /// One profile as a table row: its ID, where it is, and whether it is on.
 std::vector<juce::String> profileRow (ProfileInfo& profile);
+/// What a profile's switch says: "Turn on" or "Turn off" when it can be used, what is in progress when it cannot.
+juce::String profileSwitchLabel (ProfileInfo& profile, double now = DeviceInfo::now ());
+/// The note beside a profile's switch: why the last request did not take, or empty.
+juce::String profileSwitchNote (ProfileInfo& profile, double now = DeviceInfo::now ());
 /// A profile ID as ten hex digits in pairs, "7E 00 01 02 03".
 juce::String profileIdText (const scope::ProfileId& id);
 /// Where a profile is: "Channel 3", "Group", "Function block"; with how many channels it is on, if it said.

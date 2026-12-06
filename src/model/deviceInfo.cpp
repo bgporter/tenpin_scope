@@ -180,6 +180,38 @@ FeatureStatus FunctionBlockInfo::profileStatus (double at)
     return at - profileQueryTime.get () > kDeviceInfoNoReplySeconds ? FeatureStatus::noReply : FeatureStatus::waiting;
 }
 
+SwitchStatus ProfileInfo::switchStatus (double at)
+{
+    if (switchRequest.get () != 0)
+    {
+        // a request that nothing sends (the block cannot be asked now) must not hold the switch for good
+        return at - switchTime.get () > kDeviceInfoNoReplySeconds ? SwitchStatus::noReply : SwitchStatus::pending;
+    }
+    if (switchAwaiting.get ())
+        return at - switchTime.get () > kDeviceInfoNoReplySeconds ? SwitchStatus::noReply : SwitchStatus::waiting;
+    if (switchRejection.get ().isNotEmpty ())
+        return SwitchStatus::rejected;
+    return SwitchStatus::idle;
+}
+
+bool ProfileInfo::canRequestSwitch (double at)
+{
+    const auto status = switchStatus (at);
+    return status == SwitchStatus::idle || status == SwitchStatus::noReply || status == SwitchStatus::rejected;
+}
+
+bool ProfileInfo::requestSwitch (bool on, double at)
+{
+    if (!canRequestSwitch (at))
+        return false;
+    switchRequest   = on ? 1 : 2;
+    switchTarget    = on;
+    switchTime      = at;
+    switchAwaiting  = false;
+    switchRejection = "";
+    return true;
+}
+
 ResourceStatus ResourceInfo::state (double at)
 {
     if (hasReply.get ())

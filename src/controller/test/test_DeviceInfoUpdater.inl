@@ -26,6 +26,7 @@
 
 #include "midi/capture/ingest.h"
 #include "midi/ci/discovery.h"
+#include "midi/ci/management.h"
 #include "midi/ci/profile.h"
 #include "midi/ci/propertyExchange.h"
 #include "midi/ump/stream.h"
@@ -567,6 +568,109 @@ public:
                   a.requestId = 3;
                   expect (!getReply (rig, 3, R"({"status":200})", "{}", PeEncoding::ascii, 0x99));
                   expect (a.awaiting.get ());
+              });
+
+        /// A profile the user switched, as the initiator leaves it once the message is out.
+        auto switching = [&] (Rig& rig, bool toOn)
+        {
+            withBlock (rig);
+            auto block = rig.props.deviceInfo.findFunctionBlock (0);
+            auto p     = block->profile (piano, ProfileInfo::addressFunctionBlock);
+            p.enabled        = !toOn;
+            p.switchAwaiting = true;
+            p.switchTarget   = toOn;
+            p.switchTime     = 1.0;
+            return p;
+        };
+
+        test ("the Profile Enabled report is what ends the wait, and only then does the profile read as on",
+              [&] ()
+              {
+                  Rig rig;
+                  auto p = switching (rig, true);
+                  expect (!p.enabled.get ());
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileEnabled::make (2, 0x42, piano, 1)));
+                  rig.updater.update (rig.log);
+                  expect (p.enabled.get ());
+                  expect (!p.switchAwaiting.get ());
+                  expect (p.switchStatus (2.0) == SwitchStatus::idle);
+              });
+
+        test ("a report of the opposite change does not end the wait",
+              [&] ()
+              {
+                  Rig rig;
+                  auto p = switching (rig, true);
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileDisabled::make (2, 0x42, piano, 1)));
+                  rig.updater.update (rig.log);
+                  expect (p.switchAwaiting.get ());
+              });
+
+        test ("a NAK to Set Profile On to us is recorded on the profile that waits for it, with its text",
+              [&] ()
+              {
+                  Rig rig;
+                  auto p = switching (rig, true);
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
+                                                     CiNak::make (2, 0x42, appMuid (), CiType::profileSetOn, 0x13, 0, {}, "Not now")));
+                  rig.updater.update (rig.log);
+                  expect (!p.switchAwaiting.get ());
+                  expect (p.switchStatus (2.0) == SwitchStatus::rejected);
+                  expectEquals (p.switchRejection.get (), juce::String ("Not now"));
+                  expect (!p.enabled.get ());
+              });
+
+        test ("a NAK is for the profile that has waited longest",
+              [&] ()
+              {
+                  Rig rig;
+                  auto first  = switching (rig, true);
+                  auto second = rig.props.deviceInfo.findFunctionBlock (0)->profile (drums, ProfileInfo::addressFunctionBlock);
+                  second.switchAwaiting = true;
+                  second.switchTarget   = true;
+                  second.switchTime     = 2.0; // first waited since 1.0
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
+                                                     CiNak::make (2, 0x42, appMuid (), CiType::profileSetOn, 0x13, 0, {}, "No")));
+                  rig.updater.update (rig.log);
+                  expect (first.switchStatus (2.5) == SwitchStatus::rejected);
+                  expect (second.switchStatus (2.5) == SwitchStatus::waiting);
+              });
+
+        test ("a Profile Replies that arrives during a switch keeps the wait, and ends it if it shows the change",
+              [&] ()
+              {
+                  Rig rig;
+                  auto p = switching (rig, true);
+                  const std::array<ProfileId, 1> off { piano };
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileInquiryReply::make (2, 0x42, 0x7F, {}, off)));
+                  rig.updater.update (rig.log);
+                  auto kept = rig.props.deviceInfo.findFunctionBlock (0)->profiles ();
+                  expectEquals ((int) kept.size (), 1);
+                  expect (kept[0].switchAwaiting.get ()); // still off: still waiting for the report
+
+                  const std::array<ProfileId, 1> on { piano };
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileInquiryReply::make (2, 0x42, 0x7F, on, {})));
+                  rig.updater.update (rig.log);
+                  kept = rig.props.deviceInfo.findFunctionBlock (0)->profiles ();
+                  expect (kept[0].enabled.get () && !kept[0].switchAwaiting.get ());
+              });
+
+        test ("a NAK with no text says its status, and one to another message or another initiator is not ours",
+              [&] ()
+              {
+                  Rig rig;
+                  auto p = switching (rig, true);
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
+                                                     CiNak::make (2, 0x42, appMuid (), CiType::profileSetOff, 0x13, 0, {}, "")));
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
+                                                     CiNak::make (2, 0x42, appMuid () + 1, CiType::profileSetOn, 0x13, 0, {}, "x")));
+                  rig.updater.update (rig.log);
+                  expect (p.switchAwaiting.get ());
+
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
+                                                     CiNak::make (2, 0x42, appMuid (), CiType::profileSetOn, 0x13, 0, {}, "")));
+                  rig.updater.update (rig.log);
+                  expectEquals (p.switchRejection.get (), juce::String ("Status 19"));
               });
 
         test ("a reply clears the stale mark",

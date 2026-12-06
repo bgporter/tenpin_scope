@@ -75,8 +75,40 @@ void CiInitiator::update (double now)
         {
             if (block.supportsProfiles () && !block.profileQueried.get ())
                 askProfiles (block, now);
+            if (block.supportsProfiles ())
+                sendProfileSwitches (block, now);
             if (block.supportsPropertyExchange ())
                 askProperties (block, now);
+        }
+    }
+}
+
+void CiInitiator::sendProfileSwitches (FunctionBlockInfo& block, double now)
+{
+    for (auto& profile : block.profiles ())
+    {
+        const int request = profile.switchRequest.get ();
+        if (request == 0)
+            continue;
+        const bool on = request == 1;
+        // marked first: sending can run the endpoints' receive paths, which must not find it unsent and send again
+        profile.switchRequest  = 0;
+        profile.switchAwaiting = true;
+        profile.switchTarget   = on;
+        profile.switchTime     = now;
+
+        // where the profile is (a channel, a group or the whole block) is the CI device ID it is addressed to. A
+        // multi-channel profile asks for the channels it was last reported on, at least 1; negotiating a number
+        // with the device (Profile Details) is not done here.
+        const int address = profile.address.get ();
+        const int fmt     = format (block);
+        const auto bytes  = on ? scope::CiProfileSetOn::make (fmt, sourceMuid, block.ciMuid.get (), profile.id (),
+                                                              std::max (1, profile.channels.get ()), address)
+                               : scope::CiProfileSetOff::make (fmt, sourceMuid, block.ciMuid.get (), profile.id (), address);
+        if (!send ({ scope::MessageType::ci, block.firstGroup.get (), bytes }))
+        {
+            profile.switchAwaiting  = false;
+            profile.switchRejection = "Could not be sent";
         }
     }
 }
