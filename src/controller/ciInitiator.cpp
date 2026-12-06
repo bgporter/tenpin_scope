@@ -1,0 +1,89 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#include "ciInitiator.h"
+
+#include <vector>
+
+#include "midi/ci/discovery.h"
+
+namespace
+{
+/// The sysex ID for educational or development use: this app has no manufacturer ID of its own.
+constexpr uint8_t kDevelopmentManufacturerId { 0x7D };
+/// The largest sysex message the app says it can take. Profiles and Property Exchange need at least 512.
+constexpr int kMaxSysexSize { 512 };
+/// The MUIDs above this are reserved (0x0FFFFF00 to 0x0FFFFFFF, which includes the broadcast MUID).
+constexpr int kFirstReservedMuid { 0x0FFFFF00 };
+} // namespace
+
+int appMuid ()
+{
+    // 1 to the first reserved MUID, exclusive
+    static const int muid = 1 + juce::Random::getSystemRandom ().nextInt (kFirstReservedMuid - 1);
+    return muid;
+}
+
+CiInitiator::CiInitiator (DeviceInfo theInfo, int muid, Sender theSend, CanSend theCanSend)
+: info { theInfo }
+, sourceMuid { muid }
+, send { std::move (theSend) }
+, canSend { std::move (theCanSend) }
+{
+}
+
+void CiInitiator::update (double now)
+{
+    // wait until the user wants this device's info: the panel's inquiries are what start it
+    if (!info.queried.get ())
+        return;
+    if (canSend && !canSend ())
+        return;
+
+    for (auto& block : info.functionBlocks ())
+        if (block.hasInfo.get () && block.active.get () && block.claimsCi () && !block.ciQueried.get ())
+            ask (block, now);
+}
+
+void CiInitiator::ask (FunctionBlockInfo& block, double now)
+{
+    // marked first: sending can run the endpoints' receive paths, which must not find it unasked and ask again
+    block.ciQueried   = true;
+    block.ciAwaiting  = true;
+    block.ciQueryTime = now;
+    // a failed send is not asked again: the block reads as not answering, which is what it is doing
+
+    scope::CiDeviceIdentity identity;
+    identity.manufacturer = { kDevelopmentManufacturerId, 0, 0 };
+    // nothing yet that the app answers, so it claims no categories
+    const auto bytes = scope::CiDiscoveryInquiry::make (scope::ciMessageFormatLatest, sourceMuid, identity, 0,
+                                                        kMaxSysexSize);
+    const scope::Message message { scope::MessageType::ci, block.firstGroup.get (), bytes };
+    send (message);
+}
+
+#if RUN_UNIT_TESTS
+#include "model/midiEndpointProperties.h"
+#include "test/test_CiInitiator.inl"
+#endif

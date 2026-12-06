@@ -87,6 +87,8 @@ set (SOURCES_CONTROLLER
     src/controller/scriptSource.cpp
     src/controller/endpoint.h
     src/controller/endpoint.cpp
+    src/controller/ciInitiator.h
+    src/controller/ciInitiator.cpp
     src/controller/deviceInfoUpdater.h
     src/controller/deviceInfoUpdater.cpp)
 

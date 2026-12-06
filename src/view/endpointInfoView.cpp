@@ -28,20 +28,21 @@
 
 namespace
 {
-/// The function block table's column widths, in pixels: #, name, direction, groups, active, MIDI 1.0 port, streams.
-constexpr int kColumnWidths[] { 36, 180, 110, 70, 60, 130, 120 };
+/// The function block table's column widths, in pixels, one for each of deviceInfoText::functionBlockColumns ().
+constexpr int kColumnWidths[] { 36, 160, 110, 70, 60, 120, 110, 80, 110, 200 };
 constexpr int kFieldColumnWidth { 340 };
 constexpr int kGap { 14 };
 constexpr int kMargin { 8 };
 } // namespace
 
-void EndpointInfoView::update (std::optional<DeviceInfo> info)
+void EndpointInfoView::update (std::optional<DeviceInfo> info, bool showEndpointFields)
 {
     std::vector<deviceInfoText::Field> newFields;
     std::vector<std::vector<juce::String>> newRows;
     if (info)
     {
-        newFields = deviceInfoText::endpointFields (*info);
+        if (showEndpointFields)
+            newFields = deviceInfoText::endpointFields (*info);
         for (auto& block : info->functionBlocks ())
             newRows.push_back (deviceInfoText::functionBlockRow (block));
     }
@@ -123,9 +124,10 @@ void EndpointInfoView::paint (juce::Graphics& g)
     {
         int x = kMargin;
         g.setFont (font);
-        g.setColour (colour);
         for (size_t c = 0; c < cells.size () && c < std::size (kColumnWidths); ++c)
         {
+            // a block that claims MIDI-CI and does not answer is worth noticing
+            g.setColour (cells[c] == deviceInfoText::noReply ? palette.midi1Value.get () : colour);
             g.drawText (cells[c], x, y, kColumnWidths[c] - 6, kRowHeight, juce::Justification::centredLeft, true);
             x += kColumnWidths[c];
         }

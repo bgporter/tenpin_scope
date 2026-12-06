@@ -46,10 +46,21 @@ const juce::String unknown { juce::String::fromUTF8 ("\xe2\x80\x94") };
 /// The endpoint-level fields, in the order the tab lists them.
 std::vector<Field> endpointFields (DeviceInfo& info);
 
+/// What the MUID column says when a block claims MIDI-CI and nothing answered; the table colours it.
+const juce::String noReply { "No reply" };
+
 /// The function block table's column titles.
 std::vector<juce::String> functionBlockColumns ();
-/// One function block as a table row, one string per column.
-std::vector<juce::String> functionBlockRow (FunctionBlockInfo& block);
+/// One function block as a table row, one string per column. \c now decides whether a pending MIDI-CI Discovery is
+/// still waiting or has gone unanswered.
+std::vector<juce::String> functionBlockRow (FunctionBlockInfo& block, double now = DeviceInfo::now ());
+
+/// A MIDI-CI message version/format as people write it: "1.1", "1.2"; "No" for none.
+juce::String ciVersionText (int version);
+/// What the CiCategory bits in a Discovery Reply say a block supports, as a list: "Profiles, Properties".
+juce::String ciCategoriesText (int categories);
+/// The MUID as seven hex digits, "0x0ABCDEF".
+juce::String muidText (int muid);
 
 /// Three manufacturer ID bytes packed first-byte-first, as "00 21 09".
 juce::String manufacturerText (int packed);

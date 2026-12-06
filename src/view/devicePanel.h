@@ -75,6 +75,9 @@ private:
     /// Asks the selected endpoint to send its inquiries, if the panel is showing and it has not been asked.
     void ensureQueried (bool throttled = false);
     void layoutBody ();
+    /// The properties that hold the DeviceInfo to show, and the ones to ask to send the inquiries; null for none.
+    MidiEndpointProperties* infoHolder ();
+    MidiEndpointProperties* asker ();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DevicePanel)
     AppContext appContext;
@@ -82,6 +85,9 @@ private:
     PersistentContext persistentContext;
     std::optional<MidiEndpointProperties> selected;
     Kind kind { Kind::none };
+    /// For a MIDI 1.0 pair: the half that hears the device, which keeps the DeviceInfo, and the half that sends.
+    std::optional<MidiEndpointProperties> inputHalf;
+    std::optional<MidiEndpointProperties> outputHalf;
     juce::Label titleLabel;
     juce::Label statusLabel;
     juce::TextButton endpointTab { "Endpoint" };

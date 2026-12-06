@@ -29,8 +29,25 @@
 
 #include <JuceHeader.h>
 
+#include "midi/ci/ciMessage.h"
+
 /// How long an inquiry may go unanswered before the panel says "no reply", in seconds.
 constexpr double kDeviceInfoNoReplySeconds = 3.0;
+
+/// How a function block's MIDI-CI Discovery stands.
+enum class CiStatus
+{
+    /// The block does not claim MIDI-CI.
+    none,
+    /// It claims MIDI-CI and we have not asked yet.
+    notAsked,
+    /// We sent a Discovery Inquiry and are waiting.
+    waiting,
+    /// We sent one and nothing came back in time.
+    noReply,
+    /// A Discovery Reply arrived.
+    replied
+};
 
 /**
  * @brief What an endpoint has told us about one of its function blocks (UMP Function Block Info and Name
@@ -83,6 +100,38 @@ public:
     MAKE_VALUE_MEMBER (int, firstGroup, 0);
     MAKE_VALUE_MEMBER (int, numGroups, 0);
     MAKE_VALUE_MEMBER (int, maxSysex8Streams, 0);
+    /// The MIDI-CI message version/format the block claims to support; 0 means none or unknown.
+    MAKE_VALUE_MEMBER (int, midiCiVersion, 0);
+    /// True for a block we made up (a MIDI 1.0 device has no Function Blocks): we try MIDI-CI on it anyway.
+    MAKE_VALUE_MEMBER (bool, ciAssumed, false);
+
+    /// @name MIDI-CI Discovery
+    ///@{
+    /// True once our Discovery Inquiry has gone out for this block.
+    MAKE_VALUE_MEMBER (bool, ciQueried, false);
+    /// True from the moment we send the inquiry until a reply arrives.
+    MAKE_VALUE_MEMBER (bool, ciAwaiting, false);
+    /// When the inquiry went out, on the same clock as DeviceInfo::queryTime.
+    MAKE_VALUE_MEMBER (double, ciQueryTime, 0.0);
+    /// True once a Discovery Reply arrived for this block, whoever asked.
+    MAKE_VALUE_MEMBER (bool, hasCiReply, false);
+    /// The MUID the block answered with.
+    MAKE_VALUE_MEMBER (int, ciMuid, 0);
+    /// The message format its reply used.
+    MAKE_VALUE_MEMBER (int, ciFormat, 0);
+    /// The CiCategory bits it reported: what it supports.
+    MAKE_VALUE_MEMBER (int, ciCategories, 0);
+    /// The largest sysex message it said it can receive.
+    MAKE_VALUE_MEMBER (int, ciMaxSysex, 0);
+    ///@}
+
+    /// True if the block claims MIDI-CI, or we are trying it anyway.
+    bool claimsCi () { return midiCiVersion.get () > 0 || ciAssumed.get (); }
+    /// Where Discovery stands for this block, given the current time.
+    CiStatus ciStatus (double at);
+    /// The block replied that it supports Profile Configuration / Property Exchange.
+    bool supportsProfiles () { return hasCiReply.get () && (ciCategories.get () & scope::CiCategory::profileConfiguration) != 0; }
+    bool supportsPropertyExchange () { return hasCiReply.get () && (ciCategories.get () & scope::CiCategory::propertyExchange) != 0; }
     /// True once a Function Block Info notification has filled in the fields above (the name can arrive first).
     MAKE_VALUE_MEMBER (bool, hasInfo, false);
 };
@@ -178,6 +227,8 @@ public:
     std::optional<FunctionBlockInfo> findFunctionBlock (int number);
     /// The function block with this number, added if it is new.
     FunctionBlockInfo functionBlock (int number);
+    /// The block whose groups include this (zero-based) group, if we know of one.
+    std::optional<FunctionBlockInfo> functionBlockForGroup (int group);
     /// The function blocks, in the order they arrived.
     std::vector<FunctionBlockInfo> functionBlocks ();
 

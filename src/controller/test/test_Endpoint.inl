@@ -24,8 +24,11 @@
 
 #include <juce_core/juce_core.h>
 
+#include "midi/ci/discovery.h"
 #include "midi/ump/channelVoice2.h"
+#include "midi/ump/stream.h"
 #include "midi/ump/systemCommon.h"
+#include "midi/ump/sysex7.h"
 
 class Test_Endpoint : public TestSuite
 {
@@ -89,6 +92,39 @@ public:
         /// The i-th record in the log, as a packet.
         scope::Packet packetAt (uint64_t i) { return log ().packet (log ().firstSequence () + i); }
     };
+
+    /// The two halves of a MIDI 1.0 device: an input-only endpoint and an output-only one with the same name.
+    struct PairRig
+    {
+        AppContext context { juce::File () };
+        RuntimeContext runtime { context };
+        MidiProperties midiProperties { runtime };
+        CaptureClock clock;
+        FakeSource* inSource { nullptr };
+        FakeSource* outSource { nullptr };
+        std::unique_ptr<Endpoint> input;
+        std::unique_ptr<Endpoint> output;
+
+        PairRig ()
+        {
+            auto in  = std::make_unique<FakeSource> ();
+            auto out = std::make_unique<FakeSource> ();
+            inSource  = in.get ();
+            outSource = out.get ();
+            input = std::make_unique<Endpoint> (
+                std::move (in), Endpoint::Identity { juce::ump::EndpointId::make (juce::ump::IOKind::src, "in"), "Orba" },
+                midiProperties, context, clock, nullptr);
+            output = std::make_unique<Endpoint> (
+                std::move (out),
+                Endpoint::Identity { juce::ump::EndpointId::make (juce::ump::IOKind::dst, "out"), "Orba" },
+                midiProperties, context, clock, nullptr);
+            input->getMidiEndpointProperties ().pairedEndpoint  = output->getEndpointIndex ();
+            output->getMidiEndpointProperties ().pairedEndpoint = input->getEndpointIndex ();
+        }
+    };
+
+    /// True if this packet is part of a sysex7 message (what MIDI-CI travels in).
+    static bool isSysex7 (const scope::Packet& p) { return p.messageType () == 3; }
 
     void runTest () override
     {
@@ -244,6 +280,146 @@ public:
                   expect (rig.endpoint->queryDeviceInfo ());
                   expect (!props.deviceInfo.findFunctionBlock (2).has_value ());
                   expectEquals (props.deviceInfo.name.get (), juce::String ());
+              });
+
+        test ("a function block that claims MIDI-CI is sent a Discovery Inquiry on its first group, once",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& info = rig.endpoint->getMidiEndpointProperties ().deviceInfo;
+                  rig.endpoint->queryDeviceInfo ();
+                  const auto streamPackets = rig.source->sent.size ();
+
+                  rig.source->waiting = { { FunctionBlockInfoNotification (true, 0, 3, 0, 3, 2, 1, 2, 16), 1.0 } };
+                  rig.endpoint->processPackets ();
+                  // the inquiry is 30 bytes of sysex, which is five 6-byte packets
+                  expectEquals ((int) rig.source->sent.size () - (int) streamPackets, 5);
+                  expect (isSysex7 (rig.source->sent.back ()));
+                  expectEquals (rig.source->sent.back ().group (), 2);
+                  expect (info.findFunctionBlock (0)->ciQueried.get ());
+
+                  rig.endpoint->processPackets ();
+                  expectEquals ((int) rig.source->sent.size () - (int) streamPackets, 5);
+              });
+
+        test ("a block that does not claim MIDI-CI is not sent anything",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.endpoint->queryDeviceInfo ();
+                  const auto streamPackets = rig.source->sent.size ();
+                  rig.source->waiting = { { FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 0, 16), 1.0 } };
+                  rig.endpoint->processPackets ();
+                  expectEquals ((int) rig.source->sent.size (), (int) streamPackets);
+              });
+
+        test ("a Discovery Reply that comes back is recorded for its block",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& info = rig.endpoint->getMidiEndpointProperties ().deviceInfo;
+                  rig.endpoint->queryDeviceInfo ();
+                  std::vector<std::pair<Packet, double>> inbound { { FunctionBlockInfoNotification (
+                                                                         true, 0, 3, 0, 3, 0, 1, 2, 16),
+                                                                     1.0 } };
+                  rig.source->waiting = inbound;
+                  rig.endpoint->processPackets ();
+
+                  const auto reply = CiDiscoveryReply::make (2, 0x0ABCDEF, appMuid (), CiDeviceIdentity {},
+                                                             CiCategory::propertyExchange, 512, 0, 0);
+                  for (const auto& p : makeSysex7Packets (MidiGroup { 1 }, reply))
+                      rig.source->waiting.push_back ({ p, 1.2 });
+                  rig.endpoint->processPackets ();
+
+                  auto block = info.findFunctionBlock (0);
+                  expect (block->hasCiReply.get ());
+                  expectEquals (block->ciMuid.get (), 0x0ABCDEF);
+                  expect (block->supportsPropertyExchange ());
+                  expect (!block->supportsProfiles ());
+              });
+
+        test ("no MIDI-CI Discovery goes out while recording is paused, and does once it is not",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.endpoint->queryDeviceInfo ();
+                  rig.source->waiting = { { FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 2, 16), 1.0 } };
+                  rig.endpoint->processPackets ();
+                  rig.endpoint->getMidiEndpointProperties ().deviceInfo.functionBlock (1); // no info: never asked
+                  // (the first block was asked as it arrived; pausing now must not matter to it)
+                  expect (rig.endpoint->getMidiEndpointProperties ().deviceInfo.findFunctionBlock (0)->ciQueried.get ());
+
+                  rig.midiProperties.pause = true;
+                  auto late                = rig.endpoint->getMidiEndpointProperties ().deviceInfo.functionBlock (2);
+                  late.hasInfo             = true;
+                  late.active              = true;
+                  late.midiCiVersion       = 2;
+                  const auto before        = rig.source->sent.size ();
+                  rig.endpoint->processPackets ();
+                  expectEquals ((int) rig.source->sent.size (), (int) before);
+                  rig.midiProperties.pause = false;
+                  rig.endpoint->processPackets ();
+                  expect (rig.source->sent.size () > before);
+              });
+
+        test ("the output half of a MIDI 1.0 pair makes up a block on the input half and asks it, no Stream inquiries",
+              [&] ()
+              {
+                  PairRig rig;
+                  auto& inInfo = rig.input->getMidiEndpointProperties ().deviceInfo;
+                  expect (rig.output->infoTarget ().queried.get () == inInfo.queried.get ());
+
+                  expect (!rig.input->queryDeviceInfo ()); // the input half cannot send
+                  expect (rig.output->queryDeviceInfo ());
+                  expect (inInfo.queried.get ());
+                  expect (!rig.output->getMidiEndpointProperties ().deviceInfo.queried.get ());
+                  expectEquals ((int) rig.outSource->sent.size (), 0);
+
+                  auto block = inInfo.findFunctionBlock (0);
+                  expect (block.has_value ());
+                  expect (block->ciAssumed.get ());
+                  expectEquals (block->midi1.get (), (int) FunctionBlockInfo::midi1Unrestricted);
+
+                  rig.output->processPackets ();
+                  expect (rig.outSource->sent.size () > 0);
+                  expect (isSysex7 (rig.outSource->sent.front ()));
+                  expectEquals ((int) rig.inSource->sent.size (), 0);
+                  expect (block->ciStatus (DeviceInfo::now ()) == CiStatus::waiting);
+              });
+
+        test ("a Discovery Reply on the input half is recorded on the pair's one DeviceInfo",
+              [&] ()
+              {
+                  PairRig rig;
+                  auto& inInfo = rig.input->getMidiEndpointProperties ().deviceInfo;
+                  rig.output->queryDeviceInfo ();
+                  rig.output->processPackets ();
+
+                  const auto reply = CiDiscoveryReply::make (1, 0x0000042, appMuid (), CiDeviceIdentity {},
+                                                             CiCategory::profileConfiguration, 512);
+                  for (const auto& p : makeSysex7Packets (MidiGroup { 1 }, reply))
+                      rig.inSource->waiting.push_back ({ p, 2.0 });
+                  rig.input->processPackets ();
+
+                  auto block = inInfo.findFunctionBlock (0);
+                  expect (block->hasCiReply.get ());
+                  expectEquals (block->ciMuid.get (), 0x0000042);
+                  expect (block->supportsProfiles ());
+                  expect (inInfo.status () == DeviceInfo::Status::data);
+              });
+
+        test ("ensureDeviceInfo on the output half of a pair asks once",
+              [&] ()
+              {
+                  PairRig rig;
+                  auto& outProps = rig.output->getMidiEndpointProperties ();
+                  ++outProps.ensureDeviceInfo;
+                  rig.output->processPackets ();
+                  const auto sent = rig.outSource->sent.size ();
+                  expect (sent > 0);
+                  ++outProps.ensureDeviceInfo;
+                  rig.output->processPackets ();
+                  expectEquals ((int) rig.outSource->sent.size (), (int) sent);
               });
 
         test ("ensureDeviceInfo asks once per connection; refreshDeviceInfo asks again",

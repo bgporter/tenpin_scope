@@ -25,9 +25,11 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 
 #include <JuceHeader.h>
 
+#include "controller/ciInitiator.h"
 #include "controller/deviceInfoUpdater.h"
 #include "controller/sendPath.h"
 #include "controller/trafficSource.h"
@@ -89,10 +91,17 @@ public:
      *
      * Whatever the DeviceInfo held before is forgotten once the inquiries are out.
      *
+     * A MIDI 1.0 device has no Stream messages to ask for. The output half of a pair makes up one function block on
+     * the input half's DeviceInfo instead, so that MIDI-CI Discovery is tried on it.
+     *
      * @return false if the inquiries did not go out, while recording is paused (the replies would be dropped), or
      * for the synthetic endpoint, which nothing answers.
      */
     bool queryDeviceInfo ();
+
+    /// The DeviceInfo this endpoint's inquiries are answered in: its own, except for the output half of a MIDI 1.0
+    /// pair, whose answers come in on the input half.
+    DeviceInfo infoTarget ();
 
     /// Copies this endpoint's record counts from the capture into its properties.
     void updateCounts ();
@@ -105,6 +114,12 @@ public:
     bool send (const scope::PeMessage& message, int maxChunkBytes) { return sendPath.send (message, maxChunkBytes); }
 
 private:
+    /// The properties of the other half of this endpoint's MIDI 1.0 pair, if it has one.
+    std::optional<MidiEndpointProperties> partner ();
+    /// True for the input-only half of a MIDI 1.0 pair, which cannot send.
+    bool isInputHalfOfPair () const;
+    /// Sends the MIDI-CI requests the DeviceInfo says are due.
+    void updateCi ();
     /// True while recording is paused, for every endpoint or for this one.
     bool isPaused () const;
 

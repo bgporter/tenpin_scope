@@ -1,0 +1,77 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#pragma once
+
+#include <functional>
+
+#include "midi/message/message.h"
+#include "model/deviceInfo.h"
+
+/**
+ * @brief This run of the app's MUID: random, picked the first time it is asked for, and the same for every
+ * endpoint after that. Never the broadcast MUID or one of the reserved ones above 0x0FFFFEFF.
+ */
+int appMuid ();
+
+/**
+ * @brief Sends the app's MIDI-CI requests to one endpoint.
+ *
+ * It does not read replies: the DeviceInfoUpdater records them in the DeviceInfo, and the initiator looks at the
+ * DeviceInfo to see what to ask next. So it asks the same questions however the answers got there. Today the only
+ * question is a Discovery Inquiry for each function block that claims MIDI-CI. Message thread only.
+ */
+class CiInitiator
+{
+public:
+    /// Sends a message on the endpoint; false if it did not go out.
+    using Sender = std::function<bool (const scope::Message&)>;
+    /// True when the endpoint may send now (recording is not paused).
+    using CanSend = std::function<bool ()>;
+
+    /**
+     * @param info The DeviceInfo to read the function blocks from and record the questions in.
+     * @param muid The MUID the requests come from.
+     * @param send Sends a message to the device.
+     * @param canSend Whether sending is allowed right now; null means always.
+     */
+    CiInitiator (DeviceInfo info, int muid, Sender send, CanSend canSend = nullptr);
+
+    /**
+     * @brief Sends a Discovery Inquiry for each active function block that claims MIDI-CI and has not been asked,
+     * on that block's first group. Nothing goes out until the endpoint's own inquiries have (the DeviceInfo has
+     * been queried), and nothing while sending is not allowed.
+     */
+    void update (double now = DeviceInfo::now ());
+
+    int muid () const { return sourceMuid; }
+
+private:
+    void ask (FunctionBlockInfo& block, double now);
+
+    DeviceInfo info;
+    int sourceMuid;
+    Sender send;
+    CanSend canSend;
+};

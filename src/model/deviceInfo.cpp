@@ -35,6 +35,13 @@ void DeviceInfo::markReconnected ()
 {
     queried  = false;
     awaiting = false;
+    // a block may answer differently now (a new MUID, say), so each is asked again once we are
+    for (auto& block : functionBlocks ())
+    {
+        block.ciQueried  = false;
+        block.ciAwaiting = false;
+        block.hasCiReply = false;
+    }
     if (hasEndpointInfo.get () || hasDeviceIdentity.get () || getNumChildren () > 0)
         stale = true;
 }
@@ -78,6 +85,17 @@ DeviceInfo::Status DeviceInfo::status (double at)
     return Status::notQueried;
 }
 
+CiStatus FunctionBlockInfo::ciStatus (double at)
+{
+    if (hasCiReply.get ())
+        return CiStatus::replied;
+    if (!claimsCi ())
+        return CiStatus::none;
+    if (!ciQueried.get ())
+        return CiStatus::notAsked;
+    return at - ciQueryTime.get () > kDeviceInfoNoReplySeconds ? CiStatus::noReply : CiStatus::waiting;
+}
+
 std::optional<FunctionBlockInfo> DeviceInfo::findFunctionBlock (int number)
 {
     for (const auto& child : *this)
@@ -94,6 +112,15 @@ FunctionBlockInfo DeviceInfo::functionBlock (int number)
     FunctionBlockInfo added { number };
     append (&added);
     return added;
+}
+
+std::optional<FunctionBlockInfo> DeviceInfo::functionBlockForGroup (int group)
+{
+    for (auto& block : functionBlocks ())
+        if (block.hasInfo.get () && group >= block.firstGroup.get ()
+            && group < block.firstGroup.get () + block.numGroups.get ())
+            return block;
+    return std::nullopt;
 }
 
 std::vector<FunctionBlockInfo> DeviceInfo::functionBlocks ()
