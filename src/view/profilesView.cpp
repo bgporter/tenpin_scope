@@ -30,6 +30,9 @@ namespace
 {
 /// The Profiles table's column widths, in pixels: ID, target, state.
 constexpr int kColumnWidths[] { 150, 220, 90 };
+/// The switch button, and the note beside it.
+constexpr int kSwitchWidth { 90 };
+constexpr int kNoteWidth { 280 };
 constexpr int kMargin { 8 };
 constexpr int kIndent { 16 };
 constexpr int kGap { 10 };
@@ -39,12 +42,17 @@ int tableWidth ()
     int total = kIndent;
     for (const auto w : kColumnWidths)
         total += w;
-    return total;
+    return total + kSwitchWidth + kNoteWidth;
 }
 } // namespace
 
-void ProfilesView::update (std::optional<DeviceInfo> info)
+void ProfilesView::update (std::optional<DeviceInfo> info, bool theCanSend)
 {
+    lastInfo.reset ();
+    if (info)
+        lastInfo.emplace (*info);
+    const bool sendChanged = theCanSend != canSend;
+    canSend                = theCanSend;
     std::vector<Section> newSections;
     juce::String newEmpty;
     if (info)
@@ -65,7 +73,18 @@ void ProfilesView::update (std::optional<DeviceInfo> info)
             section.status    = deviceInfoText::profileStatusText (status);
             section.warn      = status == FeatureStatus::noReply || status == FeatureStatus::discoveryNoReply;
             for (auto& profile : block.profiles ())
-                section.rows.push_back (deviceInfoText::profileRow (profile));
+            {
+                Row row;
+                row.cells       = deviceInfoText::profileRow (profile);
+                row.block       = block.number.get ();
+                row.profileId   = profile.profileId.get ();
+                row.address     = profile.address.get ();
+                row.enabled     = profile.enabled.get ();
+                row.switchLabel = deviceInfoText::profileSwitchLabel (profile, now);
+                row.note        = deviceInfoText::profileSwitchNote (profile, now);
+                row.switchUsable = canSend && profile.canRequestSwitch (now);
+                section.rows.push_back (std::move (row));
+            }
             // profiles are the answer when there are some, even if the block has not answered everything
             if (!section.rows.empty ())
             {
@@ -81,7 +100,11 @@ void ProfilesView::update (std::optional<DeviceInfo> info)
     }
 
     if (newSections == sections && newEmpty == emptyMessage)
+    {
+        if (sendChanged)
+            repaint ();
         return;
+    }
     sections     = std::move (newSections);
     emptyMessage = newEmpty;
     repaint ();
@@ -113,6 +136,7 @@ void ProfilesView::paint (juce::Graphics& g)
     const auto labelFont = laf->getLabelFont ();
     const auto valueFont = laf->getValueFont ();
 
+    hits.clear ();
     int y = kMargin;
     if (sections.empty () && !emptyMessage.isEmpty ())
     {
@@ -156,8 +180,54 @@ void ProfilesView::paint (juce::Graphics& g)
             g.drawHorizontalLine (y - 1, static_cast<float> (kMargin + kIndent),
                                   static_cast<float> (kMargin + tableWidth ()));
             for (const auto& row : section.rows)
-                drawRow (row, palette.defaultText.get (), valueFont);
+            {
+                const int rowY = y;
+                drawRow (row.cells, palette.defaultText.get (), valueFont);
+
+                // the switch, after the table's columns, and what the last try said
+                int x = kMargin + kIndent;
+                for (const auto w : kColumnWidths)
+                    x += w;
+                const juce::Rectangle<int> button { x, rowY + 1, kSwitchWidth - 8, kRowHeight - 2 };
+                g.setColour (row.switchUsable ? palette.highlightedFill.get () : palette.divider.get ());
+                g.drawRoundedRectangle (button.toFloat (), 3.0f, 1.0f);
+                g.setFont (valueFont);
+                g.setColour (row.switchUsable ? palette.defaultText.get () : palette.secondaryText.get ());
+                g.drawText (row.switchLabel, button, juce::Justification::centred, true);
+                if (row.switchUsable)
+                    hits.push_back ({ button, row });
+                if (row.note.isNotEmpty ())
+                {
+                    g.setColour (palette.midi1Value.get ());
+                    g.drawText (row.note, x + kSwitchWidth, rowY, kNoteWidth - 6, kRowHeight, juce::Justification::centredLeft, true);
+                }
+            }
         }
         y += kGap;
+    }
+}
+
+void ProfilesView::mouseUp (const juce::MouseEvent& event)
+{
+    if (!lastInfo || event.mouseWasDraggedSinceMouseDown ())
+        return;
+    for (const auto& hit : hits)
+    {
+        if (!hit.area.contains (event.getPosition ()))
+            continue;
+        // only asks: the profile's state changes when the device reports it
+        auto block = lastInfo->findFunctionBlock (hit.row.block);
+        if (!block)
+            return;
+        for (auto& profile : block->profiles ())
+        {
+            if (profile.profileId.get () == hit.row.profileId && profile.address.get () == hit.row.address)
+            {
+                profile.requestSwitch (!profile.enabled.get (), DeviceInfo::now ());
+                update (lastInfo, canSend);
+                return;
+            }
+        }
+        return;
     }
 }

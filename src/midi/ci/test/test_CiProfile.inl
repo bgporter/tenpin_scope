@@ -75,6 +75,17 @@ public:
                   expect (ciView<CiProfileSetOff> (v2).profile () == vendor);
               });
 
+        test ("Set Profile On and Off address the CI device ID they are given, and default to the function block",
+              [&] ()
+              {
+                  const auto on = CiProfileSetOn::make (2, srcMuid, dstMuid, standard, 1, 5);
+                  expectEquals (ciView<CiProfileSetOn> (on).deviceId (), 5);
+                  const auto off = CiProfileSetOff::make (2, srcMuid, dstMuid, standard, CiDeviceId::group);
+                  expectEquals (ciView<CiProfileSetOff> (off).deviceId (), (int) CiDeviceId::group);
+                  const auto dflt = CiProfileSetOff::make (2, srcMuid, dstMuid, standard);
+                  expectEquals (ciView<CiProfileSetOff> (dflt).deviceId (), (int) CiDeviceId::functionBlock);
+              });
+
         test ("enabled / disabled reports go to broadcast with channel counts",
               [&] ()
               {

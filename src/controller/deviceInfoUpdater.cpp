@@ -281,9 +281,24 @@ protected:
         // we had, except that a profile that stays on keeps the channel count its report gave.
         const int address = reply.deviceId ();
         std::map<juce::String, int> channelsBefore;
+        struct Switch
+        {
+            int request;
+            bool awaiting, target;
+            double time;
+            juce::String rejection;
+        };
+        std::map<juce::String, Switch> switchesBefore;
         for (auto& old : block->profiles ())
-            if (old.address.get () == address && old.enabled.get ())
+        {
+            if (old.address.get () != address)
+                continue;
+            if (old.enabled.get ())
                 channelsBefore[old.profileId.get ()] = old.channels.get ();
+            // a request in progress is not something the list says anything about
+            switchesBefore[old.profileId.get ()] = { old.switchRequest.get (), old.switchAwaiting.get (), old.switchTarget.get (),
+                                                     old.switchTime.get (), old.switchRejection.get () };
+        }
         block->removeProfilesAt (address);
         for (int i = 0; i < static_cast<int> (enabledCount); ++i)
         {
@@ -294,6 +309,23 @@ protected:
         }
         for (int i = 0; i < static_cast<int> (disabledCount); ++i)
             block->profile (reply.disabled (i), address).enabled = false;
+        for (auto& profile : block->profiles ())
+        {
+            const auto before = switchesBefore.find (profile.profileId.get ());
+            if (profile.address.get () != address || before == switchesBefore.end ())
+                continue;
+            profile.switchRequest   = before->second.request;
+            profile.switchAwaiting  = before->second.awaiting;
+            profile.switchTarget    = before->second.target;
+            profile.switchTime      = before->second.time;
+            profile.switchRejection = before->second.rejection;
+            // the list says the profile is where the request wanted it: that is the report we were waiting for
+            if (profile.switchAwaiting.get () && profile.enabled.get () == profile.switchTarget.get ())
+            {
+                profile.switchAwaiting  = false;
+                profile.switchRejection = "";
+            }
+        }
 
         block->hasProfileReply = true;
         block->profileAwaiting = false;
@@ -310,6 +342,35 @@ protected:
         block->peAwaiting     = false;
         block->peSimultaneous = std::max (1, reply.simultaneousRequests ());
         info.gotReply ();
+        return Result::ok;
+    }
+
+    Result onCiNak (const scope::CiNak& nak) override
+    {
+        // a refusal of one of our Set Profile messages: the NAK names the message, not the profile, so it is every
+        // profile of the block that is waiting for that message
+        const int original = nak.originalSubId ();
+        if (original != scope::CiType::profileSetOn && original != scope::CiType::profileSetOff)
+            return Result::notHandled;
+        if (nak.destMuid () != appMuid ())
+            return Result::notHandled;
+        auto block = profileBlock (nak);
+        if (!block)
+            return Result::notHandled;
+
+        // the NAK names the message, not the profile: it is for the one that has waited longest
+        const bool wasOn = original == scope::CiType::profileSetOn;
+        std::optional<ProfileInfo> oldest;
+        for (auto& profile : block->profiles ())
+            if (profile.switchAwaiting.get () && profile.switchTarget.get () == wasOn
+                && (!oldest || profile.switchTime.get () < oldest->switchTime.get ()))
+                oldest.emplace (profile);
+        if (!oldest)
+            return Result::notHandled;
+
+        const auto text           = juce::String (nak.messageText ()).trim ();
+        oldest->switchAwaiting  = false;
+        oldest->switchRejection = text.isNotEmpty () ? text : "Status " + juce::String (nak.statusCode ());
         return Result::ok;
     }
 
@@ -355,6 +416,12 @@ private:
         auto profile     = block->profile (report.profile (), report.deviceId ());
         profile.enabled  = enabled;
         profile.channels = channels;
+        // the report is what we were waiting for, whoever asked for the change
+        if (profile.switchAwaiting.get () && profile.switchTarget.get () == enabled)
+        {
+            profile.switchAwaiting  = false;
+            profile.switchRejection = "";
+        }
         return Result::ok;
     }
 

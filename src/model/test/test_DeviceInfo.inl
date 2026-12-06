@@ -205,6 +205,41 @@ public:
                   expectEquals ((int) props.deviceInfo.functionBlocks ().size (), 1);
               });
 
+        test ("a profile's switch: asked, sent, waiting, no reply, rejected, and a new ask while one is in progress",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto p = props.deviceInfo.functionBlock (0).profile ({ 0x7E, 0, 1, 2, 3 }, 1);
+                  expect (p.switchStatus (1.0) == SwitchStatus::idle);
+
+                  expect (p.requestSwitch (true, 1.0));
+                  expect (p.switchStatus (1.0) == SwitchStatus::pending);
+                  expectEquals (p.switchRequest.get (), 1);
+                  expect (!p.requestSwitch (false, 1.0)); // not sent yet: no second ask
+                  expectEquals (p.switchRequest.get (), 1);
+
+                  // a request nothing sends does not hold the switch for good
+                  expect (p.switchStatus (1.0 + kDeviceInfoNoReplySeconds + 1.0) == SwitchStatus::noReply);
+                  expect (p.canRequestSwitch (1.0 + kDeviceInfoNoReplySeconds + 1.0));
+
+                  // what the initiator does when it sends
+                  p.switchRequest  = 0;
+                  p.switchAwaiting = true;
+                  p.switchTarget   = true;
+                  p.switchTime     = 2.0;
+                  expect (p.switchStatus (3.0) == SwitchStatus::waiting);
+                  expect (!p.canRequestSwitch (3.0));
+                  expect (p.switchStatus (2.0 + kDeviceInfoNoReplySeconds + 1.0) == SwitchStatus::noReply);
+                  expect (p.canRequestSwitch (2.0 + kDeviceInfoNoReplySeconds + 1.0));
+
+                  p.switchAwaiting  = false;
+                  p.switchRejection = "Busy";
+                  expect (p.switchStatus (3.0) == SwitchStatus::rejected);
+                  expect (p.requestSwitch (false, 3.0));
+                  expectEquals (p.switchRequest.get (), 2);
+                  expect (p.switchRejection.get ().isEmpty ()); // a new try forgets the old rejection
+              });
+
         test ("a profile ID survives being written as text",
               [&] ()
               {

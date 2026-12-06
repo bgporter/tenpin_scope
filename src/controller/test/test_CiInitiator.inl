@@ -293,6 +293,96 @@ public:
                   expectEquals ((int) rig.payloads.size (), 2);
               });
 
+        /// A block that answered Discovery with Profiles, with a profile on this CI device ID.
+        auto withProfile = [&] (Rig& rig, int blockMuid, int address, bool enabled, int channels = 0)
+        {
+            auto block = rig.addBlock (0, 2, 2);
+            rig.props.deviceInfo.markQueried (1.0);
+            rig.initiator.update (1.0);
+            answered (block, CiCategory::profileConfiguration, blockMuid);
+            block.profileQueried = true;
+            auto profile         = block.profile ({ 0x7E, 1, 2, 3, 4 }, address);
+            profile.enabled      = enabled;
+            profile.channels     = channels;
+            return profile;
+        };
+
+        test ("a switch the user asked for goes out as Set Profile On, to the profile's CI device ID, once",
+              [&] ()
+              {
+                  Rig rig;
+                  auto profile = withProfile (rig, 0x0ABCDEF, 3, false);
+                  const auto before = rig.payloads.size ();
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), (int) before); // nothing asked yet
+
+                  profile.requestSwitch (true, 2.0);
+                  rig.initiator.update (5.0);
+                  rig.initiator.update (6.0);
+                  expectEquals ((int) rig.payloads.size (), (int) before + 1);
+
+                  scope::Message m { MessageType::ci, 2, rig.payloads.back () };
+                  CiProfileSetOn on { m };
+                  expectEquals (on.ciType (), CiType::profileSetOn);
+                  expectEquals (on.deviceId (), 3);
+                  expectEquals (on.sourceMuid (), muid);
+                  expectEquals (on.destMuid (), 0x0ABCDEF);
+                  expect (on.profile () == ProfileId { 0x7E, 1, 2, 3, 4 });
+                  expectEquals (on.numChannels (), 1);
+                  expectEquals (rig.groups.back (), 2);
+
+                  // sent, and waiting for the device to report it; the profile itself is as it was
+                  expect (profile.switchAwaiting.get () && profile.switchTarget.get ());
+                  expectEquals (profile.switchTime.get (), 5.0);
+                  expect (profile.switchStatus (6.0) == SwitchStatus::waiting);
+                  expect (!profile.enabled.get ());
+              });
+
+        test ("Set Profile Off goes to the function block's device ID, and On asks for the channels it was on",
+              [&] ()
+              {
+                  Rig rig;
+                  auto profile = withProfile (rig, 0x42, ProfileInfo::addressFunctionBlock, true, 4);
+                  profile.requestSwitch (false, 2.0);
+                  rig.initiator.update (3.0);
+                  scope::Message off { MessageType::ci, 2, rig.payloads.back () };
+                  expectEquals (CiProfileSetOff { off }.ciType (), CiType::profileSetOff);
+                  expectEquals (CiProfileSetOff { off }.deviceId (), (int) ProfileInfo::addressFunctionBlock);
+
+                  profile.switchAwaiting = false;
+                  profile.requestSwitch (true, 4.0);
+                  rig.initiator.update (5.0);
+                  scope::Message on { MessageType::ci, 2, rig.payloads.back () };
+                  expectEquals (CiProfileSetOn { on }.numChannels (), 4);
+              });
+
+        test ("a switch is not sent while sending is not allowed, and goes out afterwards",
+              [&] ()
+              {
+                  Rig rig;
+                  auto profile = withProfile (rig, 0x42, 1, false);
+                  const auto before = rig.payloads.size ();
+                  profile.requestSwitch (true, 2.0);
+                  rig.allowed = false;
+                  rig.initiator.update (3.0);
+                  expectEquals ((int) rig.payloads.size (), (int) before);
+                  expect (profile.switchStatus (3.0) == SwitchStatus::pending);
+                  rig.allowed = true;
+                  rig.initiator.update (4.0);
+                  expectEquals ((int) rig.payloads.size (), (int) before + 1);
+              });
+
+        test ("a switch the output refuses reads as rejected, not as waiting",
+              [&] ()
+              {
+                  Rig rig;
+                  auto profile = withProfile (rig, 0x42, 1, false);
+                  profile.requestSwitch (true, 2.0);
+                  rig.accept = false;
+                  rig.initiator.update (3.0);
+                  expect (profile.switchStatus (3.0) == SwitchStatus::rejected);
+              });
+
         /// The header text of a Get Property Data Inquiry sent as payload i.
         auto getHeader = [] (const std::vector<uint8_t>& payload)
         {

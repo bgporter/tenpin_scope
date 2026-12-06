@@ -64,7 +64,8 @@ public:
      * @brief Sends a Discovery Inquiry for each active function block that claims MIDI-CI and has not been asked,
      * on that block's first group, and a Profile Inquiry for each that has answered that it supports Profiles.
      * Nothing goes out until the endpoint's own inquiries have (the DeviceInfo has been queried), and nothing while
-     * sending is not allowed.
+     * sending is not allowed. A profile the user asked to switch on or off (ProfileInfo::requestSwitch) is sent
+     * its Set Profile On or Off to the CI device ID it is at.
      */
     void update (double now = DeviceInfo::now ());
 
@@ -74,6 +75,8 @@ private:
     void ask (FunctionBlockInfo& block, double now);
     void askProfiles (FunctionBlockInfo& block, double now);
     void askProperties (FunctionBlockInfo& block, double now);
+    /// Sends the Set Profile On/Off messages the user asked for since the last update.
+    void sendProfileSwitches (FunctionBlockInfo& block, double now);
     /// Sends a Get Property Data for this resource (the header's "resource") and returns the request ID it used.
     int sendGet (FunctionBlockInfo& block, const juce::String& resource);
     int format (FunctionBlockInfo& block) const;

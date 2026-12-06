@@ -35,6 +35,9 @@
 /**
  * @brief The Profiles tab: a section for each function block, with its profiles, or why it has none to show.
  *
+ * Each profile has a button that asks to switch it on or off. A click only asks (ProfileInfo::requestSwitch): the
+ * state shown changes when the device reports it, and a rejection or no reply is shown beside the button.
+ *
  * Shows a snapshot of a DeviceInfo, taken by update (); the owner calls it when the DeviceInfo may have changed,
  * and then layoutForWidth.
  */
@@ -43,17 +46,34 @@ class ProfilesView : public juce::Component
 public:
     ProfilesView () = default;
 
-    /// Takes a fresh snapshot of this DeviceInfo (none: shows nothing) and repaints if it changed.
-    void update (std::optional<DeviceInfo> info);
+    /// Takes a fresh snapshot of this DeviceInfo (none: shows nothing) and repaints if it changed. \c canSend is
+    /// whether the switches can be used: the endpoint can send and recording is not paused.
+    void update (std::optional<DeviceInfo> info, bool canSend = true);
 
     /// Sizes this view to \c width wide, and as tall as its content; returns the height.
     int layoutForWidth (int width);
 
     void paint (juce::Graphics& g) override;
+    void mouseUp (const juce::MouseEvent& event) override;
 
     static constexpr int kRowHeight { 20 };
 
 private:
+    /// One profile: the cells of its row, and what its switch says and does.
+    struct Row
+    {
+        std::vector<juce::String> cells;
+        /// Which profile it is, to find it again when its switch is clicked.
+        int block { -1 };
+        juce::String profileId;
+        int address { 0 };
+        bool enabled { false };
+        juce::String switchLabel;
+        juce::String note;
+        bool switchUsable { false };
+        bool operator== (const Row&) const = default;
+    };
+
     /// One function block's part of the view.
     struct Section
     {
@@ -62,12 +82,23 @@ private:
         juce::String status;
         /// True when the status is worth a warning colour.
         bool warn { false };
-        std::vector<std::vector<juce::String>> rows;
+        std::vector<Row> rows;
         bool operator== (const Section&) const = default;
     };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ProfilesView)
+    /// Where a usable switch was drawn, for the click.
+    struct Hit
+    {
+        juce::Rectangle<int> area;
+        Row row;
+    };
+
     std::vector<Section> sections;
+    std::vector<Hit> hits;
+    /// The DeviceInfo the snapshot came from (a copy shares its data), to ask for a switch in.
+    std::optional<DeviceInfo> lastInfo;
+    bool canSend { true };
     /// What is shown when there are no function blocks to make sections of.
     juce::String emptyMessage;
 };

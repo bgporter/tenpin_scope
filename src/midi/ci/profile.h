@@ -85,9 +85,10 @@ protected:
     int channelCount () const { return has (20) ? u14 (18) : 0; }
 
     static std::vector<uint8_t> makeWithChannels (int ciType, int format, int sourceMuid, int destMuid,
-                                                  const ProfileId& p, int numChannels)
+                                                  const ProfileId& p, int numChannels,
+                                                  int deviceId = CiDeviceId::functionBlock)
     {
-        CiWriter w { ciType, format, sourceMuid, destMuid };
+        CiWriter w { ciType, format, sourceMuid, destMuid, deviceId };
         w.profile (p);
         if (format >= 2)
             w.u14 (numChannels);
@@ -95,13 +96,15 @@ protected:
     }
 };
 
-/// CI Set Profile On (0x22): [18..19] channels requested (format 2+).
+/// CI Set Profile On (0x22): [18..19] channels requested (format 2+). \c deviceId is where the profile is: a
+/// channel, a group or the function block.
 struct CiProfileSetOn : public CiProfileMessage
 {
     using CiProfileMessage::CiProfileMessage;
-    static std::vector<uint8_t> make (int format, int sourceMuid, int destMuid, const ProfileId& p, int numChannels)
+    static std::vector<uint8_t> make (int format, int sourceMuid, int destMuid, const ProfileId& p, int numChannels,
+                                      int deviceId = CiDeviceId::functionBlock)
     {
-        return makeWithChannels (CiType::profileSetOn, format, sourceMuid, destMuid, p, numChannels);
+        return makeWithChannels (CiType::profileSetOn, format, sourceMuid, destMuid, p, numChannels, deviceId);
     }
     int numChannels () const { return channelCount (); }
 };
@@ -110,9 +113,10 @@ struct CiProfileSetOn : public CiProfileMessage
 struct CiProfileSetOff : public CiProfileMessage
 {
     using CiProfileMessage::CiProfileMessage;
-    static std::vector<uint8_t> make (int format, int sourceMuid, int destMuid, const ProfileId& p)
+    static std::vector<uint8_t> make (int format, int sourceMuid, int destMuid, const ProfileId& p,
+                                      int deviceId = CiDeviceId::functionBlock)
     {
-        return makeWithChannels (CiType::profileSetOff, format, sourceMuid, destMuid, p, 0);
+        return makeWithChannels (CiType::profileSetOff, format, sourceMuid, destMuid, p, 0, deviceId);
     }
 };
 

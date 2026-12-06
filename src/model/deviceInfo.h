@@ -71,6 +71,21 @@ enum class FeatureStatus
     data
 };
 
+/// How a profile's last request to switch on or off stands.
+enum class SwitchStatus
+{
+    /// Nothing asked, or what was asked has been reported back.
+    idle,
+    /// The user asked and the request has not gone out yet.
+    pending,
+    /// The Set Profile message went out and the device has not reported the change.
+    waiting,
+    /// It went out and nothing came back in time.
+    noReply,
+    /// The device sent a NAK, or the message could not be sent.
+    rejected
+};
+
 /**
  * @brief One profile a function block has, and whether it is on. A child of FunctionBlockInfo.
  */
@@ -107,6 +122,28 @@ public:
     MAKE_VALUE_MEMBER (bool, enabled, false);
     /// The number of channels the profile is enabled on, as its report said (0 if it never said).
     MAKE_VALUE_MEMBER (int, channels, 0);
+
+    /// @name Switching on and off
+    /// The user asks through requestSwitch (); the CiInitiator sends it; the enabled state above changes only when
+    /// the device reports it.
+    ///@{
+    /// 0 for none, 1 for on, 2 for off: asked for and not sent yet (switchTime is when it was asked).
+    MAKE_VALUE_MEMBER (int, switchRequest, 0);
+    /// True from the moment the Set Profile message goes out until the device reports the change or rejects it.
+    MAKE_VALUE_MEMBER (bool, switchAwaiting, false);
+    /// What the message asked for: true for on.
+    MAKE_VALUE_MEMBER (bool, switchTarget, false);
+    MAKE_VALUE_MEMBER (double, switchTime, 0.0);
+    /// Why the device rejected the request, or empty.
+    MAKE_VALUE_MEMBER (juce::String, switchRejection, "");
+    ///@}
+
+    /// Where the last request stands, given the current time.
+    SwitchStatus switchStatus (double at);
+    /// True when a new request would not collide with one still in progress.
+    bool canRequestSwitch (double at);
+    /// Asks to switch the profile on or off; false (and nothing changes) if a request is still in progress.
+    bool requestSwitch (bool on, double at);
 
     scope::ProfileId id () const { return fromString (profileId.get ()); }
 
