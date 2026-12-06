@@ -93,6 +93,11 @@ public:
     MAKE_VALUE_MEMBER (int, rxCount, 0);
     MAKE_VALUE_MEMBER (int, txCount, 0);
 
+    /// The endpoint index of the other half of this MIDI 1.0 device (see endpointPairing), or -1 if it is not one of
+    /// a pair. The MIDI-CI answers to what the output half sends come in on the input half, which keeps the
+    /// DeviceInfo for both.
+    MAKE_VALUE_MEMBER (int, pairedEndpoint, -1);
+
     /// Increment to ask the endpoint to send its info inquiries, unless they have already gone out on this connection.
     MAKE_VALUE_MEMBER (int, ensureDeviceInfo, 0);
     /// Increment to ask the endpoint to send its info inquiries again.

@@ -43,8 +43,9 @@ public:
     EndpointInfoView () = default;
 
     /// Takes a fresh snapshot of this DeviceInfo (none: shows nothing) and repaints if it changed. The owner then
-    /// calls layoutForWidth, since the height depends on what is shown.
-    void update (std::optional<DeviceInfo> info);
+    /// calls layoutForWidth, since the height depends on what is shown. A MIDI 1.0 device has no endpoint fields
+    /// to show, only its function block, so \c showEndpointFields is false for it.
+    void update (std::optional<DeviceInfo> info, bool showEndpointFields = true);
 
     /// Sizes this view to \c width wide, and as tall as its content; returns the height.
     int layoutForWidth (int width);

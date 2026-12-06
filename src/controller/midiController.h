@@ -90,6 +90,8 @@ private:
     void addScriptEndpoint ();
     /// The device source of an endpoint; null for one that is not a device.
     static DeviceSource* deviceOf (Endpoint& endpoint);
+    /// Pairs up the two halves of each MIDI 1.0 device (see endpointPairing) in the endpoints' properties.
+    void updatePairings ();
     /// Records the waiting received packets of every endpoint.
     void processPackets ();
     /// Calls `fn` with the endpoint for an endpoint index; false if there is none.

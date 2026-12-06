@@ -54,7 +54,7 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
     properties.ensureDeviceInfo.onPropertyChange (
         [this] (const juce::Identifier&)
         {
-            if (!properties.deviceInfo.queried.get ())
+            if (!infoTarget ().queried.get ())
                 queryDeviceInfo ();
         });
     properties.refreshDeviceInfo.onPropertyChange ([this] (const juce::Identifier&) { queryDeviceInfo (); });
@@ -93,13 +93,76 @@ void Endpoint::processPackets ()
             capture->ingest.receive (packet);
         });
     deviceInfoUpdater.update (capture->log);
+    updateCi ();
+}
+
+std::optional<MidiEndpointProperties> Endpoint::partner ()
+{
+    const int index = properties.pairedEndpoint.get ();
+    if (index < 0)
+        return std::nullopt;
+    for (const auto& tree : midiProperties.endpoints)
+    {
+        MidiEndpointProperties other { tree };
+        if (other.endpointIndex.get () == index)
+            return other;
+    }
+    return std::nullopt;
+}
+
+bool Endpoint::isInputHalfOfPair () const
+{
+    // the same test as for a half in the first place: a source and no destination
+    return properties.pairedEndpoint.get () >= 0 && properties.endpointId.get ().get (juce::ump::IOKind::src).isNotEmpty ();
+}
+
+DeviceInfo Endpoint::infoTarget ()
+{
+    if (properties.pairedEndpoint.get () >= 0 && !isInputHalfOfPair ())
+        if (auto other = partner ())
+            return other->deviceInfo;
+    return properties.deviceInfo;
+}
+
+void Endpoint::updateCi ()
+{
+    // the input half cannot send: the output half asks, and records what the input half hears
+    if (isInputHalfOfPair ())
+        return;
+    // most ticks have nothing to ask: the panel has not asked for this device's info
+    auto target = infoTarget ();
+    if (!target.queried.get ())
+        return;
+    CiInitiator { target, appMuid (), [this] (const scope::Message& m) { return send (m); },
+                  [this] { return !isPaused (); } }
+        .update ();
 }
 
 bool Endpoint::queryDeviceInfo ()
 {
     // the replies would be dropped while recording is paused, and the info would never fill in
-    if (properties.isSynthetic || isPaused ())
+    if (properties.isSynthetic || isPaused () || isInputHalfOfPair ())
         return false;
+
+    if (properties.pairedEndpoint.get () >= 0)
+    {
+        // MIDI 1.0: no Stream messages. Make up the one block it has, for MIDI-CI to be tried on.
+        auto other = partner ();
+        if (!other)
+            return false;
+        auto& info = other->deviceInfo;
+        info.forgetWhatWeKnow ();
+        auto block       = info.functionBlock (0);
+        block.hasInfo    = true;
+        block.active     = true;
+        block.direction  = FunctionBlockInfo::directionBidirectional;
+        block.midi1      = FunctionBlockInfo::midi1Unrestricted;
+        block.firstGroup = 0;
+        block.numGroups  = 1;
+        block.ciAssumed  = true;
+        info.markQueried ();
+        return true;
+    }
 
     // every block (0xFF), asking for both its info and its name
     const std::array<scope::Packet, 2> inquiries { scope::EndpointDiscovery (1, 1, true, true, true, true, true),

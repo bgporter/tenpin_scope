@@ -85,6 +85,7 @@ protected:
         block.firstGroup        = n.firstGroup ();
         block.numGroups         = n.numGroups ();
         block.maxSysex8Streams  = n.maxSysex8Streams ();
+        block.midiCiVersion     = n.midiCiVersion ();
         info.gotReply ();
         return Result::ok;
     }
@@ -122,12 +123,43 @@ protected:
 private:
     DeviceInfo info;
 };
+
+/// What MIDI-CI Discovery Replies tell us about a function block.
+class CiUpdater : public scope::CiHandler
+{
+public:
+    explicit CiUpdater (DeviceInfo theInfo)
+    : info { theInfo }
+    {
+    }
+
+protected:
+    Result onCiDiscoveryReply (const scope::CiDiscoveryReply& reply) override
+    {
+        // A reply is addressed to whoever asked, which is not necessarily us, and still tells us about the block.
+        // The block is the one that has the group the reply came on.
+        auto block = info.functionBlockForGroup (reply.group);
+        if (!block)
+            return Result::notHandled;
+        block->hasCiReply   = true;
+        block->ciAwaiting   = false;
+        block->ciMuid       = reply.sourceMuid ();
+        block->ciFormat     = reply.messageFormat ();
+        block->ciCategories = reply.ciCategories ();
+        block->ciMaxSysex   = reply.maxSysexSize ();
+        info.gotReply ();
+        return Result::ok;
+    }
+
+private:
+    DeviceInfo info;
+};
 } // namespace
 
 DeviceInfoUpdater::DeviceInfoUpdater (DeviceInfo theInfo, int theEndpointIndex)
 : info { theInfo }
 , endpointIndex { theEndpointIndex }
-, dispatcher { std::make_unique<PacketUpdater> (theInfo), std::make_unique<MessageUpdater> (theInfo), nullptr }
+, dispatcher { std::make_unique<PacketUpdater> (theInfo), std::make_unique<MessageUpdater> (theInfo), std::make_unique<CiUpdater> (theInfo) }
 {
 }
 

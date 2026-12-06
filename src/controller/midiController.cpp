@@ -24,6 +24,8 @@
 
 #include "midiController.h"
 
+#include "model/endpointPairing.h"
+
 #include "deviceSource.h"
 #include "endpoint.h"
 #include "scriptSource.h"
@@ -132,6 +134,9 @@ void MidiController::endpointsChanged ()
         else
             addDeviceEndpoint (endpointId);
     }
+
+    // endpoints came and went, so who is paired with whom may have changed
+    updatePairings ();
 }
 
 DeviceSource* MidiController::deviceOf (Endpoint& endpoint)
@@ -179,6 +184,11 @@ void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
     properties.isOutputAlive = connection.outputAlive;
     // what the device told us before may no longer hold, and it has not been asked on this connection
     properties.deviceInfo.markReconnected ();
+    // the two halves of a MIDI 1.0 device share one DeviceInfo, which is kept on the input half
+    if (const auto partnerIndex = properties.pairedEndpoint.get (); partnerIndex >= 0)
+        for (auto& other : recordedEndpoints)
+            if (other->getEndpointIndex () == partnerIndex)
+                other->getMidiEndpointProperties ().deviceInfo.markReconnected ();
 
     INFO_ ({
         {   "msg",                       "Connected endpoint"},
@@ -187,6 +197,27 @@ void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
         { "input",  connection.inputAlive ? "alive" : "dead"},
         {"output", connection.outputAlive ? "alive" : "dead"}
     });
+    // the name may have changed, and a half may have just appeared
+    updatePairings ();
+}
+
+void MidiController::updatePairings ()
+{
+    std::vector<endpointPairing::Summary> summaries;
+    for (auto& endpoint : recordedEndpoints)
+    {
+        auto& properties = endpoint->getMidiEndpointProperties ();
+        const auto id    = properties.endpointId.get ();
+        summaries.push_back ({ endpoint->getEndpointIndex (), properties.name.get (),
+                               id.get (juce::ump::IOKind::src).isNotEmpty (),
+                               id.get (juce::ump::IOKind::dst).isNotEmpty () });
+    }
+    for (auto& endpoint : recordedEndpoints)
+    {
+        const auto result = endpointPairing::pair (summaries, endpoint->getEndpointIndex ());
+        endpoint->getMidiEndpointProperties ().pairedEndpoint =
+            result.kind == endpointPairing::Result::Kind::paired ? result.partner : -1;
+    }
 }
 
 void MidiController::addScriptEndpoint ()

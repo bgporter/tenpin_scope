@@ -88,17 +88,64 @@ std::vector<Field> endpointFields (DeviceInfo& info)
     };
 }
 
-std::vector<juce::String> functionBlockColumns ()
+juce::String ciVersionText (int version)
 {
-    return { "#", "Name", "Direction", "Groups", "Active", "MIDI 1.0 port", "Sysex8 streams" };
+    switch (version)
+    {
+        case 0: return "No";
+        case 1: return "1.1";
+        case 2: return "1.2";
+        default: return "v" + juce::String (version);
+    }
 }
 
-std::vector<juce::String> functionBlockRow (FunctionBlockInfo& block)
+juce::String ciCategoriesText (int categories)
+{
+    juce::StringArray list;
+    if (categories & scope::CiCategory::protocolNegotiation)
+        list.add ("Protocols");
+    if (categories & scope::CiCategory::profileConfiguration)
+        list.add ("Profiles");
+    if (categories & scope::CiCategory::propertyExchange)
+        list.add ("Properties");
+    if (categories & scope::CiCategory::processInquiry)
+        list.add ("Process Inquiry");
+    return list.isEmpty () ? "None" : list.joinIntoString (", ");
+}
+
+juce::String muidText (int muid)
+{
+    return "0x" + juce::String::toHexString (muid).toUpperCase ().paddedLeft ('0', 7);
+}
+
+std::vector<juce::String> functionBlockColumns ()
+{
+    return { "#", "Name", "Direction", "Groups", "Active", "MIDI 1.0 port", "Sysex8 streams", "MIDI-CI", "MUID",
+             "Supports" };
+}
+
+std::vector<juce::String> functionBlockRow (FunctionBlockInfo& block, double now)
 {
     const auto number = juce::String (block.number.get ());
     const auto name   = orUnknown (block.name.get ());
     if (!block.hasInfo.get ())
-        return { number, name, unknown, unknown, unknown, unknown, unknown };
+        return { number, name, unknown, unknown, unknown, unknown, unknown, unknown, unknown, unknown };
+
+    // MIDI-CI: what the block claims, then what Discovery found out
+    const auto claimed = block.ciAssumed.get () ? juce::String ("Assumed") : ciVersionText (block.midiCiVersion.get ());
+    juce::String muid  = unknown;
+    juce::String supports = unknown;
+    switch (block.ciStatus (now))
+    {
+        case CiStatus::none: break;
+        case CiStatus::notAsked: muid = "Not asked"; break;
+        case CiStatus::waiting: muid = "Waiting..."; break;
+        case CiStatus::noReply: muid = noReply; break;
+        case CiStatus::replied:
+            muid     = muidText (block.ciMuid.get ());
+            supports = ciCategoriesText (block.ciCategories.get ());
+            break;
+    }
 
     juce::String direction;
     switch (block.direction.get ())
@@ -123,7 +170,7 @@ std::vector<juce::String> functionBlockRow (FunctionBlockInfo& block)
     }
 
     return { number, name, direction, groups, yesNo (block.active.get ()), midi1,
-             juce::String (block.maxSysex8Streams.get ()) };
+             juce::String (block.maxSysex8Streams.get ()), claimed, muid, supports };
 }
 
 juce::String statusText (DeviceInfo::Status status)

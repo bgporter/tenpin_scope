@@ -115,6 +115,57 @@ public:
                   expectEquals (row[4], juce::String ("Yes"));
                   expectEquals (row[5], juce::String ("Yes, 31.25 kbps"));
                   expectEquals (row[6], juce::String ("8"));
+                  // it claims no MIDI-CI, so nothing to say about its Discovery
+                  expectEquals (row[7], juce::String ("No"));
+                  expectEquals (row[8], unknown);
+                  expectEquals (row[9], unknown);
+              });
+
+        test ("a block's MIDI-CI cells follow its Discovery: not asked, waiting, no reply, replied",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block          = props.deviceInfo.functionBlock (0);
+                  block.hasInfo       = true;
+                  block.numGroups     = 1;
+                  block.midiCiVersion = 2;
+                  expectEquals (functionBlockRow (block, 1.0)[7], juce::String ("1.2"));
+                  expectEquals (functionBlockRow (block, 1.0)[8], juce::String ("Not asked"));
+
+                  block.ciQueried   = true;
+                  block.ciAwaiting  = true;
+                  block.ciQueryTime = 10.0;
+                  expectEquals (functionBlockRow (block, 10.5)[8], juce::String ("Waiting..."));
+                  expectEquals (functionBlockRow (block, 10.0 + kDeviceInfoNoReplySeconds + 1)[8], noReply);
+
+                  block.hasCiReply   = true;
+                  block.ciMuid       = 0x0ABCDEF;
+                  block.ciCategories = scope::CiCategory::profileConfiguration | scope::CiCategory::propertyExchange;
+                  const auto row     = functionBlockRow (block, 99.0);
+                  expectEquals (row[8], juce::String ("0x0ABCDEF"));
+                  expectEquals (row[9], juce::String ("Profiles, Properties"));
+              });
+
+        test ("a block we made up shows that its MIDI-CI is assumed",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block      = props.deviceInfo.functionBlock (0);
+                  block.hasInfo   = true;
+                  block.numGroups = 1;
+                  block.ciAssumed = true;
+                  expectEquals (functionBlockRow (block, 1.0)[7], juce::String ("Assumed"));
+              });
+
+        test ("MIDI-CI versions, categories and MUIDs read as people write them",
+              [&] ()
+              {
+                  expectEquals (ciVersionText (0), juce::String ("No"));
+                  expectEquals (ciVersionText (1), juce::String ("1.1"));
+                  expectEquals (ciVersionText (5), juce::String ("v5"));
+                  expectEquals (ciCategoriesText (0), juce::String ("None"));
+                  expectEquals (ciCategoriesText (scope::CiCategory::processInquiry), juce::String ("Process Inquiry"));
+                  expectEquals (muidText (0x42), juce::String ("0x0000042"));
               });
 
         test ("a block on one group shows just that group",

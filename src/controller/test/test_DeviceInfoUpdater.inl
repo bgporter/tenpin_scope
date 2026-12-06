@@ -25,7 +25,9 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/capture/ingest.h"
+#include "midi/ci/discovery.h"
 #include "midi/ump/stream.h"
+#include "midi/ump/sysex7.h"
 
 class Test_DeviceInfoUpdater : public TestSuite
 {
@@ -178,6 +180,59 @@ public:
                   rig.receive (EndpointInfoNotification (1, 1, false, 2, true, true, false, false));
                   rig.updater.update (rig.log);
                   expectEquals (rig.props.deviceInfo.numFunctionBlocks.get (), 2);
+              });
+
+        test ("a Discovery Reply fills in the block that has the group it came on",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.receive (FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 2, 8));
+                  rig.receive (FunctionBlockInfoNotification (true, 1, 3, 0, 3, 2, 2, 2, 8));
+                  const int categories = CiCategory::profileConfiguration | CiCategory::propertyExchange;
+                  rig.receiveAll (makeSysex7Packets (
+                      MidiGroup { 4 }, // user group 4 is zero-based group 3: the second block's second group
+                      CiDiscoveryReply::make (2, 0x0ABCDEF, 0x0123456, CiDeviceIdentity {}, categories, 512, 0, 1)));
+                  rig.updater.update (rig.log);
+
+                  auto first  = rig.props.deviceInfo.findFunctionBlock (0);
+                  auto second = rig.props.deviceInfo.findFunctionBlock (1);
+                  expect (!first->hasCiReply.get ());
+                  expect (second->hasCiReply.get ());
+                  expectEquals (second->ciMuid.get (), 0x0ABCDEF);
+                  expectEquals (second->ciFormat.get (), 2);
+                  expectEquals (second->ciCategories.get (), categories);
+                  expectEquals (second->ciMaxSysex.get (), 512);
+                  expect (second->supportsProfiles ());
+                  expect (second->supportsPropertyExchange ());
+                  expectEquals (second->midiCiVersion.get (), 2);
+              });
+
+        test ("a Discovery Reply ends that block's wait, whoever the reply was addressed to",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.receive (FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 2, 8));
+                  rig.updater.update (rig.log);
+                  auto block        = rig.props.deviceInfo.findFunctionBlock (0);
+                  block->ciQueried  = true;
+                  block->ciAwaiting = true;
+                  rig.receiveAll (makeSysex7Packets (
+                      MidiGroup { 1 }, CiDiscoveryReply::make (2, 0x0000001, 0x0FFFF00 & 0x0FFFFFF, CiDeviceIdentity {},
+                                                               0, 512, 0, 0)));
+                  rig.updater.update (rig.log);
+                  expect (!rig.props.deviceInfo.findFunctionBlock (0)->ciAwaiting.get ());
+                  expect (rig.props.deviceInfo.findFunctionBlock (0)->hasCiReply.get ());
+              });
+
+        test ("a Discovery Reply on a group no block has is ignored",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.receive (FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 2, 8));
+                  rig.receiveAll (makeSysex7Packets (
+                      MidiGroup { 9 }, CiDiscoveryReply::make (2, 0x0000001, 0x0000002, CiDeviceIdentity {}, 0, 512)));
+                  rig.updater.update (rig.log);
+                  expect (!rig.props.deviceInfo.findFunctionBlock (0)->hasCiReply.get ());
               });
 
         test ("a reply clears the stale mark",

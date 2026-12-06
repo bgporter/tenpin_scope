@@ -118,6 +118,86 @@ public:
                   expect (info.awaiting.get ());
               });
 
+        test ("a block's MIDI-CI status: none, not asked, waiting, no reply, replied",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  expect (block.ciStatus (1.0) == CiStatus::none);
+
+                  block.midiCiVersion = 2;
+                  expect (block.claimsCi ());
+                  expect (block.ciStatus (1.0) == CiStatus::notAsked);
+
+                  block.ciQueried   = true;
+                  block.ciAwaiting  = true;
+                  block.ciQueryTime = 10.0;
+                  expect (block.ciStatus (10.5) == CiStatus::waiting);
+                  expect (block.ciStatus (10.0 + kDeviceInfoNoReplySeconds + 0.1) == CiStatus::noReply);
+
+                  block.hasCiReply = true;
+                  expect (block.ciStatus (99.0) == CiStatus::replied);
+              });
+
+        test ("a block we made up for a MIDI 1.0 device is asked even though it claims nothing",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block       = props.deviceInfo.functionBlock (0);
+                  block.ciAssumed  = true;
+                  expect (block.claimsCi ());
+                  expect (block.ciStatus (1.0) == CiStatus::notAsked);
+              });
+
+        test ("what a block supports comes from the categories in its reply",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  block.ciCategories = scope::CiCategory::profileConfiguration | scope::CiCategory::propertyExchange;
+                  // categories mean nothing until it has replied
+                  expect (!block.supportsProfiles ());
+                  block.hasCiReply = true;
+                  expect (block.supportsProfiles ());
+                  expect (block.supportsPropertyExchange ());
+                  block.ciCategories = scope::CiCategory::profileConfiguration;
+                  expect (block.supportsProfiles ());
+                  expect (!block.supportsPropertyExchange ());
+              });
+
+        test ("a reconnect makes each block's MIDI-CI Discovery be asked again",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block         = props.deviceInfo.functionBlock (0);
+                  block.midiCiVersion = 2;
+                  block.ciQueried    = true;
+                  block.hasCiReply   = true;
+                  block.ciMuid       = 0x42;
+                  expect (block.ciStatus (1.0) == CiStatus::replied);
+                  props.deviceInfo.markReconnected ();
+                  expect (block.ciStatus (1.0) == CiStatus::notAsked);
+              });
+
+        test ("a block is found by one of its groups",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto a       = props.deviceInfo.functionBlock (0);
+                  a.hasInfo    = true;
+                  a.firstGroup = 0;
+                  a.numGroups  = 2;
+                  auto b       = props.deviceInfo.functionBlock (1);
+                  b.hasInfo    = true;
+                  b.firstGroup = 2;
+                  b.numGroups  = 1;
+                  props.deviceInfo.functionBlock (2); // no info yet: has no groups to match
+
+                  expectEquals (props.deviceInfo.functionBlockForGroup (1)->number.get (), 0);
+                  expectEquals (props.deviceInfo.functionBlockForGroup (2)->number.get (), 1);
+                  expect (!props.deviceInfo.functionBlockForGroup (3).has_value ());
+              });
+
         test ("the DeviceInfo is shared by copies of the endpoint properties",
               [&] ()
               {

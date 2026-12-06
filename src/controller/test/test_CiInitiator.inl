@@ -1,0 +1,211 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#include <juce_core/juce_core.h>
+
+#include "midi/ci/discovery.h"
+
+class Test_CiInitiator : public TestSuite
+{
+public:
+    Test_CiInitiator ()
+    : TestSuite ("CiInitiator", "controller")
+    {
+    }
+
+    static constexpr int muid = 0x0123456;
+
+    /// A sender that keeps what it is given (the payloads are copied: a Message only views its bytes).
+    struct Rig
+    {
+        MidiEndpointProperties props { juce::ump::EndpointId {} };
+        std::vector<std::vector<uint8_t>> payloads;
+        std::vector<int> groups;
+        bool accept { true };
+        bool allowed { true };
+        CiInitiator initiator { props.deviceInfo, muid,
+                                [this] (const scope::Message& m)
+                                {
+                                    payloads.emplace_back (m.payload.begin (), m.payload.end ());
+                                    groups.push_back (m.group);
+                                    return accept;
+                                },
+                                [this] { return allowed; } };
+
+        /// A function block with its info, claiming MIDI-CI at this version.
+        FunctionBlockInfo addBlock (int number, int firstGroup, int ciVersion, bool active = true)
+        {
+            auto block       = props.deviceInfo.functionBlock (number);
+            block.hasInfo    = true;
+            block.active     = active;
+            block.firstGroup = firstGroup;
+            block.numGroups  = 1;
+            block.midiCiVersion = ciVersion;
+            return block;
+        }
+    };
+
+    void runTest () override
+    {
+        using namespace scope;
+
+        test ("nothing is sent until the endpoint's own inquiries have gone out",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.addBlock (0, 0, 2);
+                  rig.initiator.update (1.0);
+                  expectEquals ((int) rig.payloads.size (), 0);
+
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  expectEquals ((int) rig.payloads.size (), 1);
+              });
+
+        test ("a Discovery Inquiry goes to the broadcast MUID from ours, on the block's first group",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.addBlock (3, 5, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+
+                  expectEquals ((int) rig.payloads.size (), 1);
+                  expectEquals (rig.groups[0], 5);
+                  scope::Message m { MessageType::ci, 5, rig.payloads[0] };
+                  CiDiscoveryInquiry inquiry { m };
+                  expectEquals (inquiry.ciType (), CiType::discoveryInquiry);
+                  expectEquals (inquiry.sourceMuid (), muid);
+                  expect (inquiry.isBroadcast ());
+                  expect (inquiry.maxSysexSize () >= 512);
+              });
+
+        test ("each block that claims MIDI-CI is asked once, and the question is noted in its record",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.addBlock (0, 0, 2);
+                  rig.addBlock (1, 1, 1);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (7.5);
+                  rig.initiator.update (8.0);
+                  expectEquals ((int) rig.payloads.size (), 2);
+
+                  auto block = rig.props.deviceInfo.findFunctionBlock (1);
+                  expect (block->ciQueried.get ());
+                  expect (block->ciAwaiting.get ());
+                  expectEquals (block->ciQueryTime.get (), 7.5);
+                  expect (block->ciStatus (8.0) == CiStatus::waiting);
+              });
+
+        test ("blocks that do not claim MIDI-CI, are inactive or have no info yet are not asked",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.addBlock (0, 0, 0);
+                  rig.addBlock (1, 1, 2, false);
+                  rig.props.deviceInfo.functionBlock (2).midiCiVersion = 2; // named, but no info yet
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  expectEquals ((int) rig.payloads.size (), 0);
+              });
+
+        test ("a block that becomes active is asked then",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2, false);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  expectEquals ((int) rig.payloads.size (), 0);
+                  block.active = true;
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 1);
+              });
+
+        test ("a block we made up for a MIDI 1.0 device is asked",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block      = rig.addBlock (0, 0, 0);
+                  block.ciAssumed = true;
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  expectEquals ((int) rig.payloads.size (), 1);
+              });
+
+        test ("nothing is sent while sending is not allowed, and it goes out once it is",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.allowed = false;
+                  rig.initiator.update (1.0);
+                  expectEquals ((int) rig.payloads.size (), 0);
+                  expect (!rig.props.deviceInfo.findFunctionBlock (0)->ciQueried.get ());
+
+                  rig.allowed = true;
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 1);
+              });
+
+        test ("a send the output refuses is not retried: the block reads as not answering",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.accept = false;
+                  rig.initiator.update (1.0);
+                  rig.accept = true;
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 1);
+                  expect (rig.props.deviceInfo.findFunctionBlock (0)->ciStatus (10.0) == CiStatus::noReply);
+              });
+
+        test ("a new inquiry round (blocks forgotten and learned again) asks again",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.initiator.update (1.0);
+                  rig.props.deviceInfo.forgetWhatWeKnow ();
+                  rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (2.0);
+                  rig.initiator.update (2.0);
+                  expectEquals ((int) rig.payloads.size (), 2);
+              });
+
+        test ("the app's MUID is stable, valid and not the broadcast MUID",
+              [&] ()
+              {
+                  expectEquals (appMuid (), appMuid ());
+                  expect (appMuid () >= 1 && appMuid () < 0x0FFFFF00);
+              });
+    }
+};
+
+static Test_CiInitiator test_CiInitiator;
