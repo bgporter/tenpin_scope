@@ -24,6 +24,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include <set>
+
 class Test_DeviceInfo : public TestSuite
 {
 public:
@@ -359,6 +361,68 @@ public:
                   expect (r.state (11.0) == ResourceStatus::data);
                   r.status = 404;
                   expect (r.state (11.0) == ResourceStatus::error);
+              });
+
+        test ("a PE request that times out lets go of its request ID and no longer counts as in flight",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  block.listAwaiting  = true;
+                  block.listQueried   = true;
+                  block.listQueryTime = 10.0;
+                  block.listRequestId = block.takeRequestId ();
+                  auto r      = block.resource ("A");
+                  r.awaiting  = true;
+                  r.queryTime = 10.0;
+                  r.requestId = block.takeRequestId ();
+                  expectEquals (block.requestsInFlight (11.0), 2);
+
+                  const double late = 10.0 + kDeviceInfoNoReplySeconds + 1.0;
+                  props.deviceInfo.recordTimeouts (late);
+                  expect (!r.awaiting.get (), "a reply that comes now is not taken as the answer");
+                  expect (!block.listAwaiting.get ());
+                  expect (r.state (late) == ResourceStatus::noReply);
+                  expect (block.propertiesStatus (late) != FeatureStatus::waiting);
+                  expectEquals (block.requestsInFlight (late), 0);
+                  expectEquals (props.deviceInfo.timedOut.get (), 1); // the resource; the list's block has no CI
+
+                  // both IDs are free again: 128 more requests out at once get every ID there is
+                  std::set<int> ids;
+                  for (int i = 0; i < 128; ++i)
+                  {
+                      auto other      = block.resource ("R" + juce::String (i));
+                      other.awaiting  = true;
+                      other.queryTime = late;
+                      other.requestId = block.takeRequestId ();
+                      ids.insert (other.requestId.get ());
+                  }
+                  expectEquals ((int) ids.size (), 128);
+              });
+
+        test ("a resource asked for again after no reply is waiting, not still timed out",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r      = props.deviceInfo.functionBlock (0).resource ("A");
+                  r.awaiting  = true;
+                  r.queryTime = 10.0;
+                  props.deviceInfo.recordTimeouts (20.0);
+                  expect (r.state (20.0) == ResourceStatus::noReply);
+                  r.ask (30.0, 5);
+                  expect (r.state (30.5) == ResourceStatus::waiting);
+                  expectEquals (r.requestId.get (), 5);
+              });
+
+        test ("a reconnect starts the request IDs again",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  block.takeRequestId ();
+                  block.takeRequestId ();
+                  props.deviceInfo.markReconnected ();
+                  expectEquals (block.takeRequestId (), 0);
               });
 
         test ("Property Exchange status: no CI, discovery pending, not supported, not asked, waiting, no reply, data",

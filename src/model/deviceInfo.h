@@ -31,6 +31,7 @@
 
 #include "midi/ci/ciMessage.h"
 #include "midi/ci/profile.h"
+#include "utility/variantConverters.h"
 
 /// How long an inquiry may go unanswered before the panel says "no reply", in seconds.
 constexpr double kDeviceInfoNoReplySeconds = 3.0;
@@ -199,8 +200,27 @@ public:
     MAKE_VALUE_MEMBER (juce::String, resource, "");
     /// The ResourceList's "canGet" (true if it did not say).
     MAKE_VALUE_MEMBER (bool, canGet, true);
-    /// The ResourceList's "canSet": "none", "full" or "partial".
+    /// The ResourceList's "canSet": "none", "full" or "partial" (which allows full sets too).
     MAKE_VALUE_MEMBER (juce::String, canSet, "none");
+
+    /// @name The rest of the ResourceList entry
+    /// What the entry said, or the spec's default where it said nothing.
+    ///@{
+    MAKE_VALUE_MEMBER (bool, canSubscribe, false);
+    /// Every request for it must carry a "resId", which the app does not do yet.
+    MAKE_VALUE_MEMBER (bool, requireResId, false);
+    MAKE_VALUE_MEMBER (bool, canPaginate, false);
+    /// The device wants flow control on a Get / a Set of this resource.
+    MAKE_VALUE_MEMBER (bool, fcOnGet, false);
+    MAKE_VALUE_MEMBER (bool, fcOnSet, false);
+    MAKE_VALUE_MEMBER (juce::StringArray, mediaTypes, juce::StringArray { "application/json" });
+    /// The encodings its data can be sent in: "ASCII", "Mcoded7", "zlib+Mcoded7".
+    MAKE_VALUE_MEMBER (juce::StringArray, encodings, juce::StringArray { "ASCII" });
+    /// The entry's "schema" as JSON text, or empty.
+    MAKE_VALUE_MEMBER (juce::String, schema, "");
+    /// The entry's "columns" (for a list resource) as JSON text, or empty.
+    MAKE_VALUE_MEMBER (juce::String, columns, "");
+    ///@}
 
     /// @name Our Get Property Data
     ///@{
@@ -210,7 +230,14 @@ public:
     /// The request ID the inquiry went out with; its reply is matched to this resource by it.
     MAKE_VALUE_MEMBER (int, requestId, -1);
     MAKE_VALUE_MEMBER (double, queryTime, 0.0);
+    /// Nothing came back in time: the wait is over and the request ID is free (see releaseTimedOut).
+    MAKE_VALUE_MEMBER (bool, noReply, false);
     ///@}
+
+    /// Records that our Get went out now with this request ID.
+    void ask (double at, int theRequestId);
+    /// Ends the wait if it has gone kDeviceInfoNoReplySeconds without a reply (see FunctionBlockInfo::releaseTimedOut).
+    void releaseIfTimedOut (double at);
 
     /// @name The reply
     ///@{
@@ -225,6 +252,8 @@ public:
     MAKE_VALUE_MEMBER (juce::String, encoding, "");
     /// The size of the data after decoding, in bytes.
     MAKE_VALUE_MEMBER (int, dataSize, 0);
+    /// The whole data with its encoding undone: what Set edits and a subscription's updates change.
+    MAKE_VALUE_MEMBER (juce::MemoryBlock, body, juce::MemoryBlock {});
     /// The data as the viewer shows it (see scope::peDataView), cut off if it is very long.
     MAKE_VALUE_MEMBER (juce::String, text, "");
     MAKE_VALUE_MEMBER (bool, truncated, false);
@@ -344,7 +373,14 @@ public:
     MAKE_VALUE_MEMBER (bool, hasResourceList, false);
     /// What a ResourceList reply that was not a list said, or empty.
     MAKE_VALUE_MEMBER (juce::String, listError, "");
+    /// Where the search for the next free request ID starts (0 to 127). Kept here, not in the CiInitiator, which is
+    /// made afresh for each tick.
+    MAKE_VALUE_MEMBER (int, nextRequestId, 0);
     ///@}
+
+    /// A request ID (0 to 127) for a new PE request to this block: the next one round from the last that no request
+    /// still waiting for its reply holds.
+    int takeRequestId ();
 
     /// The resources the block lists, in the order it listed them.
     std::vector<ResourceInfo> resources ();
@@ -357,6 +393,9 @@ public:
     /// How many of our Gets (the list's, and the resources') are out and not answered yet, not counting those that
     /// have gone so long without a reply that they read as "no reply": those must not hold up the rest.
     int requestsInFlight (double at);
+    /// Ends the wait of each request that has gone kDeviceInfoNoReplySeconds without a reply: it reads as no reply
+    /// from now on, a reply that comes later is not taken as its answer, and its request ID can be used again.
+    void releaseTimedOut (double at);
     /// Where Property Exchange stands for this block, given the current time.
     FeatureStatus propertiesStatus (double at);
 

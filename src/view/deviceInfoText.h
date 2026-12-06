@@ -82,9 +82,12 @@ juce::String profileTargetText (ProfileInfo& profile);
 juce::String profileStatusText (FeatureStatus status);
 /// What a block's Properties section says when there is no resource list to show; empty for \c data.
 juce::String propertiesStatusText (FeatureStatus status);
-/// What the list says beside a resource that has no data to show: "Waiting...", "No reply", "Status 404"; empty when
-/// it has data or has not been asked for.
+/// What the list says beside a resource that has no data to show: "Waiting...", "No reply", "Status 404", "Needs a
+/// resource ID"; empty when it has data or has not been asked for.
 juce::String resourceStatusText (ResourceInfo& resource, double now = DeviceInfo::now ());
+/// What the resource's ResourceList entry allows: Get, Set, Subscribe, resource IDs, pagination, flow control, its
+/// media types and encodings, and whether it gave a schema or columns.
+juce::String resourceCapabilitiesText (ResourceInfo& resource);
 /// The line above a resource's data: its status, media type, encoding and size.
 juce::String resourceSummaryText (ResourceInfo& resource);
 /// A size in bytes as people write it: "312 bytes", "1.5 KB", "2.0 MB".

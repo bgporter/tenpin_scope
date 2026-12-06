@@ -185,6 +185,30 @@ private:
         return true;
     }
 
+    /// A true/false property, or \c otherwise when the entry does not have it.
+    static bool flag (const juce::var& entry, const juce::Identifier& key, bool otherwise)
+    {
+        return entry.hasProperty (key) ? static_cast<bool> (entry[key]) : otherwise;
+    }
+
+    /// A list of strings, or the one the spec gives when the entry has none.
+    static juce::StringArray strings (const juce::var& entry, const juce::Identifier& key, const juce::String& otherwise)
+    {
+        const auto value = entry.getProperty (key, {});
+        if (!value.isArray ())
+            return { otherwise };
+        juce::StringArray list;
+        for (const auto& item : *value.getArray ())
+            list.add (item.toString ());
+        return list;
+    }
+
+    /// A property as compact JSON text, or empty if the entry has none.
+    static juce::String jsonText (const juce::var& entry, const juce::Identifier& key)
+    {
+        return entry.hasProperty (key) ? juce::JSON::toString (entry[key], true) : juce::String ();
+    }
+
     Result recordList (FunctionBlockInfo& block, const scope::PeMessage& message, int status)
     {
         const auto body = message.body ();
@@ -205,9 +229,18 @@ private:
             if (name.isEmpty () || names.contains (name))
                 continue;
             names.add (name);
-            auto resource   = block.resource (name);
-            resource.canGet = entry.hasProperty ("canGet") ? static_cast<bool> (entry["canGet"]) : true;
-            resource.canSet = entry.getProperty ("canSet", "none").toString ();
+            auto resource         = block.resource (name);
+            resource.canGet       = flag (entry, "canGet", true);
+            resource.canSet       = entry.getProperty ("canSet", "none").toString ();
+            resource.canSubscribe = flag (entry, "canSubscribe", false);
+            resource.requireResId = flag (entry, "requireResId", false);
+            resource.canPaginate  = flag (entry, "canPaginate", false);
+            resource.fcOnGet      = flag (entry, "fcOnGet", false);
+            resource.fcOnSet      = flag (entry, "fcOnSet", false);
+            resource.mediaTypes   = strings (entry, "mediaTypes", "application/json");
+            resource.encodings    = strings (entry, "encodings", "ASCII");
+            resource.schema       = jsonText (entry, "schema");
+            resource.columns      = jsonText (entry, "columns");
         }
         block.keepResources (names);
         block.hasResourceList = true;
@@ -218,13 +251,14 @@ private:
 
     Result recordResource (ResourceInfo& resource, const scope::PeMessage& message, const juce::var& header, int status)
     {
-        const auto view = scope::peDataView (message);
+        auto view = scope::peDataView (message);
         resource.hasReply      = true;
         resource.status        = status;
         resource.statusMessage = header.getProperty ("message", {}).toString ();
         resource.mediaType     = message.mediaType ();
         resource.encoding      = message.encodingName ();
         resource.dataSize      = static_cast<int> (view.decodedSize);
+        resource.body          = juce::MemoryBlock (view.bytes.data (), view.bytes.size ());
         resource.text          = view.text;
         resource.truncated     = view.truncated;
         resource.decodeError   = view.error;

@@ -86,6 +86,8 @@ private:
     /// What the data side shows.
     struct Detail
     {
+        /// What the ResourceList entry allows.
+        juce::String capabilities;
         juce::String summary;
         juce::String text;
         bool operator== (const Detail&) const = default;
@@ -111,6 +113,7 @@ private:
     /// The DeviceInfo the last snapshot came from (a copy shares its data), to redo it when the selection moves.
     std::optional<DeviceInfo> lastInfo;
     juce::ListBox list { "resources", this };
+    juce::Label capabilitiesLabel;
     juce::Label summaryLabel;
     juce::TextEditor viewer;
 };

@@ -24,6 +24,8 @@
 
 #include "deviceInfo.h"
 
+#include <array>
+
 void DeviceInfo::markQueried (double at)
 {
     queried   = true;
@@ -51,6 +53,7 @@ void DeviceInfo::markReconnected ()
         block.listAwaiting    = false;
         block.hasResourceList = false;
         block.listError       = "";
+        block.nextRequestId   = 0;
         block.clearResources ();
         // what it had before is not to be shown as what it has now
         block.clearProfiles ();
@@ -105,6 +108,8 @@ int DeviceInfo::countTimedOut (double at)
 
 void DeviceInfo::recordTimeouts (double at)
 {
+    for (auto& block : functionBlocks ())
+        block.releaseTimedOut (at);
     const int count = countTimedOut (at);
     if (count != timedOut.get ())
         timedOut = count;
@@ -235,10 +240,30 @@ bool ProfileInfo::requestSwitch (bool on, double at)
     return true;
 }
 
+void ResourceInfo::ask (double at, int theRequestId)
+{
+    queried   = true;
+    awaiting  = true;
+    noReply   = false;
+    queryTime = at;
+    requestId = theRequestId;
+}
+
+void ResourceInfo::releaseIfTimedOut (double at)
+{
+    if (awaiting.get () && at - queryTime.get () > kDeviceInfoNoReplySeconds)
+    {
+        awaiting = false;
+        noReply  = true;
+    }
+}
+
 ResourceStatus ResourceInfo::state (double at)
 {
     if (hasReply.get ())
         return status.get () == 200 ? ResourceStatus::data : ResourceStatus::error;
+    if (noReply.get ())
+        return ResourceStatus::noReply;
     if (awaiting.get ())
         return at - queryTime.get () > kDeviceInfoNoReplySeconds ? ResourceStatus::noReply : ResourceStatus::waiting;
     return ResourceStatus::notAsked;
@@ -294,6 +319,41 @@ int FunctionBlockInfo::requestsInFlight (double at)
         if (r.state (at) == ResourceStatus::waiting)
             ++count;
     return count;
+}
+
+int FunctionBlockInfo::takeRequestId ()
+{
+    constexpr int count = 128;
+    std::array<bool, count> held {};
+    if (listAwaiting.get () && listRequestId.get () >= 0)
+        held[static_cast<size_t> (listRequestId.get () & 0x7F)] = true;
+    for (auto& r : resources ())
+        if (r.awaiting.get () && r.requestId.get () >= 0)
+            held[static_cast<size_t> (r.requestId.get () & 0x7F)] = true;
+
+    const int start = nextRequestId.get () & 0x7F;
+    for (int i = 0; i < count; ++i)
+    {
+        const int id = (start + i) % count;
+        if (!held[static_cast<size_t> (id)])
+        {
+            nextRequestId = (id + 1) % count;
+            return id;
+        }
+    }
+    // more requests out than there are IDs: no device takes that many at once
+    jassertfalse;
+    nextRequestId = (start + 1) % count;
+    return start;
+}
+
+void FunctionBlockInfo::releaseTimedOut (double at)
+{
+    // the list's status reads from listQueryTime, so it goes on saying "no reply" once the wait is over
+    if (listAwaiting.get () && at - listQueryTime.get () > kDeviceInfoNoReplySeconds)
+        listAwaiting = false;
+    for (auto& r : resources ())
+        r.releaseIfTimedOut (at);
 }
 
 FeatureStatus FunctionBlockInfo::propertiesStatus (double at)

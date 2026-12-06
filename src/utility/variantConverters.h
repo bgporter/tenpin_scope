@@ -68,7 +68,12 @@ template <> struct VariantConverter<uint32_t>
 
 template <> struct VariantConverter<juce::MemoryBlock>
 {
-    static juce::MemoryBlock fromVar (const juce::var& v) { return *v.getBinaryData (); }
+    static juce::MemoryBlock fromVar (const juce::var& v)
+    {
+        // a property that is missing, or was not stored as binary, is no data
+        const auto* block = v.getBinaryData ();
+        return block != nullptr ? *block : juce::MemoryBlock {};
+    }
 
     static juce::var toVar (const juce::MemoryBlock& val) { return juce::var (val); }
 };
