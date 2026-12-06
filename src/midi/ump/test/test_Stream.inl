@@ -197,7 +197,7 @@ public:
         test ("FunctionBlockInfoNotification: construction",
               [&] ()
               {
-                  FunctionBlockInfoNotification e (true, 2, 1, 0, 3, 0, 4, 0, 16);
+                  FunctionBlockInfoNotification e (true, 2, 1, 0, 3, 0, 4, 2, 16);
                   expect (e.messageType () == MessageTypes::stream);
                   expect (e.status () == StreamStatus::functionBlockInfoNotification);
                   expect (e.active () == true);
@@ -207,7 +207,7 @@ public:
                   expect (e.direction () == 3);
                   expect (e.firstGroup () == 0);
                   expect (e.numGroups () == 4);
-                  expect (e.numMidi1Channels () == 0);
+                  expect (e.midiCiVersion () == 2);
                   expect (e.maxSysex8Streams () == 16);
               });
 
@@ -302,9 +302,11 @@ public:
                   EndpointDiscovery d (1, 1, true, true, true, true, true);
                   expectEquals (hexWord (d.word (0)), hexWord (0xF0000101u));
                   expectEquals (hexWord (d.word (1)), hexWord (0x0000001Fu));
-                  FunctionBlockInfoNotification fb (true, 2, 3, 0, 2, 0, 4, 16, 0);
-                  expectEquals (hexWord (fb.word (0)), hexWord (0xF01182C8u));
-                  expectEquals (hexWord (fb.word (1)), hexWord (0x00041000u));
+                  // UMP 1.1 figure 22: active, FB#, 2 reserved bits, UI hint, MIDI 1.0, direction; then first group,
+                  // groups spanned, MIDI-CI version, max Sysex8 streams
+                  FunctionBlockInfoNotification fb (true, 2, 3, 1, 2, 0, 4, 2, 5);
+                  expectEquals (hexWord (fb.word (0)), hexWord (0xF0118236u));
+                  expectEquals (hexWord (fb.word (1)), hexWord (0x00040205u));
                   expectEquals (fb.size (), 4);
               });
     }

@@ -300,12 +300,12 @@ void ScriptBuilder::addStreamEvents ()
     addEvent (100, scope::FunctionBlockDiscovery (0xFF, true, true));
 
     // Function Block 0: Keys — bidirectional, MIDI 2.0, group 0, 16 SysEx8 streams
-    //   uiHint=3 (sender+receiver), midi1=0 (no restriction), direction=3 (bidirectional)
-    addEvent (100, scope::FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 16, 16));
+    //   uiHint=3 (sender+receiver), midi1=0 (not a MIDI 1.0 port), direction=3 (bidirectional), MIDI-CI 1.2
+    addEvent (100, scope::FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 2, 16));
 
     // Function Block 1: Pads — input only, MIDI 2.0, group 1, 8 SysEx8 streams
-    //   uiHint=2 (sender), midi1=0, direction=1 (input to MIDI device)
-    addEvent (100, scope::FunctionBlockInfoNotification (true, 1, 2, 0, 1, 1, 1, 16, 8));
+    //   uiHint=2 (sender), midi1=0, direction=1 (input to MIDI device), no MIDI-CI
+    addEvent (100, scope::FunctionBlockInfoNotification (true, 1, 2, 0, 1, 1, 1, 0, 8));
 
     // Function block names
     addPackets (scope::makeStreamTextPackets (StreamStatus::functionBlockNameNotification, 0, "Keys"));
