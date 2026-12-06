@@ -28,6 +28,7 @@
 
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
+#include "model/persistentContext.h"
 
 class EndpointView : public juce::Component
 {
@@ -43,9 +44,14 @@ private:
     void updateColors ();
     void applyPauseButtonImage ();
     void applyHideButtonImage ();
+    /// Lights the info button while the device panel is showing this endpoint.
+    void updateInfoButton ();
+    /// Makes this the selected endpoint.
+    void select ();
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EndpointView)
     AppContext appContext;
     RuntimeContext runtimeContext;
+    PersistentContext persistentContext;
     MidiEndpointProperties endpointProperties;
     juce::Label nameLabel;
     juce::Label rxTitleLabel;
@@ -60,6 +66,9 @@ private:
     juce::ImageButton hideButton;
     juce::Image shownImg;
     juce::Image hiddenImg;
+    /// Selects this endpoint and shows the device panel, or hides the panel if it is already showing this endpoint.
+    juce::ImageButton infoButton;
+    juce::Image infoImg;
     juce::Colour bgColor;
     bool seenRx { false };
     bool seenTx { false };

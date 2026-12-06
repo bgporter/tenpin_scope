@@ -29,6 +29,7 @@
 EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
 : appContext { theAppContext }
 , runtimeContext { appContext }
+, persistentContext { appContext }
 , endpointProperties { tree }
 {
     jassert (endpointProperties.wasWrapped ());
@@ -49,7 +50,13 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     // clicks on the labels select the endpoint, like clicks on the rest of the row
     for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel })
         label->setInterceptsMouseClicks (false, false);
-    runtimeContext.selectedEndpoint.onPropertyChange ([this] (const juce::Identifier&) { repaint (); });
+    runtimeContext.selectedEndpoint.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            updateInfoButton ();
+            repaint ();
+        });
+    persistentContext.devicePanelVisible.onPropertyChange ([this] (const juce::Identifier&) { updateInfoButton (); });
 
     rxTitleLabel.setText ("Rx:", juce::dontSendNotification);
     txTitleLabel.setText ("Tx:", juce::dontSendNotification);
@@ -106,6 +113,22 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
             updateColors ();
         });
     addAndMakeVisible (hideButton);
+
+    infoButton.setButtonText ("info");
+    infoButton.setTooltip ("Show what this endpoint reports about itself");
+    infoButton.onClick = [this] ()
+    {
+        const bool showingThis = persistentContext.devicePanelVisible.get ()
+                                 && runtimeContext.selectedEndpoint.get () == endpointProperties.endpointIndex.get ();
+        if (showingThis)
+        {
+            persistentContext.devicePanelVisible = false;
+            return;
+        }
+        select ();
+        persistentContext.devicePanelVisible = true;
+    };
+    addAndMakeVisible (infoButton);
 
     updateColors ();
 
@@ -209,6 +232,12 @@ void EndpointView::updateColors ()
         svgFillColor, data, 24);
     applyHideButtonImage ();
 
+    infoImg = renderSvgWithColor (
+        ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+        ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
+        svgFillColor, data, 24);
+    updateInfoButton ();
+
     const bool paused = runtimeContext.midiProperties.pause.get () || endpointProperties.pause.get ();
     setAlpha (paused || endpointProperties.hide.get () ? 0.5f : 1.0f);
 
@@ -235,10 +264,28 @@ void EndpointView::applyHideButtonImage ()
         img, 1.0f, juce::Colours::transparentBlack);
 }
 
-void EndpointView::mouseDown (const juce::MouseEvent&)
+void EndpointView::updateInfoButton ()
+{
+    const bool showing = persistentContext.devicePanelVisible.get ()
+                         && runtimeContext.selectedEndpoint.get () == endpointProperties.endpointIndex.get ();
+    // lit while the panel is showing this endpoint
+    const auto lit = showing ? juce::Colours::white.withAlpha (0.25f) : juce::Colours::transparentBlack;
+    infoButton.setImages (
+        false, true, true,
+        infoImg, showing ? 1.0f : 0.7f, lit,
+        infoImg, 1.0f, lit,
+        infoImg, 1.0f, lit);
+}
+
+void EndpointView::select ()
 {
     runtimeContext.selectedEndpoint = endpointProperties.endpointIndex.get ();
-    PersistentContext { appContext }.selectedEndpointId = endpointProperties.endpointIdString.get ();
+    persistentContext.selectedEndpointId = endpointProperties.endpointIdString.get ();
+}
+
+void EndpointView::mouseDown (const juce::MouseEvent&)
+{
+    select ();
 }
 
 void EndpointView::paint (juce::Graphics& g)
@@ -275,6 +322,10 @@ void EndpointView::resized ()
     {
         auto slot = topRow.removeFromRight (slotW);
         pauseButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
+    }
+    {
+        auto slot = topRow.removeFromRight (slotW);
+        infoButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
     }
     {
         auto slot = topRow.removeFromRight (slotW);
