@@ -34,16 +34,18 @@
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
 #include "model/persistentContext.h"
+#include "model/treeChangeWatcher.h"
 #include "model/runtimeContext.h"
 
 /**
  * @brief The panel under the event list that shows what is known about the endpoint selected in the sidebar.
  *
- * It only reads the endpoint's DeviceInfo. What it asks of the endpoint is to send its inquiries: once per
- * connection when the panel is showing and an endpoint is selected, and again when Refresh is pressed.
+ * It only reads the endpoint's DeviceInfo, and rebuilds when that changes (there is no timer). What it asks of the
+ * endpoint is to send its inquiries: when the panel is showing and an endpoint is selected, and again when Refresh
+ * is pressed. The endpoint asks again by itself after a reconnect or an unpause.
  */
 class DevicePanel : public juce::Component,
-                    private juce::Timer
+                    private juce::AsyncUpdater
 {
 public:
     explicit DevicePanel (AppContext& theAppContext);
@@ -69,13 +71,14 @@ private:
         midi1Ambiguous
     };
 
-    void timerCallback () override;
+    /// Runs once after a burst of changes to the DeviceInfo shown (or to a pause flag) has finished.
+    void handleAsyncUpdate () override;
     /// Finds the selected endpoint's properties, and what kind of endpoint it is.
     void findSelection ();
     /// Refreshes everything shown from the selected endpoint.
     void update ();
     /// Asks the selected endpoint to send its inquiries, if the panel is showing and it has not been asked.
-    void ensureQueried (bool throttled = false);
+    void ensureQueried ();
     void layoutBody ();
     /// Shows the tab the saved setting says.
     void showTab ();
@@ -102,6 +105,6 @@ private:
     ProfilesView profilesView;
     PropertiesView propertiesView;
     juce::Viewport viewport;
-    /// When the inquiries were last asked for by the timer, so a device that refuses them is not pestered.
-    double lastEnsure { 0.0 };
+    /// Hears every change to the DeviceInfo being shown, and has the panel rebuild once after the burst.
+    TreeChangeWatcher infoWatcher { [this] { triggerAsyncUpdate (); } };
 };

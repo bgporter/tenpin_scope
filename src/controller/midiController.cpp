@@ -188,7 +188,11 @@ void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
     if (const auto partnerIndex = properties.pairedEndpoint.get (); partnerIndex >= 0)
         for (auto& other : recordedEndpoints)
             if (other->getEndpointIndex () == partnerIndex)
+            {
                 other->getMidiEndpointProperties ().deviceInfo.markReconnected ();
+                other->deviceReconnected ();
+            }
+    endpoint.deviceReconnected ();
 
     INFO_ ({
         {   "msg",                       "Connected endpoint"},

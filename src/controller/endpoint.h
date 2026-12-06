@@ -98,6 +98,8 @@ public:
      * for the synthetic endpoint, which nothing answers.
      */
     bool queryDeviceInfo ();
+    /// Called when the device has connected again and its info needs asking for again (if anything wanted it).
+    void deviceReconnected () { askAgainIfWanted (); }
 
     /// The DeviceInfo this endpoint's inquiries are answered in: its own, except for the output half of a MIDI 1.0
     /// pair, whose answers come in on the input half.
@@ -118,6 +120,9 @@ private:
     std::optional<MidiEndpointProperties> partner ();
     /// True for the input-only half of a MIDI 1.0 pair, which cannot send.
     bool isInputHalfOfPair () const;
+    /// Sends the inquiries again if something wanted this device's info and it has not been asked on this connection
+    /// (a reconnect, or recording unpaused since).
+    void askAgainIfWanted ();
     /// Sends the MIDI-CI requests the DeviceInfo says are due.
     void updateCi ();
     /// True while recording is paused, for every endpoint or for this one.
@@ -135,4 +140,6 @@ private:
     DeviceInfoUpdater deviceInfoUpdater;
     /// True while processPackets () is running, so a send made from inside it does not process packets again.
     bool processing { false };
+    /// True once a view has asked for this device's info, so a reconnect or an unpause asks again.
+    bool infoWanted { false };
 };

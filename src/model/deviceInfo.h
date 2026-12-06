@@ -456,6 +456,10 @@ public:
     MAKE_VALUE_MEMBER (bool, stale, false);
     /// When the inquiries went out, in seconds on juce::Time::getMillisecondCounterHiRes () * 0.001.
     MAKE_VALUE_MEMBER (double, queryTime, 0.0);
+
+    /// How many of the requests we are waiting on have passed kDeviceInfoNoReplySeconds, as of the last
+    /// recordTimeouts (). Changing it is what tells a listener that something has just timed out.
+    MAKE_VALUE_MEMBER (int, timedOut, 0);
     ///@}
 
     /// Seconds on the clock queryTime uses.
@@ -470,6 +474,12 @@ public:
     void forgetWhatWeKnow ();
     /// What the panel should say, given the current time.
     Status status (double at = now ());
+    /// How many requests (the endpoint inquiries, each block's MIDI-CI, profile and property requests, each
+    /// resource Get and each profile switch) read as timed out at this time.
+    int countTimedOut (double at = now ());
+    /// Writes countTimedOut () to timedOut if it changed, so listeners hear about a request timing out. Cheap when
+    /// nothing is outstanding, so it is fine to call often.
+    void recordTimeouts (double at = now ());
 
     /// The function block with this number, if we know of it.
     std::optional<FunctionBlockInfo> findFunctionBlock (int number);

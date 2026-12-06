@@ -422,6 +422,46 @@ public:
                   MidiEndpointProperties copy { props };
                   expectEquals (copy.deviceInfo.name.get (), juce::String ("Orba"));
               });
+
+        test ("recording timeouts writes the count to the model once, so a watcher hears it",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto& info = props.deviceInfo;
+                  info.markQueried (10.0);
+                  int heard = 0;
+                  TreeChangeWatcher watcher { [&] { ++heard; } };
+                  watcher.watch (info);
+
+                  info.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds - 1.0);
+                  expectEquals (heard, 0);
+                  expectEquals (info.timedOut.get (), 0);
+
+                  info.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  expectEquals (heard, 1);
+                  expectEquals (info.timedOut.get (), 1);
+
+                  // nothing new has timed out: nothing is written
+                  info.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds + 2.0);
+                  expectEquals (heard, 1);
+              });
+
+        test ("a watcher hears property changes and children added anywhere below the tree",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  int heard = 0;
+                  TreeChangeWatcher watcher { [&] { ++heard; } };
+                  watcher.watch (props.deviceInfo);
+                  auto block = props.deviceInfo.functionBlock (0);
+                  expect (heard > 0);
+                  heard = 0;
+                  block.peQueried = true;
+                  expect (heard > 0);
+                  heard = 0;
+                  block.resource ("DeviceInfo");
+                  expect (heard > 0);
+              });
     }
 };
 

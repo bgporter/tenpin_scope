@@ -87,6 +87,29 @@ void DeviceInfo::gotReply ()
     stale    = false;
 }
 
+int DeviceInfo::countTimedOut (double at)
+{
+    int count = status (at) == Status::noReply ? 1 : 0;
+    for (auto& block : functionBlocks ())
+    {
+        count += block.ciStatus (at) == CiStatus::noReply ? 1 : 0;
+        count += block.profileStatus (at) == FeatureStatus::noReply ? 1 : 0;
+        count += block.propertiesStatus (at) == FeatureStatus::noReply ? 1 : 0;
+        for (auto& profile : block.profiles ())
+            count += profile.switchStatus (at) == SwitchStatus::noReply ? 1 : 0;
+        for (auto& resource : block.resources ())
+            count += resource.state (at) == ResourceStatus::noReply ? 1 : 0;
+    }
+    return count;
+}
+
+void DeviceInfo::recordTimeouts (double at)
+{
+    const int count = countTimedOut (at);
+    if (count != timedOut.get ())
+        timedOut = count;
+}
+
 DeviceInfo::Status DeviceInfo::status (double at)
 {
     if (awaiting.get ())
@@ -337,5 +360,6 @@ std::vector<FunctionBlockInfo> DeviceInfo::functionBlocks ()
 
 #if RUN_UNIT_TESTS
 #include "model/midiEndpointProperties.h"
+#include "model/treeChangeWatcher.h"
 #include "test/test_DeviceInfo.inl"
 #endif

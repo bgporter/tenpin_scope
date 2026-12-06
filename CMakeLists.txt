@@ -98,6 +98,7 @@ set (SOURCES_MODEL
     src/model/deviceInfo.h
     src/model/deviceInfo.cpp
     src/model/endpointPairing.h
+    src/model/treeChangeWatcher.h
     src/model/endpointPairing.cpp
     src/model/midiProperties.h
     src/model/midiEndpointProperties.h
