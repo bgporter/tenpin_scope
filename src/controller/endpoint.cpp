@@ -54,10 +54,26 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
     properties.ensureDeviceInfo.onPropertyChange (
         [this] (const juce::Identifier&)
         {
+            infoWanted = true;
             if (!infoTarget ().queried.get ())
                 queryDeviceInfo ();
         });
-    properties.refreshDeviceInfo.onPropertyChange ([this] (const juce::Identifier&) { queryDeviceInfo (); });
+    properties.refreshDeviceInfo.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            infoWanted = true;
+            queryDeviceInfo ();
+        });
+    // recording that was paused can be unpaused with nothing else to say the device needs asking
+    properties.pause.onPropertyChange ([this] (const juce::Identifier&) { askAgainIfWanted (); });
+    midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { askAgainIfWanted (); });
+}
+
+void Endpoint::askAgainIfWanted ()
+{
+    if (!infoWanted || isPaused () || isInputHalfOfPair () || infoTarget ().queried.get ())
+        return;
+    queryDeviceInfo ();
 }
 
 void Endpoint::setName (const juce::String& name)
@@ -94,6 +110,8 @@ void Endpoint::processPackets ()
         });
     deviceInfoUpdater.update (capture->log);
     updateCi ();
+    // a request nothing answers turns into a timed-out one in the model, which tells whoever is showing it
+    infoTarget ().recordTimeouts ();
 }
 
 std::optional<MidiEndpointProperties> Endpoint::partner ()

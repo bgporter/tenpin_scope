@@ -76,6 +76,8 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
     // the endpoint list changing can change what the selection is paired with
     runtimeContext.midiProperties.endpoints.onChildAdded = [this] (juce::ValueTree&, int, int) { update (); };
     runtimeContext.midiProperties.endpoints.onChildRemoved = [this] (juce::ValueTree&, int, int) { update (); };
+    // what can be asked depends on recording being paused
+    runtimeContext.midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { triggerAsyncUpdate (); });
 
     lookAndFeelChanged ();
     update ();
@@ -150,20 +152,17 @@ void DevicePanel::visibilityChanged ()
 {
     if (isVisible ())
     {
-        startTimerHz (4);
         update ();
         ensureQueried ();
     }
     else
-        stopTimer ();
+        cancelPendingUpdate ();
 }
 
-void DevicePanel::timerCallback ()
+void DevicePanel::handleAsyncUpdate ()
 {
-    // the "waiting" status turns into "no reply" with time, with nothing else changing
-    update ();
-    // a reconnect or an unpause leaves the endpoint unasked with no event to say so
-    ensureQueried (true);
+    if (isVisible ())
+        update ();
 }
 
 void DevicePanel::findSelection ()
@@ -268,6 +267,11 @@ void DevicePanel::update ()
             break;
     }
 
+    // from here on, a change to what is shown (or to the pause flag that decides what can be asked) rebuilds
+    infoWatcher.watch (info ? juce::ValueTree { *info } : juce::ValueTree {});
+    if (auto* who = asker ())
+        who->pause.onPropertyChange ([this] (const juce::Identifier&) { triggerAsyncUpdate (); });
+
     // nothing can be asked while recording is paused, since the replies would be dropped
     if (info && info->status () == DeviceInfo::Status::notQueried && asker () != nullptr
         && (runtimeContext.midiProperties.pause.get () || asker ()->pause.get ()))
@@ -308,15 +312,11 @@ MidiEndpointProperties* DevicePanel::asker ()
     return nullptr;
 }
 
-void DevicePanel::ensureQueried (bool throttled)
+void DevicePanel::ensureQueried ()
 {
     if (!isVisible () || infoHolder () == nullptr)
         return;
     if (infoHolder ()->deviceInfo.queried.get ())
         return;
-    const auto now = DeviceInfo::now ();
-    if (throttled && now - lastEnsure < 2.0)
-        return;
-    lastEnsure = now;
     ++asker ()->ensureDeviceInfo;
 }
