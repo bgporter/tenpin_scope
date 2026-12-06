@@ -41,6 +41,11 @@ void DeviceInfo::markReconnected ()
         block.ciQueried  = false;
         block.ciAwaiting = false;
         block.hasCiReply = false;
+        block.profileQueried  = false;
+        block.profileAwaiting = false;
+        block.hasProfileReply = false;
+        // what it had before is not to be shown as what it has now
+        block.clearProfiles ();
     }
     if (hasEndpointInfo.get () || hasDeviceIdentity.get () || getNumChildren () > 0)
         stale = true;
@@ -94,6 +99,77 @@ CiStatus FunctionBlockInfo::ciStatus (double at)
     if (!ciQueried.get ())
         return CiStatus::notAsked;
     return at - ciQueryTime.get () > kDeviceInfoNoReplySeconds ? CiStatus::noReply : CiStatus::waiting;
+}
+
+std::vector<ProfileInfo> FunctionBlockInfo::profiles ()
+{
+    std::vector<ProfileInfo> list;
+    for (const auto& child : *this)
+        if (child.hasType (ProfileInfo::type))
+            list.emplace_back (child);
+    return list;
+}
+
+ProfileInfo FunctionBlockInfo::profile (const scope::ProfileId& id, int address)
+{
+    for (auto& existing : profiles ())
+        if (existing.address.get () == address && existing.id () == id)
+            return existing;
+    ProfileInfo added { id, address };
+    append (&added);
+    return added;
+}
+
+void FunctionBlockInfo::removeProfile (const scope::ProfileId& id, int address)
+{
+    for (int i = 0; i < getNumChildren (); ++i)
+    {
+        const auto child = (*this)[i];
+        if (!child.hasType (ProfileInfo::type))
+            continue;
+        ProfileInfo candidate { child };
+        if (candidate.address.get () == address && candidate.id () == id)
+        {
+            remove (i);
+            return;
+        }
+    }
+}
+
+void FunctionBlockInfo::removeProfilesAt (int address)
+{
+    for (int i = getNumChildren () - 1; i >= 0; --i)
+    {
+        const auto child = (*this)[i];
+        if (child.hasType (ProfileInfo::type) && ProfileInfo { child }.address.get () == address)
+            remove (i);
+    }
+}
+
+void FunctionBlockInfo::clearProfiles ()
+{
+    for (int i = getNumChildren () - 1; i >= 0; --i)
+        if ((*this)[i].hasType (ProfileInfo::type))
+            remove (i);
+}
+
+FeatureStatus FunctionBlockInfo::profileStatus (double at)
+{
+    switch (ciStatus (at))
+    {
+        case CiStatus::none: return FeatureStatus::noCi;
+        case CiStatus::notAsked:
+        case CiStatus::waiting: return FeatureStatus::discoveryWaiting;
+        case CiStatus::noReply: return FeatureStatus::discoveryNoReply;
+        case CiStatus::replied: break;
+    }
+    if (!supportsProfiles ())
+        return FeatureStatus::notSupported;
+    if (hasProfileReply.get () || !profiles ().empty ())
+        return FeatureStatus::data;
+    if (!profileQueried.get ())
+        return FeatureStatus::notAsked;
+    return at - profileQueryTime.get () > kDeviceInfoNoReplySeconds ? FeatureStatus::noReply : FeatureStatus::waiting;
 }
 
 std::optional<FunctionBlockInfo> DeviceInfo::findFunctionBlock (int number)

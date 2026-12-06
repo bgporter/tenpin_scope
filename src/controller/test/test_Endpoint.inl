@@ -25,6 +25,7 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/discovery.h"
+#include "midi/ci/profile.h"
 #include "midi/ump/channelVoice2.h"
 #include "midi/ump/stream.h"
 #include "midi/ump/systemCommon.h"
@@ -336,6 +337,37 @@ public:
                   expectEquals (block->ciMuid.get (), 0x0ABCDEF);
                   expect (block->supportsPropertyExchange ());
                   expect (!block->supportsProfiles ());
+              });
+
+        test ("Discovery, then a Profile Inquiry, then the profiles: a block that does Profiles is asked all the way",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& info = rig.endpoint->getMidiEndpointProperties ().deviceInfo;
+                  rig.endpoint->queryDeviceInfo ();
+                  rig.source->waiting = { { FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 2, 16), 1.0 } };
+                  rig.endpoint->processPackets ();
+                  const auto afterDiscovery = rig.source->sent.size ();
+
+                  const auto reply = CiDiscoveryReply::make (2, 0x0ABCDEF, appMuid (), CiDeviceIdentity {},
+                                                             CiCategory::profileConfiguration, 512, 0, 0);
+                  for (const auto& p : makeSysex7Packets (MidiGroup { 1 }, reply))
+                      rig.source->waiting.push_back ({ p, 1.2 });
+                  rig.endpoint->processPackets ();
+                  // the 13-byte Profile Inquiry is three packets
+                  expectEquals ((int) (rig.source->sent.size () - afterDiscovery), 3);
+                  expect (info.findFunctionBlock (0)->profileQueried.get ());
+
+                  const std::array<ProfileId, 1> on { ProfileId { 0x7E, 1, 2, 3, 4 } };
+                  for (const auto& p : makeSysex7Packets (MidiGroup { 1 },
+                                                          CiProfileInquiryReply::make (2, 0x0ABCDEF, appMuid (), on, {})))
+                      rig.source->waiting.push_back ({ p, 1.4 });
+                  rig.endpoint->processPackets ();
+
+                  auto block = info.findFunctionBlock (0);
+                  expect (block->profileStatus (DeviceInfo::now ()) == FeatureStatus::data);
+                  expectEquals ((int) block->profiles ().size (), 1);
+                  expect (block->profiles ().front ().enabled.get ());
               });
 
         test ("no MIDI-CI Discovery goes out while recording is paused, and does once it is not",

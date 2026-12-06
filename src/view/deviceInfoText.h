@@ -66,6 +66,16 @@ juce::String muidText (int muid);
 juce::String manufacturerText (int packed);
 /// Four software revision bytes packed first-byte-first, as "1.2.3.4".
 juce::String revisionText (int packed);
+/// The Profiles table's column titles.
+std::vector<juce::String> profileColumns ();
+/// One profile as a table row: its ID, where it is, and whether it is on.
+std::vector<juce::String> profileRow (ProfileInfo& profile);
+/// A profile ID as ten hex digits in pairs, "7E 00 01 02 03".
+juce::String profileIdText (const scope::ProfileId& id);
+/// Where a profile is: "Channel 3", "Group", "Function block"; with how many channels it is on, if it said.
+juce::String profileTargetText (ProfileInfo& profile);
+/// What a block's Profiles section says when there are no profiles to list; empty for \c data.
+juce::String profileStatusText (FeatureStatus status);
 /// The one-line status above the fields: empty when there is nothing to say.
 juce::String statusText (DeviceInfo::Status status);
 

@@ -179,6 +179,96 @@ public:
                   expect (block.ciStatus (1.0) == CiStatus::notAsked);
               });
 
+        test ("a block's profiles are found by ID and address, added once and dropped by either",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  const scope::ProfileId piano { 0x7E, 0x00, 0x01, 0x02, 0x03 };
+                  const scope::ProfileId drums { 0x7E, 0x04, 0x05, 0x06, 0x07 };
+
+                  auto p = block.profile (piano, ProfileInfo::addressFunctionBlock);
+                  p.enabled = true;
+                  block.profile (piano, ProfileInfo::addressFunctionBlock); // the same one
+                  block.profile (piano, 3);                                  // the same ID on a channel: another
+                  block.profile (drums, 3);
+                  expectEquals ((int) block.profiles ().size (), 3);
+                  expect (block.profile (piano, ProfileInfo::addressFunctionBlock).enabled.get ());
+                  expect (block.profiles ()[0].id () == piano);
+                  expectEquals (block.profiles ()[0].profileId.get (), juce::String ("7E00010203"));
+
+                  block.removeProfile (piano, 3);
+                  expectEquals ((int) block.profiles ().size (), 2);
+                  block.removeProfilesAt (3);
+                  expectEquals ((int) block.profiles ().size (), 1);
+                  // a block's profiles do not count as function blocks
+                  expectEquals ((int) props.deviceInfo.functionBlocks ().size (), 1);
+              });
+
+        test ("a profile ID survives being written as text",
+              [&] ()
+              {
+                  const scope::ProfileId id { 0x7E, 0x7F, 0x00, 0x10, 0x05 };
+                  expect (ProfileInfo::fromString (ProfileInfo::toString (id)) == id);
+              });
+
+        test ("Profile Configuration status: no CI, discovery pending, not supported, not asked, waiting, no reply, data",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  expect (block.profileStatus (1.0) == FeatureStatus::noCi);
+
+                  block.midiCiVersion = 2;
+                  expect (block.profileStatus (1.0) == FeatureStatus::discoveryWaiting);
+                  block.ciQueried   = true;
+                  block.ciAwaiting  = true;
+                  block.ciQueryTime = 1.0;
+                  expect (block.profileStatus (100.0) == FeatureStatus::discoveryNoReply);
+
+                  block.hasCiReply   = true;
+                  block.ciCategories = scope::CiCategory::propertyExchange;
+                  expect (block.profileStatus (100.0) == FeatureStatus::notSupported);
+
+                  block.ciCategories = scope::CiCategory::profileConfiguration;
+                  expect (block.profileStatus (100.0) == FeatureStatus::notAsked);
+                  block.profileQueried   = true;
+                  block.profileAwaiting  = true;
+                  block.profileQueryTime = 50.0;
+                  expect (block.profileStatus (50.5) == FeatureStatus::waiting);
+                  expect (block.profileStatus (50.0 + kDeviceInfoNoReplySeconds + 1) == FeatureStatus::noReply);
+
+                  block.hasProfileReply = true;
+                  expect (block.profileStatus (100.0) == FeatureStatus::data);
+              });
+
+        test ("a profile that arrived on its own is data even without a reply to our inquiry",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block          = props.deviceInfo.functionBlock (0);
+                  block.midiCiVersion = 2;
+                  block.hasCiReply    = true;
+                  block.ciCategories  = scope::CiCategory::profileConfiguration;
+                  block.profile ({ 0x7E, 0, 1, 2, 3 }, ProfileInfo::addressFunctionBlock);
+                  expect (block.profileStatus (1.0) == FeatureStatus::data);
+              });
+
+        test ("a reconnect makes each block's profiles be asked again",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block            = props.deviceInfo.functionBlock (0);
+                  block.profileQueried  = true;
+                  block.hasProfileReply = true;
+                  block.profile ({ 0x7E, 1, 2, 3, 4 }, 3);
+                  props.deviceInfo.markReconnected ();
+                  expect (!block.profileQueried.get ());
+                  expect (!block.hasProfileReply.get ());
+                  // and the old profiles are not shown as current
+                  expectEquals ((int) block.profiles ().size (), 0);
+              });
+
         test ("a block is found by one of its groups",
               [&] ()
               {

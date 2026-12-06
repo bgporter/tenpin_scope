@@ -29,6 +29,7 @@
 #include <JuceHeader.h>
 
 #include "endpointInfoView.h"
+#include "profilesView.h"
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
 #include "model/persistentContext.h"
@@ -75,6 +76,8 @@ private:
     /// Asks the selected endpoint to send its inquiries, if the panel is showing and it has not been asked.
     void ensureQueried (bool throttled = false);
     void layoutBody ();
+    /// Shows the tab the saved setting says.
+    void showTab ();
     /// The properties that hold the DeviceInfo to show, and the ones to ask to send the inquiries; null for none.
     MidiEndpointProperties* infoHolder ();
     MidiEndpointProperties* asker ();
@@ -91,8 +94,10 @@ private:
     juce::Label titleLabel;
     juce::Label statusLabel;
     juce::TextButton endpointTab { "Endpoint" };
+    juce::TextButton profilesTab { "Profiles" };
     juce::TextButton refreshButton { "Refresh" };
     EndpointInfoView infoView;
+    ProfilesView profilesView;
     juce::Viewport viewport;
     /// When the inquiries were last asked for by the timer, so a device that refuses them is not pestered.
     double lastEnsure { 0.0 };

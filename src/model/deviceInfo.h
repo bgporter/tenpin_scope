@@ -30,6 +30,7 @@
 #include <JuceHeader.h>
 
 #include "midi/ci/ciMessage.h"
+#include "midi/ci/profile.h"
 
 /// How long an inquiry may go unanswered before the panel says "no reply", in seconds.
 constexpr double kDeviceInfoNoReplySeconds = 3.0;
@@ -47,6 +48,77 @@ enum class CiStatus
     noReply,
     /// A Discovery Reply arrived.
     replied
+};
+
+/// How one MIDI-CI feature (Profiles, later Property Exchange) stands for a function block, for the tab that shows it.
+enum class FeatureStatus
+{
+    /// The block does not do MIDI-CI.
+    noCi,
+    /// It claims MIDI-CI and its Discovery has not been answered yet.
+    discoveryWaiting,
+    /// It claims MIDI-CI and its Discovery went unanswered.
+    discoveryNoReply,
+    /// It answered Discovery and does not support this feature.
+    notSupported,
+    /// It supports the feature and we have not asked yet.
+    notAsked,
+    /// We asked and are waiting.
+    waiting,
+    /// We asked and nothing came back in time.
+    noReply,
+    /// We have what it told us.
+    data
+};
+
+/**
+ * @brief One profile a function block has, and whether it is on. A child of FunctionBlockInfo.
+ */
+class ProfileInfo : public cello::Object
+{
+public:
+    static const inline juce::Identifier type { "ProfileInfo" };
+
+    /// The profile address values that are not channels.
+    static constexpr int addressGroup         = scope::CiDeviceId::group;
+    static constexpr int addressFunctionBlock = scope::CiDeviceId::functionBlock;
+
+    ProfileInfo (const scope::ProfileId& id, int theAddress)
+    : cello::Object { type.toString (), nullptr }
+    {
+        profileId = toString (id);
+        address   = theAddress;
+    }
+
+    ProfileInfo (const juce::ValueTree& valueTree)
+    : cello::Object { type.toString (), valueTree }
+    {
+    }
+
+    ProfileInfo (const ProfileInfo& other)
+    : cello::Object { type.toString (), other }
+    {
+    }
+
+    /// The profile ID as ten hex digits.
+    MAKE_VALUE_MEMBER (juce::String, profileId, "");
+    /// The CI device ID the profile is at: 0 to 15 for a channel, 0x7E for a group, 0x7F for the function block.
+    MAKE_VALUE_MEMBER (int, address, 0);
+    MAKE_VALUE_MEMBER (bool, enabled, false);
+    /// The number of channels the profile is enabled on, as its report said (0 if it never said).
+    MAKE_VALUE_MEMBER (int, channels, 0);
+
+    scope::ProfileId id () const { return fromString (profileId.get ()); }
+
+    static juce::String toString (const scope::ProfileId& id)
+    {
+        return juce::String::formatted ("%02X%02X%02X%02X%02X", id.byte1, id.byte2, id.byte3, id.byte4, id.byte5);
+    }
+    static scope::ProfileId fromString (const juce::String& text)
+    {
+        const auto byteAt = [&] (int i) { return static_cast<uint8_t> (text.substring (2 * i, 2 * i + 2).getHexValue32 ()); };
+        return { byteAt (0), byteAt (1), byteAt (2), byteAt (3), byteAt (4) };
+    }
 };
 
 /**
@@ -124,6 +196,30 @@ public:
     /// The largest sysex message it said it can receive.
     MAKE_VALUE_MEMBER (int, ciMaxSysex, 0);
     ///@}
+
+    /// @name Profile Configuration
+    ///@{
+    /// True once our Profile Inquiry has gone out for this block.
+    MAKE_VALUE_MEMBER (bool, profileQueried, false);
+    /// True from the moment we send the inquiry until its reply arrives.
+    MAKE_VALUE_MEMBER (bool, profileAwaiting, false);
+    MAKE_VALUE_MEMBER (double, profileQueryTime, 0.0);
+    /// True once a Profile Inquiry Reply arrived for this block, whoever asked.
+    MAKE_VALUE_MEMBER (bool, hasProfileReply, false);
+    ///@}
+
+    /// The profiles of this block, in the order they were learned.
+    std::vector<ProfileInfo> profiles ();
+    /// The profile with this ID at this address, added (off) if it is new.
+    ProfileInfo profile (const scope::ProfileId& id, int address);
+    /// Drops the profile with this ID at this address, if there is one.
+    void removeProfile (const scope::ProfileId& id, int address);
+    /// Drops every profile at this address.
+    void removeProfilesAt (int address);
+    /// Drops every profile.
+    void clearProfiles ();
+    /// Where Profile Configuration stands for this block, given the current time.
+    FeatureStatus profileStatus (double at);
 
     /// True if the block claims MIDI-CI, or we are trying it anyway.
     bool claimsCi () { return midiCiVersion.get () > 0 || ciAssumed.get (); }
