@@ -39,6 +39,8 @@ PropertiesView::PropertiesView ()
     list.setOutlineThickness (0);
     addAndMakeVisible (list);
 
+    capabilitiesLabel.setJustificationType (juce::Justification::centredLeft);
+    addAndMakeVisible (capabilitiesLabel);
     summaryLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (summaryLabel);
 
@@ -67,8 +69,11 @@ void PropertiesView::applyColours ()
     if (laf == nullptr)
         return;
     const auto& palette = laf->getPalette ();
-    summaryLabel.setFont (laf->getValueFont ());
-    summaryLabel.setColour (juce::Label::textColourId, palette.secondaryText.get ());
+    for (auto* label : { &capabilitiesLabel, &summaryLabel })
+    {
+        label->setFont (laf->getValueFont ());
+        label->setColour (juce::Label::textColourId, palette.secondaryText.get ());
+    }
     list.setColour (juce::ListBox::backgroundColourId, palette.surfaceMid.get ());
     viewer.setFont (palette.monospaceFont.get ().withHeight (13.0f));
     viewer.setColour (juce::TextEditor::backgroundColourId, palette.deepBackground.get ());
@@ -85,6 +90,7 @@ void PropertiesView::resized ()
     auto bounds = getLocalBounds ();
     list.setBounds (bounds.removeFromLeft (kListWidth));
     bounds.removeFromLeft (kMargin);
+    capabilitiesLabel.setBounds (bounds.removeFromTop (kSummaryHeight));
     summaryLabel.setBounds (bounds.removeFromTop (kSummaryHeight));
     viewer.setBounds (bounds);
 }
@@ -163,7 +169,8 @@ void PropertiesView::update (std::optional<DeviceInfo> info)
                 if (row.block == selectedBlock && row.resource == selectedResource)
                 {
                     selectionFound = true;
-                    newDetail.summary = deviceInfoText::resourceSummaryText (resource);
+                    newDetail.capabilities = deviceInfoText::resourceCapabilitiesText (resource);
+                    newDetail.summary      = deviceInfoText::resourceSummaryText (resource);
                     if (newDetail.summary.isEmpty ())
                         newDetail.summary = row.status.isEmpty () ? (resource.canGet.get () ? "Not asked for yet" : "This resource cannot be read")
                                                                   : row.status;
@@ -205,6 +212,7 @@ void PropertiesView::showDetail (const Detail& newDetail)
 {
     const bool textChanged = newDetail.text != detail.text;
     detail                 = newDetail;
+    capabilitiesLabel.setText (detail.capabilities, juce::dontSendNotification);
     summaryLabel.setText (detail.summary, juce::dontSendNotification);
     if (textChanged)
     {

@@ -48,14 +48,23 @@ public:
         std::vector<int> groups;
         bool accept { true };
         bool allowed { true };
-        CiInitiator initiator { props.deviceInfo, muid,
-                                [this] (const scope::Message& m)
-                                {
-                                    payloads.emplace_back (m.payload.begin (), m.payload.end ());
-                                    groups.push_back (m.group);
-                                    return accept;
-                                },
-                                [this] { return allowed; } };
+        CiInitiator initiator { makeInitiator () };
+
+        /// An initiator over this rig's DeviceInfo that sends into it.
+        CiInitiator makeInitiator ()
+        {
+            return { props.deviceInfo, muid,
+                     [this] (const scope::Message& m)
+                     {
+                         payloads.emplace_back (m.payload.begin (), m.payload.end ());
+                         groups.push_back (m.group);
+                         return accept;
+                     },
+                     [this] { return allowed; } };
+        }
+
+        /// One controller tick as the Endpoint runs it: a new initiator each time, over the same DeviceInfo.
+        void tick (double now) { makeInitiator ().update (now); }
 
         /// A function block with its info, claiming MIDI-CI at this version.
         FunctionBlockInfo addBlock (int number, int firstGroup, int ciVersion, bool active = true)
@@ -550,6 +559,80 @@ public:
                   for (auto& r : block.resources ())
                       ids.insert (r.requestId.get ());
                   expectEquals ((int) ids.size (), 3);
+              });
+
+        /// A block that has answered Discovery, PE Capabilities and its ResourceList, taking this many requests at once.
+        auto listed = [&] (Rig& rig, int simultaneous)
+        {
+            auto block = rig.addBlock (0, 0, 2);
+            rig.props.deviceInfo.markQueried (1.0);
+            rig.tick (1.0);
+            answered (block, CiCategory::propertyExchange, 0x42);
+            block.peQueried       = true;
+            block.hasPeReply      = true;
+            block.peSimultaneous  = simultaneous;
+            block.listQueried     = true;
+            block.hasResourceList = true;
+            return block;
+        };
+
+        test ("a request ID still in use is not given out again on a later tick, though each tick has a new initiator",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 2);
+                  auto a     = block.resource ("A");
+                  auto b     = block.resource ("B");
+                  auto c     = block.resource ("C");
+                  rig.tick (2.0); // A and B go out
+                  expect (a.awaiting.get () && b.awaiting.get ());
+                  expect (a.requestId.get () != b.requestId.get ());
+
+                  b.awaiting = false; // B is answered, A is not
+                  b.hasReply = true;
+                  rig.tick (2.1);
+                  expect (c.awaiting.get ());
+                  expect (c.requestId.get () != a.requestId.get (), "C took the ID A is still waiting on");
+              });
+
+        test ("a request ID still waiting for its reply is not used again, after the IDs wrap past 127",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 2);
+                  auto held  = block.resource ("Held");
+                  rig.tick (2.0);
+                  expect (held.awaiting.get ());
+                  const int heldId = held.requestId.get ();
+
+                  // 200 more Gets, each answered before the next goes out, while Held never is
+                  std::set<int> seen;
+                  for (int i = 0; i < 200; ++i)
+                  {
+                      auto r = block.resource ("R" + juce::String (i));
+                      rig.tick (2.0 + i * 0.001);
+                      expect (r.awaiting.get ());
+                      expect (r.requestId.get () != heldId, "reused " + juce::String (heldId));
+                      expect (r.requestId.get () >= 0 && r.requestId.get () <= 127);
+                      seen.insert (r.requestId.get ());
+                      r.awaiting = false;
+                      r.hasReply = true;
+                  }
+                  expectEquals ((int) seen.size (), 127); // every ID but the held one came round
+              });
+
+        test ("a resource that needs a resource ID is not asked for: a Get without one can only fail",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  block.resource ("X-Patch").requireResId = true;
+                  block.resource ("DeviceInfo");
+                  rig.tick (2.0);
+                  rig.tick (3.0);
+                  expectEquals ((int) rig.payloads.size (), 2); // Discovery and DeviceInfo
+                  expectEquals (getHeader (rig.payloads[1]).getProperty ("resource", {}).toString (), juce::String ("DeviceInfo"));
+                  expect (!block.findResource ("X-Patch")->queried.get ());
               });
 
         test ("the app's MUID is stable, valid and not the broadcast MUID",

@@ -251,6 +251,40 @@ public:
                   expectEquals (resourceStatusText (r, 2.0), juce::String ());
               });
 
+        test ("a resource that needs a resource ID says so beside its name, since it is never asked for",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r         = props.deviceInfo.functionBlock (0).resource ("X-Patch");
+                  r.requireResId = true;
+                  expectEquals (resourceStatusText (r, 1.0), juce::String ("Needs a resource ID"));
+              });
+
+        test ("a resource's capabilities line says what its ResourceList entry allows",
+              [&] ()
+              {
+                  const auto dot = juce::String::fromUTF8 (" \xc2\xb7 ");
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = props.deviceInfo.functionBlock (0).resource ("A");
+                  expectEquals (resourceCapabilitiesText (r), "Get" + dot + "application/json" + dot + "ASCII");
+
+                  r.canGet       = false;
+                  r.canSet       = "partial";
+                  r.canSubscribe = true;
+                  r.requireResId = true;
+                  r.canPaginate  = true;
+                  r.fcOnGet      = true;
+                  r.fcOnSet      = true;
+                  r.mediaTypes   = juce::StringArray { "application/json", "image/png" };
+                  r.encodings    = juce::StringArray { "ASCII", "Mcoded7" };
+                  r.schema       = R"({"type":"object"})";
+                  r.columns      = R"([{"property":"name"}])";
+                  expectEquals (resourceCapabilitiesText (r),
+                                "No Get" + dot + "Set: partial" + dot + "Subscribe" + dot + "Needs a resource ID" + dot
+                                    + "Paginates" + dot + "Flow control on Get, Set" + dot + "application/json, image/png"
+                                    + dot + "ASCII, Mcoded7" + dot + "Schema" + dot + "Columns");
+              });
+
         test ("a resource's summary line gives its status, type, encoding and size",
               [&] ()
               {

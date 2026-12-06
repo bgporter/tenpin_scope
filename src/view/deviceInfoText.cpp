@@ -268,6 +268,8 @@ juce::String propertiesStatusText (FeatureStatus status)
 
 juce::String resourceStatusText (ResourceInfo& resource, double now)
 {
+    if (resource.requireResId.get ())
+        return "Needs a resource ID";
     switch (resource.state (now))
     {
         case ResourceStatus::waiting: return "Waiting...";
@@ -277,6 +279,35 @@ juce::String resourceStatusText (ResourceInfo& resource, double now)
         case ResourceStatus::data: break;
     }
     return {};
+}
+
+juce::String resourceCapabilitiesText (ResourceInfo& resource)
+{
+    juce::StringArray parts;
+    parts.add (resource.canGet.get () ? "Get" : "No Get");
+    if (resource.canSet.get () != "none")
+        parts.add ("Set: " + resource.canSet.get ());
+    if (resource.canSubscribe.get ())
+        parts.add ("Subscribe");
+    if (resource.requireResId.get ())
+        parts.add ("Needs a resource ID");
+    if (resource.canPaginate.get ())
+        parts.add ("Paginates");
+    juce::StringArray flowControl;
+    if (resource.fcOnGet.get ())
+        flowControl.add ("Get");
+    if (resource.fcOnSet.get ())
+        flowControl.add ("Set");
+    if (!flowControl.isEmpty ())
+        parts.add ("Flow control on " + flowControl.joinIntoString (", "));
+    parts.add (resource.mediaTypes.get ().joinIntoString (", "));
+    parts.add (resource.encodings.get ().joinIntoString (", "));
+    if (resource.schema.get ().isNotEmpty ())
+        parts.add ("Schema");
+    if (resource.columns.get ().isNotEmpty ())
+        parts.add ("Columns");
+    parts.removeEmptyStrings ();
+    return parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
 }
 
 juce::String byteSizeText (int bytes)

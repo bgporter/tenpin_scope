@@ -471,6 +471,45 @@ public:
                   expectEquals (resources[1].canSet.get (), juce::String ("full"));
               });
 
+        test ("a ResourceList entry's other properties are kept, with the spec's defaults where it says nothing",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  expect (getReply (rig, 5, R"({"status":200})",
+                                    R"([{"resource":"Plain"},
+                                        {"resource":"X-Patch","canSubscribe":true,"requireResId":true,
+                                         "canPaginate":true,"fcOnGet":true,"fcOnSet":true,
+                                         "mediaTypes":["application/json","application/octet-stream"],
+                                         "encodings":["ASCII","Mcoded7","zlib+Mcoded7"],
+                                         "schema":{"type":"object"},
+                                         "columns":[{"property":"name","title":"Name"}]}])"));
+                  auto plain = *block.findResource ("Plain");
+                  expect (!plain.canSubscribe.get ());
+                  expect (!plain.requireResId.get ());
+                  expect (!plain.canPaginate.get ());
+                  expect (!plain.fcOnGet.get ());
+                  expect (!plain.fcOnSet.get ());
+                  expectEquals (plain.mediaTypes.get ().joinIntoString ("|"), juce::String ("application/json"));
+                  expectEquals (plain.encodings.get ().joinIntoString ("|"), juce::String ("ASCII"));
+                  expectEquals (plain.schema.get (), juce::String ());
+                  expectEquals (plain.columns.get (), juce::String ());
+
+                  auto patch = *block.findResource ("X-Patch");
+                  expect (patch.canSubscribe.get ());
+                  expect (patch.requireResId.get ());
+                  expect (patch.canPaginate.get ());
+                  expect (patch.fcOnGet.get ());
+                  expect (patch.fcOnSet.get ());
+                  expectEquals (patch.mediaTypes.get ().joinIntoString ("|"),
+                                juce::String ("application/json|application/octet-stream"));
+                  expectEquals (patch.encodings.get ().joinIntoString ("|"), juce::String ("ASCII|Mcoded7|zlib+Mcoded7"));
+                  expectEquals (juce::JSON::parse (patch.schema.get ()).getProperty ("type", {}).toString (),
+                                juce::String ("object"));
+                  expectEquals (juce::JSON::parse (patch.columns.get ())[0].getProperty ("title", {}).toString (),
+                                juce::String ("Name"));
+              });
+
         test ("a ResourceList someone else asked for is recognised by its shape",
               [&] ()
               {
@@ -530,6 +569,31 @@ public:
                   expectEquals (b.dataSize.get (), 7);
                   expect (!a.hasReply.get () && a.awaiting.get ());
                   expect (b.state (1.0) == ResourceStatus::data);
+              });
+
+        test ("a resource's whole decoded data is kept, even when the text shown of it is cut off",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  auto a = block.resource ("A");
+                  a.awaiting  = true;
+                  a.requestId = 4;
+                  // a JSON string longer than the viewer keeps
+                  const std::string body = "\"" + std::string (300 * 1024, 'x') + "\"";
+                  expect (getReply (rig, 4, R"({"status":200,"mutualEncoding":"zlib+Mcoded7"})", body, PeEncoding::zlibMcoded7));
+                  expect (a.truncated.get ());
+                  const auto bytes = a.body.get ();
+                  expectEquals ((int) bytes.getSize (), (int) body.size ());
+                  expect (bytes.toString () == juce::String (body), "the bytes are the data as the device meant it");
+              });
+
+        test ("a resource that has not answered has no data",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  expectEquals ((int) block.resource ("A").body.get ().getSize (), 0);
               });
 
         test ("an error reply to a resource is kept with its status and message",

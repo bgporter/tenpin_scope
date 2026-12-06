@@ -46,6 +46,8 @@ struct PeDataView
     size_t decodedSize { 0 };
     /// True when \c text stops short of the whole data.
     bool truncated { false };
+    /// The whole data, decoded: what \c text shows (some of).
+    std::vector<uint8_t> bytes;
 };
 
 /**

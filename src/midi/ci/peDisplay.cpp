@@ -56,7 +56,7 @@ juce::String hexDump (const std::vector<uint8_t>& bytes, size_t maxChars, bool& 
 PeDataView peDataView (const PeMessage& message, size_t maxChars)
 {
     PeDataView view;
-    const auto decoded = message.decodedData ();
+    auto decoded       = message.decodedData ();
     view.error         = decoded.error;
     view.decodedSize   = decoded.bytes.size ();
     if (decoded.bytes.empty ())
@@ -84,6 +84,7 @@ PeDataView peDataView (const PeMessage& message, size_t maxChars)
         view.text      = view.text.substring (0, static_cast<int> (maxChars));
         view.truncated = true;
     }
+    view.bytes = std::move (decoded.bytes);
     return view;
 }
 

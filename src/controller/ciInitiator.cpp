@@ -140,7 +140,8 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
         block.listQueried   = true;
         block.listAwaiting  = true;
         block.listQueryTime = now;
-        block.listRequestId = sendGet (block, "ResourceList");
+        block.listRequestId = block.takeRequestId ();
+        sendGet (block, "ResourceList", block.listRequestId.get ());
         return;
     }
 
@@ -148,28 +149,24 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
     {
         if (block.requestsInFlight (now) >= std::max (1, block.peSimultaneous.get ()))
             return;
-        // the list is itself a resource some devices list
-        if (resource.queried.get () || !resource.canGet.get () || resource.resource.get () == "ResourceList")
+        // the list is itself a resource some devices list; one that needs a resId cannot be asked for without one
+        if (resource.queried.get () || !resource.canGet.get () || resource.requireResId.get ()
+            || resource.resource.get () == "ResourceList")
             continue;
         // marked first: sending can run the endpoints' receive paths
-        resource.queried   = true;
-        resource.awaiting  = true;
-        resource.queryTime = now;
-        resource.requestId = sendGet (block, resource.resource.get ());
+        resource.ask (now, block.takeRequestId ());
+        sendGet (block, resource.resource.get (), resource.requestId.get ());
     }
 }
 
-int CiInitiator::sendGet (FunctionBlockInfo& block, const juce::String& resource)
+void CiInitiator::sendGet (FunctionBlockInfo& block, const juce::String& resource, int requestId)
 {
-    const int requestId = nextRequestId;
-    nextRequestId       = (nextRequestId + 1) & 0x7F;
 
     auto* header = new juce::DynamicObject ();
     header->setProperty ("resource", resource);
     const auto text  = juce::JSON::toString (juce::var { header }, true).toStdString ();
     const auto bytes = scope::CiPeGetPropertyDataInquiry::make (format (block), sourceMuid, block.ciMuid.get (), requestId, text);
     send ({ scope::MessageType::ci, block.firstGroup.get (), bytes });
-    return requestId;
 }
 
 void CiInitiator::askProfiles (FunctionBlockInfo& block, double now)

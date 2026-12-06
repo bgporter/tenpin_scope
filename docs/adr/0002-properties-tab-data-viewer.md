@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: accepted (partly superseded by 0003)
 ---
 
 # The Properties tab shows a property's data as text, not as a tree
@@ -18,8 +18,8 @@ device said, not for editing it, and Set and Subscribe are separate work.
   over the data says the encoding the device used and the size after decoding. Data that will not decode shows the
   reason and no text.
 - **Large data is cut off, and says so.** The text kept in the `DeviceInfo` stops at `kPeViewMaxChars` (256 K
-  characters), and the summary line says "shown in part" with the full decoded size. The DeviceInfo keeps the text,
-  not the bytes, so a large property costs memory once.
+  characters), and the summary line says "shown in part" with the full decoded size. ~~The DeviceInfo keeps the text,
+  not the bytes, so a large property costs memory once.~~ Superseded by ADR 0003: the DeviceInfo keeps the bytes too.
 - **The decoding happens when the reply is recorded**, by the `DeviceInfoUpdater`, not in the view, so the view
   only reads strings and does no work on each repaint.
 

@@ -77,13 +77,12 @@ private:
     void askProperties (FunctionBlockInfo& block, double now);
     /// Sends the Set Profile On/Off messages the user asked for since the last update.
     void sendProfileSwitches (FunctionBlockInfo& block, double now);
-    /// Sends a Get Property Data for this resource (the header's "resource") and returns the request ID it used.
-    int sendGet (FunctionBlockInfo& block, const juce::String& resource);
+    /// Sends a Get Property Data for this resource (the header's "resource") with this request ID.
+    void sendGet (FunctionBlockInfo& block, const juce::String& resource, int requestId);
     int format (FunctionBlockInfo& block) const;
 
     DeviceInfo info;
     int sourceMuid;
     Sender send;
     CanSend canSend;
-    int nextRequestId { 0 };
 };
