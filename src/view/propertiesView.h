@@ -56,9 +56,10 @@ public:
     void resized () override;
     void paint (juce::Graphics& g) override;
     void lookAndFeelChanged () override;
+    void parentHierarchyChanged () override;
 
     static constexpr int kRowHeight { 22 };
-    static constexpr int kListWidth { 260 };
+    static constexpr int kListWidth { 340 };
 
 private:
     /// One line of the list: a function block's title, a resource of it, or a note under the title.

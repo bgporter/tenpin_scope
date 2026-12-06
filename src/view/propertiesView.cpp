@@ -55,6 +55,12 @@ void PropertiesView::lookAndFeelChanged ()
     applyColours ();
 }
 
+void PropertiesView::parentHierarchyChanged ()
+{
+    // the look and feel is not there until the view is in the window
+    applyColours ();
+}
+
 void PropertiesView::applyColours ()
 {
     auto* laf = _10PinLookAndFeel::getFrom (*this);
