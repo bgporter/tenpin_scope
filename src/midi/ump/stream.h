@@ -226,7 +226,7 @@ struct FunctionBlockInfoNotification : public Stream
     : Stream (p)
     {
     }
-    FunctionBlockInfoNotification (bool theActive, int theFunctionBlockNumber, int theUiHint, int theMidi1, int theDirection, int theFirstGroup, int theNumGroups, int theNumMidi1Channels, int theMaxSysex8Streams)
+    FunctionBlockInfoNotification (bool theActive, int theFunctionBlockNumber, int theUiHint, int theMidi1, int theDirection, int theFirstGroup, int theNumGroups, int theMidiCiVersion, int theMaxSysex8Streams)
     : Stream (StreamFormat::complete, StreamStatus::functionBlockInfoNotification)
     {
         active (theActive);
@@ -236,18 +236,20 @@ struct FunctionBlockInfoNotification : public Stream
         direction (theDirection);
         firstGroup (theFirstGroup);
         numGroups (theNumGroups);
-        numMidi1Channels (theNumMidi1Channels);
+        midiCiVersion (theMidiCiVersion);
         maxSysex8Streams (theMaxSysex8Streams);
     }
 
     SCOPE_FIELD (bool, active, 0, 1, 15)
     SCOPE_FIELD (int, functionBlockNumber, 0, 7, 8)
-    SCOPE_FIELD (int, uiHint, 0, 2, 6)
-    SCOPE_FIELD (int, midi1, 0, 2, 4)
-    SCOPE_FIELD (int, direction, 0, 2, 2)
+    // word 0 bits 7-6 are reserved
+    SCOPE_FIELD (int, uiHint, 0, 2, 4)
+    SCOPE_FIELD (int, midi1, 0, 2, 2)
+    SCOPE_FIELD (int, direction, 0, 2, 0)
     SCOPE_FIELD (int, firstGroup, 1, 8, 24)
     SCOPE_FIELD (int, numGroups, 1, 8, 16)
-    SCOPE_FIELD (int, numMidi1Channels, 1, 8, 8)
+    /// The MIDI-CI message version/format the block supports: 0 means none or unknown, 1 is MIDI-CI 1.1, 2 is 1.2.
+    SCOPE_FIELD (int, midiCiVersion, 1, 8, 8)
     SCOPE_FIELD (int, maxSysex8Streams, 1, 8, 0)
 };
 

@@ -271,7 +271,7 @@ public:
                   auto& info = rig.endpoint->getMidiEndpointProperties ().deviceInfo;
                   rig.endpoint->queryDeviceInfo ();
                   rig.source->waiting = { { EndpointInfoNotification (1, 1, true, 2, true, false, false, false), 1.0 },
-                                          { FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 16, 16), 1.1 } };
+                                          { FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 2, 16), 1.1 } };
                   rig.endpoint->processPackets ();
                   expect (info.hasEndpointInfo.get ());
                   expectEquals (info.numFunctionBlocks.get (), 2);

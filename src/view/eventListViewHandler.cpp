@@ -878,7 +878,7 @@ Handler::Result EventListViewHandler::onFunctionBlockInfoNotification (const sco
     if (ng > 1)
         grpStr += "-" + fmt::number (fg + ng);
     row->addValue ("grp", grpStr);
-    row->addValue ("m1ch", fmt::number ((int) e.numMidi1Channels ()));
+    row->addValue ("ci", fmt::number ((int) e.midiCiVersion ()));
     row->addValue ("sx8", fmt::number ((int) e.maxSysex8Streams ()));
     return Handler::Result::ok;
 }
