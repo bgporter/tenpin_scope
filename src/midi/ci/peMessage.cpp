@@ -180,8 +180,12 @@ juce::String PeMessage::encodingName () const
 
 PeEncoding PeMessage::encoding () const
 {
-    const auto name = encodingName ();
-    if (name.equalsIgnoreCase ("ASCII"))
+    return peEncodingNamed (encodingName ());
+}
+
+PeEncoding peEncodingNamed (const juce::String& name)
+{
+    if (name.isEmpty () || name.equalsIgnoreCase ("ASCII"))
         return PeEncoding::ascii;
     if (name.equalsIgnoreCase ("Mcoded7"))
         return PeEncoding::mcoded7;

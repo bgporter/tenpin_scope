@@ -26,6 +26,7 @@
 
 #include <functional>
 
+#include "midi/ci/peMessage.h"
 #include "midi/message/message.h"
 #include "model/deviceInfo.h"
 
@@ -49,6 +50,9 @@ class CiInitiator
 public:
     /// Sends a message on the endpoint; false if it did not go out.
     using Sender = std::function<bool (const scope::Message&)>;
+    /// Sends a Property Exchange message in chunks of at most this many bytes of property data; false if it did not
+    /// go out.
+    using PeSender = std::function<bool (const scope::PeMessage&, int maxChunkBytes)>;
     /// True when the endpoint may send now (recording is not paused).
     using CanSend = std::function<bool ()>;
 
@@ -56,16 +60,18 @@ public:
      * @param info The DeviceInfo to read the function blocks from and record the questions in.
      * @param muid The MUID the requests come from.
      * @param send Sends a message to the device.
+     * @param sendPe Sends a Property Exchange message that may need more than one chunk (a Set).
      * @param canSend Whether sending is allowed right now; null means always.
      */
-    CiInitiator (DeviceInfo info, int muid, Sender send, CanSend canSend = nullptr);
+    CiInitiator (DeviceInfo info, int muid, Sender send, PeSender sendPe, CanSend canSend = nullptr);
 
     /**
      * @brief Sends a Discovery Inquiry for each active function block that claims MIDI-CI and has not been asked,
      * on that block's first group, and a Profile Inquiry for each that has answered that it supports Profiles.
      * Nothing goes out until the endpoint's own inquiries have (the DeviceInfo has been queried), and nothing while
      * sending is not allowed. A profile the user asked to switch on or off (ProfileInfo::requestSwitch) is sent
-     * its Set Profile On or Off to the CI device ID it is at.
+     * its Set Profile On or Off to the CI device ID it is at, and a resource the user asked to set
+     * (ResourceInfo::requestSet) its Set Property Data, in chunks that fit the block's largest sysex message.
      */
     void update (double now = DeviceInfo::now ());
 
@@ -77,6 +83,8 @@ private:
     void askProperties (FunctionBlockInfo& block, double now);
     /// Sends the Set Profile On/Off messages the user asked for since the last update.
     void sendProfileSwitches (FunctionBlockInfo& block, double now);
+    /// Sends the Set Property Data messages the user asked for, as far as the block takes requests at once.
+    void sendSets (FunctionBlockInfo& block, double now);
     /// Sends a Get Property Data for this resource (the header's "resource") with this request ID.
     void sendGet (FunctionBlockInfo& block, const juce::String& resource, int requestId);
     int format (FunctionBlockInfo& block) const;
@@ -84,5 +92,6 @@ private:
     DeviceInfo info;
     int sourceMuid;
     Sender send;
+    PeSender sendPe;
     CanSend canSend;
 };

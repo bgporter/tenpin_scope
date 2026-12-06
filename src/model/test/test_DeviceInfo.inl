@@ -414,6 +414,71 @@ public:
                   expectEquals (r.requestId.get (), 5);
               });
 
+        test ("a Set: asked, sent, waiting, OK, rejected, no reply, and no second Set while one is in progress",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = props.deviceInfo.functionBlock (0).resource ("A");
+                  expect (r.setStatus (1.0) == SetStatus::idle);
+
+                  expect (r.requestSet (R"({"x":1})", false, "ASCII", 10.0));
+                  expect (r.setStatus (10.5) == SetStatus::pending);
+                  expectEquals (r.setBody.get (), juce::String (R"({"x":1})"));
+                  expect (!r.requestSet ("{}", false, "ASCII", 10.5), "one Set at a time");
+
+                  r.setSent (11.0, 7);
+                  expect (r.setStatus (11.5) == SetStatus::waiting);
+                  expectEquals (r.setRequestId.get (), 7);
+                  expect (!r.requestSet ("{}", false, "ASCII", 11.5));
+
+                  r.setAnswered (200, {});
+                  expect (r.setStatus (12.0) == SetStatus::ok);
+                  expect (r.requestSet ("{}", true, "Mcoded7", 12.0), "a new Set after the last was answered");
+                  expect (r.setPartial.get ());
+                  expectEquals (r.setEncoding.get (), juce::String ("Mcoded7"));
+
+                  r.setSent (13.0, 8);
+                  r.setAnswered (400, "Bad value");
+                  expect (r.setStatus (13.5) == SetStatus::rejected);
+                  expectEquals (r.setRejection.get (), juce::String ("Status 400: Bad value"));
+
+                  expect (r.requestSet ("{}", false, "ASCII", 14.0));
+                  r.setSent (14.0, 9);
+                  props.deviceInfo.recordTimeouts (14.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  expect (r.setStatus (20.0) == SetStatus::noReply);
+                  expect (!r.setAwaiting.get ());
+                  expectEquals (props.deviceInfo.timedOut.get (), 1, "a watcher hears that the Set timed out");
+              });
+
+        test ("a Set that nothing sends does not hold the resource for good",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = props.deviceInfo.functionBlock (0).resource ("A");
+                  r.requestSet ("{}", false, "ASCII", 10.0);
+                  expect (r.setStatus (10.0 + kDeviceInfoNoReplySeconds + 1.0) == SetStatus::noReply);
+                  // once it has timed out it is given up, not sent when the block can be asked again
+                  props.deviceInfo.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  expect (!r.setPending.get ());
+                  expect (r.setStatus (30.0) == SetStatus::noReply);
+                  expect (r.requestSet ("{}", false, "ASCII", 20.0));
+              });
+
+        test ("a Set waiting for its reply holds its request ID and counts as in flight",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  auto r     = block.resource ("A");
+                  r.requestSet ("{}", false, "ASCII", 10.0);
+                  r.setSent (10.0, block.takeRequestId ());
+                  expectEquals (block.requestsInFlight (10.5), 1);
+                  for (int i = 0; i < 127; ++i)
+                      expect (block.takeRequestId () != r.setRequestId.get ());
+                  props.deviceInfo.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  expectEquals (block.requestsInFlight (20.0), 0);
+              });
+
         test ("a reconnect starts the request IDs again",
               [&] ()
               {

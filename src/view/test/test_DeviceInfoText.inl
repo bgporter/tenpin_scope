@@ -285,6 +285,49 @@ public:
                                     + dot + "ASCII, Mcoded7" + dot + "Schema" + dot + "Columns");
               });
 
+        test ("a Set says where it stands: sending, OK, no reply, or why it failed",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = props.deviceInfo.functionBlock (0).resource ("A");
+                  expectEquals (setStatusText (r, 1.0), juce::String ());
+                  r.requestSet ("{}", false, "ASCII", 1.0);
+                  expectEquals (setStatusText (r, 1.5), juce::String ("Setting..."));
+                  r.setSent (1.5, 3);
+                  expectEquals (setStatusText (r, 2.0), juce::String ("Setting..."));
+                  expectEquals (setStatusText (r, 100.0), juce::String ("Set: no reply"));
+                  r.setAnswered (200, {});
+                  expectEquals (setStatusText (r, 2.0), juce::String ("Set OK"));
+                  r.requestSet ("{}", false, "ASCII", 3.0);
+                  r.setSent (3.0, 4);
+                  r.setAnswered (400, "Bad value");
+                  expectEquals (setStatusText (r, 3.5), juce::String ("Set failed: Status 400: Bad value"));
+              });
+
+        test ("a resource that cannot be edited says why; one that can says nothing",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = props.deviceInfo.functionBlock (0).resource ("A");
+                  expectEquals (editUnavailableText (r), juce::String ("This resource cannot be set"));
+                  r.canSet = "full";
+                  expectEquals (editUnavailableText (r), juce::String ());
+                  r.canSet = "partial";
+                  expectEquals (editUnavailableText (r), juce::String ());
+
+                  r.requireResId = true;
+                  expectEquals (editUnavailableText (r), juce::String ("Needs a resource ID"));
+                  r.requireResId = false;
+
+                  // what it says it holds, until a reply says what it does
+                  r.mediaTypes = juce::StringArray { "image/png" };
+                  expectEquals (editUnavailableText (r), juce::String ("Only JSON can be edited (this is image/png)"));
+                  r.hasReply  = true;
+                  r.status    = 200;
+                  r.mediaType = "application/json";
+                  expectEquals (editUnavailableText (r), juce::String ());
+              });
+
         test ("a resource's summary line gives its status, type, encoding and size",
               [&] ()
               {

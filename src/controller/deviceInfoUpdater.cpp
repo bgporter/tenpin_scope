@@ -141,6 +141,8 @@ protected:
 
     Result onPeMessage (const scope::PeMessage& message) override
     {
+        if (message.ciType () == scope::CiType::peSetPropertyDataReply)
+            return onSetReply (message);
         if (message.ciType () != scope::CiType::peGetPropertyDataReply)
             return Result::notHandled;
         auto block = ciBlock (info, message.group, message.sourceMuid ());
@@ -175,6 +177,26 @@ protected:
     }
 
 private:
+    /// The answer to one of our Sets, known by its request ID: OK means the value changed, so it is read again.
+    Result onSetReply (const scope::PeMessage& message)
+    {
+        auto block = ciBlock (info, message.group, message.sourceMuid ());
+        if (!block || message.destMuid () != appMuid ())
+            return Result::notHandled;
+        const auto header = message.header ();
+        for (auto& resource : block->resources ())
+        {
+            if (!resource.setAwaiting.get () || resource.setRequestId.get () != message.requestId ())
+                continue;
+            const int status = header.getProperty ("status", 200);
+            resource.setAnswered (status, header.getProperty ("message", {}).toString ());
+            if (status == 200)
+                resource.queried = false;
+            return Result::ok;
+        }
+        return Result::notHandled;
+    }
+
     static bool looksLikeResourceList (const juce::var& body)
     {
         if (!body.isArray () || body.size () == 0)
@@ -263,6 +285,8 @@ private:
         resource.truncated     = view.truncated;
         resource.decodeError   = view.error;
         resource.incomplete    = message.incomplete;
+        // the value a Set changed has been read: the Set is done with
+        resource.setOk         = false;
         info.gotReply ();
         return Result::ok;
     }
@@ -381,6 +405,8 @@ protected:
 
     Result onCiNak (const scope::CiNak& nak) override
     {
+        if (nak.originalSubId () == scope::CiType::peSetPropertyDataInquiry)
+            return setRefused (nak);
         // a refusal of one of our Set Profile messages: the NAK names the message, not the profile, so it is every
         // profile of the block that is waiting for that message
         const int original = nak.originalSubId ();
@@ -437,6 +463,25 @@ protected:
     }
 
 private:
+    /// A NAK to one of our Sets: for Property Exchange its first detail byte is the request ID.
+    Result setRefused (const scope::CiNak& nak)
+    {
+        if (nak.destMuid () != appMuid ())
+            return Result::notHandled;
+        auto block = ciBlock (info, nak.group, nak.sourceMuid ());
+        if (!block)
+            return Result::notHandled;
+        for (auto& resource : block->resources ())
+        {
+            if (!resource.setAwaiting.get () || resource.setRequestId.get () != nak.detail (0))
+                continue;
+            const auto text = juce::String (nak.messageText ()).trim ();
+            resource.setFailed (text.isNotEmpty () ? text : "Status " + juce::String (nak.statusCode ()));
+            return Result::ok;
+        }
+        return Result::notHandled;
+    }
+
     std::optional<FunctionBlockInfo> profileBlock (const scope::CiMessage& message)
     {
         return ciBlock (info, message.group, message.sourceMuid ());

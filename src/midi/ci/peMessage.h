@@ -53,6 +53,9 @@ std::vector<uint8_t> encode (std::span<const uint8_t> bytes);
 std::vector<uint8_t> decode (std::span<const uint8_t> bytes);
 } // namespace mcoded7
 
+/// The encoding with this "mutualEncoding" name, whatever its case; ASCII for an empty name.
+PeEncoding peEncodingNamed (const juce::String& name);
+
 /// True for the PE message types that carry a header and chunked property data (0x34-0x39, 0x3F).
 inline bool isPeDataType (int ciType)
 {

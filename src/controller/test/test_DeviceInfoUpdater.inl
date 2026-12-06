@@ -610,6 +610,87 @@ public:
                   expectEquals (a.statusMessage.get (), juce::String ("No such resource"));
               });
 
+        /// A resource whose Set went out with request ID 20 and waits for its reply.
+        auto setting = [&] (Rig& rig)
+        {
+            auto block = peBlock (rig);
+            auto r     = block.resource ("X-Patch");
+            r.queried  = true;
+            r.hasReply = true;
+            r.status   = 200;
+            r.text     = "old";
+            r.requestSet ("{}", false, "ASCII", 1.0);
+            r.setSent (1.0, 20);
+            return r;
+        };
+        /// A Set Property Data Reply from the block (group 0, MUID 0x42): a header and no data.
+        auto setReply = [&] (Rig& rig, int requestId, std::string_view header, int destMuid = appMuid ())
+        {
+            static std::vector<uint8_t> payload;
+            payload = PeMessage::make (header, std::string_view {});
+            PeMessage message { 0, { CiType::peSetPropertyDataReply, 2, 0x7F, 0x42, destMuid, requestId }, payload };
+            message.endpointIndex = mine;
+            message.direction     = Direction::rx;
+            return rig.updater.apply (message);
+        };
+
+        test ("a Set the device accepts reads as OK, and the resource is read again; what we had shows until then",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = setting (rig);
+                  expect (setReply (rig, 20, R"({"status":200})"));
+                  expect (r.setStatus (2.0) == SetStatus::ok);
+                  expect (!r.queried.get (), "so the initiator asks for it again");
+                  expectEquals (r.text.get (), juce::String ("old"));
+
+                  // the new value arrives: the Set is done with
+                  r.ask (2.0, 21);
+                  expect (getReply (rig, 21, R"({"status":200})", R"({"volume":99})"));
+                  expect (r.setStatus (2.5) == SetStatus::idle);
+                  expect (r.text.get ().contains ("99"));
+              });
+
+        test ("a Set the device refuses keeps its status and message",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = setting (rig);
+                  expect (setReply (rig, 20, R"({"status":400,"message":"Bad value"})"));
+                  expect (r.setStatus (2.0) == SetStatus::rejected);
+                  expectEquals (r.setRejection.get (), juce::String ("Status 400: Bad value"));
+                  expect (r.queried.get (), "nothing changed, so nothing to read again");
+              });
+
+        test ("a Set reply to another initiator, or with another request ID, is not the answer to ours",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = setting (rig);
+                  expect (!setReply (rig, 20, R"({"status":200})", appMuid () + 1));
+                  expect (!setReply (rig, 21, R"({"status":200})"));
+                  expect (r.setStatus (2.0) == SetStatus::waiting);
+              });
+
+        test ("a NAK to our Set names its request ID, and the Set reads as rejected with the NAK's text",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = setting (rig);
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
+                                                     CiNak::make (2, 0x42, appMuid (), CiType::peSetPropertyDataInquiry,
+                                                                  0x41, 0, { 21, 0, 0, 0, 0 }, "Not that one")));
+                  rig.updater.update (rig.log);
+                  expect (r.setStatus (2.0) == SetStatus::waiting, "another request's NAK");
+
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
+                                                     CiNak::make (2, 0x42, appMuid (), CiType::peSetPropertyDataInquiry,
+                                                                  0x41, 0, { 20, 0, 0, 0, 0 }, "Read-only now")));
+                  rig.updater.update (rig.log);
+                  expect (r.setStatus (2.0) == SetStatus::rejected);
+                  expectEquals (r.setRejection.get (), juce::String ("Read-only now"));
+              });
+
         test ("a reply to another initiator's request with the same request ID is not the answer to ours",
               [&] ()
               {

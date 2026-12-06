@@ -101,7 +101,10 @@ int DeviceInfo::countTimedOut (double at)
         for (auto& profile : block.profiles ())
             count += profile.switchStatus (at) == SwitchStatus::noReply ? 1 : 0;
         for (auto& resource : block.resources ())
+        {
             count += resource.state (at) == ResourceStatus::noReply ? 1 : 0;
+            count += resource.setStatus (at) == SetStatus::noReply ? 1 : 0;
+        }
     }
     return count;
 }
@@ -256,6 +259,77 @@ void ResourceInfo::releaseIfTimedOut (double at)
         awaiting = false;
         noReply  = true;
     }
+    // a Set that went out, or one nothing has sent yet: either way it is given up, not sent late
+    if ((setAwaiting.get () || setPending.get ()) && at - setTime.get () > kDeviceInfoNoReplySeconds)
+    {
+        setAwaiting = false;
+        setPending  = false;
+        setNoReply  = true;
+    }
+}
+
+SetStatus ResourceInfo::setStatus (double at)
+{
+    // a request that nothing sends (the block cannot be asked now) must not hold the resource for good
+    if (setPending.get ())
+        return at - setTime.get () > kDeviceInfoNoReplySeconds ? SetStatus::noReply : SetStatus::pending;
+    if (setAwaiting.get ())
+        return at - setTime.get () > kDeviceInfoNoReplySeconds ? SetStatus::noReply : SetStatus::waiting;
+    if (setNoReply.get ())
+        return SetStatus::noReply;
+    if (setRejection.get ().isNotEmpty ())
+        return SetStatus::rejected;
+    if (setOk.get ())
+        return SetStatus::ok;
+    return SetStatus::idle;
+}
+
+bool ResourceInfo::canRequestSet (double at)
+{
+    const auto status = setStatus (at);
+    return status != SetStatus::pending && status != SetStatus::waiting;
+}
+
+bool ResourceInfo::requestSet (const juce::String& body, bool partial, const juce::String& encoding, double at)
+{
+    if (!canRequestSet (at))
+        return false;
+    setPending   = true;
+    setBody      = body;
+    setPartial   = partial;
+    setEncoding  = encoding;
+    setTime      = at;
+    setAwaiting  = false;
+    setNoReply   = false;
+    setOk        = false;
+    setRejection = "";
+    return true;
+}
+
+void ResourceInfo::setSent (double at, int requestId)
+{
+    setPending   = false;
+    setAwaiting  = true;
+    setTime      = at;
+    setRequestId = requestId;
+}
+
+void ResourceInfo::setAnswered (int status, const juce::String& message)
+{
+    setAwaiting = false;
+    if (status == 200)
+    {
+        setOk = true;
+        return;
+    }
+    setRejection = "Status " + juce::String (status) + (message.isEmpty () ? "" : ": " + message);
+}
+
+void ResourceInfo::setFailed (const juce::String& why)
+{
+    setPending   = false;
+    setAwaiting  = false;
+    setRejection = why;
 }
 
 ResourceStatus ResourceInfo::state (double at)
@@ -316,8 +390,12 @@ int FunctionBlockInfo::requestsInFlight (double at)
 {
     int count = listAwaiting.get () && at - listQueryTime.get () <= kDeviceInfoNoReplySeconds ? 1 : 0;
     for (auto& r : resources ())
+    {
         if (r.state (at) == ResourceStatus::waiting)
             ++count;
+        if (r.setStatus (at) == SetStatus::waiting)
+            ++count;
+    }
     return count;
 }
 
@@ -328,8 +406,12 @@ int FunctionBlockInfo::takeRequestId ()
     if (listAwaiting.get () && listRequestId.get () >= 0)
         held[static_cast<size_t> (listRequestId.get () & 0x7F)] = true;
     for (auto& r : resources ())
+    {
         if (r.awaiting.get () && r.requestId.get () >= 0)
             held[static_cast<size_t> (r.requestId.get () & 0x7F)] = true;
+        if (r.setAwaiting.get () && r.setRequestId.get () >= 0)
+            held[static_cast<size_t> (r.setRequestId.get () & 0x7F)] = true;
+    }
 
     const int start = nextRequestId.get () & 0x7F;
     for (int i = 0; i < count; ++i)

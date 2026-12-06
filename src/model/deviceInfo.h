@@ -171,6 +171,23 @@ enum class ResourceStatus
     data
 };
 
+/// How a resource's last Set Property Data stands.
+enum class SetStatus
+{
+    /// Nothing asked, or the device's value has been read again since a Set went through.
+    idle,
+    /// The user asked and the Set has not gone out yet.
+    pending,
+    /// It went out and the reply has not come.
+    waiting,
+    /// The device answered 200; its value is being read again.
+    ok,
+    /// It went out (or was asked for) and nothing came back in time.
+    noReply,
+    /// The device answered with an error status or a NAK, or the message could not be sent.
+    rejected
+};
+
 /**
  * @brief One Property Exchange resource a function block lists, and what its Get Property Data said. A child of
  * FunctionBlockInfo.
@@ -264,6 +281,41 @@ public:
     ///@}
 
     ResourceStatus state (double at);
+
+    /// @name Our Set Property Data
+    /// The user asks through requestSet (); the CiInitiator sends it; the device's answer is recorded by the
+    /// DeviceInfoUpdater. The stored value changes only when the device is read again.
+    ///@{
+    /// True from requestSet () until the Set goes out (setTime is when it was asked).
+    MAKE_VALUE_MEMBER (bool, setPending, false);
+    /// The property data as the user typed it.
+    MAKE_VALUE_MEMBER (juce::String, setBody, "");
+    /// A partial Set: the data is an object of JSON Pointer to value, and the header says "setPartial".
+    MAKE_VALUE_MEMBER (bool, setPartial, false);
+    /// The encoding to send the data in: "ASCII", "Mcoded7" or "zlib+Mcoded7".
+    MAKE_VALUE_MEMBER (juce::String, setEncoding, "ASCII");
+    MAKE_VALUE_MEMBER (double, setTime, 0.0);
+    /// True from the moment the Set goes out until its reply arrives or it times out.
+    MAKE_VALUE_MEMBER (bool, setAwaiting, false);
+    MAKE_VALUE_MEMBER (int, setRequestId, -1);
+    MAKE_VALUE_MEMBER (bool, setNoReply, false);
+    /// The device answered 200, and the value it now has has not been read yet.
+    MAKE_VALUE_MEMBER (bool, setOk, false);
+    /// Why the Set failed, or empty.
+    MAKE_VALUE_MEMBER (juce::String, setRejection, "");
+    ///@}
+
+    SetStatus setStatus (double at);
+    /// True when a new Set would not collide with one still in progress.
+    bool canRequestSet (double at);
+    /// Asks for a Set; false (and nothing changes) if one is still in progress.
+    bool requestSet (const juce::String& body, bool partial, const juce::String& encoding, double at);
+    /// Records that the Set went out now with this request ID.
+    void setSent (double at, int requestId);
+    /// Records the device's reply to the Set: 200 is success, anything else is why it failed.
+    void setAnswered (int status, const juce::String& message);
+    /// Records that the Set failed without a reply that says why (a NAK, a send that did not go out).
+    void setFailed (const juce::String& why);
 };
 
 /**

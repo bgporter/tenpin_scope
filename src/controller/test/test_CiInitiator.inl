@@ -46,6 +46,16 @@ public:
         MidiEndpointProperties props { juce::ump::EndpointId {} };
         std::vector<std::vector<uint8_t>> payloads;
         std::vector<int> groups;
+        /// The PE messages sent in chunks, each copied whole, and the chunk size each was given.
+        struct SentPe
+        {
+            int group;
+            scope::PeAddress address;
+            std::vector<uint8_t> payload;
+            int maxChunkBytes;
+            scope::PeMessage message () const { return { group, address, payload }; }
+        };
+        std::vector<SentPe> pe;
         bool accept { true };
         bool allowed { true };
         CiInitiator initiator { makeInitiator () };
@@ -58,6 +68,11 @@ public:
                      {
                          payloads.emplace_back (m.payload.begin (), m.payload.end ());
                          groups.push_back (m.group);
+                         return accept;
+                     },
+                     [this] (const scope::PeMessage& m, int maxChunkBytes)
+                     {
+                         pe.push_back ({ m.group, m.address (), { m.payload.begin (), m.payload.end () }, maxChunkBytes });
                          return accept;
                      },
                      [this] { return allowed; } };
@@ -633,6 +648,115 @@ public:
                   expectEquals ((int) rig.payloads.size (), 2); // Discovery and DeviceInfo
                   expectEquals (getHeader (rig.payloads[1]).getProperty ("resource", {}).toString (), juce::String ("DeviceInfo"));
                   expect (!block.findResource ("X-Patch")->queried.get ());
+              });
+
+        const auto peHeader = [] (const Rig::SentPe& sent) { return sent.message ().header (); };
+        const auto peBody   = [] (const Rig::SentPe& sent)
+        {
+            const auto decoded = sent.message ().decodedData ();
+            return juce::String::fromUTF8 (reinterpret_cast<const char*> (decoded.bytes.data ()), (int) decoded.bytes.size ());
+        };
+
+        test ("a Set the user asked for goes out once, from our MUID to the block's, with a request ID of its own",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto r     = block.resource ("X-Patch");
+                  r.canGet   = false;
+                  r.canSet   = "full";
+                  expect (r.requestSet (R"({ "volume" : 99 })", false, "ASCII", 2.0));
+                  rig.tick (2.0);
+                  rig.tick (2.1);
+
+                  expectEquals ((int) rig.pe.size (), 1);
+                  const auto& sent = rig.pe[0];
+                  expectEquals (sent.address.ciType, CiType::peSetPropertyDataInquiry);
+                  expectEquals (sent.address.sourceMuid, muid);
+                  expectEquals (sent.address.destMuid, 0x42);
+                  expectEquals (sent.group, 0);
+                  expectEquals (sent.address.requestId, r.setRequestId.get ());
+                  expectEquals (peHeader (sent).getProperty ("resource", {}).toString (), juce::String ("X-Patch"));
+                  expect (!peHeader (sent).hasProperty ("setPartial"));
+                  expectEquals (peBody (sent), juce::String (R"({ "volume" : 99 })"));
+                  expect (r.setStatus (2.2) == SetStatus::waiting);
+              });
+
+        test ("a partial Set says so in its header, and the data goes in the encoding asked for",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto r     = block.resource ("X-Patch");
+                  r.canGet   = false;
+                  r.canSet   = "partial";
+                  r.requestSet (R"({"/volume":99})", true, "zlib+Mcoded7", 2.0);
+                  rig.tick (2.0);
+                  expectEquals ((int) rig.pe.size (), 1);
+                  expect (static_cast<bool> (peHeader (rig.pe[0]).getProperty ("setPartial", false)));
+                  expectEquals (peHeader (rig.pe[0]).getProperty ("mutualEncoding", {}).toString (), juce::String ("zlib+Mcoded7"));
+                  expectEquals (peBody (rig.pe[0]), juce::String (R"({"/volume":99})"));
+              });
+
+        test ("a Set is cut into chunks that fit the block's largest sysex message, or 512 bytes if it gave none",
+              [&] ()
+              {
+                  for (const auto [maxSysex, limit] : { std::pair { 300, 300 }, std::pair { 0, 512 } })
+                  {
+                      Rig rig;
+                      auto block       = listed (rig, 4);
+                      block.ciMaxSysex = maxSysex;
+                      auto r           = block.resource ("X-Patch");
+                      r.canGet         = false;
+                      r.requestSet ("\"" + juce::String::repeatedString ("x", 2000) + "\"", false, "ASCII", 2.0);
+                      rig.tick (2.0);
+                      expectEquals ((int) rig.pe.size (), 1);
+                      const auto& sent = rig.pe[0];
+                      expect (sent.maxChunkBytes > 0);
+                      // every chunk, the first with the header, is within the limit
+                      for (const auto& chunk : splitPeChunks (sent.message (), sent.maxChunkBytes))
+                          expect (chunk.size () + 2 <= static_cast<size_t> (limit), // + F0 and F7
+                                  juce::String (chunk.size ()) + " > " + juce::String (limit));
+                  }
+              });
+
+        test ("a Set waits while the block is working on as many requests as it takes",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 1);
+                  auto get   = block.resource ("DeviceInfo");
+                  auto r     = block.resource ("X-Patch");
+                  r.canGet   = false;
+                  rig.tick (2.0); // the Get goes out
+                  expect (get.awaiting.get ());
+                  r.requestSet ("{}", false, "ASCII", 2.1);
+                  rig.tick (2.1);
+                  expectEquals ((int) rig.pe.size (), 0);
+                  get.awaiting = false;
+                  get.hasReply = true;
+                  rig.tick (2.2);
+                  expectEquals ((int) rig.pe.size (), 1);
+              });
+
+        test ("a Set is not sent while sending is not allowed, and one the output refuses reads as rejected",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto r     = block.resource ("X-Patch");
+                  r.canGet   = false;
+                  r.requestSet ("{}", false, "ASCII", 2.0);
+                  rig.allowed = false;
+                  rig.tick (2.0);
+                  expectEquals ((int) rig.pe.size (), 0);
+                  expect (r.setStatus (2.0) == SetStatus::pending);
+
+                  rig.allowed = true;
+                  rig.accept  = false;
+                  rig.tick (2.1);
+                  expect (r.setStatus (2.1) == SetStatus::rejected);
+                  expectEquals (r.setRejection.get (), juce::String ("Could not be sent"));
               });
 
         test ("the app's MUID is stable, valid and not the broadcast MUID",

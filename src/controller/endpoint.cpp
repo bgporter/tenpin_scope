@@ -152,6 +152,7 @@ void Endpoint::updateCi ()
     if (!target.queried.get ())
         return;
     CiInitiator { target, appMuid (), [this] (const scope::Message& m) { return send (m); },
+                  [this] (const scope::PeMessage& m, int maxChunkBytes) { return send (m, maxChunkBytes); },
                   [this] { return !isPaused (); } }
         .update ();
 }

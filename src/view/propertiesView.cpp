@@ -26,11 +26,15 @@
 #include "propertiesView.h"
 
 #include "lookAndFeel.h"
+#include "midi/ci/peSet.h"
 
 namespace
 {
 constexpr int kMargin { 8 };
 constexpr int kSummaryHeight { 24 };
+constexpr int kButtonWidth { 64 };
+constexpr int kEncodingWidth { 130 };
+constexpr int kToolbarGap { 4 };
 } // namespace
 
 PropertiesView::PropertiesView ()
@@ -49,7 +53,26 @@ PropertiesView::PropertiesView ()
     viewer.setCaretVisible (false);
     viewer.setScrollbarsShown (true);
     viewer.setPopupMenuEnabled (true);
+    viewer.onTextChange = [this] { updateEditControls (); };
     addAndMakeVisible (viewer);
+
+    editButton.onClick    = [this] { startEditing (); };
+    revertButton.onClick  = [this] { stopEditing (); };
+    sendButton.onClick    = [this] { send (); };
+    fullButton.onClick    = [this] { setPartial (false); };
+    partialButton.onClick = [this] { setPartial (true); };
+    for (auto* button : { &fullButton, &partialButton })
+    {
+        button->setClickingTogglesState (false);
+        button->setRadioGroupId (1);
+    }
+    fullButton.setConnectedEdges (juce::Button::ConnectedOnRight);
+    partialButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
+    encodingBox.setTooltip ("The encoding the data is sent in");
+    editStatusLabel.setJustificationType (juce::Justification::centredLeft);
+    for (auto* c : std::initializer_list<juce::Component*> { &editButton, &fullButton, &partialButton, &encodingBox,
+                                                            &sendButton, &revertButton, &editStatusLabel })
+        addChildComponent (c);
 }
 
 void PropertiesView::lookAndFeelChanged ()
@@ -69,7 +92,7 @@ void PropertiesView::applyColours ()
     if (laf == nullptr)
         return;
     const auto& palette = laf->getPalette ();
-    for (auto* label : { &capabilitiesLabel, &summaryLabel })
+    for (auto* label : { &capabilitiesLabel, &summaryLabel, &editStatusLabel })
     {
         label->setFont (laf->getValueFont ());
         label->setColour (juce::Label::textColourId, palette.secondaryText.get ());
@@ -92,6 +115,26 @@ void PropertiesView::resized ()
     bounds.removeFromLeft (kMargin);
     capabilitiesLabel.setBounds (bounds.removeFromTop (kSummaryHeight));
     summaryLabel.setBounds (bounds.removeFromTop (kSummaryHeight));
+
+    auto toolbar = bounds.removeFromTop (kSummaryHeight).reduced (0, 1);
+    bounds.removeFromTop (kToolbarGap);
+    const auto place = [&] (juce::Component& c, int width)
+    {
+        if (!c.isVisible ())
+            return;
+        c.setBounds (toolbar.removeFromLeft (width));
+        toolbar.removeFromLeft (kToolbarGap);
+    };
+    place (editButton, kButtonWidth);
+    if (fullButton.isVisible ())
+    {
+        fullButton.setBounds (toolbar.removeFromLeft (kButtonWidth));
+        place (partialButton, kButtonWidth);
+    }
+    place (encodingBox, kEncodingWidth);
+    place (sendButton, kButtonWidth);
+    place (revertButton, kButtonWidth);
+    editStatusLabel.setBounds (toolbar);
     viewer.setBounds (bounds);
 }
 
@@ -111,8 +154,9 @@ void PropertiesView::paint (juce::Graphics& g)
     g.drawVerticalLine (kListWidth + kMargin / 2, 0.0f, static_cast<float> (getHeight ()));
 }
 
-void PropertiesView::update (std::optional<DeviceInfo> info)
+void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
 {
+    canSend = theCanSend;
     lastInfo.reset ();
     if (info)
         lastInfo.emplace (*info);
@@ -174,7 +218,17 @@ void PropertiesView::update (std::optional<DeviceInfo> info)
                     if (newDetail.summary.isEmpty ())
                         newDetail.summary = row.status.isEmpty () ? (resource.canGet.get () ? "Not asked for yet" : "This resource cannot be read")
                                                                   : row.status;
-                    newDetail.text = resource.text.get ();
+                    newDetail.text          = resource.text.get ();
+                    newDetail.resource      = true;
+                    newDetail.settable      = resource.canSet.get () != "none";
+                    newDetail.editNote      = deviceInfoText::editUnavailableText (resource);
+                    newDetail.setStatus     = deviceInfoText::setStatusText (resource, now);
+                    newDetail.setBusy       = !resource.canRequestSet (now);
+                    newDetail.setOk         = resource.setStatus (now) == SetStatus::ok;
+                    newDetail.canSetPartial = resource.canSet.get () == "partial";
+                    for (const auto& name : resource.encodings.get ())
+                        if (!name.equalsIgnoreCase ("ASCII") && scope::peEncodingNamed (name) != scope::PeEncoding::unknown)
+                            newDetail.encodings.addIfNotAlreadyThere (name);
                 }
             }
         }
@@ -204,8 +258,16 @@ void PropertiesView::update (std::optional<DeviceInfo> info)
         selectedBlock = -1;
         selectedResource.clear ();
     }
-    if (newDetail != detail)
+    // the edit is of the selected resource; it ends when that goes, and when the device takes the Set
+    const bool editEnds = editing
+                          && (editing->block != selectedBlock || editing->resource != selectedResource
+                              || (editing->sent && newDetail.setOk));
+    if (editEnds)
+        editing.reset ();
+    if (editEnds || newDetail != detail)
         showDetail (newDetail);
+    else
+        updateEditControls (); // whether anything can be sent may have changed
 }
 
 void PropertiesView::showDetail (const Detail& newDetail)
@@ -214,11 +276,120 @@ void PropertiesView::showDetail (const Detail& newDetail)
     detail                 = newDetail;
     capabilitiesLabel.setText (detail.capabilities, juce::dontSendNotification);
     summaryLabel.setText (detail.summary, juce::dontSendNotification);
-    if (textChanged)
+    // while editing, the text is the user's: what the device says shows again when the edit ends
+    const bool wasEditable = !viewer.isReadOnly ();
+    if (!editing && (textChanged || wasEditable))
     {
+        viewer.setReadOnly (true);
+        viewer.setCaretVisible (false);
         viewer.setText (detail.text, false);
         viewer.moveCaretToTop (false);
     }
+    updateEditControls ();
+}
+
+void PropertiesView::updateEditControls ()
+{
+    const bool isEditing = editing.has_value ();
+    editButton.setVisible (detail.settable && !isEditing);
+    editButton.setEnabled (detail.editNote.isEmpty () && canSend && !detail.setBusy);
+    fullButton.setVisible (isEditing && detail.canSetPartial);
+    partialButton.setVisible (isEditing && detail.canSetPartial);
+    encodingBox.setVisible (isEditing);
+    sendButton.setVisible (isEditing);
+    revertButton.setVisible (isEditing);
+    editStatusLabel.setVisible (detail.resource);
+
+    juce::String status;
+    if (isEditing)
+    {
+        fullButton.setToggleState (!editing->partial, juce::dontSendNotification);
+        partialButton.setToggleState (editing->partial, juce::dontSendNotification);
+        // what is offered follows the resource; what was picked stays if it still is
+        const auto picked = encodingBox.getText ();
+        juce::StringArray names { "ASCII" };
+        names.addArray (detail.encodings);
+        juce::StringArray shown;
+        for (int i = 0; i < encodingBox.getNumItems (); ++i)
+            shown.add (encodingBox.getItemText (i));
+        if (shown != names)
+        {
+            encodingBox.clear (juce::dontSendNotification);
+            encodingBox.addItemList (names, 1);
+            const int index = names.indexOf (picked);
+            encodingBox.setSelectedItemIndex (index >= 0 ? index : 0, juce::dontSendNotification);
+        }
+
+        const auto jsonProblem = scope::jsonError (viewer.getText ());
+        sendButton.setEnabled (jsonProblem.isEmpty () && canSend && !detail.setBusy);
+        status = jsonProblem.isNotEmpty () ? "Not JSON: " + jsonProblem : detail.setStatus;
+        if (!canSend)
+            status = "Nothing can be sent while recording is paused";
+    }
+    else
+        status = detail.settable && detail.editNote.isNotEmpty () ? detail.editNote : detail.setStatus;
+    editStatusLabel.setText (status, juce::dontSendNotification);
+    resized ();
+}
+
+std::optional<ResourceInfo> PropertiesView::selectedResourceInfo ()
+{
+    if (!lastInfo || selectedBlock < 0)
+        return std::nullopt;
+    auto block = lastInfo->findFunctionBlock (selectedBlock);
+    return block ? block->findResource (selectedResource) : std::nullopt;
+}
+
+juce::String PropertiesView::editableText (ResourceInfo& resource)
+{
+    // the bytes as the device sent them, so sending them unchanged sends the same value back
+    const auto bytes = resource.body.get ();
+    return bytes.isEmpty () ? juce::String ("{}") : bytes.toString ();
+}
+
+void PropertiesView::startEditing ()
+{
+    auto resource = selectedResourceInfo ();
+    if (!resource || detail.editNote.isNotEmpty () || !canSend)
+        return;
+    editing.emplace ();
+    editing->block    = selectedBlock;
+    editing->resource = selectedResource;
+    encodingBox.clear (juce::dontSendNotification);
+    viewer.setReadOnly (false);
+    viewer.setCaretVisible (true);
+    viewer.setText (editableText (*resource), false);
+    viewer.moveCaretToTop (false);
+    viewer.grabKeyboardFocus ();
+    updateEditControls ();
+}
+
+void PropertiesView::stopEditing ()
+{
+    editing.reset ();
+    showDetail (detail);
+}
+
+void PropertiesView::setPartial (bool partial)
+{
+    auto resource = selectedResourceInfo ();
+    if (!editing || !resource || editing->partial == partial)
+        return;
+    editing->partial = partial;
+    // a partial Set is an object of JSON Pointer to value: it starts from nothing; Full starts again from the
+    // device's value, and what was typed under Partial is dropped
+    viewer.setText (partial ? juce::String ("{}") : editableText (*resource), false);
+    updateEditControls ();
+}
+
+void PropertiesView::send ()
+{
+    auto resource = selectedResourceInfo ();
+    if (!editing || !resource || !canSend)
+        return;
+    if (resource->requestSet (viewer.getText (), editing->partial,
+                              encodingBox.getText ().isEmpty () ? "ASCII" : encodingBox.getText (), DeviceInfo::now ()))
+        editing->sent = true;
 }
 
 void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int width, int height, bool)
@@ -287,5 +458,5 @@ void PropertiesView::selectedRowsChanged (int lastRowSelected)
     selectedBlock    = row.block;
     selectedResource = row.resource;
     list.repaint ();
-    update (lastInfo);
+    update (lastInfo, canSend);
 }

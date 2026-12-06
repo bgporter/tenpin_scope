@@ -1,5 +1,5 @@
 ---
-status: accepted (partly superseded by 0003)
+status: accepted (partly superseded by 0003 and 0004)
 ---
 
 # The Properties tab shows a property's data as text, not as a tree
@@ -7,6 +7,8 @@ status: accepted (partly superseded by 0003)
 A resource's data can be JSON, other text, or bytes; it can be Mcoded7 or zlib+Mcoded7 encoded; and it can be
 large (a ResourceList or a bank of patch names can run to hundreds of kilobytes). The tab is for reading what a
 device said, not for editing it, and Set and Subscribe are separate work.
+
+_ADR 0004 adds editing for resources the device lets us set; reading is as below._
 
 ## Decision
 
