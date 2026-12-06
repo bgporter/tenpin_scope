@@ -103,6 +103,7 @@ public:
     {
         // restrict sidebar width to a reasonable range
         sidebarWidth.onSet = [] (int newValue) { return std::clamp (newValue, 150, 400); };
+        devicePanelHeight.onSet = [] (int newValue) { return std::clamp (newValue, 60, 2000); };
     }
 
     PersistentContext (const juce::File& file)
@@ -137,6 +138,15 @@ public:
 
     MAKE_VALUE_MEMBER (juce::String, windowState, {});
     MAKE_VALUE_MEMBER (int, sidebarWidth, 200);
+    /// @name The device panel under the event list
+    ///@{
+    MAKE_VALUE_MEMBER (bool, devicePanelVisible, false);
+    MAKE_VALUE_MEMBER (int, devicePanelHeight, 220);
+    /// Which tab of the panel is showing: 0 is Endpoint.
+    MAKE_VALUE_MEMBER (int, devicePanelTab, 0);
+    /// The endpoint selected in the sidebar, by its endpoint ID string; empty for none.
+    MAKE_VALUE_MEMBER (juce::String, selectedEndpointId, {});
+    ///@}
     MAKE_VALUE_MEMBER (LogWriter::Level, logLevel, LogWriter::Level::info);
     /// @brief True when we're in the middle of a drag operation, to prevent saving prefs mid-drag.
     MAKE_VALUE_MEMBER (bool, dragging, false);

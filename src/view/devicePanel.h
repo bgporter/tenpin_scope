@@ -1,0 +1,93 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#pragma once
+
+#include <optional>
+
+#include <JuceHeader.h>
+
+#include "endpointInfoView.h"
+#include "model/appContext.h"
+#include "model/midiEndpointProperties.h"
+#include "model/persistentContext.h"
+#include "model/runtimeContext.h"
+
+/**
+ * @brief The panel under the event list that shows what is known about the endpoint selected in the sidebar.
+ *
+ * It only reads the endpoint's DeviceInfo. What it asks of the endpoint is to send its inquiries: once per
+ * connection when the panel is showing and an endpoint is selected, and again when Refresh is pressed.
+ */
+class DevicePanel : public juce::Component,
+                    private juce::Timer
+{
+public:
+    explicit DevicePanel (AppContext& theAppContext);
+
+    void paint (juce::Graphics& g) override;
+    void resized () override;
+    void visibilityChanged () override;
+    void lookAndFeelChanged () override;
+
+    static constexpr int kHeaderHeight { 28 };
+
+private:
+    /// What the selected endpoint is, as far as the panel is concerned.
+    enum class Kind
+    {
+        /// Nothing is selected.
+        none,
+        /// A UMP endpoint, which answers Stream inquiries.
+        ump,
+        /// One half of a MIDI 1.0 device, paired with its other half.
+        midi1Paired,
+        /// One half of a MIDI 1.0 device whose name is shared with other endpoints, so it has no partner.
+        midi1Ambiguous
+    };
+
+    void timerCallback () override;
+    /// Finds the selected endpoint's properties, and what kind of endpoint it is.
+    void findSelection ();
+    /// Refreshes everything shown from the selected endpoint.
+    void update ();
+    /// Asks the selected endpoint to send its inquiries, if the panel is showing and it has not been asked.
+    void ensureQueried (bool throttled = false);
+    void layoutBody ();
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DevicePanel)
+    AppContext appContext;
+    RuntimeContext runtimeContext;
+    PersistentContext persistentContext;
+    std::optional<MidiEndpointProperties> selected;
+    Kind kind { Kind::none };
+    juce::Label titleLabel;
+    juce::Label statusLabel;
+    juce::TextButton endpointTab { "Endpoint" };
+    juce::TextButton refreshButton { "Refresh" };
+    EndpointInfoView infoView;
+    juce::Viewport viewport;
+    /// When the inquiries were last asked for by the timer, so a device that refuses them is not pestered.
+    double lastEnsure { 0.0 };
+};

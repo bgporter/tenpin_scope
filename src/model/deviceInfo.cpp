@@ -1,0 +1,111 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#include "deviceInfo.h"
+
+void DeviceInfo::markQueried (double at)
+{
+    queried   = true;
+    awaiting  = true;
+    queryTime = at;
+}
+
+void DeviceInfo::markReconnected ()
+{
+    queried  = false;
+    awaiting = false;
+    if (hasEndpointInfo.get () || hasDeviceIdentity.get () || getNumChildren () > 0)
+        stale = true;
+}
+
+void DeviceInfo::forgetWhatWeKnow ()
+{
+    while (getNumChildren () > 0)
+        remove (getNumChildren () - 1);
+    hasEndpointInfo       = false;
+    umpVersionMajor       = 0;
+    umpVersionMinor       = 0;
+    staticFunctionBlocks  = false;
+    numFunctionBlocks     = 0;
+    midi1Protocol         = false;
+    midi2Protocol         = false;
+    rxJrTimestamp         = false;
+    txJrTimestamp         = false;
+    hasDeviceIdentity     = false;
+    manufacturerId        = 0;
+    deviceFamily          = 0;
+    modelNumber           = 0;
+    softwareRevision      = 0;
+    name                  = "";
+    productInstanceId     = "";
+}
+
+void DeviceInfo::gotReply ()
+{
+    awaiting = false;
+    stale    = false;
+}
+
+DeviceInfo::Status DeviceInfo::status (double at)
+{
+    if (awaiting.get ())
+        return at - queryTime.get () > kDeviceInfoNoReplySeconds ? Status::noReply : Status::waiting;
+    if (stale.get ())
+        return Status::stale;
+    if (hasEndpointInfo.get () || hasDeviceIdentity.get () || getNumChildren () > 0)
+        return Status::data;
+    return Status::notQueried;
+}
+
+std::optional<FunctionBlockInfo> DeviceInfo::findFunctionBlock (int number)
+{
+    for (const auto& child : *this)
+        if (child.hasType (FunctionBlockInfo::type)
+            && static_cast<int> (child.getProperty (FunctionBlockInfo::numberId)) == number)
+            return FunctionBlockInfo { child };
+    return std::nullopt;
+}
+
+FunctionBlockInfo DeviceInfo::functionBlock (int number)
+{
+    if (auto existing = findFunctionBlock (number))
+        return *existing;
+    FunctionBlockInfo added { number };
+    append (&added);
+    return added;
+}
+
+std::vector<FunctionBlockInfo> DeviceInfo::functionBlocks ()
+{
+    std::vector<FunctionBlockInfo> blocks;
+    for (const auto& child : *this)
+        if (child.hasType (FunctionBlockInfo::type))
+            blocks.emplace_back (child);
+    return blocks;
+}
+
+#if RUN_UNIT_TESTS
+#include "model/midiEndpointProperties.h"
+#include "test/test_DeviceInfo.inl"
+#endif

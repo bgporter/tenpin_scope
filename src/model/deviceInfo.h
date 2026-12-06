@@ -1,0 +1,186 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#pragma once
+
+#include <optional>
+#include <vector>
+
+#include <JuceHeader.h>
+
+/// How long an inquiry may go unanswered before the panel says "no reply", in seconds.
+constexpr double kDeviceInfoNoReplySeconds = 3.0;
+
+/**
+ * @brief What an endpoint has told us about one of its function blocks (UMP Function Block Info and Name
+ * notifications). A child of DeviceInfo.
+ */
+class FunctionBlockInfo : public cello::Object
+{
+public:
+    static const inline juce::Identifier type { "FunctionBlockInfo" };
+
+    /// The values of the Function Block Info "direction" field.
+    enum Direction
+    {
+        directionUnknown       = 0,
+        directionInput         = 1,
+        directionOutput        = 2,
+        directionBidirectional = 3
+    };
+    /// The values of the Function Block Info "MIDI 1.0" field.
+    enum Midi1Mode
+    {
+        notMidi1         = 0,
+        midi1Unrestricted = 1,
+        midi1Restricted   = 2
+    };
+
+    FunctionBlockInfo (int theNumber)
+    : cello::Object { type.toString (), nullptr }
+    {
+        number = theNumber;
+    }
+
+    FunctionBlockInfo (const juce::ValueTree& valueTree)
+    : cello::Object { type.toString (), valueTree }
+    {
+    }
+
+    /// A copy shares the original's data, as for MidiEndpointProperties.
+    FunctionBlockInfo (const FunctionBlockInfo& other)
+    : cello::Object { type.toString (), other }
+    {
+    }
+
+    MAKE_VALUE_MEMBER (int, number, 0);
+    MAKE_VALUE_MEMBER (juce::String, name, "");
+    MAKE_VALUE_MEMBER (bool, active, false);
+    MAKE_VALUE_MEMBER (int, direction, 0);
+    MAKE_VALUE_MEMBER (int, midi1, 0);
+    /// Zero-based first group.
+    MAKE_VALUE_MEMBER (int, firstGroup, 0);
+    MAKE_VALUE_MEMBER (int, numGroups, 0);
+    MAKE_VALUE_MEMBER (int, maxSysex8Streams, 0);
+    /// True once a Function Block Info notification has filled in the fields above (the name can arrive first).
+    MAKE_VALUE_MEMBER (bool, hasInfo, false);
+};
+
+/**
+ * @brief What we know about one endpoint's identity and function blocks, built from the Stream messages we
+ * capture from it (replies to our inquiries and to anyone else's). Runtime state, never saved. A child of
+ * MidiEndpointProperties.
+ */
+class DeviceInfo : public cello::Object
+{
+public:
+    static const inline juce::Identifier type { "DeviceInfo" };
+
+    /// What the panel should say about the endpoint's info.
+    enum class Status
+    {
+        notQueried,
+        waiting,
+        noReply,
+        stale,
+        data
+    };
+
+    DeviceInfo (const cello::Object& parentOrSelf)
+    : cello::Object { type.toString (), parentOrSelf }
+    {
+        setUndoManager (nullptr);
+    }
+
+    /// A copy shares the original's data, so the updater and the views can each hold one.
+    DeviceInfo (const DeviceInfo& other)
+    : cello::Object { type.toString (), other }
+    {
+    }
+
+    /// @name Endpoint Info notification
+    ///@{
+    MAKE_VALUE_MEMBER (bool, hasEndpointInfo, false);
+    MAKE_VALUE_MEMBER (int, umpVersionMajor, 0);
+    MAKE_VALUE_MEMBER (int, umpVersionMinor, 0);
+    MAKE_VALUE_MEMBER (bool, staticFunctionBlocks, false);
+    MAKE_VALUE_MEMBER (int, numFunctionBlocks, 0);
+    MAKE_VALUE_MEMBER (bool, midi1Protocol, false);
+    MAKE_VALUE_MEMBER (bool, midi2Protocol, false);
+    MAKE_VALUE_MEMBER (bool, rxJrTimestamp, false);
+    MAKE_VALUE_MEMBER (bool, txJrTimestamp, false);
+    ///@}
+
+    /// @name Device Identity notification
+    ///@{
+    MAKE_VALUE_MEMBER (bool, hasDeviceIdentity, false);
+    /// The three manufacturer ID bytes, first byte most significant.
+    MAKE_VALUE_MEMBER (int, manufacturerId, 0);
+    MAKE_VALUE_MEMBER (int, deviceFamily, 0);
+    MAKE_VALUE_MEMBER (int, modelNumber, 0);
+    /// The four software revision bytes, first byte most significant.
+    MAKE_VALUE_MEMBER (int, softwareRevision, 0);
+    ///@}
+
+    /// @name Endpoint Name and Product Instance ID notifications
+    ///@{
+    MAKE_VALUE_MEMBER (juce::String, name, "");
+    MAKE_VALUE_MEMBER (juce::String, productInstanceId, "");
+    ///@}
+
+    /// @name Query state
+    ///@{
+    /// True once our inquiries have gone out on this connection.
+    MAKE_VALUE_MEMBER (bool, queried, false);
+    /// True from the moment we send our inquiries until the first reply to them arrives.
+    MAKE_VALUE_MEMBER (bool, awaiting, false);
+    /// The device connected again since this was filled in.
+    MAKE_VALUE_MEMBER (bool, stale, false);
+    /// When the inquiries went out, in seconds on juce::Time::getMillisecondCounterHiRes () * 0.001.
+    MAKE_VALUE_MEMBER (double, queryTime, 0.0);
+    ///@}
+
+    /// Seconds on the clock queryTime uses.
+    static double now () { return juce::Time::getMillisecondCounterHiRes () * 0.001; }
+
+    /// Records that our inquiries went out.
+    void markQueried (double at = now ());
+    /// The device connected again: what is here may be out of date, and the inquiries need sending again.
+    void markReconnected ();
+    /// Forgets everything the device told us (not the query state), so a new answer starts from nothing and a
+    /// block that has gone away does not linger.
+    void forgetWhatWeKnow ();
+    /// What the panel should say, given the current time.
+    Status status (double at = now ());
+
+    /// The function block with this number, if we know of it.
+    std::optional<FunctionBlockInfo> findFunctionBlock (int number);
+    /// The function block with this number, added if it is new.
+    FunctionBlockInfo functionBlock (int number);
+    /// The function blocks, in the order they arrived.
+    std::vector<FunctionBlockInfo> functionBlocks ();
+
+    /// A reply arrived: ends the wait, and the info is current again.
+    void gotReply ();
+};

@@ -46,6 +46,8 @@ public:
     void rebuild ();
 
 private:
+    /// Selects the endpoint that was selected when the app last ran, if it is one of ours.
+    void restoreSelection ();
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DeviceView)
     AppContext appContext;
     RuntimeContext runtimeContext;

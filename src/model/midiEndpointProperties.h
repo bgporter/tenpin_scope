@@ -26,6 +26,7 @@
 
 #include <JuceHeader.h>
 
+#include "model/deviceInfo.h"
 #include "utility/variantConverters.h"
 
 namespace
@@ -91,4 +92,12 @@ public:
     /// Records received from / sent to this endpoint since the last clear, updated once per tick.
     MAKE_VALUE_MEMBER (int, rxCount, 0);
     MAKE_VALUE_MEMBER (int, txCount, 0);
+
+    /// Increment to ask the endpoint to send its info inquiries, unless they have already gone out on this connection.
+    MAKE_VALUE_MEMBER (int, ensureDeviceInfo, 0);
+    /// Increment to ask the endpoint to send its info inquiries again.
+    MAKE_VALUE_MEMBER (int, refreshDeviceInfo, 0);
+
+    /// What the endpoint has told us about itself and its function blocks. Runtime state.
+    DeviceInfo deviceInfo { *this };
 };

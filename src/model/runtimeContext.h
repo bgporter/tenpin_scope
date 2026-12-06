@@ -50,6 +50,7 @@ public:
         col1Width.onSet    = [] (int v) { return std::clamp (v, 20, 200); };
         col2Width.onSet    = [] (int v) { return std::clamp (v, 20, 200); };
         col3Width.onSet = [] (int v) { return std::clamp (v, 20, 400); };
+        devicePanelHeight.onSet = [] (int v) { return std::clamp (v, 60, 2000); };
     }
 
     /// a 'temp' var where we can store the *last* sidebar width value during dragging.
@@ -58,6 +59,10 @@ public:
     MAKE_VALUE_MEMBER (int, col1Width, 90);
     MAKE_VALUE_MEMBER (int, col2Width, 140);
     MAKE_VALUE_MEMBER (int, col3Width, 160);
+    /// The endpoint index of the endpoint selected in the sidebar, or -1 for none.
+    MAKE_VALUE_MEMBER (int, selectedEndpoint, -1);
+    /// The device panel's height while it is being dragged; saved to the PersistentContext when the drag ends.
+    MAKE_VALUE_MEMBER (int, devicePanelHeight, 220);
     // used to control the slide in/out of the settings window.
     MAKE_VALUE_MEMBER (float, settingsPos, 0.f);
     // monotonic counter; increment to trigger a clear of all endpoint event lists.

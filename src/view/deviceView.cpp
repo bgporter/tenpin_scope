@@ -75,5 +75,27 @@ void DeviceView::rebuild ()
         addAndMakeVisible (endpointViews.back ().get ());
     }
 #endif
+    restoreSelection ();
     resized ();
+}
+
+void DeviceView::restoreSelection ()
+{
+    // an endpoint that was selected last time is selected again when it shows up; one that is gone selects nothing
+    const int current = runtimeContext.selectedEndpoint.get ();
+    for (const auto& tree : midiProperties.endpoints)
+        if (MidiEndpointProperties { tree }.endpointIndex.get () == current)
+            return;
+    const auto savedId = persistentContext.selectedEndpointId.get ();
+    if (savedId.isEmpty ())
+        return;
+    for (const auto& tree : midiProperties.endpoints)
+    {
+        MidiEndpointProperties props { tree };
+        if (props.endpointIdString.get () == savedId)
+        {
+            runtimeContext.selectedEndpoint = props.endpointIndex.get ();
+            return;
+        }
+    }
 }

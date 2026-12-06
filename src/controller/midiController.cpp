@@ -177,6 +177,8 @@ void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
         endpoint.setName (connection.name);
     properties.isInputAlive  = connection.inputAlive;
     properties.isOutputAlive = connection.outputAlive;
+    // what the device told us before may no longer hold, and it has not been asked on this connection
+    properties.deviceInfo.markReconnected ();
 
     INFO_ ({
         {   "msg",                       "Connected endpoint"},

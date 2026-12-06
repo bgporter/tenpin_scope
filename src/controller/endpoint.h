@@ -28,6 +28,7 @@
 
 #include <JuceHeader.h>
 
+#include "controller/deviceInfoUpdater.h"
 #include "controller/sendPath.h"
 #include "controller/trafficSource.h"
 #include "model/appContext.h"
@@ -81,6 +82,18 @@ public:
     /// Records what the source has received since the last call, unless recording is paused.
     void processPackets ();
 
+    /**
+     * @brief Sends the UMP Stream inquiries that ask the device about itself (Endpoint Discovery and Function Block
+     * Discovery for every block), and notes in its DeviceInfo that they went out. The replies are recorded like any
+     * other received traffic and fill in the DeviceInfo from there.
+     *
+     * Whatever the DeviceInfo held before is forgotten once the inquiries are out.
+     *
+     * @return false if the inquiries did not go out, while recording is paused (the replies would be dropped), or
+     * for the synthetic endpoint, which nothing answers.
+     */
+    bool queryDeviceInfo ();
+
     /// Copies this endpoint's record counts from the capture into its properties.
     void updateCounts ();
 
@@ -103,6 +116,8 @@ private:
     int endpointIndex;
     CaptureClock& clock;
     SendPath sendPath;
+    /// Fills this endpoint's DeviceInfo from what it receives.
+    DeviceInfoUpdater deviceInfoUpdater;
     /// True while processPackets () is running, so a send made from inside it does not process packets again.
     bool processing { false };
 };
