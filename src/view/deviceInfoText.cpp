@@ -207,20 +207,80 @@ std::vector<juce::String> profileRow (ProfileInfo& profile)
     return { profileIdText (profile.id ()), profileTargetText (profile), profile.enabled.get () ? "Enabled" : "Disabled" };
 }
 
-juce::String profileStatusText (FeatureStatus status)
+namespace
+{
+juce::String featureStatusText (FeatureStatus status, const juce::String& notSupported)
 {
     switch (status)
     {
         case FeatureStatus::noCi: return "No MIDI-CI";
         case FeatureStatus::discoveryWaiting: return "Waiting for MIDI-CI Discovery...";
         case FeatureStatus::discoveryNoReply: return "No reply to MIDI-CI Discovery";
-        case FeatureStatus::notSupported: return "Profiles not supported";
+        case FeatureStatus::notSupported: return notSupported;
         case FeatureStatus::notAsked: return "Not asked yet";
         case FeatureStatus::waiting: return "Waiting for a reply...";
         case FeatureStatus::noReply: return "No reply";
         case FeatureStatus::data: break;
     }
     return {};
+}
+} // namespace
+
+juce::String profileStatusText (FeatureStatus status)
+{
+    return featureStatusText (status, "Profiles not supported");
+}
+
+juce::String propertiesStatusText (FeatureStatus status)
+{
+    return featureStatusText (status, "Property Exchange not supported");
+}
+
+juce::String resourceStatusText (ResourceInfo& resource, double now)
+{
+    switch (resource.state (now))
+    {
+        case ResourceStatus::waiting: return "Waiting...";
+        case ResourceStatus::noReply: return "No reply";
+        case ResourceStatus::error: return "Status " + juce::String (resource.status.get ());
+        case ResourceStatus::notAsked:
+        case ResourceStatus::data: break;
+    }
+    return {};
+}
+
+juce::String byteSizeText (int bytes)
+{
+    if (bytes < 1024)
+        return juce::String (bytes) + (bytes == 1 ? " byte" : " bytes");
+    if (bytes < 1024 * 1024)
+        return juce::String (bytes / 1024.0, 1) + " KB";
+    return juce::String (bytes / (1024.0 * 1024.0), 1) + " MB";
+}
+
+juce::String resourceSummaryText (ResourceInfo& resource)
+{
+    if (!resource.hasReply.get ())
+        return {};
+    juce::StringArray parts;
+    auto status = "Status " + juce::String (resource.status.get ());
+    if (resource.statusMessage.get ().isNotEmpty ())
+        status += " (" + resource.statusMessage.get () + ")";
+    parts.add (status);
+    if (resource.status.get () == 200)
+    {
+        parts.add (resource.mediaType.get ());
+        if (resource.encoding.get ().isNotEmpty () && resource.encoding.get () != "ASCII")
+            parts.add (resource.encoding.get ());
+        parts.add (byteSizeText (resource.dataSize.get ()));
+        if (resource.truncated.get ())
+            parts.add ("shown in part");
+        if (resource.incomplete.get ())
+            parts.add ("incomplete");
+        if (resource.decodeError.get ().isNotEmpty ())
+            parts.add (resource.decodeError.get ());
+    }
+    return parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
 }
 
 juce::String statusText (DeviceInfo::Status status)

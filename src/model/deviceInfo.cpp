@@ -44,6 +44,14 @@ void DeviceInfo::markReconnected ()
         block.profileQueried  = false;
         block.profileAwaiting = false;
         block.hasProfileReply = false;
+        block.peQueried       = false;
+        block.peAwaiting      = false;
+        block.hasPeReply      = false;
+        block.listQueried     = false;
+        block.listAwaiting    = false;
+        block.hasResourceList = false;
+        block.listError       = "";
+        block.clearResources ();
         // what it had before is not to be shown as what it has now
         block.clearProfiles ();
     }
@@ -170,6 +178,93 @@ FeatureStatus FunctionBlockInfo::profileStatus (double at)
     if (!profileQueried.get ())
         return FeatureStatus::notAsked;
     return at - profileQueryTime.get () > kDeviceInfoNoReplySeconds ? FeatureStatus::noReply : FeatureStatus::waiting;
+}
+
+ResourceStatus ResourceInfo::state (double at)
+{
+    if (hasReply.get ())
+        return status.get () == 200 ? ResourceStatus::data : ResourceStatus::error;
+    if (awaiting.get ())
+        return at - queryTime.get () > kDeviceInfoNoReplySeconds ? ResourceStatus::noReply : ResourceStatus::waiting;
+    return ResourceStatus::notAsked;
+}
+
+std::vector<ResourceInfo> FunctionBlockInfo::resources ()
+{
+    std::vector<ResourceInfo> list;
+    for (const auto& child : *this)
+        if (child.hasType (ResourceInfo::type))
+            list.emplace_back (child);
+    return list;
+}
+
+std::optional<ResourceInfo> FunctionBlockInfo::findResource (const juce::String& name)
+{
+    for (const auto& child : *this)
+        if (child.hasType (ResourceInfo::type) && ResourceInfo { child }.resource.get () == name)
+            return ResourceInfo { child };
+    return std::nullopt;
+}
+
+ResourceInfo FunctionBlockInfo::resource (const juce::String& name)
+{
+    if (auto existing = findResource (name))
+        return *existing;
+    ResourceInfo added { name };
+    append (&added);
+    return added;
+}
+
+void FunctionBlockInfo::keepResources (const juce::StringArray& keep)
+{
+    for (int i = getNumChildren () - 1; i >= 0; --i)
+    {
+        const auto child = (*this)[i];
+        if (child.hasType (ResourceInfo::type) && !keep.contains (ResourceInfo { child }.resource.get ()))
+            remove (i);
+    }
+}
+
+void FunctionBlockInfo::clearResources ()
+{
+    for (int i = getNumChildren () - 1; i >= 0; --i)
+        if ((*this)[i].hasType (ResourceInfo::type))
+            remove (i);
+}
+
+int FunctionBlockInfo::requestsInFlight (double at)
+{
+    int count = listAwaiting.get () && at - listQueryTime.get () <= kDeviceInfoNoReplySeconds ? 1 : 0;
+    for (auto& r : resources ())
+        if (r.state (at) == ResourceStatus::waiting)
+            ++count;
+    return count;
+}
+
+FeatureStatus FunctionBlockInfo::propertiesStatus (double at)
+{
+    switch (ciStatus (at))
+    {
+        case CiStatus::none: return FeatureStatus::noCi;
+        case CiStatus::notAsked:
+        case CiStatus::waiting: return FeatureStatus::discoveryWaiting;
+        case CiStatus::noReply: return FeatureStatus::discoveryNoReply;
+        case CiStatus::replied: break;
+    }
+    if (!supportsPropertyExchange ())
+        return FeatureStatus::notSupported;
+    // what it told us, even an error, is the answer
+    if (hasResourceList.get () || listError.get ().isNotEmpty ())
+        return FeatureStatus::data;
+    if (hasPeReply.get ())
+    {
+        if (!listQueried.get ())
+            return FeatureStatus::notAsked;
+        return at - listQueryTime.get () > kDeviceInfoNoReplySeconds ? FeatureStatus::noReply : FeatureStatus::waiting;
+    }
+    if (!peQueried.get ())
+        return FeatureStatus::notAsked;
+    return at - peQueryTime.get () > kDeviceInfoNoReplySeconds ? FeatureStatus::noReply : FeatureStatus::waiting;
 }
 
 std::optional<FunctionBlockInfo> DeviceInfo::findFunctionBlock (int number)

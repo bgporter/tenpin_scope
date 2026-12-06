@@ -288,6 +288,97 @@ public:
                   expect (!props.deviceInfo.functionBlockForGroup (3).has_value ());
               });
 
+        test ("a block's resources are found by name and added once, and are not function blocks or profiles",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  block.resource ("DeviceInfo").canSet = "full";
+                  block.resource ("ChannelList");
+                  block.resource ("DeviceInfo"); // the same one
+                  expectEquals ((int) block.resources ().size (), 2);
+                  expectEquals (block.resources ()[0].canSet.get (), juce::String ("full"));
+                  expect (block.resource ("ChannelList").canGet.get ());
+                  expect (!block.findResource ("Nope").has_value ());
+                  expectEquals ((int) block.profiles ().size (), 0);
+                  expectEquals ((int) props.deviceInfo.functionBlocks ().size (), 1);
+
+                  block.keepResources (juce::StringArray { "ChannelList" });
+                  expectEquals ((int) block.resources ().size (), 1);
+                  block.clearResources ();
+                  expectEquals ((int) block.resources ().size (), 0);
+              });
+
+        test ("a resource is waiting, then has no reply, until a reply makes it data or an error",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = props.deviceInfo.functionBlock (0).resource ("DeviceInfo");
+                  expect (r.state (1.0) == ResourceStatus::notAsked);
+                  r.awaiting  = true;
+                  r.queryTime = 10.0;
+                  expect (r.state (11.0) == ResourceStatus::waiting);
+                  expect (r.state (10.0 + kDeviceInfoNoReplySeconds + 1.0) == ResourceStatus::noReply);
+                  r.hasReply = true;
+                  r.status   = 200;
+                  expect (r.state (11.0) == ResourceStatus::data);
+                  r.status = 404;
+                  expect (r.state (11.0) == ResourceStatus::error);
+              });
+
+        test ("Property Exchange status: no CI, discovery pending, not supported, not asked, waiting, no reply, data",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  block.hasInfo = true;
+                  expect (block.propertiesStatus (1.0) == FeatureStatus::noCi);
+
+                  block.midiCiVersion = 2;
+                  expect (block.propertiesStatus (1.0) == FeatureStatus::discoveryWaiting);
+                  block.ciQueried   = true;
+                  block.ciQueryTime = 1.0;
+                  expect (block.propertiesStatus (100.0) == FeatureStatus::discoveryNoReply);
+
+                  // it answers, with Profiles only: Properties are not supported, which is not an error
+                  block.hasCiReply   = true;
+                  block.ciCategories = scope::CiCategory::profileConfiguration;
+                  expect (block.propertiesStatus (100.0) == FeatureStatus::notSupported);
+
+                  block.ciCategories = scope::CiCategory::propertyExchange;
+                  expect (block.propertiesStatus (100.0) == FeatureStatus::notAsked);
+                  block.peQueried   = true;
+                  block.peQueryTime = 100.0;
+                  expect (block.propertiesStatus (101.0) == FeatureStatus::waiting);
+                  expect (block.propertiesStatus (200.0) == FeatureStatus::noReply);
+
+                  block.hasPeReply = true;
+                  expect (block.propertiesStatus (101.0) == FeatureStatus::notAsked);
+                  block.listQueried   = true;
+                  block.listQueryTime = 101.0;
+                  expect (block.propertiesStatus (102.0) == FeatureStatus::waiting);
+                  expect (block.propertiesStatus (200.0) == FeatureStatus::noReply);
+
+                  block.hasResourceList = true;
+                  expect (block.propertiesStatus (200.0) == FeatureStatus::data);
+              });
+
+        test ("a reconnect forgets a block's resources and asks again",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  block.resource ("DeviceInfo");
+                  block.peQueried       = true;
+                  block.hasPeReply      = true;
+                  block.listQueried     = true;
+                  block.hasResourceList = true;
+                  props.deviceInfo.markReconnected ();
+                  expectEquals ((int) block.resources ().size (), 0);
+                  expect (!block.peQueried.get () && !block.hasPeReply.get ());
+                  expect (!block.listQueried.get () && !block.hasResourceList.get ());
+              });
+
         test ("the DeviceInfo is shared by copies of the endpoint properties",
               [&] ()
               {

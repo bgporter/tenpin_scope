@@ -121,6 +121,85 @@ public:
     }
 };
 
+/// How one resource's Get Property Data stands.
+enum class ResourceStatus
+{
+    /// Not asked for yet (or not gettable).
+    notAsked,
+    waiting,
+    noReply,
+    /// The device answered with a status other than 200.
+    error,
+    data
+};
+
+/**
+ * @brief One Property Exchange resource a function block lists, and what its Get Property Data said. A child of
+ * FunctionBlockInfo.
+ */
+class ResourceInfo : public cello::Object
+{
+public:
+    static const inline juce::Identifier type { "ResourceInfo" };
+
+    ResourceInfo (const juce::String& theResource)
+    : cello::Object { type.toString (), nullptr }
+    {
+        resource = theResource;
+    }
+
+    ResourceInfo (const juce::ValueTree& valueTree)
+    : cello::Object { type.toString (), valueTree }
+    {
+    }
+
+    ResourceInfo (const ResourceInfo& other)
+    : cello::Object { type.toString (), other }
+    {
+    }
+
+    /// The resource name, as in the ResourceList's "resource".
+    MAKE_VALUE_MEMBER (juce::String, resource, "");
+    /// The ResourceList's "canGet" (true if it did not say).
+    MAKE_VALUE_MEMBER (bool, canGet, true);
+    /// The ResourceList's "canSet": "none", "full" or "partial".
+    MAKE_VALUE_MEMBER (juce::String, canSet, "none");
+
+    /// @name Our Get Property Data
+    ///@{
+    MAKE_VALUE_MEMBER (bool, queried, false);
+    /// True from the moment we send the inquiry until its reply arrives.
+    MAKE_VALUE_MEMBER (bool, awaiting, false);
+    /// The request ID the inquiry went out with; its reply is matched to this resource by it.
+    MAKE_VALUE_MEMBER (int, requestId, -1);
+    MAKE_VALUE_MEMBER (double, queryTime, 0.0);
+    ///@}
+
+    /// @name The reply
+    ///@{
+    /// True once a reply arrived (with any status).
+    MAKE_VALUE_MEMBER (bool, hasReply, false);
+    /// The header's "status": 200 is success.
+    MAKE_VALUE_MEMBER (int, status, 0);
+    /// The header's "message", if it had one.
+    MAKE_VALUE_MEMBER (juce::String, statusMessage, "");
+    MAKE_VALUE_MEMBER (juce::String, mediaType, "");
+    /// The header's "mutualEncoding": "ASCII", "Mcoded7" or "zlib+Mcoded7".
+    MAKE_VALUE_MEMBER (juce::String, encoding, "");
+    /// The size of the data after decoding, in bytes.
+    MAKE_VALUE_MEMBER (int, dataSize, 0);
+    /// The data as the viewer shows it (see scope::peDataView), cut off if it is very long.
+    MAKE_VALUE_MEMBER (juce::String, text, "");
+    MAKE_VALUE_MEMBER (bool, truncated, false);
+    /// Why the data could not be decoded, or empty.
+    MAKE_VALUE_MEMBER (juce::String, decodeError, "");
+    /// The reply's chunks stopped arriving before its end.
+    MAKE_VALUE_MEMBER (bool, incomplete, false);
+    ///@}
+
+    ResourceStatus state (double at);
+};
+
 /**
  * @brief What an endpoint has told us about one of its function blocks (UMP Function Block Info and Name
  * notifications). A child of DeviceInfo.
@@ -207,6 +286,42 @@ public:
     /// True once a Profile Inquiry Reply arrived for this block, whoever asked.
     MAKE_VALUE_MEMBER (bool, hasProfileReply, false);
     ///@}
+
+    /// @name Property Exchange
+    ///@{
+    /// True once our PE Capabilities Inquiry has gone out for this block.
+    MAKE_VALUE_MEMBER (bool, peQueried, false);
+    /// True from the moment we send it until its reply arrives.
+    MAKE_VALUE_MEMBER (bool, peAwaiting, false);
+    MAKE_VALUE_MEMBER (double, peQueryTime, 0.0);
+    /// True once a PE Capabilities Reply arrived for this block, whoever asked.
+    MAKE_VALUE_MEMBER (bool, hasPeReply, false);
+    /// How many requests the block said it can work on at once.
+    MAKE_VALUE_MEMBER (int, peSimultaneous, 1);
+    /// True once our Get ResourceList has gone out, and from then until its reply arrives.
+    MAKE_VALUE_MEMBER (bool, listQueried, false);
+    MAKE_VALUE_MEMBER (bool, listAwaiting, false);
+    MAKE_VALUE_MEMBER (int, listRequestId, -1);
+    MAKE_VALUE_MEMBER (double, listQueryTime, 0.0);
+    /// True once a ResourceList arrived, whoever asked.
+    MAKE_VALUE_MEMBER (bool, hasResourceList, false);
+    /// What a ResourceList reply that was not a list said, or empty.
+    MAKE_VALUE_MEMBER (juce::String, listError, "");
+    ///@}
+
+    /// The resources the block lists, in the order it listed them.
+    std::vector<ResourceInfo> resources ();
+    std::optional<ResourceInfo> findResource (const juce::String& name);
+    /// The resource with this name, added if it is new.
+    ResourceInfo resource (const juce::String& name);
+    /// Drops the resources whose names are not in \c keep.
+    void keepResources (const juce::StringArray& keep);
+    void clearResources ();
+    /// How many of our Gets (the list's, and the resources') are out and not answered yet, not counting those that
+    /// have gone so long without a reply that they read as "no reply": those must not hold up the rest.
+    int requestsInFlight (double at);
+    /// Where Property Exchange stands for this block, given the current time.
+    FeatureStatus propertiesStatus (double at);
 
     /// The profiles of this block, in the order they were learned.
     std::vector<ProfileInfo> profiles ();

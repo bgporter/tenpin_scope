@@ -223,6 +223,61 @@ public:
                   expect (statusText (DeviceInfo::Status::noReply).isNotEmpty ());
                   expect (statusText (DeviceInfo::Status::stale).isNotEmpty ());
               });
+
+        test ("a block's Properties status reads as why there is nothing to list, and \"not supported\" is not an error",
+              [&] ()
+              {
+                  expectEquals (propertiesStatusText (FeatureStatus::notSupported), juce::String ("Property Exchange not supported"));
+                  expectEquals (propertiesStatusText (FeatureStatus::noCi), juce::String ("No MIDI-CI"));
+                  expectEquals (propertiesStatusText (FeatureStatus::waiting), juce::String ("Waiting for a reply..."));
+                  expectEquals (propertiesStatusText (FeatureStatus::noReply), juce::String ("No reply"));
+                  expectEquals (propertiesStatusText (FeatureStatus::data), juce::String ());
+              });
+
+        test ("a resource says what it is waiting for, or what went wrong, beside its name",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = props.deviceInfo.functionBlock (0).resource ("A");
+                  expectEquals (resourceStatusText (r, 1.0), juce::String ());
+                  r.awaiting  = true;
+                  r.queryTime = 1.0;
+                  expectEquals (resourceStatusText (r, 2.0), juce::String ("Waiting..."));
+                  expectEquals (resourceStatusText (r, 100.0), juce::String ("No reply"));
+                  r.hasReply = true;
+                  r.status   = 404;
+                  expectEquals (resourceStatusText (r, 2.0), juce::String ("Status 404"));
+                  r.status = 200;
+                  expectEquals (resourceStatusText (r, 2.0), juce::String ());
+              });
+
+        test ("a resource's summary line gives its status, type, encoding and size",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = props.deviceInfo.functionBlock (0).resource ("A");
+                  expectEquals (resourceSummaryText (r), juce::String ());
+                  r.hasReply  = true;
+                  r.status    = 200;
+                  r.mediaType = "application/json";
+                  r.encoding  = "zlib+Mcoded7";
+                  r.dataSize  = 1536;
+                  r.truncated = true;
+                  expectEquals (resourceSummaryText (r),
+                                juce::String::fromUTF8 ("Status 200 \xc2\xb7 application/json \xc2\xb7 zlib+Mcoded7 \xc2\xb7 1.5 KB \xc2\xb7 shown in part"));
+                  r.status        = 404;
+                  r.statusMessage = "No such resource";
+                  expectEquals (resourceSummaryText (r), juce::String ("Status 404 (No such resource)"));
+              });
+
+        test ("byte sizes read in bytes, KB and MB",
+              [&] ()
+              {
+                  expectEquals (byteSizeText (1), juce::String ("1 byte"));
+                  expectEquals (byteSizeText (312), juce::String ("312 bytes"));
+                  expectEquals (byteSizeText (2048), juce::String ("2.0 KB"));
+                  expectEquals (byteSizeText (3 * 1024 * 1024), juce::String ("3.0 MB"));
+              });
     }
 };
 

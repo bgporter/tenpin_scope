@@ -27,6 +27,7 @@
 #include "midi/capture/ingest.h"
 #include "midi/ci/discovery.h"
 #include "midi/ci/profile.h"
+#include "midi/ci/propertyExchange.h"
 #include "midi/ump/stream.h"
 #include "midi/ump/sysex7.h"
 
@@ -399,6 +400,173 @@ public:
                   rig.receiveAll (makeSysex7Packets (MidiGroup { 9 }, CiProfileEnabled::make (2, 0x42, piano, 1)));
                   rig.updater.update (rig.log);
                   expectEquals ((int) rig.props.deviceInfo.findFunctionBlock (0)->profiles ().size (), 0);
+              });
+
+        // a block whose Discovery has been answered, with Property Exchange, ready for PE replies
+        auto peBlock = [&] (Rig& rig)
+        {
+            withBlock (rig);
+            auto block         = rig.props.deviceInfo.findFunctionBlock (0);
+            block->hasCiReply   = true;
+            block->ciMuid       = 0x42;
+            block->ciCategories = CiCategory::propertyExchange;
+            return *block;
+        };
+        /// A Get Property Data Reply from the block (group 0, MUID 0x42) as the PeAssembler would make it.
+        auto getReply = [&] (Rig& rig, int requestId, std::string_view header, std::string_view body,
+                             PeEncoding encoding = PeEncoding::ascii, int muid = 0x42,
+                             int destMuid = appMuid ())
+        {
+            static std::vector<uint8_t> payload;
+            payload = PeMessage::make (header, body, encoding);
+            PeMessage message { 0, { CiType::peGetPropertyDataReply, 2, 0x7F, muid, destMuid, requestId }, payload };
+            message.endpointIndex = mine;
+            message.direction     = Direction::rx;
+            return rig.updater.apply (message);
+        };
+
+        test ("a PE Capabilities Reply records how many requests the block takes at once",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  block.peQueried  = true;
+                  block.peAwaiting = true;
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiPeCapabilitiesReply::make (2, 0x42, 0x0123456, 4, 1, 0)));
+                  rig.updater.update (rig.log);
+                  expect (block.hasPeReply.get ());
+                  expect (!block.peAwaiting.get ());
+                  expectEquals (block.peSimultaneous.get (), 4);
+              });
+
+        test ("a PE Capabilities Reply from another MUID is not the block's",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiPeCapabilitiesReply::make (2, 0x99, 0x0123456, 4, 1, 0)));
+                  rig.updater.update (rig.log);
+                  expect (!block.hasPeReply.get ());
+              });
+
+        test ("the reply to our Get ResourceList lists the block's resources",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  block.listQueried   = true;
+                  block.listAwaiting  = true;
+                  block.listRequestId = 5;
+                  expect (getReply (rig, 5, R"({"status":200})",
+                                    R"([{"resource":"DeviceInfo"},{"resource":"Notes","canGet":false,"canSet":"full"}])"));
+                  expect (block.hasResourceList.get ());
+                  expect (!block.listAwaiting.get ());
+                  const auto resources = block.resources ();
+                  expectEquals ((int) resources.size (), 2);
+                  expectEquals (resources[0].resource.get (), juce::String ("DeviceInfo"));
+                  expect (resources[0].canGet.get ());
+                  expectEquals (resources[0].canSet.get (), juce::String ("none"));
+                  expect (!resources[1].canGet.get ());
+                  expectEquals (resources[1].canSet.get (), juce::String ("full"));
+              });
+
+        test ("a ResourceList someone else asked for is recognised by its shape",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  expect (getReply (rig, 77, R"({"status":200})", R"([{"resource":"DeviceInfo"}])"));
+                  expect (block.hasResourceList.get ());
+                  // anything else we did not ask for names no resource, so it is nobody's
+                  expect (!getReply (rig, 78, R"({"status":200})", R"({"manufacturer":"x"})"));
+              });
+
+        test ("a later ResourceList drops resources no longer in it and keeps what it has for the rest",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  block.resource ("Old");
+                  block.resource ("Kept").text = "data";
+                  getReply (rig, 1, R"({"status":200})", R"([{"resource":"Kept"},{"resource":"New"}])");
+                  expectEquals ((int) block.resources ().size (), 2);
+                  expect (!block.findResource ("Old").has_value ());
+                  expectEquals (block.findResource ("Kept")->text.get (), juce::String ("data"));
+              });
+
+        test ("a ResourceList error status is kept as what the device said",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  block.listQueried   = true;
+                  block.listAwaiting  = true;
+                  block.listRequestId = 5;
+                  getReply (rig, 5, R"({"status":403,"message":"Not allowed"})", "");
+                  expect (!block.hasResourceList.get ());
+                  expectEquals (block.listError.get (), juce::String ("Status 403: Not allowed"));
+                  expect (block.propertiesStatus (1.0) == FeatureStatus::data);
+              });
+
+        test ("the reply to our Get for a resource is recorded on that resource by its request ID",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  auto a = block.resource ("A");
+                  auto b = block.resource ("B");
+                  a.awaiting = true;
+                  b.awaiting = true;
+                  a.requestId = 10;
+                  b.requestId = 11;
+
+                  expect (getReply (rig, 11, R"({"status":200,"mutualEncoding":"Mcoded7"})", R"({"x":1})", PeEncoding::mcoded7));
+                  expect (b.hasReply.get () && !b.awaiting.get ());
+                  expectEquals (b.status.get (), 200);
+                  expectEquals (b.encoding.get (), juce::String ("Mcoded7"));
+                  expectEquals (b.mediaType.get (), juce::String ("application/json"));
+                  expect (b.text.get ().contains ("\"x\": 1"), b.text.get ());
+                  expectEquals (b.dataSize.get (), 7);
+                  expect (!a.hasReply.get () && a.awaiting.get ());
+                  expect (b.state (1.0) == ResourceStatus::data);
+              });
+
+        test ("an error reply to a resource is kept with its status and message",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  auto a = block.resource ("A");
+                  a.awaiting  = true;
+                  a.requestId = 3;
+                  getReply (rig, 3, R"({"status":404,"message":"No such resource"})", "");
+                  expect (a.state (1.0) == ResourceStatus::error);
+                  expectEquals (a.status.get (), 404);
+                  expectEquals (a.statusMessage.get (), juce::String ("No such resource"));
+              });
+
+        test ("a reply to another initiator's request with the same request ID is not the answer to ours",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  auto a = block.resource ("A");
+                  a.awaiting  = true;
+                  a.requestId = 3;
+                  expect (!getReply (rig, 3, R"({"status":200})", "{}", PeEncoding::ascii, 0x42, appMuid () + 1));
+                  expect (a.awaiting.get () && !a.hasReply.get ());
+              });
+
+        test ("a PE reply from another MUID or group is not the block's",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  auto a = block.resource ("A");
+                  a.awaiting  = true;
+                  a.requestId = 3;
+                  expect (!getReply (rig, 3, R"({"status":200})", "{}", PeEncoding::ascii, 0x99));
+                  expect (a.awaiting.get ());
               });
 
         test ("a reply clears the stale mark",

@@ -39,7 +39,7 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
     addChildComponent (statusLabel);
 
     // The tabs are in the order of devicePanelTab's values; a tab joins this row when it is built.
-    juce::TextButton* const tabs[] { &endpointTab, &profilesTab };
+    juce::TextButton* const tabs[] { &endpointTab, &profilesTab, &propertiesTab };
     for (size_t i = 0; i < std::size (tabs); ++i)
     {
         auto* tab = tabs[i];
@@ -63,6 +63,8 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
 
     viewport.setScrollBarsShown (true, true);
     addAndMakeVisible (viewport);
+    // fills the space under the header by itself, so it is not viewed through the viewport
+    addChildComponent (propertiesView);
     showTab ();
 
     runtimeContext.selectedEndpoint.onPropertyChange (
@@ -107,6 +109,8 @@ void DevicePanel::resized ()
     auto header = bounds.removeFromTop (kHeaderHeight).reduced (6, 2);
     refreshButton.setBounds (header.removeFromRight (80));
     header.removeFromRight (6);
+    propertiesTab.setBounds (header.removeFromRight (90));
+    header.removeFromRight (2);
     profilesTab.setBounds (header.removeFromRight (90));
     header.removeFromRight (2);
     endpointTab.setBounds (header.removeFromRight (90));
@@ -116,6 +120,7 @@ void DevicePanel::resized ()
     if (statusLabel.isVisible ())
         statusLabel.setBounds (bounds.removeFromTop (EndpointInfoView::kRowHeight + 4).reduced (6, 0));
     viewport.setBounds (bounds);
+    propertiesView.setBounds (bounds);
     layoutBody ();
 }
 
@@ -128,10 +133,13 @@ void DevicePanel::layoutBody ()
 
 void DevicePanel::showTab ()
 {
-    const bool profiles = persistentContext.devicePanelTab.get () == 1;
-    endpointTab.setToggleState (!profiles, juce::dontSendNotification);
-    profilesTab.setToggleState (profiles, juce::dontSendNotification);
-    if (profiles)
+    const int tab = persistentContext.devicePanelTab.get ();
+    endpointTab.setToggleState (tab != 1 && tab != 2, juce::dontSendNotification);
+    profilesTab.setToggleState (tab == 1, juce::dontSendNotification);
+    propertiesTab.setToggleState (tab == 2, juce::dontSendNotification);
+    propertiesView.setVisible (tab == 2);
+    viewport.setVisible (tab != 2);
+    if (tab == 1)
         viewport.setViewedComponent (&profilesView, false);
     else
         viewport.setViewedComponent (&infoView, false);
@@ -277,6 +285,7 @@ void DevicePanel::update ()
     refreshButton.setEnabled (asker () != nullptr);
     infoView.update (info, kind == Kind::ump);
     profilesView.update (info);
+    propertiesView.update (info);
     layoutBody ();
 }
 

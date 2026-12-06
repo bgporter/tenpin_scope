@@ -30,6 +30,7 @@
 
 #include "endpointInfoView.h"
 #include "profilesView.h"
+#include "propertiesView.h"
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
 #include "model/persistentContext.h"
@@ -95,9 +96,11 @@ private:
     juce::Label statusLabel;
     juce::TextButton endpointTab { "Endpoint" };
     juce::TextButton profilesTab { "Profiles" };
+    juce::TextButton propertiesTab { "Properties" };
     juce::TextButton refreshButton { "Refresh" };
     EndpointInfoView infoView;
     ProfilesView profilesView;
+    PropertiesView propertiesView;
     juce::Viewport viewport;
     /// When the inquiries were last asked for by the timer, so a device that refuses them is not pestered.
     double lastEnsure { 0.0 };

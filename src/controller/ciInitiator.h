@@ -40,8 +40,9 @@ int appMuid ();
  *
  * It does not read replies: the DeviceInfoUpdater records them in the DeviceInfo, and the initiator looks at the
  * DeviceInfo to see what to ask next. So it asks the same questions however the answers got there. It asks each
- * function block that claims MIDI-CI for Discovery, and each one that answers that it does Profiles for its
- * profiles. Message thread only.
+ * function block that claims MIDI-CI for Discovery, each one that answers that it does Profiles for its profiles,
+ * and each one that does Property Exchange for its capabilities, then its ResourceList, then each resource in the
+ * list. Message thread only.
  */
 class CiInitiator
 {
@@ -72,9 +73,14 @@ public:
 private:
     void ask (FunctionBlockInfo& block, double now);
     void askProfiles (FunctionBlockInfo& block, double now);
+    void askProperties (FunctionBlockInfo& block, double now);
+    /// Sends a Get Property Data for this resource (the header's "resource") and returns the request ID it used.
+    int sendGet (FunctionBlockInfo& block, const juce::String& resource);
+    int format (FunctionBlockInfo& block) const;
 
     DeviceInfo info;
     int sourceMuid;
     Sender send;
     CanSend canSend;
+    int nextRequestId { 0 };
 };
