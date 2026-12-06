@@ -46,6 +46,11 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     addAndMakeVisible (txTitleLabel);
     addAndMakeVisible (txValueLabel);
 
+    // clicks on the labels select the endpoint, like clicks on the rest of the row
+    for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel })
+        label->setInterceptsMouseClicks (false, false);
+    runtimeContext.selectedEndpoint.onPropertyChange ([this] (const juce::Identifier&) { repaint (); });
+
     rxTitleLabel.setText ("Rx:", juce::dontSendNotification);
     txTitleLabel.setText ("Tx:", juce::dontSendNotification);
 
@@ -230,12 +235,25 @@ void EndpointView::applyHideButtonImage ()
         img, 1.0f, juce::Colours::transparentBlack);
 }
 
+void EndpointView::mouseDown (const juce::MouseEvent&)
+{
+    runtimeContext.selectedEndpoint = endpointProperties.endpointIndex.get ();
+    PersistentContext { appContext }.selectedEndpointId = endpointProperties.endpointIdString.get ();
+}
+
 void EndpointView::paint (juce::Graphics& g)
 {
     g.fillAll (bgColor);
 
     if (auto* laf = _10PinLookAndFeel::getFrom (*this))
+    {
+        if (runtimeContext.selectedEndpoint.get () == endpointProperties.endpointIndex.get ())
+        {
+            g.setColour (laf->getPalette ().highlightedFill.get ());
+            g.fillRect (getLocalBounds ().removeFromLeft (4));
+        }
         g.setColour (laf->getPalette ().divider.get ());
+    }
     const auto bounds = getLocalBounds ();
     const auto y      = static_cast<float> (bounds.getBottom ()) - 1.0f;
     g.drawLine (0.0f, y, static_cast<float> (bounds.getWidth ()), y, 2.0f);

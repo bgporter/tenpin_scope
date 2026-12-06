@@ -36,6 +36,8 @@ public:
     void paint (juce::Graphics& g) override;
     void resized () override;
     void lookAndFeelChanged () override;
+    /// Clicking an endpoint selects it; the device panel shows the selected endpoint.
+    void mouseDown (const juce::MouseEvent& e) override;
 
 private:
     void updateColors ();

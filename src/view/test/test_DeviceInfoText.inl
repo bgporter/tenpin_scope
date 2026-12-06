@@ -1,0 +1,142 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#include <juce_core/juce_core.h>
+
+class Test_DeviceInfoText : public TestSuite
+{
+public:
+    Test_DeviceInfoText ()
+    : TestSuite ("DeviceInfoText", "view")
+    {
+    }
+
+    static juce::String valueOf (const std::vector<deviceInfoText::Field>& fields, const juce::String& label)
+    {
+        for (const auto& f : fields)
+            if (f.label == label)
+                return f.value;
+        return "<missing " + label + ">";
+    }
+
+    void runTest () override
+    {
+        using namespace deviceInfoText;
+
+        test ("a device we know nothing about shows no values",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  const auto fields = endpointFields (props.deviceInfo);
+                  for (const auto& f : fields)
+                      expectEquals (f.value, unknown);
+              });
+
+        test ("endpoint info and identity read as text",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto& info                = props.deviceInfo;
+                  info.hasEndpointInfo      = true;
+                  info.umpVersionMajor      = 1;
+                  info.umpVersionMinor      = 1;
+                  info.midi1Protocol        = true;
+                  info.midi2Protocol        = true;
+                  info.txJrTimestamp        = true;
+                  info.numFunctionBlocks    = 3;
+                  info.staticFunctionBlocks = true;
+                  info.hasDeviceIdentity    = true;
+                  info.manufacturerId       = 0x002109;
+                  info.deviceFamily         = 0x1234;
+                  info.modelNumber          = 0x0155;
+                  info.softwareRevision     = 0x01020304;
+                  info.name                 = "Synth";
+                  info.productInstanceId    = "SN-1";
+
+                  const auto fields = endpointFields (info);
+                  expectEquals (valueOf (fields, "Name"), juce::String ("Synth"));
+                  expectEquals (valueOf (fields, "Product instance ID"), juce::String ("SN-1"));
+                  expectEquals (valueOf (fields, "UMP version"), juce::String ("1.1"));
+                  expectEquals (valueOf (fields, "Protocols"), juce::String ("MIDI 1.0, MIDI 2.0"));
+                  expectEquals (valueOf (fields, "JR timestamps"), juce::String ("Tx: Yes, Rx: No"));
+                  expectEquals (valueOf (fields, "Function blocks"), juce::String ("3 (static)"));
+                  expectEquals (valueOf (fields, "Manufacturer"), juce::String ("00 21 09"));
+                  expectEquals (valueOf (fields, "Device family"), juce::String ("0x1234"));
+                  expectEquals (valueOf (fields, "Model"), juce::String ("0x155"));
+                  expectEquals (valueOf (fields, "Software revision"), juce::String ("1.2.3.4"));
+              });
+
+        test ("a function block row reads its info; a block known only by name shows unknowns",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto named = props.deviceInfo.functionBlock (0);
+                  named.name = "Keys";
+                  const auto namedRow = functionBlockRow (named);
+                  expectEquals ((int) namedRow.size (), (int) functionBlockColumns ().size ());
+                  expectEquals (namedRow[1], juce::String ("Keys"));
+                  expectEquals (namedRow[2], unknown);
+
+                  auto block             = props.deviceInfo.functionBlock (1);
+                  block.hasInfo          = true;
+                  block.name             = "Pads";
+                  block.active           = true;
+                  block.direction        = FunctionBlockInfo::directionBidirectional;
+                  block.firstGroup       = 1;
+                  block.numGroups        = 3;
+                  block.midi1            = FunctionBlockInfo::midi1Restricted;
+                  block.maxSysex8Streams = 8;
+                  const auto row         = functionBlockRow (block);
+                  expectEquals (row[0], juce::String ("1"));
+                  expectEquals (row[1], juce::String ("Pads"));
+                  expectEquals (row[2], juce::String ("Bidirectional"));
+                  expectEquals (row[3], juce::String ("2-4"));
+                  expectEquals (row[4], juce::String ("Yes"));
+                  expectEquals (row[5], juce::String ("Yes, 31.25 kbps"));
+                  expectEquals (row[6], juce::String ("8"));
+              });
+
+        test ("a block on one group shows just that group",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block       = props.deviceInfo.functionBlock (0);
+                  block.hasInfo    = true;
+                  block.firstGroup = 0;
+                  block.numGroups  = 1;
+                  expectEquals (functionBlockRow (block)[3], juce::String ("1"));
+              });
+
+        test ("only data needs no status line",
+              [&] ()
+              {
+                  expect (statusText (DeviceInfo::Status::data).isEmpty ());
+                  expect (statusText (DeviceInfo::Status::waiting).isNotEmpty ());
+                  expect (statusText (DeviceInfo::Status::noReply).isNotEmpty ());
+                  expect (statusText (DeviceInfo::Status::stale).isNotEmpty ());
+              });
+    }
+};
+
+static Test_DeviceInfoText test_DeviceInfoText;

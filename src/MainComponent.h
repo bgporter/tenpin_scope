@@ -11,9 +11,11 @@
 #include "model/runtimeContext.h"
 #include "view/dataView.h"
 #include "view/dataViewHeader.h"
+#include "view/devicePanel.h"
 #include "view/deviceView.h"
 #include "view/eventListSettingsView.h"
 #include "view/headerView.h"
+#include "view/panelDivider.h"
 #include "view/resizeHandle.h"
 #include "view/rowLayout.h"
 
@@ -40,6 +42,10 @@ private:
     rowLayout::Columns drawnColumns ();
     /// Saves the drawn widths as a column drag starts; returns the widest the dragged column may become.
     int startColumnDrag (int rowLayout::Columns::* column);
+    /// Shows or hides the device panel and its divider as the saved setting says.
+    void updateDevicePanelVisibility ();
+    /// The tallest the device panel may be dragged: the event list keeps some room.
+    int maxDevicePanelHeight () const;
 
     AppContext appContext;
     PersistentContext persistentContext;
@@ -49,11 +55,13 @@ private:
     DataViewHeader dataViewHeader;
     DataView dataView;
     DeviceView deviceView;
+    DevicePanel devicePanel;
     EventListSettingsView settingsView;
     juce::Viewport settingsViewport;
     ResizeHandle sidebarResizer;
     ResizeHandle col1Resizer;
     ResizeHandle col2Resizer;
     ResizeHandle col3Resizer;
+    PanelDivider panelDivider;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

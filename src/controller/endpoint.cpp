@@ -24,6 +24,7 @@
 
 #include "endpoint.h"
 
+#include "midi/ump/stream.h"
 #include "utility/logger.h"
 
 Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& identity, const MidiProperties& mp,
@@ -38,6 +39,7 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
 , sendPath { capture->ingest, theClock, endpointIndex,
              { [this] (std::span<const scope::Packet> packets) { return source->send (packets); },
                [this] { return isPaused (); }, std::move (flushReceived), nullptr } }
+, deviceInfoUpdater { properties.deviceInfo, endpointIndex }
 {
     properties.name          = identity.name;
     properties.isSynthetic   = identity.synthetic;
@@ -47,6 +49,15 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
 
     // Packets still waiting when the capture is cleared belong to the old capture: drop them.
     runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&) { source->clear (); });
+
+    // The views ask for the device's info through these: once per connection, or again on request.
+    properties.ensureDeviceInfo.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            if (!properties.deviceInfo.queried.get ())
+                queryDeviceInfo ();
+        });
+    properties.refreshDeviceInfo.onPropertyChange ([this] (const juce::Identifier&) { queryDeviceInfo (); });
 }
 
 void Endpoint::setName (const juce::String& name)
@@ -81,6 +92,24 @@ void Endpoint::processPackets ()
             packet.direction     = scope::Direction::rx;
             capture->ingest.receive (packet);
         });
+    deviceInfoUpdater.update (capture->log);
+}
+
+bool Endpoint::queryDeviceInfo ()
+{
+    // the replies would be dropped while recording is paused, and the info would never fill in
+    if (properties.isSynthetic || isPaused ())
+        return false;
+
+    // every block (0xFF), asking for both its info and its name
+    const std::array<scope::Packet, 2> inquiries { scope::EndpointDiscovery (1, 1, true, true, true, true, true),
+                                                   scope::FunctionBlockDiscovery (0xFF, true, true) };
+    if (!send (inquiries))
+        return false;
+    // start from nothing: a block that has gone away, or a changed name, must not survive the new answer
+    properties.deviceInfo.forgetWhatWeKnow ();
+    properties.deviceInfo.markQueried ();
+    return true;
 }
 
 void Endpoint::updateCounts ()

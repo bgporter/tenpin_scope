@@ -56,6 +56,8 @@ private:
     juce::ImageButton clearButton;
     juce::ImageButton pauseButton;
     juce::ImageButton filterButton;
+    /// Shows or hides the device panel under the event list.
+    juce::TextButton devicePanelButton { "Device" };
     /// "showing N of M records" while any filter is narrowing the view.
     juce::Label filterStatusLabel;
 };

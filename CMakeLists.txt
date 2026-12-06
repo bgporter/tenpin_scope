@@ -86,11 +86,17 @@ set (SOURCES_CONTROLLER
     src/controller/scriptSource.h
     src/controller/scriptSource.cpp
     src/controller/endpoint.h
-    src/controller/endpoint.cpp)
+    src/controller/endpoint.cpp
+    src/controller/deviceInfoUpdater.h
+    src/controller/deviceInfoUpdater.cpp)
 
 set (SOURCES_MODEL
     src/model/appContext.h
     src/model/commands.h
+    src/model/deviceInfo.h
+    src/model/deviceInfo.cpp
+    src/model/endpointPairing.h
+    src/model/endpointPairing.cpp
     src/model/midiProperties.h
     src/model/midiEndpointProperties.h
     src/model/displayFormat.h
@@ -194,6 +200,14 @@ set(SOURCES_VIEW
     src/view/dataView.cpp
     src/view/dataViewHeader.h
     src/view/dataViewHeader.cpp
+    src/view/deviceInfoText.h
+    src/view/deviceInfoText.cpp
+    src/view/devicePanel.h
+    src/view/devicePanel.cpp
+    src/view/endpointInfoView.h
+    src/view/endpointInfoView.cpp
+    src/view/panelDivider.h
+    src/view/panelDivider.cpp
     src/view/deviceView.h
     src/view/deviceView.cpp
     src/view/endpointView.h

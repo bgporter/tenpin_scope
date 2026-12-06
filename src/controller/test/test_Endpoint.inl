@@ -30,6 +30,8 @@
 class Test_Endpoint : public TestSuite
 {
 public:
+    static int StreamStatusOf (const scope::Packet& p) { return scope::Stream (p).status (); }
+
     Test_Endpoint ()
     : TestSuite ("Endpoint", "controller")
     {
@@ -188,6 +190,93 @@ public:
                   rig.source->accept = false;
                   expect (!rig.endpoint->send (packets));
                   expectEquals ((int) rig.log ().size (), 2);
+              });
+
+        test ("queryDeviceInfo sends Endpoint and Function Block discovery, recorded as TX, and marks the query",
+              [&] ()
+              {
+                  Rig rig;
+                  expect (rig.endpoint->queryDeviceInfo ());
+                  expectEquals ((int) rig.source->sent.size (), 2);
+                  expect (StreamStatusOf (rig.source->sent[0]) == StreamStatus::endpointDiscovery);
+                  expect (StreamStatusOf (rig.source->sent[1]) == StreamStatus::functionBlockDiscovery);
+                  expect (FunctionBlockDiscovery (rig.source->sent[1]).functionBlockNumber () == 0xFF);
+                  expectEquals ((int) rig.log ().size (), 2);
+                  expect (rig.packetAt (0).direction == Direction::tx);
+                  auto& info = rig.endpoint->getMidiEndpointProperties ().deviceInfo;
+                  expect (info.queried.get ());
+                  expect (info.status () == DeviceInfo::Status::waiting);
+              });
+
+        test ("a refused query is not marked as asked; the synthetic endpoint is never asked",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.source->accept = false;
+                  expect (!rig.endpoint->queryDeviceInfo ());
+                  expect (!rig.endpoint->getMidiEndpointProperties ().deviceInfo.queried.get ());
+
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  MidiProperties midiProperties { runtime };
+                  CaptureClock clock;
+                  auto fake       = std::make_unique<FakeSource> ();
+                  auto* fakeSrc   = fake.get ();
+                  Endpoint script { std::move (fake), Endpoint::Identity { {}, "Script", true }, midiProperties,
+                                    context, clock, nullptr };
+                  expect (!script.queryDeviceInfo ());
+                  expectEquals ((int) fakeSrc->sent.size (), 0);
+              });
+
+        test ("a query is not sent while recording is paused, and a new one forgets the old answer",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& props = rig.endpoint->getMidiEndpointProperties ();
+                  rig.midiProperties.pause = true;
+                  expect (!rig.endpoint->queryDeviceInfo ());
+                  expectEquals ((int) rig.source->sent.size (), 0);
+                  expect (!props.deviceInfo.queried.get ());
+
+                  rig.midiProperties.pause = false;
+                  props.deviceInfo.functionBlock (2).name = "Gone";
+                  props.deviceInfo.name                  = "Old name";
+                  expect (rig.endpoint->queryDeviceInfo ());
+                  expect (!props.deviceInfo.findFunctionBlock (2).has_value ());
+                  expectEquals (props.deviceInfo.name.get (), juce::String ());
+              });
+
+        test ("ensureDeviceInfo asks once per connection; refreshDeviceInfo asks again",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& props = rig.endpoint->getMidiEndpointProperties ();
+                  ++props.ensureDeviceInfo;
+                  expectEquals ((int) rig.source->sent.size (), 2);
+                  ++props.ensureDeviceInfo;
+                  expectEquals ((int) rig.source->sent.size (), 2);
+
+                  ++props.refreshDeviceInfo;
+                  expectEquals ((int) rig.source->sent.size (), 4);
+
+                  props.deviceInfo.markReconnected ();
+                  ++props.ensureDeviceInfo;
+                  expectEquals ((int) rig.source->sent.size (), 6);
+              });
+
+        test ("received Stream replies fill in the endpoint's DeviceInfo",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& info = rig.endpoint->getMidiEndpointProperties ().deviceInfo;
+                  rig.endpoint->queryDeviceInfo ();
+                  rig.source->waiting = { { EndpointInfoNotification (1, 1, true, 2, true, false, false, false), 1.0 },
+                                          { FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 16, 16), 1.1 } };
+                  rig.endpoint->processPackets ();
+                  expect (info.hasEndpointInfo.get ());
+                  expectEquals (info.numFunctionBlocks.get (), 2);
+                  expect (info.findFunctionBlock (0).has_value ());
+                  expect (info.status () == DeviceInfo::Status::data);
               });
 
         test ("a clear tells the source to drop what is waiting",

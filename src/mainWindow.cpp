@@ -154,7 +154,7 @@ ApplicationCommandTarget* MainWindow::getNextCommandTarget ()
 
 void MainWindow::getAllCommands (juce::Array<juce::CommandID>& commands)
 {
-    commands.addArray ({ AppCommands::incTextHeight, AppCommands::decTextHeight });
+    commands.addArray ({ AppCommands::incTextHeight, AppCommands::decTextHeight, AppCommands::toggleDevicePanel });
 }
 
 void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result)
@@ -174,6 +174,11 @@ void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCom
             result.setActive (textHeight > 8.f);
             result.addDefaultKeypress ('-', juce::ModifierKeys::commandModifier);
             break;
+        case AppCommands::toggleDevicePanel:
+            result.setInfo ("Device Panel", "Show or hide the device panel", "View", 0);
+            result.setTicked (pc.devicePanelVisible.get ());
+            result.addDefaultKeypress ('i', juce::ModifierKeys::commandModifier);
+            break;
         default:
             break;
     }
@@ -192,6 +197,9 @@ bool MainWindow::perform (const juce::ApplicationCommandTarget::InvocationInfo& 
         case AppCommands::decTextHeight:
             pc.eventViewContext.textHeight = current - 1.f;
             return true;
+        case AppCommands::toggleDevicePanel:
+            pc.devicePanelVisible = !pc.devicePanelVisible.get ();
+            return true;
         default:
             return false;
     }
@@ -205,6 +213,8 @@ void MainWindow::createViewMenu (juce::PopupMenu& menu)
 {
     menu.addCommandItem (cmdManager, AppCommands::incTextHeight);
     menu.addCommandItem (cmdManager, AppCommands::decTextHeight);
+    menu.addSeparator ();
+    menu.addCommandItem (cmdManager, AppCommands::toggleDevicePanel);
 }
 
 void MainWindow::createOptionsMenu (juce::PopupMenu& menu) {}

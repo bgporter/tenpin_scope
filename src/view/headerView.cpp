@@ -99,6 +99,17 @@ HeaderView::HeaderView (AppContext& context)
     };
     addAndMakeVisible (pauseButton);
 
+    devicePanelButton.setClickingTogglesState (true);
+    devicePanelButton.setTooltip ("Show or hide the panel with what the selected endpoint reports about itself");
+    devicePanelButton.setToggleState (persistentContext.devicePanelVisible.get (), juce::dontSendNotification);
+    devicePanelButton.onClick = [this] ()
+    { persistentContext.devicePanelVisible = devicePanelButton.getToggleState (); };
+    // the View menu changes it too
+    persistentContext.devicePanelVisible.onPropertyChange (
+        [this] (const juce::Identifier&)
+        { devicePanelButton.setToggleState (persistentContext.devicePanelVisible.get (), juce::dontSendNotification); });
+    addAndMakeVisible (devicePanelButton);
+
     filterStatusLabel.setJustificationType (juce::Justification::centredRight);
     filterStatusLabel.setColour (juce::Label::textColourId, iconColor);
     addChildComponent (filterStatusLabel);
@@ -163,8 +174,11 @@ void HeaderView::resized ()
     clearButton.setBounds  (4, yOffset, buttonSize, buttonSize);
     filterButton.setBounds (getWidth () - buttonSize - 4, yOffset, buttonSize, buttonSize);
 
+    constexpr int deviceButtonW = 64;
+    devicePanelButton.setBounds (filterButton.getX () - deviceButtonW - 6, yOffset, deviceButtonW, buttonSize);
+
     constexpr int labelW = 220;
-    filterStatusLabel.setBounds (filterButton.getX () - labelW - 6, 0, labelW, getHeight ());
+    filterStatusLabel.setBounds (devicePanelButton.getX () - labelW - 6, 0, labelW, getHeight ());
 
     pauseButton.setBounds (sidebarW - buttonSize - 4, yOffset, buttonSize, buttonSize);
 }

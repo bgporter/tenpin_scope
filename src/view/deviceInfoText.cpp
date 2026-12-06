@@ -1,0 +1,148 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#include "deviceInfoText.h"
+
+namespace deviceInfoText
+{
+
+namespace
+{
+juce::String yesNo (bool b)
+{
+    return b ? "Yes" : "No";
+}
+
+juce::String orUnknown (const juce::String& text)
+{
+    return text.isEmpty () ? unknown : text;
+}
+} // namespace
+
+juce::String manufacturerText (int packed)
+{
+    return juce::String::formatted ("%02X %02X %02X", (packed >> 16) & 0xFF, (packed >> 8) & 0xFF, packed & 0xFF);
+}
+
+juce::String revisionText (int packed)
+{
+    return juce::String::formatted ("%d.%d.%d.%d", (packed >> 24) & 0xFF, (packed >> 16) & 0xFF, (packed >> 8) & 0xFF,
+                                    packed & 0xFF);
+}
+
+std::vector<Field> endpointFields (DeviceInfo& info)
+{
+    const bool hasEndpoint = info.hasEndpointInfo.get ();
+    const bool hasIdentity = info.hasDeviceIdentity.get ();
+
+    juce::String protocols = unknown;
+    if (hasEndpoint)
+    {
+        juce::StringArray list;
+        if (info.midi1Protocol.get ())
+            list.add ("MIDI 1.0");
+        if (info.midi2Protocol.get ())
+            list.add ("MIDI 2.0");
+        protocols = list.isEmpty () ? "None" : list.joinIntoString (", ");
+    }
+
+    return {
+        { "Name", orUnknown (info.name.get ()) },
+        { "Product instance ID", orUnknown (info.productInstanceId.get ()) },
+        { "UMP version",
+          hasEndpoint ? juce::String (info.umpVersionMajor.get ()) + "." + juce::String (info.umpVersionMinor.get ())
+                      : unknown },
+        { "Protocols", protocols },
+        { "JR timestamps",
+          hasEndpoint ? "Tx: " + yesNo (info.txJrTimestamp.get ()) + ", Rx: " + yesNo (info.rxJrTimestamp.get ())
+                      : unknown },
+        { "Function blocks",
+          hasEndpoint ? juce::String (info.numFunctionBlocks.get ())
+                            + (info.staticFunctionBlocks.get () ? " (static)" : " (dynamic)")
+                      : unknown },
+        { "Manufacturer", hasIdentity ? manufacturerText (info.manufacturerId.get ()) : unknown },
+        { "Device family", hasIdentity ? "0x" + juce::String::toHexString (info.deviceFamily.get ()).toUpperCase () : unknown },
+        { "Model", hasIdentity ? "0x" + juce::String::toHexString (info.modelNumber.get ()).toUpperCase () : unknown },
+        { "Software revision", hasIdentity ? revisionText (info.softwareRevision.get ()) : unknown },
+    };
+}
+
+std::vector<juce::String> functionBlockColumns ()
+{
+    return { "#", "Name", "Direction", "Groups", "Active", "MIDI 1.0 port", "Sysex8 streams" };
+}
+
+std::vector<juce::String> functionBlockRow (FunctionBlockInfo& block)
+{
+    const auto number = juce::String (block.number.get ());
+    const auto name   = orUnknown (block.name.get ());
+    if (!block.hasInfo.get ())
+        return { number, name, unknown, unknown, unknown, unknown, unknown };
+
+    juce::String direction;
+    switch (block.direction.get ())
+    {
+        case FunctionBlockInfo::directionInput: direction = "Input"; break;
+        case FunctionBlockInfo::directionOutput: direction = "Output"; break;
+        case FunctionBlockInfo::directionBidirectional: direction = "Bidirectional"; break;
+        default: direction = "Reserved (" + juce::String (block.direction.get ()) + ")"; break;
+    }
+
+    // groups are shown 1-16, as everywhere else
+    const int first = block.firstGroup.get () + 1;
+    const int count = block.numGroups.get ();
+    const auto groups = count <= 1 ? juce::String (first) : juce::String (first) + "-" + juce::String (first + count - 1);
+
+    juce::String midi1;
+    switch (block.midi1.get ())
+    {
+        case FunctionBlockInfo::midi1Unrestricted: midi1 = "Yes"; break;
+        case FunctionBlockInfo::midi1Restricted: midi1 = "Yes, 31.25 kbps"; break;
+        default: midi1 = "No"; break;
+    }
+
+    return { number, name, direction, groups, yesNo (block.active.get ()), midi1,
+             juce::String (block.maxSysex8Streams.get ()) };
+}
+
+juce::String statusText (DeviceInfo::Status status)
+{
+    switch (status)
+    {
+        case DeviceInfo::Status::notQueried: return "Not asked yet.";
+        case DeviceInfo::Status::waiting: return "Waiting for a reply...";
+        case DeviceInfo::Status::noReply:
+            return "No reply. The device may not support UMP endpoint discovery, or it is not listening.";
+        case DeviceInfo::Status::stale: return "Out of date: the device reconnected. Press Refresh to ask again.";
+        case DeviceInfo::Status::data: break;
+    }
+    return {};
+}
+
+} // namespace deviceInfoText
+
+#if RUN_UNIT_TESTS
+#include "model/midiEndpointProperties.h"
+#include "test/test_DeviceInfoText.inl"
+#endif
