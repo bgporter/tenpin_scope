@@ -759,6 +759,145 @@ public:
                   expectEquals (r.setRejection.get (), juce::String ("Could not be sent"));
               });
 
+        /// The single-chunk PE messages of this type that were sent, with the group each went on.
+        auto sentOfType = [&] (Rig& rig, int ciType)
+        {
+            std::vector<std::pair<int, std::vector<uint8_t>>> found;
+            for (size_t i = 0; i < rig.payloads.size (); ++i)
+            {
+                scope::Message m { MessageType::ci, rig.groups[i], rig.payloads[i] };
+                if (CiPeData { m }.ciType () == ciType)
+                    found.emplace_back (rig.groups[i], rig.payloads[i]);
+            }
+            return found;
+        };
+        const auto headerOf = [] (const std::vector<uint8_t>& payload)
+        {
+            scope::Message m { MessageType::ci, 0, payload };
+            const auto h = CiPeData { m }.headerData ();
+            return juce::JSON::parse (juce::String::fromUTF8 (reinterpret_cast<const char*> (h.data ()), (int) h.size ()));
+        };
+        /// A resource of the listed block that can be subscribed to.
+        auto subscribable = [&] (FunctionBlockInfo& block)
+        {
+            auto r         = block.resource ("CurrentMode");
+            r.canGet       = false;
+            r.canSubscribe = true;
+            return r;
+        };
+
+        test ("a start the user asked for goes out once, from our MUID to the block's, naming the resource, with a request ID of its own",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto r     = subscribable (block);
+                  expect (r.requestSubscribe (true, 2.0));
+                  rig.tick (2.0);
+                  rig.tick (2.1);
+
+                  const auto sent = sentOfType (rig, CiType::peSubscriptionInquiry);
+                  expectEquals ((int) sent.size (), 1);
+                  if (sent.size () != 1)
+                      return;
+                  expectEquals (sent[0].first, 0);
+                  scope::Message m { MessageType::ci, 0, sent[0].second };
+                  const CiPeSubscriptionInquiry inquiry { m };
+                  expectEquals (inquiry.sourceMuid (), muid);
+                  expectEquals (inquiry.destMuid (), 0x42);
+                  expectEquals (inquiry.requestId (), r.subscription ()->requestId.get ());
+                  const auto header = headerOf (sent[0].second);
+                  expectEquals (header.getProperty ("command", {}).toString (), juce::String ("start"));
+                  expectEquals (header.getProperty ("resource", {}).toString (), juce::String ("CurrentMode"));
+                  expect (r.subscription ()->status (2.2) == SwitchStatus::waiting);
+              });
+
+        test ("an end names the subscription by the ID the device gave it",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto r     = subscribable (block);
+                  r.requestSubscribe (true, 2.0);
+                  rig.tick (2.0);
+                  r.subscription ()->answered (200, {}, "sub328");
+
+                  expect (r.requestSubscribe (false, 3.0));
+                  rig.tick (3.0);
+                  const auto sent = sentOfType (rig, CiType::peSubscriptionInquiry);
+                  expectEquals ((int) sent.size (), 2);
+                  if (sent.size () != 2)
+                      return;
+                  const auto header = headerOf (sent[1].second);
+                  expectEquals (header.getProperty ("command", {}).toString (), juce::String ("end"));
+                  expectEquals (header.getProperty ("subscribeId", {}).toString (), juce::String ("sub328"));
+                  expect (!header.hasProperty ("resource"));
+              });
+
+        test ("a start waits while the block is working on as many requests as it takes, and one the output refuses reads as rejected",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 1);
+                  auto get   = block.resource ("DeviceInfo");
+                  auto r     = subscribable (block);
+                  rig.tick (2.0); // the Get goes out
+                  r.requestSubscribe (true, 2.1);
+                  rig.tick (2.1);
+                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionInquiry).size (), 0);
+                  get.awaiting = false;
+                  get.hasReply = true;
+                  rig.accept   = false;
+                  rig.tick (2.2);
+                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionInquiry).size (), 1);
+                  expect (r.subscription ()->status (2.2) == SwitchStatus::rejected);
+                  expectEquals (r.subscription ()->rejection.get (), juce::String ("Could not be sent"));
+              });
+
+        test ("replies to the device's Subscription messages go out on the next tick with its request ID, however busy the block is",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 1);
+                  block.resource ("DeviceInfo");
+                  rig.tick (2.0); // the Get goes out and fills the block's one request
+                  rig.props.deviceInfo.queueSubscriptionReply ({ 0, 1, 0x42, 50, 200, {}, "sub1" });
+                  rig.props.deviceInfo.queueSubscriptionReply ({ 0, 1, 0x42, 51, 400, "Unknown subscribeId", "x" });
+                  rig.tick (2.1);
+                  rig.tick (2.2);
+
+                  const auto sent = sentOfType (rig, CiType::peSubscriptionReply);
+                  expectEquals ((int) sent.size (), 2, "each once");
+                  if (sent.size () != 2)
+                      return;
+                  scope::Message m { MessageType::ci, 0, sent[0].second };
+                  const CiPeSubscriptionReply reply { m };
+                  expectEquals (reply.sourceMuid (), muid);
+                  expectEquals (reply.destMuid (), 0x42);
+                  expectEquals (reply.requestId (), 50);
+                  expectEquals (reply.messageFormat (), 1, "in the format the device's message came in");
+                  expectEquals (static_cast<int> (headerOf (sent[0].second).getProperty ("status", {})), 200);
+                  expectEquals (headerOf (sent[0].second).getProperty ("subscribeId", {}).toString (), juce::String ("sub1"));
+                  expectEquals (static_cast<int> (headerOf (sent[1].second).getProperty ("status", {})), 400);
+                  expectEquals (headerOf (sent[1].second).getProperty ("message", {}).toString (),
+                                juce::String ("Unknown subscribeId"));
+                  expect (rig.props.deviceInfo.takeSubscriptionReplies ().empty ());
+              });
+
+        test ("replies wait while sending is not allowed",
+              [&] ()
+              {
+                  Rig rig;
+                  listed (rig, 1);
+                  rig.props.deviceInfo.queueSubscriptionReply ({ 0, 1, 0x42, 50, 200, {}, "sub1" });
+                  rig.allowed = false;
+                  rig.tick (2.0);
+                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionReply).size (), 0);
+                  rig.allowed = true;
+                  rig.tick (2.1);
+                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionReply).size (), 1);
+              });
+
         test ("the app's MUID is stable, valid and not the broadcast MUID",
               [&] ()
               {

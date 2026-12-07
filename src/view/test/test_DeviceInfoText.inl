@@ -304,6 +304,39 @@ public:
                   expectEquals (setStatusText (r, 3.5), juce::String ("Set failed: Status 400: Bad value"));
               });
 
+        test ("a subscription says where it stands: subscribing, subscribed, ending, ended by the device, no reply, or why it failed",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block   = props.deviceInfo.functionBlock (0);
+                  block.ciMuid = 0x42;
+                  auto r       = block.resource ("A");
+                  expectEquals (subscribeStatusText (r, 1.0), juce::String ());
+
+                  r.requestSubscribe (true, 1.0);
+                  expectEquals (subscribeStatusText (r, 1.5), juce::String ("Subscribing..."));
+                  auto sub = *r.subscription ();
+                  sub.sent (1.5, 3);
+                  expectEquals (subscribeStatusText (r, 2.0), juce::String ("Subscribing..."));
+                  expectEquals (subscribeStatusText (r, 100.0), juce::String ("Subscribe: no reply"));
+                  sub.answered (200, {}, "s1");
+                  expectEquals (subscribeStatusText (r, 2.0), juce::String ("Subscribed"));
+
+                  r.requestSubscribe (false, 3.0);
+                  expectEquals (subscribeStatusText (r, 3.0), juce::String ("Unsubscribing..."));
+                  sub.sent (3.0, 4);
+                  sub.answered (400, "No", {});
+                  expectEquals (subscribeStatusText (r, 3.5), juce::String ("Unsubscribe failed: Status 400: No"));
+
+                  sub.endByDevice ();
+                  expectEquals (subscribeStatusText (r, 4.0), juce::String ("Ended by device"));
+
+                  r.requestSubscribe (true, 5.0);
+                  sub.sent (5.0, 5);
+                  sub.answered (405, {}, {});
+                  expectEquals (subscribeStatusText (r, 5.5), juce::String ("Subscribe failed: Status 405"));
+              });
+
         test ("a resource that cannot be edited says why; one that can says nothing",
               [&] ()
               {

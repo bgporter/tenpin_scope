@@ -479,6 +479,230 @@ public:
                   expectEquals (block.requestsInFlight (20.0), 0);
               });
 
+        // a block that has answered Discovery with this MUID, and one resource of it
+        const auto subscribable = [] (MidiEndpointProperties& props, int muid = 0x1234)
+        {
+            auto block   = props.deviceInfo.functionBlock (0);
+            block.ciMuid = muid;
+            auto r       = block.resource ("CurrentMode");
+            r.canSubscribe = true;
+            return r;
+        };
+
+        test ("a subscription: asked, sent, waiting, on under the device's name for it, then ended; one request at a time",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = subscribable (props);
+                  expect (!r.isSubscribed ());
+                  expect (!r.requestSubscribe (false, 1.0), "nothing to end");
+
+                  expect (r.requestSubscribe (true, 10.0));
+                  auto sub = r.subscription ();
+                  expect (sub.has_value ());
+                  if (!sub)
+                      return;
+                  expectEquals (sub->muid.get (), 0x1234);
+                  expectEquals (sub->resource.get (), juce::String ("CurrentMode"));
+                  expect (sub->status (10.5) == SwitchStatus::pending);
+                  expect (!r.requestSubscribe (false, 10.5), "one request at a time");
+
+                  sub->sent (11.0, 5);
+                  expect (sub->status (11.5) == SwitchStatus::waiting);
+                  expectEquals (sub->requestId.get (), 5);
+                  expect (!r.isSubscribed ());
+
+                  sub->answered (200, {}, "sub328");
+                  expect (sub->status (12.0) == SwitchStatus::idle);
+                  expect (r.isSubscribed ());
+                  expectEquals (sub->subscribeId.get (), juce::String ("sub328"));
+                  expect (!r.requestSubscribe (true, 12.0), "already on");
+
+                  expect (r.requestSubscribe (false, 13.0));
+                  sub->sent (13.0, 6);
+                  expect (r.isSubscribed (), "on until the device says the end is done");
+                  sub->answered (200, {}, {});
+                  expect (!r.isSubscribed ());
+                  expect (sub->status (14.0) == SwitchStatus::idle);
+              });
+
+        test ("a refused start leaves the subscription off and says why; a start with no reply times out",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = subscribable (props);
+                  r.requestSubscribe (true, 10.0);
+                  auto sub = *r.subscription ();
+                  sub.sent (10.0, 1);
+                  sub.answered (405, "Not now", {});
+                  expect (sub.status (11.0) == SwitchStatus::rejected);
+                  expectEquals (sub.rejection.get (), juce::String ("Status 405: Not now"));
+                  expect (!r.isSubscribed ());
+
+                  expect (r.requestSubscribe (true, 12.0), "a refused start can be tried again");
+                  expect (sub.rejection.get ().isEmpty ());
+                  sub.sent (12.0, 2);
+                  props.deviceInfo.recordTimeouts (12.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  expect (sub.status (20.0) == SwitchStatus::noReply);
+                  expect (!sub.awaiting.get ());
+                  expectEquals (props.deviceInfo.timedOut.get (), 1, "a watcher hears that it timed out");
+                  expect (r.requestSubscribe (true, 21.0));
+              });
+
+        test ("a start that nothing sends does not hold the switch for good",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = subscribable (props);
+                  r.requestSubscribe (true, 10.0);
+                  props.deviceInfo.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  auto sub = *r.subscription ();
+                  expect (sub.asked.get () == 0, "given up, not sent late");
+                  expect (sub.status (30.0) == SwitchStatus::noReply);
+              });
+
+        test ("a start or end waiting for its reply holds its request ID and counts as in flight",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r     = subscribable (props);
+                  auto block = props.deviceInfo.functionBlock (0);
+                  r.requestSubscribe (true, 10.0);
+                  auto sub = *r.subscription ();
+                  sub.sent (10.0, block.takeRequestId ());
+                  expectEquals (block.requestsInFlight (10.5), 1);
+                  for (int i = 0; i < 127; ++i)
+                      expect (block.takeRequestId () != sub.requestId.get ());
+                  props.deviceInfo.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  expectEquals (block.requestsInFlight (20.0), 0);
+              });
+
+        test ("a NAK or a send that fails: the request is over and says why",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = subscribable (props);
+                  r.requestSubscribe (true, 10.0);
+                  auto sub = *r.subscription ();
+                  sub.failed ("Could not be sent");
+                  expect (sub.status (10.5) == SwitchStatus::rejected);
+                  expect (sub.asked.get () == 0);
+                  expect (!r.isSubscribed ());
+              });
+
+        test ("subscriptions outlast forgetWhatWeKnow, and the resource finds its own again once it is back",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = subscribable (props);
+                  r.requestSubscribe (true, 10.0);
+                  r.subscription ()->sent (10.0, 1);
+                  r.subscription ()->answered (200, {}, "s1");
+
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  expect (props.deviceInfo.functionBlocks ().empty ());
+                  expectEquals (static_cast<int> (props.deviceInfo.subscriptions ().size ()), 1);
+                  expect (props.deviceInfo.status (20.0) != DeviceInfo::Status::data,
+                          "a subscription is not something the device told us");
+
+                  auto again = subscribable (props);
+                  expect (again.isSubscribed ());
+              });
+
+        test ("a subscription belongs to the device's MUID: another device's resource of the same name is not subscribed",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = subscribable (props, 0x1234);
+                  r.requestSubscribe (true, 10.0);
+                  r.subscription ()->sent (10.0, 1);
+                  r.subscription ()->answered (200, {}, "s1");
+
+                  expect (props.deviceInfo.findSubscriptionById (0x1234, "s1").has_value ());
+                  expect (!props.deviceInfo.findSubscriptionById (0x5678, "s1").has_value ());
+                  expect (!props.deviceInfo.findSubscriptionById (0x1234, "s2").has_value ());
+
+                  props.deviceInfo.functionBlock (0).ciMuid = 0x5678;
+                  expect (!r.isSubscribed ());
+                  expect (!r.subscription ().has_value ());
+              });
+
+        test ("the device ending a subscription turns it off and says so, until it is started again",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = subscribable (props);
+                  r.requestSubscribe (true, 10.0);
+                  auto sub = *r.subscription ();
+                  sub.sent (10.0, 1);
+                  sub.answered (200, {}, "s1");
+                  sub.endByDevice ();
+                  expect (!r.isSubscribed ());
+                  expect (sub.endedByDevice.get ());
+                  expect (!props.deviceInfo.findSubscriptionById (sub.muid.get (), "s1").has_value (),
+                          "an ended subscription's ID is free for the device to use again");
+                  expect (r.requestSubscribe (true, 11.0));
+                  expect (!sub.endedByDevice.get ());
+              });
+
+        test ("the device ending a subscription cancels an end of ours that is waiting to go out or for its reply",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = subscribable (props);
+                  r.requestSubscribe (true, 10.0);
+                  auto sub = *r.subscription ();
+                  sub.sent (10.0, 1);
+                  sub.answered (200, {}, "s1");
+                  r.requestSubscribe (false, 11.0);
+                  sub.endByDevice ();
+                  expect (sub.asked.get () == 0, "nothing left to send");
+                  expect (sub.status (11.5) == SwitchStatus::idle);
+
+                  r.requestSubscribe (true, 12.0);
+                  sub.sent (12.0, 2);
+                  sub.answered (200, {}, "s2");
+                  r.requestSubscribe (false, 13.0);
+                  sub.sent (13.0, 3);
+                  sub.endByDevice ();
+                  expect (!sub.awaiting.get ());
+                  expect (sub.status (13.5) == SwitchStatus::idle);
+              });
+
+        test ("a start the device accepts without naming the subscription is not on: it could never be ended",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = subscribable (props);
+                  r.requestSubscribe (true, 10.0);
+                  auto sub = *r.subscription ();
+                  sub.sent (10.0, 1);
+                  sub.answered (200, {}, {});
+                  expect (!r.isSubscribed ());
+                  expect (sub.status (11.0) == SwitchStatus::rejected);
+              });
+
+        test ("replies to the device's Subscription messages wait on the model, in order, until they are taken",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  props.deviceInfo.functionBlock (0);
+                  props.deviceInfo.queueSubscriptionReply ({ 1, 2, 0x1234, 9, 200, {}, "s1" });
+                  props.deviceInfo.queueSubscriptionReply ({ 1, 2, 0x1234, 10, 400, "Unknown subscribeId", "s9" });
+                  const auto replies = props.deviceInfo.takeSubscriptionReplies ();
+                  expectEquals (static_cast<int> (replies.size ()), 2);
+                  if (replies.size () != 2)
+                      return;
+                  expectEquals (replies[0].requestId, 9);
+                  expectEquals (replies[0].subscribeId, juce::String ("s1"));
+                  expectEquals (replies[1].status, 400);
+                  expectEquals (replies[1].message, juce::String ("Unknown subscribeId"));
+                  expectEquals (replies[1].group, 1);
+                  expectEquals (replies[1].format, 2);
+                  expect (props.deviceInfo.takeSubscriptionReplies ().empty (), "taken means gone");
+                  expectEquals (static_cast<int> (props.deviceInfo.functionBlocks ().size ()), 1);
+              });
+
         test ("a reconnect starts the request IDs again",
               [&] ()
               {

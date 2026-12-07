@@ -26,6 +26,11 @@
 
 #include <array>
 
+juce::String peStatusText (int status, const juce::String& message)
+{
+    return "Status " + juce::String (status) + (message.isEmpty () ? "" : ": " + message);
+}
+
 void DeviceInfo::markQueried (double at)
 {
     queried   = true;
@@ -58,14 +63,16 @@ void DeviceInfo::markReconnected ()
         // what it had before is not to be shown as what it has now
         block.clearProfiles ();
     }
-    if (hasEndpointInfo.get () || hasDeviceIdentity.get () || getNumChildren () > 0)
+    if (hasEndpointInfo.get () || hasDeviceIdentity.get () || !functionBlocks ().empty ())
         stale = true;
 }
 
 void DeviceInfo::forgetWhatWeKnow ()
 {
-    while (getNumChildren () > 0)
-        remove (getNumChildren () - 1);
+    // the subscriptions, and replies still to send, are ours, not something the device told us
+    for (int i = getNumChildren () - 1; i >= 0; --i)
+        if ((*this)[i].hasType (FunctionBlockInfo::type))
+            remove (i);
     hasEndpointInfo       = false;
     umpVersionMajor       = 0;
     umpVersionMinor       = 0;
@@ -106,6 +113,8 @@ int DeviceInfo::countTimedOut (double at)
             count += resource.setStatus (at) == SetStatus::noReply ? 1 : 0;
         }
     }
+    for (auto& sub : subscriptions ())
+        count += sub.status (at) == SwitchStatus::noReply ? 1 : 0;
     return count;
 }
 
@@ -113,6 +122,8 @@ void DeviceInfo::recordTimeouts (double at)
 {
     for (auto& block : functionBlocks ())
         block.releaseTimedOut (at);
+    for (auto& sub : subscriptions ())
+        sub.releaseIfTimedOut (at);
     const int count = countTimedOut (at);
     if (count != timedOut.get ())
         timedOut = count;
@@ -124,7 +135,7 @@ DeviceInfo::Status DeviceInfo::status (double at)
         return at - queryTime.get () > kDeviceInfoNoReplySeconds ? Status::noReply : Status::waiting;
     if (stale.get ())
         return Status::stale;
-    if (hasEndpointInfo.get () || hasDeviceIdentity.get () || getNumChildren () > 0)
+    if (hasEndpointInfo.get () || hasDeviceIdentity.get () || !functionBlocks ().empty ())
         return Status::data;
     return Status::notQueried;
 }
@@ -322,7 +333,7 @@ void ResourceInfo::setAnswered (int status, const juce::String& message)
         setOk = true;
         return;
     }
-    setRejection = "Status " + juce::String (status) + (message.isEmpty () ? "" : ": " + message);
+    setRejection = peStatusText (status, message);
 }
 
 void ResourceInfo::setFailed (const juce::String& why)
@@ -386,6 +397,18 @@ void FunctionBlockInfo::clearResources ()
             remove (i);
 }
 
+std::vector<SubscriptionInfo> FunctionBlockInfo::subscriptions ()
+{
+    std::vector<SubscriptionInfo> list;
+    const auto infoTree = static_cast<juce::ValueTree> (*this).getParent ();
+    if (!infoTree.hasType (DeviceInfo::type))
+        return list;
+    for (const auto& child : infoTree)
+        if (child.hasType (SubscriptionInfo::type) && SubscriptionInfo { child }.muid.get () == ciMuid.get ())
+            list.emplace_back (child);
+    return list;
+}
+
 int FunctionBlockInfo::requestsInFlight (double at)
 {
     int count = listAwaiting.get () && at - listQueryTime.get () <= kDeviceInfoNoReplySeconds ? 1 : 0;
@@ -396,6 +419,9 @@ int FunctionBlockInfo::requestsInFlight (double at)
         if (r.setStatus (at) == SetStatus::waiting)
             ++count;
     }
+    for (auto& sub : subscriptions ())
+        if (sub.status (at) == SwitchStatus::waiting)
+            ++count;
     return count;
 }
 
@@ -412,6 +438,9 @@ int FunctionBlockInfo::takeRequestId ()
         if (r.setAwaiting.get () && r.setRequestId.get () >= 0)
             held[static_cast<size_t> (r.setRequestId.get () & 0x7F)] = true;
     }
+    for (auto& sub : subscriptions ())
+        if (sub.awaiting.get () && sub.requestId.get () >= 0)
+            held[static_cast<size_t> (sub.requestId.get () & 0x7F)] = true;
 
     const int start = nextRequestId.get () & 0x7F;
     for (int i = 0; i < count; ++i)
@@ -498,6 +527,202 @@ std::vector<FunctionBlockInfo> DeviceInfo::functionBlocks ()
         if (child.hasType (FunctionBlockInfo::type))
             blocks.emplace_back (child);
     return blocks;
+}
+
+namespace
+{
+/// The DeviceInfo a resource's block is in, if it is in one.
+std::optional<DeviceInfo> deviceInfoOf (const juce::ValueTree& resourceTree)
+{
+    const auto blockTree = resourceTree.getParent ();
+    const auto infoTree  = blockTree.getParent ();
+    if (!blockTree.hasType (FunctionBlockInfo::type) || !infoTree.hasType (DeviceInfo::type))
+        return std::nullopt;
+    return DeviceInfo { cello::Object { DeviceInfo::type.toString (), infoTree } };
+}
+} // namespace
+
+SwitchStatus SubscriptionInfo::status (double at)
+{
+    // a request that nothing sends (the block cannot be asked now) must not hold the switch for good
+    if (asked.get () != 0)
+        return at - time.get () > kDeviceInfoNoReplySeconds ? SwitchStatus::noReply : SwitchStatus::pending;
+    if (awaiting.get ())
+        return at - time.get () > kDeviceInfoNoReplySeconds ? SwitchStatus::noReply : SwitchStatus::waiting;
+    if (noReply.get ())
+        return SwitchStatus::noReply;
+    if (rejection.get ().isNotEmpty ())
+        return SwitchStatus::rejected;
+    return SwitchStatus::idle;
+}
+
+bool SubscriptionInfo::canRequest (double at)
+{
+    const auto now = status (at);
+    return now != SwitchStatus::pending && now != SwitchStatus::waiting;
+}
+
+void SubscriptionInfo::request (bool on, double at)
+{
+    asked         = on ? 1 : 2;
+    starting      = on;
+    time          = at;
+    awaiting      = false;
+    noReply       = false;
+    rejection     = "";
+    endedByDevice = false;
+}
+
+void SubscriptionInfo::sent (double at, int theRequestId)
+{
+    asked     = 0;
+    awaiting  = true;
+    time      = at;
+    requestId = theRequestId;
+}
+
+void SubscriptionInfo::answered (int status, const juce::String& message, const juce::String& theSubscribeId)
+{
+    awaiting = false;
+    // a reply that comes after we stopped waiting is still the device's answer
+    noReply = false;
+    if (status != 200)
+    {
+        rejection = peStatusText (status, message);
+        return;
+    }
+    if (!starting.get ())
+    {
+        active = false;
+        return;
+    }
+    // without the name the device gives it, the subscription could never be ended, nor its updates known
+    if (theSubscribeId.isEmpty ())
+    {
+        rejection = "The device gave no subscribeId";
+        return;
+    }
+    active      = true;
+    subscribeId = theSubscribeId;
+}
+
+void SubscriptionInfo::failed (const juce::String& why)
+{
+    asked     = 0;
+    awaiting  = false;
+    rejection = why;
+}
+
+void SubscriptionInfo::endByDevice ()
+{
+    active        = false;
+    endedByDevice = true;
+    // the device has the last word: a request of ours, sent or not, and how the last one went no longer matter
+    asked     = 0;
+    awaiting  = false;
+    noReply   = false;
+    rejection = "";
+}
+
+void SubscriptionInfo::releaseIfTimedOut (double at)
+{
+    // one that went out, or one nothing has sent yet: either way it is given up, not sent late
+    if ((awaiting.get () || asked.get () != 0) && at - time.get () > kDeviceInfoNoReplySeconds)
+    {
+        awaiting = false;
+        asked    = 0;
+        noReply  = true;
+    }
+}
+
+std::optional<SubscriptionInfo> ResourceInfo::subscription ()
+{
+    auto info = deviceInfoOf (*this);
+    if (!info)
+        return std::nullopt;
+    const FunctionBlockInfo block { static_cast<juce::ValueTree> (*this).getParent () };
+    return info->findSubscription (block.ciMuid.get (), resource.get ());
+}
+
+bool ResourceInfo::isSubscribed ()
+{
+    const auto sub = subscription ();
+    return sub && sub->active.get ();
+}
+
+bool ResourceInfo::requestSubscribe (bool on, double at)
+{
+    auto info = deviceInfoOf (*this);
+    if (!info)
+        return false;
+    const FunctionBlockInfo block { static_cast<juce::ValueTree> (*this).getParent () };
+    auto existing = info->findSubscription (block.ciMuid.get (), resource.get ());
+    const bool active = existing && existing->active.get ();
+    if (on == active || (existing && !existing->canRequest (at)))
+        return false;
+
+    auto sub = existing ? *existing : info->subscription (block.ciMuid.get (), resource.get ());
+    sub.request (on, at);
+    return true;
+}
+
+std::vector<SubscriptionInfo> DeviceInfo::subscriptions ()
+{
+    std::vector<SubscriptionInfo> list;
+    for (const auto& child : *this)
+        if (child.hasType (SubscriptionInfo::type))
+            list.emplace_back (child);
+    return list;
+}
+
+std::optional<SubscriptionInfo> DeviceInfo::findSubscription (int muid, const juce::String& resource)
+{
+    for (auto& sub : subscriptions ())
+        if (sub.muid.get () == muid && sub.resource.get () == resource)
+            return sub;
+    return std::nullopt;
+}
+
+std::optional<SubscriptionInfo> DeviceInfo::findSubscriptionById (int muid, const juce::String& subscribeId)
+{
+    if (subscribeId.isEmpty ())
+        return std::nullopt;
+    for (auto& sub : subscriptions ())
+        if (sub.active.get () && sub.muid.get () == muid && sub.subscribeId.get () == subscribeId)
+            return sub;
+    return std::nullopt;
+}
+
+SubscriptionInfo DeviceInfo::subscription (int muid, const juce::String& resource)
+{
+    if (auto existing = findSubscription (muid, resource))
+        return *existing;
+    SubscriptionInfo added { muid, resource };
+    append (&added);
+    return added;
+}
+
+void DeviceInfo::queueSubscriptionReply (const SubscriptionReply& reply)
+{
+    SubscriptionReplyInfo added { reply };
+    append (&added);
+}
+
+std::vector<SubscriptionReply> DeviceInfo::takeSubscriptionReplies ()
+{
+    std::vector<SubscriptionReply> replies;
+    for (int i = 0; i < getNumChildren ();)
+    {
+        const auto child = (*this)[i];
+        if (!child.hasType (SubscriptionReplyInfo::type))
+        {
+            ++i;
+            continue;
+        }
+        replies.push_back (SubscriptionReplyInfo { child }.reply ());
+        remove (i);
+    }
+    return replies;
 }
 
 #if RUN_UNIT_TESTS

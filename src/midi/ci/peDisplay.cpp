@@ -55,21 +55,26 @@ juce::String hexDump (const std::vector<uint8_t>& bytes, size_t maxChars, bool& 
 
 PeDataView peDataView (const PeMessage& message, size_t maxChars)
 {
+    auto decoded = message.decodedData ();
+    auto view    = peDataView (std::move (decoded.bytes), message.mediaType (), maxChars);
+    view.error   = decoded.error;
+    return view;
+}
+
+PeDataView peDataView (std::vector<uint8_t> bytes, const juce::String& mediaType, size_t maxChars)
+{
     PeDataView view;
-    auto decoded       = message.decodedData ();
-    view.error         = decoded.error;
-    view.decodedSize   = decoded.bytes.size ();
-    if (decoded.bytes.empty ())
+    view.decodedSize = bytes.size ();
+    if (bytes.empty ())
         return view;
 
-    const auto mediaType = message.mediaType ();
-    if (mediaType.startsWithIgnoreCase ("text/") || message.isJson ())
+    const bool isJson = mediaType.isEmpty () || mediaType == "application/json";
+    if (mediaType.startsWithIgnoreCase ("text/") || isJson)
     {
-        const auto raw = juce::String::fromUTF8 (reinterpret_cast<const char*> (decoded.bytes.data ()),
-                                                 static_cast<int> (decoded.bytes.size ()));
+        const auto raw = juce::String::fromUTF8 (reinterpret_cast<const char*> (bytes.data ()), static_cast<int> (bytes.size ()));
         view.text = raw;
         // a property too large to show is not worth parsing and printing whole
-        if (message.isJson () && decoded.bytes.size () <= maxChars)
+        if (isJson && bytes.size () <= maxChars)
         {
             juce::var parsed;
             if (juce::JSON::parse (raw, parsed).wasOk ())
@@ -77,14 +82,14 @@ PeDataView peDataView (const PeMessage& message, size_t maxChars)
         }
     }
     else
-        view.text = hexDump (decoded.bytes, maxChars, view.truncated);
+        view.text = hexDump (bytes, maxChars, view.truncated);
 
     if (static_cast<size_t> (view.text.length ()) > maxChars)
     {
         view.text      = view.text.substring (0, static_cast<int> (maxChars));
         view.truncated = true;
     }
-    view.bytes = std::move (decoded.bytes);
+    view.bytes = std::move (bytes);
     return view;
 }
 

@@ -46,6 +46,10 @@
  * and Revert puts back what the device last said. The view only asks for the Set (ResourceInfo::requestSet); the
  * CiInitiator sends it. Editing ends when the device accepts the Set, which reads the value again.
  *
+ * A resource the device lets us subscribe to has a Subscribe button beside Edit, lit while the subscription is on;
+ * the list marks each resource we are subscribed to. The button only asks (ResourceInfo::requestSubscribe); the
+ * CiInitiator sends the start or end, and the device's updates change the data shown.
+ *
  * Shows a snapshot of a DeviceInfo, taken by update (); the owner calls it when the DeviceInfo may have changed.
  * Unlike the other tabs it fills the space it is given, with a scroll bar of its own for each side.
  */
@@ -86,6 +90,8 @@ private:
         /// For a block: why there is no list. For a resource: why it has no data, if it does not.
         juce::String status;
         bool warn { false };
+        /// For a resource: we have a subscription to it.
+        bool subscribed { false };
         bool operator== (const Row&) const = default;
     };
 
@@ -112,6 +118,14 @@ private:
         bool canSetPartial { false };
         /// The encodings it takes besides ASCII.
         juce::StringArray encodings;
+        /// Its ResourceList entry says it can be subscribed to.
+        bool subscribable { false };
+        /// We have a subscription to it.
+        bool subscribed { false };
+        /// A start or end can be asked for now.
+        bool subscribeUsable { false };
+        /// Where the subscription stands, or empty.
+        juce::String subscribeStatus;
         bool operator== (const Detail&) const = default;
     };
 
@@ -138,6 +152,8 @@ private:
     void stopEditing ();
     void setPartial (bool partial);
     void send ();
+    /// Asks to start the selected resource's subscription, or to end it.
+    void toggleSubscription ();
     /// The selected resource in the last snapshot, if it is still there.
     std::optional<ResourceInfo> selectedResourceInfo ();
     /// The device's value as text to edit: the decoded data as it is, "{}" if there is none.
@@ -167,6 +183,7 @@ private:
     juce::ComboBox encodingBox;
     juce::TextButton sendButton { "Send" };
     juce::TextButton revertButton { "Revert" };
+    juce::TextButton subscribeButton { "Subscribe" };
     /// The Set's state, what is wrong with the text, or why the resource cannot be edited.
     juce::Label editStatusLabel;
 };

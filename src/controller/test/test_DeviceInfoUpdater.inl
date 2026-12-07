@@ -691,6 +691,230 @@ public:
                   expectEquals (r.setRejection.get (), juce::String ("Read-only now"));
               });
 
+        /// A PE message from the block (group 0, MUID 0x42) of this type: a header and, maybe, data.
+        auto peFromBlock = [&] (Rig& rig, int ciType, int requestId, std::string_view header, std::string_view body = {},
+                                int muid = 0x42, int destMuid = appMuid ())
+        {
+            static std::vector<uint8_t> payload;
+            payload = PeMessage::make (header, body);
+            PeMessage message { 0, { ciType, 2, 0x7F, muid, destMuid, requestId }, payload };
+            message.endpointIndex = mine;
+            message.direction     = Direction::rx;
+            return rig.updater.apply (message);
+        };
+        /// A JSON resource we have read, whose subscription's start went out with request ID 30.
+        auto subscribing = [&] (Rig& rig, std::string_view body = R"({"mode":"single","volume":10})")
+        {
+            auto block = peBlock (rig);
+            auto r     = block.resource ("CurrentMode");
+            r.canSubscribe = true;
+            r.ask (1.0, 3);
+            getReply (rig, 3, R"({"status":200})", body);
+            r.requestSubscribe (true, 1.0);
+            r.subscription ()->sent (1.0, 30);
+            return r;
+        };
+        /// The same, with the device having accepted the start as "sub1".
+        auto subscribed = [&] (Rig& rig, std::string_view body = R"({"mode":"single","volume":10})")
+        {
+            auto r = subscribing (rig, body);
+            peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"sub1"})");
+            return r;
+        };
+        /// What the device's message at request ID 50 got queued as its reply.
+        auto onlyReply = [&] (Rig& rig) -> std::optional<SubscriptionReply>
+        {
+            const auto replies = rig.props.deviceInfo.takeSubscriptionReplies ();
+            expectEquals (static_cast<int> (replies.size ()), 1, "one reply");
+            if (replies.size () != 1)
+                return std::nullopt;
+            expectEquals (replies[0].requestId, 50, "the device's request ID");
+            expectEquals (replies[0].muid, 0x42, "to the device");
+            expectEquals (replies[0].group, 0, "on the group it came on");
+            expectEquals (replies[0].format, 2, "in its message format");
+            return replies[0];
+        };
+
+        test ("the device accepting our start turns the subscription on under the ID it gives; nothing is queued",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribing (rig);
+                  expect (peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"sub1"})"));
+                  expect (r.isSubscribed ());
+                  expectEquals (r.subscription ()->subscribeId.get (), juce::String ("sub1"));
+                  expect (r.subscription ()->status (2.0) == SwitchStatus::idle);
+                  expect (rig.props.deviceInfo.takeSubscriptionReplies ().empty (), "a reply is not answered");
+              });
+
+        test ("a refused start says why; a reply to someone else or to another request is not the answer to ours",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribing (rig);
+                  expect (!peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"x"})", {},
+                                        0x42, appMuid () + 1));
+                  expect (!peFromBlock (rig, CiType::peSubscriptionReply, 31, R"({"status":200,"subscribeId":"x"})"));
+                  expect (!peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"x"})", {},
+                                        0x99));
+                  expect (r.subscription ()->status (2.0) == SwitchStatus::waiting);
+
+                  expect (peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":405,"message":"Busy"})"));
+                  expect (r.subscription ()->status (2.0) == SwitchStatus::rejected);
+                  expectEquals (r.subscription ()->rejection.get (), juce::String ("Status 405: Busy"));
+                  expect (!r.isSubscribed ());
+              });
+
+        test ("a start the device accepts after we stopped waiting still turns the subscription on",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribing (rig);
+                  rig.props.deviceInfo.recordTimeouts (1.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  expect (r.subscription ()->status (10.0) == SwitchStatus::noReply);
+                  expect (peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"sub1"})"));
+                  expect (r.isSubscribed (), "otherwise the device keeps a subscription we cannot end");
+                  expect (r.subscription ()->status (10.0) == SwitchStatus::idle);
+              });
+
+        test ("the device accepting our end turns the subscription off",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribed (rig);
+                  r.requestSubscribe (false, 2.0);
+                  r.subscription ()->sent (2.0, 31);
+                  expect (peFromBlock (rig, CiType::peSubscriptionReply, 31, R"({"status":200})"));
+                  expect (!r.isSubscribed ());
+                  expect (!r.subscription ()->endedByDevice.get (), "we ended it");
+              });
+
+        test ("a NAK to our start names its request ID, and the start reads as rejected with the NAK's text",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribing (rig);
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
+                                                     CiNak::make (2, 0x42, appMuid (), CiType::peSubscriptionInquiry,
+                                                                  0x41, 0, { 30, 0, 0, 0, 0 }, "No more subscriptions")));
+                  rig.updater.update (rig.log);
+                  expect (r.subscription ()->status (2.0) == SwitchStatus::rejected);
+                  expectEquals (r.subscription ()->rejection.get (), juce::String ("No more subscriptions"));
+              });
+
+        test ("a full update replaces the stored data and its text, and is answered 200",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribed (rig);
+                  expect (peFromBlock (rig, CiType::peSubscriptionInquiry, 50, R"({"command":"full","subscribeId":"sub1"})",
+                                       R"({"mode":"multi","volume":3})"));
+                  expect (r.text.get ().contains ("multi"), r.text.get ());
+                  const auto body = r.body.get ();
+                  expectEquals (body.toString (), juce::String (R"({"mode":"multi","volume":3})"));
+                  expect (r.queried.get (), "nothing to read again");
+                  const auto reply = onlyReply (rig);
+                  if (!reply)
+                      return;
+                  expectEquals (reply->status, 200);
+                  expectEquals (reply->subscribeId, juce::String ("sub1"));
+              });
+
+        test ("a partial update changes what its pointers name, and is answered 200",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribed (rig);
+                  expect (peFromBlock (rig, CiType::peSubscriptionInquiry, 50,
+                                       R"({"command":"partial","subscribeId":"sub1"})", R"({"/volume":70})"));
+                  const auto value = juce::JSON::parse (r.body.get ().toString ());
+                  expectEquals (static_cast<int> (value.getProperty ("volume", {})), 70);
+                  expectEquals (value.getProperty ("mode", {}).toString (), juce::String ("single"));
+                  expect (r.text.get ().contains ("70"), r.text.get ());
+                  expectEquals (r.dataSize.get (), static_cast<int> (r.body.get ().getSize ()));
+                  expect (r.queried.get (), "nothing to read again");
+                  const auto reply = onlyReply (rig);
+                  expect (reply && reply->status == 200);
+              });
+
+        test ("a partial update that cannot be applied is still answered 200, and the resource is read again",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribed (rig);
+                  expect (peFromBlock (rig, CiType::peSubscriptionInquiry, 50,
+                                       R"({"command":"partial","subscribeId":"sub1"})", R"({"/nope":1})"));
+                  expect (!r.queried.get (), "a pointer that leads nowhere");
+                  expect (r.text.get ().contains ("single"), "what we had stays until it is read");
+                  const auto reply = onlyReply (rig);
+                  expect (reply && reply->status == 200);
+
+                  Rig other;
+                  auto text = subscribed (other, "not JSON");
+                  peFromBlock (other, CiType::peSubscriptionInquiry, 50, R"({"command":"partial","subscribeId":"sub1"})",
+                               R"({"/a":1})");
+                  expect (!text.queried.get (), "data that is not JSON");
+              });
+
+        test ("notify is answered 200 and the resource is read again",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribed (rig);
+                  expect (peFromBlock (rig, CiType::peSubscriptionInquiry, 50, R"({"command":"notify","subscribeId":"sub1"})"));
+                  expect (!r.queried.get ());
+                  const auto reply = onlyReply (rig);
+                  expect (reply && reply->status == 200);
+              });
+
+        test ("the device's end is answered 200 and turns the subscription off, saying the device ended it",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribed (rig);
+                  expect (peFromBlock (rig, CiType::peSubscriptionInquiry, 50,
+                                       R"({"command":"end","subscribeId":"sub1","endedBy":"responder"})"));
+                  expect (!r.isSubscribed ());
+                  expect (r.subscription ()->endedByDevice.get ());
+                  const auto reply = onlyReply (rig);
+                  expect (reply && reply->status == 200);
+              });
+
+        test ("a Subscription message with an ID we do not know is answered with an error",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribed (rig);
+                  peFromBlock (rig, CiType::peSubscriptionInquiry, 50, R"({"command":"full","subscribeId":"other"})", "1");
+                  expect (r.text.get ().contains ("single"), "nothing changed");
+                  const auto reply = onlyReply (rig);
+                  if (!reply)
+                      return;
+                  expectEquals (reply->status, 400);
+                  expectEquals (reply->subscribeId, juce::String ("other"));
+              });
+
+        test ("a Subscription message to another initiator is not ours to answer",
+              [&] ()
+              {
+                  Rig rig;
+                  subscribed (rig);
+                  expect (!peFromBlock (rig, CiType::peSubscriptionInquiry, 50, R"({"command":"notify","subscribeId":"sub1"})",
+                                        {}, 0x42, appMuid () + 1));
+                  expect (rig.props.deviceInfo.takeSubscriptionReplies ().empty ());
+              });
+
+        test ("a Subscription message is answered even while the device's blocks are being read again",
+              [&] ()
+              {
+                  Rig rig;
+                  subscribed (rig);
+                  rig.props.deviceInfo.forgetWhatWeKnow ();
+                  peFromBlock (rig, CiType::peSubscriptionInquiry, 50, R"({"command":"notify","subscribeId":"sub1"})");
+                  const auto reply = onlyReply (rig);
+                  expect (reply && reply->status == 200);
+              });
+
         test ("a reply to another initiator's request with the same request ID is not the answer to ours",
               [&] ()
               {

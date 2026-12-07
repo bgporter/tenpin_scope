@@ -57,5 +57,7 @@ struct PeDataView
  * as text and the rest as a hex dump. Nothing past \c maxChars characters is kept.
  */
 PeDataView peDataView (const PeMessage& message, size_t maxChars = kPeViewMaxChars);
+/// The same for data already decoded, of this media type (empty means JSON, as in a PE header).
+PeDataView peDataView (std::vector<uint8_t> bytes, const juce::String& mediaType, size_t maxChars = kPeViewMaxChars);
 
 } // namespace scope
