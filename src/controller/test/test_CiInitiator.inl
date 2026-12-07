@@ -720,6 +720,48 @@ public:
                   }
               });
 
+        // A resource name that makes the Set's header exactly this long.
+        const auto nameForHeader = [] (int headerLength)
+        {
+            const auto base = scope::peSetHeader ("", false, "ASCII").getNumBytesAsUTF8 ();
+            return juce::String::repeatedString ("x", headerLength - static_cast<int> (base));
+        };
+
+        test ("a Set whose header cannot fit in one chunk under the block's largest sysex is not sent, and says why",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block       = listed (rig, 4);
+                  block.ciMaxSysex = 300;
+                  // 300 bytes, less 24 of chunk framing, leaves 276: room for a 275-byte header and 1 byte of data
+                  auto r   = block.resource (nameForHeader (276));
+                  r.canGet = false;
+                  r.requestSet ("\"abc\"", false, "ASCII", 2.0);
+                  rig.tick (2.0);
+                  expectEquals ((int) rig.pe.size (), 0, "not sent");
+                  expect (r.setStatus (2.0) == SetStatus::rejected);
+                  expectEquals (r.setRejection.get (), juce::String ("Header is too large for the device's max sysex size"));
+                  expect (!r.setAwaiting.get ());
+              });
+
+        test ("a Set whose header just fits still goes out, in chunks within the limit",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block       = listed (rig, 4);
+                  block.ciMaxSysex = 300;
+                  auto r           = block.resource (nameForHeader (275));
+                  r.canGet         = false;
+                  r.requestSet ("\"abc\"", false, "ASCII", 2.0);
+                  rig.tick (2.0);
+                  expectEquals ((int) rig.pe.size (), 1);
+                  if (rig.pe.empty ())
+                      return;
+                  const auto& sent = rig.pe[0];
+                  for (const auto& chunk : splitPeChunks (sent.message (), sent.maxChunkBytes))
+                      expect (chunk.size () + 2 <= 300u, juce::String (chunk.size ()) + " > 300"); // + F0 and F7
+              });
+
         test ("a Set waits while the block is working on as many requests as it takes",
               [&] ()
               {

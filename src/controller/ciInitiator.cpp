@@ -190,6 +190,16 @@ void CiInitiator::sendSets (FunctionBlockInfo& block, double now)
         }
         const auto header = scope::peSetHeader (resource.resource.get (), resource.setPartial.get (), encodingName);
 
+        // the first chunk carries the header too, and must still have room for data; a block that did not say how
+        // much it takes gets the least MIDI-CI allows for Property Exchange
+        const int maxSysex  = block.ciMaxSysex.get () > 0 ? block.ciMaxSysex.get () : kMaxSysexSize;
+        const int chunkSize = maxSysex - kPeChunkOverhead - static_cast<int> (header.getNumBytesAsUTF8 ());
+        if (chunkSize < 1)
+        {
+            resource.setFailed ("Header is too large for the device's max sysex size");
+            continue;
+        }
+
         // marked first: sending can run the endpoints' receive paths
         resource.setSent (now, block.takeRequestId ());
         const auto payload = scope::PeMessage::make (header.toStdString (), body.bytes, encoding);
@@ -199,10 +209,6 @@ void CiInitiator::sendSets (FunctionBlockInfo& block, double now)
                                            resource.setRequestId.get () },
                                          payload };
 
-        // the first chunk carries the header too; a block that did not say how much it takes gets the least MIDI-CI
-        // allows for Property Exchange
-        const int maxSysex  = block.ciMaxSysex.get () > 0 ? block.ciMaxSysex.get () : kMaxSysexSize;
-        const int chunkSize = std::max (1, maxSysex - kPeChunkOverhead - static_cast<int> (message.headerData ().size ()));
         if (!sendPe || !sendPe (message, chunkSize))
             resource.setFailed ("Could not be sent");
     }
