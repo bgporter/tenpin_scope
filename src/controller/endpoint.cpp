@@ -234,5 +234,6 @@ void Endpoint::updateCounts ()
 }
 
 #if RUN_UNIT_TESTS
+#include "controller/syntheticDeviceSource.h"
 #include "test/test_Endpoint.inl"
 #endif

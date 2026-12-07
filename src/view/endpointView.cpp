@@ -89,6 +89,11 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
         playButton.onClick = [this] { endpointProperties.playRequested = true; };
         addAndMakeVisible (playButton);
     }
+    if (endpointProperties.isRestartable.get ())
+    {
+        restartButton.onClick = [this] { endpointProperties.restartRequested = true; };
+        addAndMakeVisible (restartButton);
+    }
 
     pauseButton.setClickingTogglesState (true);
     pauseButton.setButtonText ("pause");
@@ -318,6 +323,11 @@ void EndpointView::resized ()
     {
         auto slot = topRow.removeFromRight (slotW);
         playButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
+    }
+    if (endpointProperties.isRestartable.get ())
+    {
+        auto slot = topRow.removeFromRight (slotW);
+        restartButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
     }
     {
         auto slot = topRow.removeFromRight (slotW);

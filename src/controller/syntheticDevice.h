@@ -1,0 +1,92 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#pragma once
+
+#include <deque>
+#include <map>
+#include <memory>
+#include <span>
+#include <vector>
+
+#include <JuceHeader.h>
+
+#include "midi/capture/captureLog.h"
+#include "midi/capture/ingest.h"
+#include "midi/handler/dispatcher.h"
+#include "midi/packet.h"
+
+/**
+ * @brief A made-up MIDI 2.0 device that answers what the app sends, as hardware would: UMP Stream discovery,
+ * MIDI-CI Discovery and Property Exchange (Get, Set, Subscription), with a few resources to try them on.
+ *
+ * It reads what it is sent with the app's own assemblers and parsers, and builds its answers with the app's own
+ * builders. Each answer is due kReplyDelay after what it answers; a subscription's updates come on a clock. It
+ * has no timer of its own: whoever holds it hands it what is sent (receive) and asks for what is due (take), with
+ * the time, so tests can drive it. Debug builds put it behind the "Synthetic Device" endpoint.
+ */
+class SyntheticDevice
+{
+public:
+    /// How long after a request its answer is due, in seconds.
+    static constexpr double kReplyDelay { 0.05 };
+    /// The largest sysex message it says it takes, and how many PE requests at once.
+    static constexpr int kMaxSysex { 512 };
+    static constexpr int kSimultaneousRequests { 2 };
+    /// How often a subscribed resource changes by itself, in seconds.
+    static constexpr double kSettingsPeriod { 3.0 };
+    static constexpr double kModePeriod { 5.0 };
+    static constexpr double kPatchNamesPeriod { 7.0 };
+    /// How many notifies X-PatchNames sends before it ends the subscription itself.
+    static constexpr int kPatchNamesNotifies { 3 };
+
+    /// A device with this MUID; a random one if none is given.
+    explicit SyntheticDevice (int muid = 0);
+    ~SyntheticDevice ();
+
+    /// Takes packets the app sent, at this time (seconds).
+    void receive (std::span<const scope::Packet> packets, double at);
+    /// The packets due by this time, oldest first, taken off the queue.
+    std::vector<scope::Packet> take (double at);
+    /// Starts again as if switched off and on: a new MUID (random if 0), every resource back to its starting
+    /// value, no subscriptions, nothing waiting to go out.
+    void restart (int newMuid = 0);
+
+    int muid () const { return deviceMuid; }
+
+    class Responder;
+
+private:
+    /// Queues packets to go out at this time.
+    void queue (std::span<const scope::Packet> packets, double due);
+
+    int deviceMuid;
+    /// What is waiting to go out, with when it is due.
+    std::deque<std::pair<double, scope::Packet>> outbox;
+    scope::CaptureLog log;
+    scope::Ingest ingest { log };
+    uint64_t next { 0 };
+    std::unique_ptr<scope::Dispatcher> dispatcher;
+    std::unique_ptr<Responder> responder;
+};

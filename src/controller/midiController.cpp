@@ -29,6 +29,7 @@
 #include "deviceSource.h"
 #include "endpoint.h"
 #include "scriptSource.h"
+#include "syntheticDeviceSource.h"
 #include "syntheticScript.h"
 #include "utility/logger.h"
 
@@ -73,6 +74,7 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
     startTimer (33); // 30 times per second (30 Hz)
 #if JUCE_DEBUG
     addScriptEndpoint ();
+    addSyntheticDeviceEndpoint ();
 #endif
 
     refilter ();
@@ -244,6 +246,26 @@ void MidiController::addScriptEndpoint ()
             {
                 script.play ();
                 properties.playRequested = false;
+            }
+        });
+}
+
+void MidiController::addSyntheticDeviceEndpoint ()
+{
+    auto source  = std::make_unique<SyntheticDeviceSource> ();
+    auto& device = *source;
+    auto& endpoint = addEndpoint (std::move (source), { {}, "Synthetic Device", false });
+    auto& properties         = endpoint.getMidiEndpointProperties ();
+    properties.isInputAlive  = true;
+    properties.isOutputAlive = true;
+    properties.isRestartable = true;
+    properties.restartRequested.onPropertyChange (
+        [&properties, &device] (const juce::Identifier&)
+        {
+            if (properties.restartRequested.get ())
+            {
+                device.restart ();
+                properties.restartRequested = false;
             }
         });
 }

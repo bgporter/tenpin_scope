@@ -92,6 +92,9 @@ private:
     /// Adds the synthetic endpoint, which plays syntheticScript () when its Play button is pressed. Debug builds
     /// call it.
     void addScriptEndpoint ();
+    /// Adds the Synthetic Device endpoint, a made-up MIDI 2.0 device that answers Property Exchange (see
+    /// SyntheticDevice); its Restart button switches it off and on. Debug builds call it.
+    void addSyntheticDeviceEndpoint ();
     /// The device source of an endpoint; null for one that is not a device.
     static DeviceSource* deviceOf (Endpoint& endpoint);
     /// Pairs up the two halves of each MIDI 1.0 device (see endpointPairing) in the endpoints' properties.
