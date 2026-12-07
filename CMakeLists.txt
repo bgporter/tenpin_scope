@@ -82,6 +82,10 @@ set (SOURCES_CONTROLLER
     src/controller/deviceSource.cpp
     src/controller/syntheticScript.h
     src/controller/syntheticScript.cpp
+    src/controller/syntheticDevice.h
+    src/controller/syntheticDevice.cpp
+    src/controller/syntheticDeviceSource.h
+    src/controller/syntheticDeviceSource.cpp
     src/controller/trafficSource.h
     src/controller/scriptSource.h
     src/controller/scriptSource.cpp

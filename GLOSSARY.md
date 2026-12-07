@@ -76,6 +76,11 @@ A fake endpoint, in debug builds only, that plays scripted traffic for testing. 
 and then dropped.
 _Avoid_: test device, mock endpoint
 
+**Synthetic Device**:
+A made-up MIDI 2.0 device, in debug builds only, behind its own endpoint: it answers Stream discovery, MIDI-CI
+Discovery and Property Exchange as hardware would, so the device panel can be tried without hardware. Its Restart
+button switches it off and on. Unlike a **Synthetic endpoint**, it is queried like a real device.
+
 ## Display
 
 **Row**:

@@ -467,6 +467,57 @@ public:
                   expect (rig.endpoint->getMidiEndpointProperties ().deviceInfo.subscriptions ().empty ());
               });
 
+        test ("on a Synthetic Device, the app fills in the Properties, sets a value and follows a subscription, as with hardware",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  MidiProperties midiProperties { runtime };
+                  CaptureClock clock;
+                  double deviceTime = 100.0;
+                  Endpoint endpoint { std::make_unique<SyntheticDeviceSource> ([&] { return deviceTime; }),
+                                      Endpoint::Identity { {}, "Synthetic Device" }, midiProperties, context, clock,
+                                      nullptr };
+                  auto info       = endpoint.getMidiEndpointProperties ().deviceInfo;
+                  const auto tick = [&] (int times)
+                  {
+                      for (int i = 0; i < times; ++i)
+                      {
+                          deviceTime += 0.06;
+                          endpoint.processPackets ();
+                      }
+                  };
+
+                  expect (endpoint.queryDeviceInfo (), "a device, not a script: it is asked");
+                  tick (60);
+                  expectEquals (info.name.get (), juce::String ("Synthetic Device"));
+                  auto block = info.findFunctionBlock (0);
+                  expect (block.has_value () && block->hasResourceList.get ());
+                  if (!block)
+                      return;
+                  for (const auto* name : { "DeviceInfo", "CurrentMode", "X-Settings", "X-PatchNames" })
+                  {
+                      auto r = block->findResource (name);
+                      expect (r && r->hasReply.get () && r->status.get () == 200, name);
+                  }
+                  auto names = block->findResource ("X-PatchNames");
+                  expect (names && names->text.get ().contains ("200 "), "the whole list, joined from its chunks");
+
+                  auto mode = *block->findResource ("CurrentMode");
+                  expect (mode.requestSet ("\"drum\"", false, "ASCII", DeviceInfo::now ()));
+                  tick (10);
+                  expect (mode.setStatus (DeviceInfo::now ()) != SetStatus::rejected, mode.setRejection.get ());
+                  expect (mode.text.get ().contains ("drum"), "read again after the Set: " + mode.text.get ());
+
+                  auto settings = *block->findResource ("X-Settings");
+                  expect (settings.requestSubscribe (true, DeviceInfo::now ()));
+                  tick (5);
+                  expect (settings.isSubscribed ());
+                  tick (static_cast<int> (SyntheticDevice::kSettingsPeriod / 0.06) + 2);
+                  const auto value = juce::JSON::parse (settings.body.get ().toString ());
+                  expectEquals (static_cast<int> (value.getProperty ("volume", {})), 107, "the partial update arrived");
+              });
+
         test ("the output half of a MIDI 1.0 pair makes up a block on the input half and asks it, no Stream inquiries",
               [&] ()
               {

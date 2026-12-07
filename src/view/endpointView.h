@@ -59,6 +59,8 @@ private:
     juce::Label txTitleLabel;
     juce::Label txValueLabel;
     juce::TextButton  playButton { ">" };
+    /// Switches the Synthetic Device off and on.
+    juce::TextButton  restartButton { "R", "Restart: a new MUID, starting values, no subscriptions" };
     juce::ImageButton pauseButton;
     juce::Image pauseImg;
     juce::Image playImg;

@@ -80,6 +80,10 @@ public:
     MAKE_VALUE_MEMBER (bool, isSynthetic, false);
     /// Set to true to trigger a one-shot playback of the synthetic event list.
     MAKE_VALUE_MEMBER (bool, playRequested, false);
+    /// True for the Synthetic Device endpoint, which can be switched off and on with its Restart button.
+    MAKE_VALUE_MEMBER (bool, isRestartable, false);
+    /// Set to true to restart the Synthetic Device: a new MUID, its starting values, no subscriptions.
+    MAKE_VALUE_MEMBER (bool, restartRequested, false);
     /// Whether MIDI capture is paused for this endpoint.
     MAKE_VALUE_MEMBER (bool, pause, false);
     /// Whether this endpoint's records are left out of the filtered view. They are still recorded.

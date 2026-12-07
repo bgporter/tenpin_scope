@@ -1,0 +1,496 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#include <juce_core/juce_core.h>
+
+#include "midi/ci/discovery.h"
+#include "midi/ci/peMessage.h"
+#include "midi/ci/propertyExchange.h"
+#include "midi/message/message.h"
+#include "midi/ump/stream.h"
+#include "midi/ump/sysex7.h"
+
+class Test_SyntheticDevice : public TestSuite
+{
+public:
+    Test_SyntheticDevice ()
+    : TestSuite ("SyntheticDevice", "controller")
+    {
+    }
+
+    static constexpr int app = 0x0123456;
+    static constexpr int dev = 0x0654321;
+
+    /// The device, what is sent to it, and what it sent back, read with the app's own Ingest.
+    struct Rig
+    {
+        SyntheticDevice device { dev };
+        scope::CaptureLog log;
+        scope::Ingest ingest { log };
+        double now { 1.0 };
+
+        void send (std::span<const scope::Packet> packets) { device.receive (packets, now); }
+        void sendCi (std::span<const uint8_t> bytes)
+        {
+            const auto typed = scope::makeSysex7Packets (MidiGroup { 1 }, bytes);
+            const std::vector<scope::Packet> packets (typed.begin (), typed.end ());
+            send (packets);
+        }
+        void sendPe (int ciType, int requestId, std::string_view header, std::string_view body = {},
+                     scope::PeEncoding encoding = scope::PeEncoding::ascii, int dest = dev)
+        {
+            const auto payload = scope::PeMessage::make (header, body, encoding);
+            const scope::PeMessage message { 0, { ciType, 2, 0x7F, app, dest, requestId }, payload };
+            for (const auto& chunk : scope::splitPeChunks (message, 400))
+                sendCi (chunk);
+        }
+        /// Moves the clock on and records what came due.
+        void advance (double seconds)
+        {
+            now += seconds;
+            for (auto p : device.take (now))
+            {
+                p.direction     = scope::Direction::rx;
+                p.endpointIndex = 0;
+                ingest.receive (p);
+            }
+        }
+        template <typename Fn> void forEachMessage (Fn&& fn)
+        {
+            for (auto s = log.firstSequence (); s < log.endSequence (); ++s)
+                if (log.kind (s) == scope::RecordKind::message)
+                    fn (log.message (s));
+        }
+        std::vector<scope::Packet> packets ()
+        {
+            std::vector<scope::Packet> list;
+            for (auto s = log.firstSequence (); s < log.endSequence (); ++s)
+                if (log.kind (s) == scope::RecordKind::packet)
+                    list.push_back (log.packet (s));
+            return list;
+        }
+        /// The PE messages of this type it sent, joined.
+        std::vector<scope::PeMessage> pe (int ciType)
+        {
+            std::vector<scope::PeMessage> list;
+            forEachMessage ([&] (const scope::Message& m)
+                            {
+                                if (m.type == scope::MessageType::propertyExchange && scope::PeMessage { m }.ciType () == ciType)
+                                    list.emplace_back (m);
+                            });
+            return list;
+        }
+        /// The CI messages of this type it sent.
+        std::vector<scope::Message> ci (int ciType)
+        {
+            std::vector<scope::Message> list;
+            forEachMessage ([&] (const scope::Message& m)
+                            {
+                                if (m.type == scope::MessageType::ci && scope::CiMessage { m }.ciType () == ciType)
+                                    list.push_back (m);
+                            });
+            return list;
+        }
+        std::vector<juce::String> texts (int status)
+        {
+            std::vector<juce::String> list;
+            forEachMessage ([&] (const scope::Message& m)
+                            {
+                                if (m.type != scope::MessageType::streamText)
+                                    return;
+                                const scope::TextMessage t { m };
+                                if (t.status () == status)
+                                    list.push_back (juce::String::fromUTF8 (t.text ().data (), (int) t.text ().size ()));
+                            });
+            return list;
+        }
+
+        /// The reply to the last request with this request ID: its status, header and body.
+        std::optional<scope::PeMessage> reply (int ciType, int requestId)
+        {
+            std::optional<scope::PeMessage> found;
+            for (const auto& m : pe (ciType))
+                if (m.requestId () == requestId)
+                    found.emplace (m);
+            return found;
+        }
+        int status (int ciType, int requestId)
+        {
+            const auto r = reply (ciType, requestId);
+            return r ? static_cast<int> (r->header ().getProperty ("status", -1)) : -1;
+        }
+        /// Gets a resource and returns its data, read as JSON.
+        juce::var get (const juce::String& resource, int requestId = 100)
+        {
+            sendPe (scope::CiType::peGetPropertyDataInquiry, requestId,
+                    ("{\"resource\":\"" + resource + "\"}").toStdString ());
+            advance (SyntheticDevice::kReplyDelay);
+            const auto r = reply (scope::CiType::peGetPropertyDataReply, requestId);
+            return r ? r->body () : juce::var ();
+        }
+        int set (const juce::String& header, std::string_view body, int requestId,
+                 scope::PeEncoding encoding = scope::PeEncoding::ascii)
+        {
+            sendPe (scope::CiType::peSetPropertyDataInquiry, requestId, header.toStdString (), body, encoding);
+            advance (SyntheticDevice::kReplyDelay);
+            return status (scope::CiType::peSetPropertyDataReply, requestId);
+        }
+        /// Starts a subscription and returns the ID the device gave it, or empty.
+        juce::String subscribe (const juce::String& resource, int requestId)
+        {
+            sendPe (scope::CiType::peSubscriptionInquiry, requestId,
+                    ("{\"command\":\"start\",\"resource\":\"" + resource + "\"}").toStdString ());
+            advance (SyntheticDevice::kReplyDelay);
+            const auto r = reply (scope::CiType::peSubscriptionReply, requestId);
+            return r ? r->header ().getProperty ("subscribeId", {}).toString () : juce::String ();
+        }
+        /// The device's own Subscription messages with this command.
+        std::vector<scope::PeMessage> updates (const juce::String& command)
+        {
+            std::vector<scope::PeMessage> list;
+            for (const auto& m : pe (scope::CiType::peSubscriptionInquiry))
+                if (m.header ().getProperty ("command", {}).toString () == command)
+                    list.push_back (m);
+            return list;
+        }
+    };
+
+    void runTest () override
+    {
+        using namespace scope;
+
+        test ("Endpoint Discovery is answered with its info, identity, name and product instance ID, after the reply delay",
+              [&] ()
+              {
+                  Rig rig;
+                  const std::array<Packet, 1> ask { EndpointDiscovery (1, 1, true, true, true, true, false) };
+                  rig.send (ask);
+                  rig.advance (SyntheticDevice::kReplyDelay / 2);
+                  expect (rig.packets ().empty (), "not yet");
+                  rig.advance (SyntheticDevice::kReplyDelay / 2 + 0.001);
+
+                  bool info = false, identity = false;
+                  for (const auto& p : rig.packets ())
+                  {
+                      if (p.messageType () != 0xF)
+                          continue;
+                      const Stream s { p };
+                      if (s.status () == StreamStatus::endpointInfoNotification)
+                      {
+                          const EndpointInfoNotification n { p };
+                          info = n.umpVersionMajor () == 1 && n.umpVersionMinor () == 1 && n.staticFunctionBlocks ()
+                                 && n.numFunctionBlocks () == 1 && n.midi2Protocol ();
+                      }
+                      if (s.status () == StreamStatus::deviceIdentityNotification)
+                      {
+                          const DeviceIdentityNotification n { p };
+                          identity = n.mfrId1 () == 0x7D && n.deviceFamily () == 1 && n.modelNumber () == 1 && n.swRev1 () == 1;
+                      }
+                  }
+                  expect (info, "endpoint info");
+                  expect (identity, "device identity");
+                  expect (rig.texts (StreamStatus::endpointNameNotification) == std::vector<juce::String> { "Synthetic Device" });
+                  expect (rig.texts (StreamStatus::productInstanceId) == std::vector<juce::String> { "SYN-0001" });
+              });
+
+        test ("Function Block Discovery is answered with block 0: active, bidirectional, group 1, MIDI-CI 1.2, named Main",
+              [&] ()
+              {
+                  Rig rig;
+                  const std::array<Packet, 1> ask { FunctionBlockDiscovery (0xFF, true, true) };
+                  rig.send (ask);
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  bool found = false;
+                  for (const auto& p : rig.packets ())
+                      if (p.messageType () == 0xF && Stream { p }.status () == StreamStatus::functionBlockInfoNotification)
+                      {
+                          const FunctionBlockInfoNotification n { p };
+                          found = n.active () && n.functionBlockNumber () == 0 && n.direction () == 3 && n.firstGroup () == 0
+                                  && n.numGroups () == 1 && n.midiCiVersion () == 2;
+                      }
+                  expect (found);
+                  expect (rig.texts (StreamStatus::functionBlockNameNotification) == std::vector<juce::String> { "Main" });
+              });
+
+        test ("Discovery is answered from its MUID, claiming Property Exchange only, 512-byte sysex",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiDiscoveryInquiry::make (2, app, {}, 0, 512));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  const auto replies = rig.ci (CiType::discoveryReply);
+                  expectEquals ((int) replies.size (), 1);
+                  if (replies.empty ())
+                      return;
+                  const CiDiscoveryReply reply { replies[0] };
+                  expectEquals (reply.sourceMuid (), dev);
+                  expectEquals (reply.destMuid (), app);
+                  expectEquals (reply.ciCategories (), CiCategory::propertyExchange);
+                  expectEquals (reply.maxSysexSize (), 512);
+                  expectEquals (replies[0].group, 0);
+              });
+
+        test ("a Discovery addressed to another device's MUID is not answered",
+              [&] ()
+              {
+                  Rig rig;
+                  auto inquiry = CiDiscoveryInquiry::make (2, app, {}, 0, 512);
+                  // destination MUID: bytes 9..12 of the message, 7 bits each
+                  for (int i = 0; i < 4; ++i)
+                      inquiry[9 + static_cast<size_t> (i)] = static_cast<uint8_t> (((dev + 1) >> (7 * i)) & 0x7F);
+                  rig.sendCi (inquiry);
+                  rig.advance (1.0);
+                  expect (rig.ci (CiType::discoveryReply).empty ());
+              });
+
+        test ("PE Capabilities: two requests at once",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiPeCapabilitiesInquiry::make (2, app, dev, 1, 1, 0));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  const auto replies = rig.ci (CiType::peCapabilitiesReply);
+                  expectEquals ((int) replies.size (), 1);
+                  if (!replies.empty ())
+                      expectEquals (CiPeCapabilitiesReply { replies[0] }.simultaneousRequests (), 2);
+              });
+
+        test ("what is addressed to another MUID is not answered",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiPeCapabilitiesInquiry::make (2, app, dev + 1, 1, 1, 0));
+                  rig.sendPe (CiType::peGetPropertyDataInquiry, 1, R"({"resource":"DeviceInfo"})", {}, PeEncoding::ascii, dev + 1);
+                  rig.advance (1.0);
+                  expect (rig.log.size () == 0);
+              });
+
+        test ("the ResourceList lists the five resources with what each allows",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto list = rig.get ("ResourceList");
+                  expect (list.isArray () && list.size () == 5, juce::JSON::toString (list, true));
+                  if (!list.isArray () || list.size () != 5)
+                      return;
+                  const auto entry = [&] (const char* name)
+                  {
+                      for (const auto& e : *list.getArray ())
+                          if (e["resource"].toString () == name)
+                              return e;
+                      return juce::var ();
+                  };
+                  expect (entry ("DeviceInfo").isObject ());
+                  expectEquals (entry ("CurrentMode")["canSet"].toString (), juce::String ("full"));
+                  expect (static_cast<bool> (entry ("CurrentMode")["canSubscribe"]));
+                  expectEquals (entry ("X-Settings")["canSet"].toString (), juce::String ("partial"));
+                  expectEquals (entry ("X-Settings")["encodings"].size (), 3);
+                  expect (static_cast<bool> (entry ("X-PatchNames")["canSubscribe"]));
+                  expect (static_cast<bool> (entry ("X-Program")["requireResId"]));
+              });
+
+        test ("each resource can be got; X-PatchNames comes in several chunks",
+              [&] ()
+              {
+                  Rig rig;
+                  expect (rig.get ("DeviceInfo", 1)["model"].toString ().isNotEmpty ());
+                  expectEquals (rig.get ("CurrentMode", 2).toString (), juce::String ("single"));
+                  expect (rig.get ("X-Settings", 3)["lfo"].isObject ());
+                  const auto names = rig.get ("X-PatchNames", 4);
+                  expectEquals (names.size (), 200);
+                  const auto reply = rig.reply (CiType::peGetPropertyDataReply, 4);
+                  expect (reply && reply->chunkCount () > 1, "several chunks");
+                  expect (reply && !reply->incomplete);
+              });
+
+        test ("a Get of a resource it does not list is 404, and of X-Program without a resId 400",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.get ("Nope", 1);
+                  expectEquals (rig.status (CiType::peGetPropertyDataReply, 1), 404);
+                  rig.get ("X-Program", 2);
+                  expectEquals (rig.status (CiType::peGetPropertyDataReply, 2), 400);
+              });
+
+        test ("a full Set of CurrentMode changes it; a mode it does not know is 400",
+              [&] ()
+              {
+                  Rig rig;
+                  expectEquals (rig.set (R"({"resource":"CurrentMode"})", "\"multi\"", 1), 200);
+                  expectEquals (rig.get ("CurrentMode", 2).toString (), juce::String ("multi"));
+                  expectEquals (rig.set (R"({"resource":"CurrentMode"})", "\"jazz\"", 3), 400);
+                  expectEquals (rig.get ("CurrentMode", 4).toString (), juce::String ("multi"));
+              });
+
+        test ("Sets it cannot take: unknown resource 404, not settable 405, partial where only full 405",
+              [&] ()
+              {
+                  Rig rig;
+                  expectEquals (rig.set (R"({"resource":"Nope"})", "1", 1), 404);
+                  expectEquals (rig.set (R"({"resource":"DeviceInfo"})", "{}", 2), 405);
+                  expectEquals (rig.set (R"({"resource":"X-PatchNames"})", "[]", 3), 405);
+                  expectEquals (rig.set (R"({"resource":"CurrentMode","setPartial":true})", R"({"":"multi"})", 4), 405);
+              });
+
+        test ("a partial Set of X-Settings changes what its pointers name; bad data or a bad pointer is 400 with a message",
+              [&] ()
+              {
+                  Rig rig;
+                  expectEquals (rig.set (R"({"resource":"X-Settings","setPartial":true})", R"({"/volume":42,"/lfo/shape":"square"})", 1), 200);
+                  const auto settings = rig.get ("X-Settings", 2);
+                  expectEquals (static_cast<int> (settings["volume"]), 42);
+                  expectEquals (settings["lfo"]["shape"].toString (), juce::String ("square"));
+
+                  expectEquals (rig.set (R"({"resource":"X-Settings","setPartial":true})", R"({"/nope":1})", 3), 400);
+                  expectEquals (rig.set (R"({"resource":"X-Settings"})", "{\"x\":", 4), 400);
+                  const auto r = rig.reply (CiType::peSetPropertyDataReply, 4);
+                  expect (r && r->header ().getProperty ("message", {}).toString ().isNotEmpty ());
+              });
+
+        test ("X-Settings takes Mcoded7 and zlib+Mcoded7; CurrentMode, which lists only ASCII, answers 415",
+              [&] ()
+              {
+                  Rig rig;
+                  expectEquals (rig.set (R"({"resource":"X-Settings","setPartial":true,"mutualEncoding":"Mcoded7"})",
+                                         R"({"/volume":7})", 1, PeEncoding::mcoded7),
+                                200);
+                  expectEquals (rig.set (R"({"resource":"X-Settings","setPartial":true,"mutualEncoding":"zlib+Mcoded7"})",
+                                         R"({"/tempo":99})", 2, PeEncoding::zlibMcoded7),
+                                200);
+                  const auto settings = rig.get ("X-Settings", 3);
+                  expectEquals (static_cast<int> (settings["volume"]), 7);
+                  expectEquals (static_cast<int> (settings["tempo"]), 99);
+                  expectEquals (rig.set (R"({"resource":"CurrentMode","mutualEncoding":"Mcoded7"})", "\"drum\"", 4,
+                                         PeEncoding::mcoded7),
+                                415);
+              });
+
+        test ("a subscription starts with an ID of the device's; one it cannot take is 405, or 404 if unknown; an unknown end is 400",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto id = rig.subscribe ("CurrentMode", 1);
+                  expect (id.isNotEmpty ());
+                  expectEquals (rig.status (CiType::peSubscriptionReply, 1), 200);
+                  rig.subscribe ("DeviceInfo", 2);
+                  expectEquals (rig.status (CiType::peSubscriptionReply, 2), 405);
+                  rig.subscribe ("Nope", 3);
+                  expectEquals (rig.status (CiType::peSubscriptionReply, 3), 404);
+                  rig.subscribe ("X-Program", 6);
+                  expectEquals (rig.status (CiType::peSubscriptionReply, 6), 400, "X-Program without a resId");
+
+                  rig.sendPe (CiType::peSubscriptionInquiry, 4, R"({"command":"end","subscribeId":"nope"})");
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  expectEquals (rig.status (CiType::peSubscriptionReply, 4), 400);
+
+                  rig.sendPe (CiType::peSubscriptionInquiry, 5, ("{\"command\":\"end\",\"subscribeId\":\"" + id + "\"}").toStdString ());
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  expectEquals (rig.status (CiType::peSubscriptionReply, 5), 200);
+                  rig.advance (SyntheticDevice::kModePeriod * 2);
+                  expect (rig.updates ("full").empty (), "ended: no updates");
+              });
+
+        test ("subscribed resources change on a clock: X-Settings partial, CurrentMode full, X-PatchNames notify",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto settings = rig.subscribe ("X-Settings", 1);
+                  const auto mode     = rig.subscribe ("CurrentMode", 2);
+                  const auto names    = rig.subscribe ("X-PatchNames", 3);
+                  rig.advance (SyntheticDevice::kPatchNamesPeriod + 0.01);
+
+                  const auto partial = rig.updates ("partial");
+                  expect (partial.size () >= 2, "every 3 s");
+                  if (!partial.empty ())
+                  {
+                      expectEquals (partial[0].header ().getProperty ("subscribeId", {}).toString (), settings);
+                      expect (partial[0].body ().isObject ());
+                      expectEquals (partial[0].destMuid (), app);
+                  }
+                  const auto full = rig.updates ("full");
+                  expect (full.size () == 1, "every 5 s");
+                  if (!full.empty ())
+                  {
+                      expectEquals (full[0].header ().getProperty ("subscribeId", {}).toString (), mode);
+                      expectEquals (full[0].body ().toString (), juce::String ("multi"));
+                  }
+                  const auto notify = rig.updates ("notify");
+                  expect (notify.size () == 1, "every 7 s");
+                  if (!notify.empty ())
+                      expectEquals (notify[0].header ().getProperty ("subscribeId", {}).toString (), names);
+                  // the value the update gave is the value a Get gives
+                  expectEquals (rig.get ("CurrentMode", 9).toString (), juce::String ("multi"));
+              });
+
+        test ("X-PatchNames ends its subscription itself after its third notify",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto names = rig.subscribe ("X-PatchNames", 1);
+                  rig.advance (SyntheticDevice::kPatchNamesPeriod * SyntheticDevice::kPatchNamesNotifies + 0.01);
+                  expectEquals ((int) rig.updates ("notify").size (), 3);
+                  const auto ends = rig.updates ("end");
+                  expectEquals ((int) ends.size (), 1);
+                  if (!ends.empty ())
+                      expectEquals (ends[0].header ().getProperty ("subscribeId", {}).toString (), names);
+                  rig.advance (SyntheticDevice::kPatchNamesPeriod * 2);
+                  expectEquals ((int) rig.updates ("notify").size (), 3, "nothing after the end");
+              });
+
+        test ("a Set sends the new value to each subscription to that resource",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.subscribe ("CurrentMode", 1);
+                  rig.subscribe ("X-Settings", 2);
+                  rig.set (R"({"resource":"CurrentMode"})", "\"drum\"", 3);
+                  rig.set (R"({"resource":"X-Settings","setPartial":true})", R"({"/volume":1})", 4);
+                  const auto full = rig.updates ("full");
+                  expect (!full.empty () && full.back ().body ().toString () == "drum");
+                  const auto partial = rig.updates ("partial");
+                  expect (!partial.empty () && static_cast<int> (partial.back ().body ()["/volume"]) == 1);
+              });
+
+        test ("a restart takes a new MUID, puts every value back and forgets its subscriptions",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.set (R"({"resource":"CurrentMode"})", "\"drum\"", 1);
+                  rig.subscribe ("CurrentMode", 2);
+                  rig.device.restart (dev + 7);
+                  expectEquals (rig.device.muid (), dev + 7);
+                  const auto before = rig.updates ("full").size ();
+                  rig.advance (SyntheticDevice::kModePeriod * 2);
+                  expectEquals ((int) rig.updates ("full").size (), (int) before, "no subscriptions");
+                  rig.get ("CurrentMode", 3);
+                  expect (!rig.reply (CiType::peGetPropertyDataReply, 3).has_value (), "the old MUID is not its own");
+
+                  SyntheticDevice random;
+                  expect (random.muid () > 0 && random.muid () < 0x0FFFFF00);
+              });
+    }
+};
+
+static Test_SyntheticDevice test_SyntheticDevice;

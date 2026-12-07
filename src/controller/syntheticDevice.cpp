@@ -1,0 +1,592 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#include "syntheticDevice.h"
+
+#include <algorithm>
+
+#include "midi/ci/discovery.h"
+#include "midi/ci/jsonPointer.h"
+#include "midi/ci/peMessage.h"
+#include "midi/ci/peSet.h"
+#include "midi/ci/propertyExchange.h"
+#include "midi/ump/stream.h"
+#include "midi/ump/sysex7.h"
+
+namespace
+{
+using HandlerResult = Handler::Result;
+
+/// The MUIDs above this are reserved (0x0FFFFF00 to 0x0FFFFFFF, which includes the broadcast MUID).
+constexpr int kFirstReservedMuid { 0x0FFFFF00 };
+/// What a Property Exchange chunk carries besides its header and property data (see CiInitiator).
+constexpr int kPeChunkOverhead { 24 };
+/// The modes CurrentMode can be in, in the order its clock goes through them.
+const juce::StringArray kModes { "single", "multi", "drum" };
+
+int randomMuid ()
+{
+    return 1 + juce::Random::getSystemRandom ().nextInt (kFirstReservedMuid - 1);
+}
+
+juce::var json (const char* text)
+{
+    return juce::JSON::parse (juce::String (text));
+}
+
+/// Two hundred patch names, enough that the list goes out in several chunks.
+juce::var patchNames ()
+{
+    const juce::StringArray adjectives { "Warm", "Bright", "Glass", "Dark", "Soft", "Hollow", "Wide", "Thin", "Deep", "Airy" };
+    const juce::StringArray nouns { "Pad", "Lead", "Bass", "Keys", "Pluck", "Choir", "Strings", "Bell", "Organ", "Brass",
+                                    "Sweep", "Drone", "Arp", "Flute", "Piano", "Guitar", "Vox", "Hit", "Noise", "Sub" };
+    juce::Array<juce::var> names;
+    for (int i = 0; i < 200; ++i)
+        names.add (juce::String::formatted ("%03d ", i + 1) + adjectives[i % adjectives.size ()] + " "
+                   + nouns[(i / adjectives.size ()) % nouns.size ()]);
+    return names;
+}
+
+/// A JSON object as compact text.
+std::string text (const juce::var& value)
+{
+    return juce::JSON::toString (value, true).toStdString ();
+}
+
+juce::var object (std::initializer_list<std::pair<const char*, juce::var>> properties)
+{
+    auto* o = new juce::DynamicObject ();
+    for (const auto& [key, value] : properties)
+        o->setProperty (key, value);
+    return juce::var { o };
+}
+
+/// Copies every property of \c extra (if it is an object) onto \c header.
+void addProperties (juce::var& header, const juce::var& extra)
+{
+    if (auto* more = extra.getDynamicObject ())
+        for (const auto& p : more->getProperties ())
+            header.getDynamicObject ()->setProperty (p.name, p.value);
+}
+} // namespace
+
+/**
+ * What the device knows and does: its resources and subscriptions, and its answer to each message it is sent. The
+ * three handlers the Dispatcher calls pass the messages here.
+ */
+class SyntheticDevice::Responder
+{
+public:
+    explicit Responder (SyntheticDevice& theDevice)
+    : device { theDevice }
+    {
+        reset ();
+    }
+
+    /// The time the messages being handled arrived.
+    double now { 0 };
+
+    void reset ()
+    {
+        resources.clear ();
+        add ({ "DeviceInfo",
+               json (R"({"manufacturerId":[125,0,0],"manufacturer":"Development","familyId":[1,0],"family":"Synthetic",
+                         "modelId":[1,0],"model":"Synthetic Device","versionId":[1,0,0,0],"version":"1.0.0.0"})") });
+        add ({ "CurrentMode", "single", "full", true });
+        add ({ "X-Settings", json (R"({"name":"Init","volume":100,"tempo":120,"lfo":{"rate":5,"shape":"sine"}})"),
+               "partial", true, { "ASCII", "Mcoded7", "zlib+Mcoded7" } });
+        add ({ "X-PatchNames", patchNames (), "none", true });
+        add ({ "X-Program", {}, "none", false, { "ASCII" }, true });
+        subscriptions.clear ();
+        nextSubscribeId = 1;
+        nextRequestId   = 0;
+    }
+
+    // ---- UMP Stream
+
+    HandlerResult endpointDiscovery (const scope::EndpointDiscovery& d)
+    {
+        std::vector<scope::Packet> out;
+        if (d.requestEndpointInfo ())
+            out.push_back (scope::EndpointInfoNotification (1, 1, true, 1, true, false, false, false));
+        if (d.requestDeviceIdentity ())
+            out.push_back (scope::DeviceIdentityNotification (0x7D, 0, 0, 1, 1, 1, 0, 0, 0));
+        if (d.requestEndpointName ())
+            for (const auto& p : scope::makeStreamTextPackets (StreamStatus::endpointNameNotification, 0, "Synthetic Device"))
+                out.push_back (p);
+        if (d.requestProductInstanceId ())
+            for (const auto& p : scope::makeStreamTextPackets (StreamStatus::productInstanceId, 0, "SYN-0001"))
+                out.push_back (p);
+        device.queue (out, now + kReplyDelay);
+        return HandlerResult::ok;
+    }
+
+    HandlerResult functionBlockDiscovery (const scope::FunctionBlockDiscovery& d)
+    {
+        if (d.functionBlockNumber () != 0xFF && d.functionBlockNumber () != 0)
+            return HandlerResult::ok;
+        std::vector<scope::Packet> out;
+        // block 0: active, sender and receiver, not MIDI 1.0, bidirectional, group 1 only, MIDI-CI 1.2
+        if (d.requestInfo ())
+            out.push_back (scope::FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 2, 0));
+        if (d.requestName ())
+            for (const auto& p : scope::makeStreamTextPackets (StreamStatus::functionBlockNameNotification, 0, "Main"))
+                out.push_back (p);
+        device.queue (out, now + kReplyDelay);
+        return HandlerResult::ok;
+    }
+
+    // ---- MIDI-CI
+
+    HandlerResult discoveryInquiry (const scope::CiDiscoveryInquiry& inquiry)
+    {
+        if (inquiry.destMuid () != scope::ciBroadcastMuid && inquiry.destMuid () != device.deviceMuid)
+            return HandlerResult::ok;
+        scope::CiDeviceIdentity identity;
+        identity.manufacturer = { 0x7D, 0, 0 };
+        identity.family       = 1;
+        identity.model        = 1;
+        identity.revision     = { 1, 0, 0, 0 };
+        sendCi (inquiry.group, scope::CiDiscoveryReply::make (formatFor (inquiry.messageFormat ()), device.deviceMuid,
+                                                              inquiry.sourceMuid (), identity,
+                                                              scope::CiCategory::propertyExchange, kMaxSysex));
+        return HandlerResult::ok;
+    }
+
+    HandlerResult peCapabilitiesInquiry (const scope::CiPeCapabilitiesInquiry& inquiry)
+    {
+        if (inquiry.destMuid () != device.deviceMuid)
+            return HandlerResult::ok;
+        sendCi (inquiry.group, scope::CiPeCapabilitiesReply::make (formatFor (inquiry.messageFormat ()), device.deviceMuid,
+                                                                   inquiry.sourceMuid (), kSimultaneousRequests, 1, 0));
+        return HandlerResult::ok;
+    }
+
+    // ---- Property Exchange
+
+    HandlerResult peMessage (const scope::PeMessage& m)
+    {
+        if (m.destMuid () != device.deviceMuid)
+            return HandlerResult::ok;
+        switch (m.ciType ())
+        {
+            case scope::CiType::peGetPropertyDataInquiry: get (m); break;
+            case scope::CiType::peSetPropertyDataInquiry: set (m); break;
+            case scope::CiType::peSubscriptionInquiry: subscription (m); break;
+            default: break; // the app's replies to our Subscription messages need nothing
+        }
+        return HandlerResult::ok;
+    }
+
+    /// The Subscription messages that have come due by this time: the updates on each subscription's clock.
+    void runClock (double at)
+    {
+        for (size_t i = 0; i < subscriptions.size ();)
+        {
+            auto& sub  = subscriptions[i];
+            bool ended = false;
+            while (!ended && sub.nextUpdate <= at)
+            {
+                ended = update (sub, sub.nextUpdate);
+                sub.nextUpdate += periodOf (sub.resource);
+            }
+            if (ended)
+                subscriptions.erase (subscriptions.begin () + static_cast<long> (i));
+            else
+                ++i;
+        }
+    }
+
+private:
+    struct Resource
+    {
+        juce::String name;
+        juce::var value;
+        /// "none", "full" or "partial".
+        juce::String canSet { "none" };
+        bool canSubscribe { false };
+        juce::StringArray encodings { "ASCII" };
+        bool requireResId { false };
+    };
+
+    struct Subscription
+    {
+        juce::String id;
+        juce::String resource;
+        /// Who subscribed, and where its messages go.
+        int muid;
+        int group;
+        int format;
+        double nextUpdate;
+        /// How many times it has changed by itself.
+        int changes { 0 };
+    };
+
+    void add (Resource resource) { resources.push_back (std::move (resource)); }
+
+    Resource* find (const juce::String& name)
+    {
+        for (auto& r : resources)
+            if (r.name == name)
+                return &r;
+        return nullptr;
+    }
+
+    static double periodOf (const juce::String& resource)
+    {
+        if (resource == "X-Settings")
+            return kSettingsPeriod;
+        if (resource == "CurrentMode")
+            return kModePeriod;
+        return kPatchNamesPeriod;
+    }
+
+    static int formatFor (int asked) { return std::clamp (asked, scope::ciMessageFormatMin, scope::ciMessageFormatLatest); }
+
+    void sendCi (int group, const std::vector<uint8_t>& bytes, double due)
+    {
+        const auto typed = scope::makeSysex7Packets (MidiGroup { group + 1 }, bytes);
+        const std::vector<scope::Packet> packets (typed.begin (), typed.end ());
+        device.queue (packets, due);
+    }
+    void sendCi (int group, const std::vector<uint8_t>& bytes) { sendCi (group, bytes, now + kReplyDelay); }
+
+    /// Sends a PE message in chunks that fit the largest sysex the app takes.
+    void sendPe (int group, const scope::PeAddress& address, const juce::var& header, std::string_view body, double due)
+    {
+        const auto headerText = text (header);
+        const auto payload    = scope::PeMessage::make (headerText, body);
+        const scope::PeMessage message { group, address, payload };
+        const int chunkSize = std::max (1, kMaxSysex - kPeChunkOverhead - static_cast<int> (headerText.size ()));
+        for (const auto& chunk : scope::splitPeChunks (message, chunkSize))
+            sendCi (group, chunk, due);
+    }
+
+    /// The reply to a request, with a status (and a message when it is not 200).
+    void reply (const scope::PeMessage& request, int replyType, int status, const juce::String& message = {},
+                std::string_view body = {}, const juce::var& extra = {})
+    {
+        auto header = object ({ { "status", status } });
+        if (message.isNotEmpty ())
+            header.getDynamicObject ()->setProperty ("message", message);
+        addProperties (header, extra);
+        sendPe (request.group,
+                { replyType, formatFor (request.messageFormat ()), scope::CiDeviceId::functionBlock, device.deviceMuid,
+                  request.sourceMuid (), request.requestId () },
+                header, body, now + kReplyDelay);
+    }
+
+    juce::var resourceList ()
+    {
+        juce::Array<juce::var> list;
+        for (const auto& r : resources)
+        {
+            auto entry = object ({ { "resource", r.name } });
+            auto* o    = entry.getDynamicObject ();
+            if (r.canSet != "none")
+                o->setProperty ("canSet", r.canSet);
+            if (r.canSubscribe)
+                o->setProperty ("canSubscribe", true);
+            if (r.requireResId)
+                o->setProperty ("requireResId", true);
+            if (r.encodings != juce::StringArray { "ASCII" })
+            {
+                juce::Array<juce::var> encodings;
+                for (const auto& e : r.encodings)
+                    encodings.add (e);
+                o->setProperty ("encodings", encodings);
+            }
+            list.add (entry);
+        }
+        return list;
+    }
+
+    void get (const scope::PeMessage& m)
+    {
+        const auto header = m.header ();
+        const auto name   = header.getProperty ("resource", {}).toString ();
+        constexpr int type = scope::CiType::peGetPropertyDataReply;
+        if (name == "ResourceList")
+            return reply (m, type, 200, {}, text (resourceList ()));
+        auto* resource = find (name);
+        if (resource == nullptr)
+            return reply (m, type, 404, "No such resource");
+        if (resource->requireResId)
+        {
+            const auto resId = header.getProperty ("resId", {}).toString ();
+            if (resId.isEmpty ())
+                return reply (m, type, 400, "resId required");
+            return reply (m, type, 200, {}, text (object ({ { "resId", resId }, { "name", "Program " + resId } })));
+        }
+        reply (m, type, 200, {}, text (resource->value));
+    }
+
+    void set (const scope::PeMessage& m)
+    {
+        const auto header = m.header ();
+        constexpr int type = scope::CiType::peSetPropertyDataReply;
+        auto* resource     = find (header.getProperty ("resource", {}).toString ());
+        if (resource == nullptr)
+            return reply (m, type, 404, "No such resource");
+        if (resource->requireResId && header.getProperty ("resId", {}).toString ().isEmpty ())
+            return reply (m, type, 400, "resId required");
+        if (resource->canSet == "none")
+            return reply (m, type, 405, "This resource cannot be set");
+        const bool partial = static_cast<bool> (header.getProperty ("setPartial", false));
+        if (partial && resource->canSet != "partial")
+            return reply (m, type, 405, "This resource takes full Sets only");
+        const auto encoding = header.getProperty ("mutualEncoding", "ASCII").toString ();
+        if (!resource->encodings.contains (encoding, true))
+            return reply (m, type, 415, "Encoding not supported: " + encoding);
+
+        const auto decoded = m.decodedData ();
+        if (decoded.error.isNotEmpty ())
+            return reply (m, type, 400, decoded.error);
+        const auto bodyText = juce::String::fromUTF8 (reinterpret_cast<const char*> (decoded.bytes.data ()),
+                                                      static_cast<int> (decoded.bytes.size ()));
+        if (const auto problem = scope::jsonError (bodyText); problem.isNotEmpty ())
+            return reply (m, type, 400, "Not JSON: " + problem);
+        const auto data = juce::JSON::fromString (bodyText);
+
+        juce::var updated = data;
+        if (partial)
+        {
+            const auto patched = scope::applyJsonPointers (resource->value, data);
+            if (!patched)
+                return reply (m, type, 400, "A pointer does not lead to anything in the data");
+            updated = *patched;
+        }
+        if (resource->name == "CurrentMode" && !kModes.contains (updated.toString ()))
+            return reply (m, type, 400, "Unknown mode: " + updated.toString ());
+
+        resource->value = updated;
+        reply (m, type, 200);
+        // what changed goes to whoever is subscribed to it
+        for (auto& sub : subscriptions)
+            if (sub.resource == resource->name)
+                subscriptionMessage (sub, partial ? "partial" : "full", partial ? text (data) : text (updated),
+                                     now + kReplyDelay);
+    }
+
+    void subscription (const scope::PeMessage& m)
+    {
+        const auto header  = m.header ();
+        const auto command = header.getProperty ("command", {}).toString ();
+        constexpr int type = scope::CiType::peSubscriptionReply;
+        if (command == "start")
+        {
+            auto* resource = find (header.getProperty ("resource", {}).toString ());
+            if (resource == nullptr)
+                return reply (m, type, 404, "No such resource");
+            if (resource->requireResId && header.getProperty ("resId", {}).toString ().isEmpty ())
+                return reply (m, type, 400, "resId required");
+            if (!resource->canSubscribe)
+                return reply (m, type, 405, "This resource cannot be subscribed to");
+            const auto id = "sub" + juce::String (nextSubscribeId++);
+            subscriptions.push_back ({ id, resource->name, m.sourceMuid (), m.group, formatFor (m.messageFormat ()),
+                                       now + periodOf (resource->name) });
+            return reply (m, type, 200, {}, {}, object ({ { "subscribeId", id } }));
+        }
+        if (command == "end")
+        {
+            const auto id = header.getProperty ("subscribeId", {}).toString ();
+            const auto it = std::find_if (subscriptions.begin (), subscriptions.end (),
+                                          [&] (const Subscription& s) { return s.id == id && s.muid == m.sourceMuid (); });
+            if (it == subscriptions.end ())
+                return reply (m, type, 400, "Unknown subscribeId");
+            subscriptions.erase (it);
+            return reply (m, type, 200);
+        }
+        reply (m, type, 400, "Unknown command");
+    }
+
+    /// One of the device's own Subscription messages.
+    void subscriptionMessage (const Subscription& sub, const juce::String& command, std::string_view body, double due,
+                              const juce::var& extra = {})
+    {
+        auto header = object ({ { "command", command }, { "subscribeId", sub.id } });
+        addProperties (header, extra);
+        const int requestId = nextRequestId;
+        nextRequestId       = (nextRequestId + 1) % 128;
+        sendPe (sub.group,
+                { scope::CiType::peSubscriptionInquiry, sub.format, scope::CiDeviceId::functionBlock, device.deviceMuid,
+                  sub.muid, requestId },
+                header, body, due);
+    }
+
+    /// The resource changes by itself, and the subscriber hears of it; true if the device then ends the subscription.
+    bool update (Subscription& sub, double at)
+    {
+        auto* resource = find (sub.resource);
+        if (resource == nullptr)
+            return true;
+        const int change = sub.changes++;
+        if (resource->name == "X-Settings")
+        {
+            // volume and LFO rate in turn: a small change, so a partial update
+            const auto* pointer = change % 2 == 0 ? "/volume" : "/lfo/rate";
+            const int value     = change % 2 == 0 ? (static_cast<int> (resource->value["volume"]) + 7) % 128
+                                                  : static_cast<int> (resource->value["lfo"]["rate"]) % 10 + 1;
+            const auto update = object ({ { pointer, value } });
+            if (const auto patched = scope::applyJsonPointers (resource->value, update))
+                resource->value = *patched;
+            subscriptionMessage (sub, "partial", text (update), at);
+            return false;
+        }
+        if (resource->name == "CurrentMode")
+        {
+            resource->value = kModes[(kModes.indexOf (resource->value.toString ()) + 1) % kModes.size ()];
+            subscriptionMessage (sub, "full", text (resource->value), at);
+            return false;
+        }
+        // X-PatchNames: too big for an update in one chunk, so the subscriber is told to read it again
+        if (auto* names = resource->value.getArray (); names != nullptr && !names->isEmpty ())
+        {
+            const int index = change % names->size ();
+            names->set (index, names->getReference (index).toString () + " *");
+        }
+        subscriptionMessage (sub, "notify", {}, at);
+        if (sub.changes < kPatchNamesNotifies)
+            return false;
+        subscriptionMessage (sub, "end", {}, at, object ({ { "endedBy", "responder" } }));
+        return true;
+    }
+
+    SyntheticDevice& device;
+    std::vector<Resource> resources;
+    std::vector<Subscription> subscriptions;
+    int nextSubscribeId { 1 };
+    int nextRequestId { 0 };
+};
+
+namespace
+{
+class StreamSide : public scope::PacketHandler
+{
+public:
+    explicit StreamSide (SyntheticDevice::Responder& r)
+    : responder { r }
+    {
+    }
+
+protected:
+    HandlerResult onEndpointDiscovery (const scope::EndpointDiscovery& d) override { return responder.endpointDiscovery (d); }
+    HandlerResult onFunctionBlockDiscovery (const scope::FunctionBlockDiscovery& d) override
+    {
+        return responder.functionBlockDiscovery (d);
+    }
+
+private:
+    SyntheticDevice::Responder& responder;
+};
+
+class MessageSide : public scope::MessageHandler
+{
+public:
+    explicit MessageSide (SyntheticDevice::Responder& r)
+    : responder { r }
+    {
+    }
+
+protected:
+    HandlerResult onPeMessage (const scope::PeMessage& m) override { return responder.peMessage (m); }
+
+private:
+    SyntheticDevice::Responder& responder;
+};
+
+class CiSide : public scope::CiHandler
+{
+public:
+    explicit CiSide (SyntheticDevice::Responder& r)
+    : responder { r }
+    {
+    }
+
+protected:
+    HandlerResult onCiDiscoveryInquiry (const scope::CiDiscoveryInquiry& m) override { return responder.discoveryInquiry (m); }
+    HandlerResult onCiPeCapabilitiesInquiry (const scope::CiPeCapabilitiesInquiry& m) override
+    {
+        return responder.peCapabilitiesInquiry (m);
+    }
+
+private:
+    SyntheticDevice::Responder& responder;
+};
+} // namespace
+
+SyntheticDevice::SyntheticDevice (int muid)
+: deviceMuid { muid != 0 ? muid : randomMuid () }
+, responder { std::make_unique<Responder> (*this) }
+{
+    dispatcher = std::make_unique<scope::Dispatcher> (std::make_unique<StreamSide> (*responder),
+                                                      std::make_unique<MessageSide> (*responder),
+                                                      std::make_unique<CiSide> (*responder));
+}
+
+SyntheticDevice::~SyntheticDevice () = default;
+
+void SyntheticDevice::receive (std::span<const scope::Packet> packets, double at)
+{
+    responder->runClock (at);
+    responder->now = at;
+    for (auto p : packets)
+    {
+        p.direction     = scope::Direction::rx;
+        p.endpointIndex = 0;
+        ingest.receive (p);
+    }
+    for (next = std::max (next, log.firstSequence ()); next < log.endSequence (); ++next)
+        dispatcher->dispatch (log, next);
+}
+
+std::vector<scope::Packet> SyntheticDevice::take (double at)
+{
+    responder->runClock (at);
+    std::stable_sort (outbox.begin (), outbox.end (), [] (const auto& a, const auto& b) { return a.first < b.first; });
+    std::vector<scope::Packet> due;
+    while (!outbox.empty () && outbox.front ().first <= at)
+    {
+        due.push_back (outbox.front ().second);
+        outbox.pop_front ();
+    }
+    return due;
+}
+
+void SyntheticDevice::restart (int newMuid)
+{
+    deviceMuid = newMuid != 0 ? newMuid : randomMuid ();
+    outbox.clear ();
+    responder->reset ();
+}
+
+void SyntheticDevice::queue (std::span<const scope::Packet> packets, double due)
+{
+    for (const auto& p : packets)
+        outbox.emplace_back (due, p);
+}
+
+#if RUN_UNIT_TESTS
+#include "test/test_SyntheticDevice.inl"
+#endif
