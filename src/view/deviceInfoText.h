@@ -94,6 +94,7 @@ juce::String resourceSummaryText (ResourceInfo& resource);
 /// nothing has been asked.
 juce::String setStatusText (ResourceInfo& resource, double now = DeviceInfo::now ());
 /// Where the resource's subscription stands: "Subscribing...", "Subscribed", "Unsubscribing...", "Ended by device",
+/// "Suspended" (while recording is paused), "Lost: device restarted",
 /// "Subscribe: no reply", "Subscribe failed: <why>" (and the same for unsubscribing); empty when it never had one.
 juce::String subscribeStatusText (ResourceInfo& resource, double now = DeviceInfo::now ());
 /// Why the resource has no editor (it cannot be set, needs a resource ID, or is not JSON); empty when it can be

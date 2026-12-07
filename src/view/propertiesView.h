@@ -47,8 +47,9 @@
  * CiInitiator sends it. Editing ends when the device accepts the Set, which reads the value again.
  *
  * A resource the device lets us subscribe to has a Subscribe button beside Edit, lit while the subscription is on;
- * the list marks each resource we are subscribed to. The button only asks (ResourceInfo::requestSubscribe); the
- * CiInitiator sends the start or end, and the device's updates change the data shown.
+ * the list marks each resource we are subscribed to (a hollow mark while it is suspended for a pause). The button
+ * only asks (ResourceInfo::requestSubscribe); the CiInitiator sends the start or end, and the device's updates
+ * change the data shown.
  *
  * Shows a snapshot of a DeviceInfo, taken by update (); the owner calls it when the DeviceInfo may have changed.
  * Unlike the other tabs it fills the space it is given, with a scroll bar of its own for each side.
@@ -90,8 +91,10 @@ private:
         /// For a block: why there is no list. For a resource: why it has no data, if it does not.
         juce::String status;
         bool warn { false };
-        /// For a resource: we have a subscription to it.
+        /// For a resource: we have a subscription to it, or had one until recording was paused.
         bool subscribed { false };
+        /// For a resource: its subscription was ended for a pause in recording, to start again after it.
+        bool suspended { false };
         bool operator== (const Row&) const = default;
     };
 
@@ -122,6 +125,8 @@ private:
         bool subscribable { false };
         /// We have a subscription to it.
         bool subscribed { false };
+        /// Its subscription was ended for a pause in recording, to start again after it.
+        bool suspended { false };
         /// A start or end can be asked for now.
         bool subscribeUsable { false };
         /// Where the subscription stands, or empty.

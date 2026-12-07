@@ -880,6 +880,19 @@ public:
                   expect (reply && reply->status == 200);
               });
 
+        test ("a new ResourceList squares the block's subscriptions with it: one whose resource is gone is ended",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r     = subscribed (rig);
+                  auto block = *rig.props.deviceInfo.findFunctionBlock (0);
+                  block.listAwaiting  = true;
+                  block.listRequestId = 7;
+                  expect (getReply (rig, 7, R"({"status":200})", R"([{"resource":"DeviceInfo"}])"));
+                  auto sub = rig.props.deviceInfo.findSubscription (0x42, "CurrentMode");
+                  expect (sub.has_value () && sub->asked.get () == 2, "an end to send");
+              });
+
         test ("a Subscription message with an ID we do not know is answered with an error",
               [&] ()
               {

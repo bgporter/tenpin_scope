@@ -23,7 +23,8 @@ _Avoid_: isReceived, input/output
 
 **Pause**:
 Stopping the capture from growing, for all endpoints or one. Traffic still flows in both directions; it is just
-not recorded.
+not recorded. Because what arrives is not heard either, each Property Exchange subscription is ended as recording
+pauses (it is **suspended**) and started again when it resumes.
 _Avoid_: mute, stop, hold
 
 **Hide**:

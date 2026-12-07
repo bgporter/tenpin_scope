@@ -63,6 +63,10 @@ void DeviceInfo::markReconnected ()
         // what it had before is not to be shown as what it has now
         block.clearProfiles ();
     }
+    // the device has forgotten our subscriptions, and the replies were to messages from before
+    for (int i = getNumChildren () - 1; i >= 0; --i)
+        if ((*this)[i].hasType (SubscriptionInfo::type) || (*this)[i].hasType (SubscriptionReplyInfo::type))
+            remove (i);
     if (hasEndpointInfo.get () || hasDeviceIdentity.get () || !functionBlocks ().empty ())
         stale = true;
 }
@@ -571,6 +575,9 @@ void SubscriptionInfo::request (bool on, double at)
     noReply       = false;
     rejection     = "";
     endedByDevice = false;
+    suspended     = false;
+    lost          = false;
+    dropWhenEnded = false;
 }
 
 void SubscriptionInfo::sent (double at, int theRequestId)
@@ -624,6 +631,36 @@ void SubscriptionInfo::endByDevice ()
     rejection = "";
 }
 
+void SubscriptionInfo::suspend ()
+{
+    active    = false;
+    suspended = true;
+    asked     = 0;
+    awaiting  = false;
+}
+
+void SubscriptionInfo::lose (int newMuid)
+{
+    // a new MUID is a device that started again and knows nothing of it: there is nothing to end
+    const bool wasOn = active.get () || awaiting.get () || asked.get () != 0 || suspended.get ();
+    muid          = newMuid;
+    active        = false;
+    asked         = 0;
+    awaiting      = false;
+    suspended     = false;
+    dropWhenEnded = false;
+    subscribeId   = "";
+    lost          = wasOn;
+}
+
+void SubscriptionInfo::endAndForget (double at)
+{
+    asked         = 2;
+    starting      = false;
+    time          = at;
+    dropWhenEnded = true;
+}
+
 void SubscriptionInfo::releaseIfTimedOut (double at)
 {
     // one that went out, or one nothing has sent yet: either way it is given up, not sent late
@@ -661,7 +698,8 @@ bool ResourceInfo::requestSubscribe (bool on, double at)
     if (on == active || (existing && !existing->canRequest (at)))
         return false;
 
-    auto sub = existing ? *existing : info->subscription (block.ciMuid.get (), resource.get ());
+    auto sub        = existing ? *existing : info->subscription (block.ciMuid.get (), resource.get ());
+    sub.blockNumber = block.number.get ();
     sub.request (on, at);
     return true;
 }
@@ -700,6 +738,55 @@ SubscriptionInfo DeviceInfo::subscription (int muid, const juce::String& resourc
     SubscriptionInfo added { muid, resource };
     append (&added);
     return added;
+}
+
+void DeviceInfo::matchSubscriptions (FunctionBlockInfo block, double at)
+{
+    for (auto& sub : subscriptions ())
+    {
+        if (sub.blockNumber.get () != block.number.get ())
+            continue;
+        if (sub.muid.get () != block.ciMuid.get ())
+        {
+            sub.lose (block.ciMuid.get ());
+            continue;
+        }
+        // one waiting for the device's answer is left until it comes: the device may have taken it
+        if (sub.awaiting.get ())
+            continue;
+        const auto resource = block.findResource (sub.resource.get ());
+        if (resource && resource->canSubscribe.get ())
+            continue;
+        if (!sub.active.get ())
+        {
+            removeSubscription (sub);
+            continue;
+        }
+        sub.endAndForget (at);
+    }
+}
+
+void DeviceInfo::resumeSubscriptions (double at)
+{
+    for (auto& sub : subscriptions ())
+    {
+        if (!sub.suspended.get ())
+            continue;
+        sub.request (true, at);
+        // what changed while recording was paused went unheard
+        for (auto& block : functionBlocks ())
+            if (block.number.get () == sub.blockNumber.get () && block.ciMuid.get () == sub.muid.get ())
+                if (auto resource = block.findResource (sub.resource.get ()))
+                    resource->queried = false;
+    }
+}
+
+void DeviceInfo::removeSubscription (const SubscriptionInfo& sub)
+{
+    const auto tree = static_cast<juce::ValueTree> (sub);
+    for (int i = getNumChildren () - 1; i >= 0; --i)
+        if ((*this)[i] == tree)
+            remove (i);
 }
 
 void DeviceInfo::queueSubscriptionReply (const SubscriptionReply& reply)

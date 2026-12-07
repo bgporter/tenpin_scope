@@ -340,6 +340,10 @@ juce::String subscribeStatusText (ResourceInfo& resource, double now)
     }
     if (sub->active.get ())
         return "Subscribed";
+    if (sub->suspended.get ())
+        return "Suspended";
+    if (sub->lost.get ())
+        return "Lost: device restarted";
     if (sub->endedByDevice.get ())
         return "Ended by device";
     return {};

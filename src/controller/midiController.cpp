@@ -99,6 +99,12 @@ MidiController::~MidiController ()
     recordedEndpoints.clear ();
 }
 
+void MidiController::endSubscriptions ()
+{
+    for (auto& endpoint : recordedEndpoints)
+        endpoint->endSubscriptions ();
+}
+
 void MidiController::endpointsChanged ()
 {
     INFO_ ("Endpoints changed");

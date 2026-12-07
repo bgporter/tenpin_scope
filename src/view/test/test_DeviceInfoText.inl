@@ -337,6 +337,29 @@ public:
                   expectEquals (subscribeStatusText (r, 5.5), juce::String ("Subscribe failed: Status 405"));
               });
 
+        test ("a subscription suspended for a pause, or lost when the device started again, says so",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block   = props.deviceInfo.functionBlock (0);
+                  block.ciMuid = 0x42;
+                  auto r       = block.resource ("A");
+                  r.canSubscribe = true;
+                  r.requestSubscribe (true, 1.0);
+                  auto sub = *r.subscription ();
+                  sub.sent (1.0, 3);
+                  sub.answered (200, {}, "s1");
+                  sub.suspend ();
+                  expectEquals (subscribeStatusText (r, 2.0), juce::String ("Suspended"));
+
+                  sub.request (true, 3.0);
+                  sub.sent (3.0, 4);
+                  sub.answered (200, {}, "s1");
+                  block.ciMuid = 0x43;
+                  props.deviceInfo.matchSubscriptions (block, 4.0);
+                  expectEquals (subscribeStatusText (r, 4.0), juce::String ("Lost: device restarted"));
+              });
+
         test ("a resource that cannot be edited says why; one that can says nothing",
               [&] ()
               {

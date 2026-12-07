@@ -218,25 +218,55 @@ void CiInitiator::sendSubscriptions (FunctionBlockInfo& block, double now)
         if (block.requestsInFlight (now) >= std::max (1, block.peSimultaneous.get ()))
             return;
 
-        auto* header = new juce::DynamicObject ();
-        if (asked == 1)
-        {
-            header->setProperty ("command", "start");
-            header->setProperty ("resource", sub.resource.get ());
-        }
-        else
-        {
-            header->setProperty ("command", "end");
-            header->setProperty ("subscribeId", sub.subscribeId.get ());
-        }
-        const auto text = juce::JSON::toString (juce::var { header }, true).toStdString ();
-
         // marked first: sending can run the endpoints' receive paths
         sub.sent (now, block.takeRequestId ());
-        const auto bytes = scope::CiPeSubscriptionInquiry::make (format (block), sourceMuid, block.ciMuid.get (),
-                                                                 sub.requestId.get (), text, 1, 1, {});
-        if (!send ({ scope::MessageType::ci, block.firstGroup.get (), bytes }))
+        sub.group  = block.firstGroup.get ();
+        sub.format = format (block);
+        if (!sendSubscription (sub, asked == 1))
             sub.failed ("Could not be sent");
+        // its resource is gone: once the end is out there is nothing left to show
+        else if (asked == 2 && sub.dropWhenEnded.get ())
+            info.removeSubscription (sub);
+    }
+}
+
+bool CiInitiator::sendSubscription (SubscriptionInfo& sub, bool start)
+{
+    auto* header = new juce::DynamicObject ();
+    if (start)
+    {
+        header->setProperty ("command", "start");
+        header->setProperty ("resource", sub.resource.get ());
+    }
+    else
+    {
+        header->setProperty ("command", "end");
+        header->setProperty ("subscribeId", sub.subscribeId.get ());
+    }
+    const auto text  = juce::JSON::toString (juce::var { header }, true).toStdString ();
+    const int fmt    = std::clamp (sub.format.get (), scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
+    const auto bytes = scope::CiPeSubscriptionInquiry::make (fmt, sourceMuid, sub.muid.get (), sub.requestId.get (), text,
+                                                             1, 1, {});
+    return send ({ scope::MessageType::ci, sub.group.get (), bytes });
+}
+
+void CiInitiator::endSubscriptions (bool suspend)
+{
+    // from the DeviceInfo's list, not its blocks: during a Refresh the blocks are being learned again
+    for (auto& sub : info.subscriptions ())
+    {
+        if (sub.active.get ())
+        {
+            // no wait for the reply, so the request ID it last used will do
+            sendSubscription (sub, false);
+            if (suspend)
+                sub.suspend ();
+            else
+                info.removeSubscription (sub);
+        }
+        // a start the device has not answered, or not been sent: nothing it knows to end, but it starts again after
+        else if (suspend && sub.starting.get () && (sub.asked.get () == 1 || sub.awaiting.get ()))
+            sub.suspend ();
     }
 }
 

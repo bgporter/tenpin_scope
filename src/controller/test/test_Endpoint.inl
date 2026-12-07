@@ -394,6 +394,79 @@ public:
                   expect (rig.source->sent.size () > before);
               });
 
+        /// The endpoint's device, asked and answered as far as its ResourceList, with a subscription the device
+        /// accepted as "s1".
+        auto subscribedRig = [&] (Rig& rig)
+        {
+            rig.endpoint->queryDeviceInfo ();
+            auto& info          = rig.endpoint->getMidiEndpointProperties ().deviceInfo;
+            auto block          = info.functionBlock (0);
+            block.hasInfo       = true;
+            block.active        = true;
+            block.numGroups     = 1;
+            block.midiCiVersion = 2;
+            block.ciQueried     = true;
+            block.hasCiReply    = true;
+            block.ciMuid        = 0x42;
+            block.ciCategories  = CiCategory::propertyExchange;
+            block.peQueried     = true;
+            block.hasPeReply    = true;
+            block.listQueried   = true;
+            block.hasResourceList = true;
+            auto r         = block.resource ("CurrentMode");
+            r.canGet       = false;
+            r.canSubscribe = true;
+            r.requestSubscribe (true, DeviceInfo::now ());
+            r.subscription ()->sent (DeviceInfo::now (), 1);
+            r.subscription ()->answered (200, {}, "s1");
+            return *r.subscription ();
+        };
+
+        test ("pausing recording ends each subscription before sending stops, and unpausing starts it again",
+              [&] ()
+              {
+                  Rig rig;
+                  auto sub          = subscribedRig (rig);
+                  const auto before = rig.source->sent.size ();
+                  rig.midiProperties.pause = true;
+                  expect (rig.source->sent.size () > before, "the end went out");
+                  expect (sub.suspended.get ());
+                  expect (!sub.active.get ());
+
+                  const auto paused = rig.source->sent.size ();
+                  rig.endpoint->getMidiEndpointProperties ().pause = true; // paused twice over: nothing more to end
+                  rig.endpoint->getMidiEndpointProperties ().pause = false;
+                  expectEquals ((int) rig.source->sent.size (), (int) paused);
+
+                  rig.midiProperties.pause = false;
+                  expect (sub.asked.get () == 1, "a start to send");
+                  rig.endpoint->processPackets ();
+                  expect (rig.source->sent.size () > paused, "the start went out");
+                  expect (sub.awaiting.get ());
+              });
+
+        test ("pausing this endpoint alone does the same",
+              [&] ()
+              {
+                  Rig rig;
+                  auto sub = subscribedRig (rig);
+                  rig.endpoint->getMidiEndpointProperties ().pause = true;
+                  expect (sub.suspended.get ());
+                  rig.endpoint->getMidiEndpointProperties ().pause = false;
+                  expect (sub.asked.get () == 1);
+              });
+
+        test ("endSubscriptions (as the app quits) sends an end for each subscription and forgets them",
+              [&] ()
+              {
+                  Rig rig;
+                  subscribedRig (rig);
+                  const auto before = rig.source->sent.size ();
+                  rig.endpoint->endSubscriptions ();
+                  expect (rig.source->sent.size () > before);
+                  expect (rig.endpoint->getMidiEndpointProperties ().deviceInfo.subscriptions ().empty ());
+              });
+
         test ("the output half of a MIDI 1.0 pair makes up a block on the input half and asks it, no Stream inquiries",
               [&] ()
               {

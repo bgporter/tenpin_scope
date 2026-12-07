@@ -217,6 +217,8 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 row.status   = deviceInfoText::resourceStatusText (resource, now);
                 row.warn     = resource.state (now) == ResourceStatus::noReply || resource.state (now) == ResourceStatus::error;
                 row.subscribed = resource.isSubscribed ();
+                if (auto sub = resource.subscription ())
+                    row.suspended = sub->suspended.get ();
                 newRows.push_back (row);
 
                 if (row.block == selectedBlock && row.resource == selectedResource)
@@ -241,6 +243,7 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                     auto sub                  = resource.subscription ();
                     newDetail.subscribable    = resource.canSubscribe.get ();
                     newDetail.subscribed      = row.subscribed;
+                    newDetail.suspended       = row.suspended;
                     newDetail.subscribeUsable = resource.canSubscribe.get () && !resource.requireResId.get () && canSend
                                                 && (!sub || sub->canRequest (now));
                     newDetail.subscribeStatus = deviceInfoText::subscribeStatusText (resource, now);
@@ -316,8 +319,8 @@ void PropertiesView::updateEditControls ()
     editStatusLabel.setVisible (detail.resource);
     subscribeButton.setVisible (detail.subscribable);
     subscribeButton.setEnabled (detail.subscribeUsable);
-    subscribeButton.setButtonText (detail.subscribed ? "Unsubscribe" : "Subscribe");
-    subscribeButton.setToggleState (detail.subscribed, juce::dontSendNotification);
+    subscribeButton.setButtonText (detail.suspended ? "Suspended" : detail.subscribed ? "Unsubscribe" : "Subscribe");
+    subscribeButton.setToggleState (detail.subscribed || detail.suspended, juce::dontSendNotification);
 
     juce::String status;
     if (isEditing)
@@ -459,11 +462,15 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
                 g.setColour (juce::Colour (palette.highlightedFill.get ()).withAlpha (0.35f));
                 g.fillRect (0, 0, width, height);
             }
-            if (row.subscribed)
+            if (row.subscribed || row.suspended)
             {
+                const juce::Rectangle<float> mark { kMargin - kMarkerSize / 2.0f, (static_cast<float> (height) - kMarkerSize) / 2.0f,
+                                                    kMarkerSize, kMarkerSize };
                 g.setColour (palette.highlightedFill.get ());
-                g.fillEllipse (kMargin - kMarkerSize / 2.0f, (static_cast<float> (height) - kMarkerSize) / 2.0f, kMarkerSize,
-                               kMarkerSize);
+                if (row.subscribed)
+                    g.fillEllipse (mark);
+                else
+                    g.drawEllipse (mark, 1.0f);
             }
             g.setFont (laf->getValueFont ());
             g.setColour (palette.defaultText.get ());

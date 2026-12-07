@@ -382,6 +382,7 @@ private:
             resource.columns      = jsonText (entry, "columns");
         }
         block.keepResources (names);
+        info.matchSubscriptions (block);
         block.hasResourceList = true;
         block.listError       = "";
         info.gotReply ();

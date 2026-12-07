@@ -38,7 +38,7 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
 , clock { theClock }
 , sendPath { capture->ingest, theClock, endpointIndex,
              { [this] (std::span<const scope::Packet> packets) { return source->send (packets); },
-               [this] { return isPaused (); }, std::move (flushReceived), nullptr } }
+               [this] { return isPaused () && !endingSubscriptions; }, std::move (flushReceived), nullptr } }
 , deviceInfoUpdater { properties.deviceInfo, endpointIndex }
 {
     properties.name          = identity.name;
@@ -64,9 +64,45 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
             infoWanted = true;
             queryDeviceInfo ();
         });
+    wasPaused = isPaused ();
+    properties.pause.onPropertyChange ([this] (const juce::Identifier&) { pauseChanged (); });
+    midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { pauseChanged (); });
+}
+
+void Endpoint::pauseChanged ()
+{
+    const bool paused = isPaused ();
+    if (paused != wasPaused && !isInputHalfOfPair ())
+    {
+        // what the device sends while paused is dropped unheard: its subscriptions are ended for the pause, and
+        // started again (and their resources read again) after it
+        if (paused)
+        {
+            // the pause is already set: these ends are let through as the send path closes
+            const juce::ScopedValueSetter<bool> letEndsThrough { endingSubscriptions, true };
+            makeInitiator ().endSubscriptions (true);
+        }
+        else
+            infoTarget ().resumeSubscriptions (DeviceInfo::now ());
+    }
+    wasPaused = paused;
     // recording that was paused can be unpaused with nothing else to say the device needs asking
-    properties.pause.onPropertyChange ([this] (const juce::Identifier&) { askAgainIfWanted (); });
-    midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { askAgainIfWanted (); });
+    askAgainIfWanted ();
+}
+
+void Endpoint::endSubscriptions ()
+{
+    if (isInputHalfOfPair ())
+        return;
+    const juce::ScopedValueSetter<bool> letEndsThrough { endingSubscriptions, true };
+    makeInitiator ().endSubscriptions (false);
+}
+
+CiInitiator Endpoint::makeInitiator ()
+{
+    return { infoTarget (), appMuid (), [this] (const scope::Message& m) { return send (m); },
+             [this] (const scope::PeMessage& m, int maxChunkBytes) { return send (m, maxChunkBytes); },
+             [this] { return !isPaused (); } };
 }
 
 void Endpoint::askAgainIfWanted ()
@@ -148,13 +184,9 @@ void Endpoint::updateCi ()
     if (isInputHalfOfPair ())
         return;
     // most ticks have nothing to ask: the panel has not asked for this device's info
-    auto target = infoTarget ();
-    if (!target.queried.get ())
+    if (!infoTarget ().queried.get ())
         return;
-    CiInitiator { target, appMuid (), [this] (const scope::Message& m) { return send (m); },
-                  [this] (const scope::PeMessage& m, int maxChunkBytes) { return send (m, maxChunkBytes); },
-                  [this] { return !isPaused (); } }
-        .update ();
+    makeInitiator ().update ();
 }
 
 bool Endpoint::queryDeviceInfo ()
