@@ -98,6 +98,9 @@ public:
      * for the synthetic endpoint, which nothing answers.
      */
     bool queryDeviceInfo ();
+    /// Sends "end" for each of our subscriptions to the device and forgets them, without waiting for replies: for
+    /// quitting.
+    void endSubscriptions ();
     /// Called when the device has connected again and its info needs asking for again (if anything wanted it).
     void deviceReconnected () { askAgainIfWanted (); }
 
@@ -125,6 +128,11 @@ private:
     void askAgainIfWanted ();
     /// Sends the MIDI-CI requests the DeviceInfo says are due.
     void updateCi ();
+    /// An initiator for this endpoint's device, sending through this endpoint.
+    CiInitiator makeInitiator ();
+    /// Recording was paused or unpaused (for every endpoint or this one): ends the subscriptions for the pause, or
+    /// starts them again, and asks the device again if that is due.
+    void pauseChanged ();
     /// True while recording is paused, for every endpoint or for this one.
     bool isPaused () const;
 
@@ -142,4 +150,8 @@ private:
     bool processing { false };
     /// True once a view has asked for this device's info, so a reconnect or an unpause asks again.
     bool infoWanted { false };
+    /// Whether recording was paused when last looked at, to tell a pause from an unpause.
+    bool wasPaused { false };
+    /// True while the subscriptions' ends go out as recording pauses or the app quits: they pass the send path's pause.
+    bool endingSubscriptions { false };
 };

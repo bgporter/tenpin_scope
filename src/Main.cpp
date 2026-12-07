@@ -165,6 +165,9 @@ public:
         // ...and call the timer callback to ensure the prefs file is saved if needed.
         timerCallback ();
 
+        // devices would go on sending updates for subscriptions nobody holds
+        if (midiController != nullptr)
+            midiController->endSubscriptions ();
         midiController = nullptr;
 
         mainWindow = nullptr; // (deletes our window)

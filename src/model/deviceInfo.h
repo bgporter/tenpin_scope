@@ -200,6 +200,19 @@ public:
     MAKE_VALUE_MEMBER (bool, active, false);
     /// The device sent "end".
     MAKE_VALUE_MEMBER (bool, endedByDevice, false);
+    /// The number of the function block the resource is on, to know the subscription again when the block
+    /// answers Discovery with a new MUID.
+    MAKE_VALUE_MEMBER (int, blockNumber, -1);
+    /// The group and MIDI-CI message format the start went out on, so an end can go the same way while the
+    /// block is being learned again.
+    MAKE_VALUE_MEMBER (int, group, 0);
+    MAKE_VALUE_MEMBER (int, format, 0);
+    /// We ended it when recording was paused, and start it again when recording resumes.
+    MAKE_VALUE_MEMBER (bool, suspended, false);
+    /// The device came back with a new MUID: it no longer knows the subscription.
+    MAKE_VALUE_MEMBER (bool, lost, false);
+    /// The resource is gone or no longer subscribable: once the end goes out, the subscription is forgotten.
+    MAKE_VALUE_MEMBER (bool, dropWhenEnded, false);
 
     /// @name Starting and ending
     ///@{
@@ -231,6 +244,13 @@ public:
     void failed (const juce::String& why);
     /// Records that the device ended the subscription.
     void endByDevice ();
+    /// Records that we ended it for a pause in recording, to be started again when it resumes.
+    void suspend ();
+    /// The device answered Discovery with a new MUID (it started again): records the subscription under that MUID,
+    /// off, and lost if it was on or on its way.
+    void lose (int newMuid);
+    /// Its resource is gone or no longer subscribable: asks for an end, after which it is forgotten.
+    void endAndForget (double at);
     /// Ends the wait if it has gone kDeviceInfoNoReplySeconds without a reply.
     void releaseIfTimedOut (double at);
 };
@@ -734,6 +754,17 @@ public:
     std::optional<SubscriptionInfo> findSubscriptionById (int muid, const juce::String& subscribeId);
     /// The subscription to this resource of this device, added (off) if it is new.
     SubscriptionInfo subscription (int muid, const juce::String& resource);
+    /**
+     * @brief Squares the block's subscriptions with the ResourceList it just sent (after a Refresh, say). One to the
+     * same MUID whose resource is still listed and subscribable is kept. One whose block answered with a new MUID
+     * is lost: the device has forgotten it, so nothing is sent. One whose resource is gone or no longer subscribable
+     * is ended and then forgotten.
+     */
+    void matchSubscriptions (FunctionBlockInfo block, double at = now ());
+    /// Starts each suspended subscription again, and reads its resource again.
+    void resumeSubscriptions (double at);
+    /// Forgets the subscription, whatever state it is in.
+    void removeSubscription (const SubscriptionInfo& sub);
     ///@}
 
     /// @name Replies to the device's Subscription messages

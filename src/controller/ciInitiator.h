@@ -77,6 +77,14 @@ public:
      */
     void update (double now = DeviceInfo::now ());
 
+    /**
+     * @brief Sends "end" at once for every subscription the device has accepted, however busy its block is, and
+     * waits for no reply. With \c suspend each is kept, suspended, to be started again
+     * (DeviceInfo::resumeSubscriptions); otherwise each is forgotten. For a pause in recording, the endpoint going
+     * away, and quitting; it does not look at whether sending is allowed.
+     */
+    void endSubscriptions (bool suspend);
+
     int muid () const { return sourceMuid; }
 
 private:
@@ -89,6 +97,8 @@ private:
     void sendSets (FunctionBlockInfo& block, double now);
     /// Sends the subscription starts and ends the user asked for, as far as the block takes requests at once.
     void sendSubscriptions (FunctionBlockInfo& block, double now);
+    /// Sends a subscription's "start" or "end" with its request ID, on its group; false if it did not go out.
+    bool sendSubscription (SubscriptionInfo& sub, bool start);
     /// Sends the replies to the device's Subscription messages that the DeviceInfoUpdater queued.
     void sendSubscriptionReplies ();
     /// Sends a Get Property Data for this resource (the header's "resource") with this request ID.

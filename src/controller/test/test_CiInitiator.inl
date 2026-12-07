@@ -898,6 +898,132 @@ public:
                   expectEquals ((int) sentOfType (rig, CiType::peSubscriptionReply).size (), 1);
               });
 
+        /// Two resources the device has accepted subscriptions to, as "s1" and "s2", with the block's one request busy.
+        auto twoOn = [&] (Rig& rig)
+        {
+            auto block = listed (rig, 4);
+            std::vector<ResourceInfo> list;
+            for (const auto* name : { "A", "B" })
+            {
+                auto r         = block.resource (name);
+                r.canGet       = false;
+                r.canSubscribe = true;
+                r.requestSubscribe (true, 2.0);
+                list.push_back (r);
+            }
+            rig.tick (2.0); // both starts go out
+            list[0].subscription ()->answered (200, {}, "s1");
+            list[1].subscription ()->answered (200, {}, "s2");
+            block.peSimultaneous = 1;
+            block.resource ("Busy");
+            rig.tick (2.1); // its Get fills the block's one request
+            return list;
+        };
+
+        test ("ending every subscription now sends one end each at once, however busy the block is, and forgets them",
+              [&] ()
+              {
+                  Rig rig;
+                  twoOn (rig);
+                  const auto starts = sentOfType (rig, CiType::peSubscriptionInquiry).size ();
+                  rig.makeInitiator ().endSubscriptions (false);
+                  auto sent = sentOfType (rig, CiType::peSubscriptionInquiry);
+                  sent.erase (sent.begin (), sent.begin () + (long) starts);
+                  expectEquals ((int) sent.size (), 2);
+                  if (sent.size () != 2)
+                      return;
+                  expectEquals (headerOf (sent[0].second).getProperty ("command", {}).toString (), juce::String ("end"));
+                  expectEquals (headerOf (sent[0].second).getProperty ("subscribeId", {}).toString (), juce::String ("s1"));
+                  expectEquals (headerOf (sent[1].second).getProperty ("subscribeId", {}).toString (), juce::String ("s2"));
+                  expect (rig.props.deviceInfo.subscriptions ().empty ());
+              });
+
+        test ("ending them to suspend them keeps each, off and suspended, waiting for no reply",
+              [&] ()
+              {
+                  Rig rig;
+                  auto list         = twoOn (rig);
+                  const auto starts = sentOfType (rig, CiType::peSubscriptionInquiry).size ();
+                  rig.makeInitiator ().endSubscriptions (true);
+                  expectEquals ((int) (sentOfType (rig, CiType::peSubscriptionInquiry).size () - starts), 2);
+                  for (auto& r : list)
+                  {
+                      auto sub = r.subscription ();
+                      expect (sub && sub->suspended.get () && !sub->active.get () && !sub->awaiting.get ());
+                  }
+              });
+
+        test ("subscriptions are ended even while a Refresh has the blocks being learned again",
+              [&] ()
+              {
+                  Rig rig;
+                  twoOn (rig);
+                  const auto before = sentOfType (rig, CiType::peSubscriptionInquiry).size ();
+                  rig.props.deviceInfo.forgetWhatWeKnow ();
+                  rig.makeInitiator ().endSubscriptions (false);
+                  const auto sent = sentOfType (rig, CiType::peSubscriptionInquiry);
+                  expectEquals ((int) (sent.size () - before), 2);
+                  if (sent.size () != before + 2)
+                      return;
+                  expectEquals (sent.back ().first, 0, "on the group the start went on");
+                  scope::Message m { MessageType::ci, 0, sent.back ().second };
+                  expectEquals (CiPeSubscriptionInquiry { m }.destMuid (), 0x42);
+                  expect (rig.props.deviceInfo.subscriptions ().empty ());
+              });
+
+        test ("a start not answered yet, or not sent yet, is suspended with nothing to end, and starts again after",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto a     = block.resource ("A");
+                  auto b     = block.resource ("B");
+                  for (auto* r : { &a, &b })
+                  {
+                      r->canGet       = false;
+                      r->canSubscribe = true;
+                  }
+                  a.requestSubscribe (true, 2.0);
+                  rig.tick (2.0); // A's start goes out
+                  b.requestSubscribe (true, 2.1);
+                  const auto before = sentOfType (rig, CiType::peSubscriptionInquiry).size ();
+                  rig.makeInitiator ().endSubscriptions (true);
+                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionInquiry).size (), (int) before);
+                  for (auto* r : { &a, &b })
+                  {
+                      auto sub = r->subscription ();
+                      expect (sub && sub->suspended.get () && sub->asked.get () == 0 && !sub->awaiting.get ());
+                  }
+              });
+
+        test ("a subscription that is not on has nothing to end",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto r     = subscribable (block);
+                  r.requestSubscribe (true, 2.0); // asked, not sent: the device has not got it
+                  rig.makeInitiator ().endSubscriptions (false);
+                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionInquiry).size (), 0);
+              });
+
+        test ("a subscription to a resource that went away is forgotten once its end goes out",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto r     = subscribable (block);
+                  r.requestSubscribe (true, 2.0);
+                  rig.tick (2.0);
+                  r.subscription ()->answered (200, {}, "s1");
+                  r.canSubscribe = false;
+                  rig.props.deviceInfo.matchSubscriptions (block, 3.0);
+                  rig.tick (3.0);
+                  const auto sent = sentOfType (rig, CiType::peSubscriptionInquiry);
+                  expectEquals ((int) sent.size (), 2);
+                  expect (rig.props.deviceInfo.subscriptions ().empty ());
+              });
+
         test ("the app's MUID is stable, valid and not the broadcast MUID",
               [&] ()
               {

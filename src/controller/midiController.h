@@ -78,6 +78,10 @@ public:
      */
     bool send (int endpointIndex, const scope::PeMessage& message, int maxChunkBytes);
 
+    /// Sends "end" for every Property Exchange subscription on every endpoint, without waiting for replies. For
+    /// quitting: call it before this controller is destroyed.
+    void endSubscriptions ();
+
 private:
     /// Adds an endpoint for a device the session can see, and connects it.
     void addDeviceEndpoint (juce::ump::EndpointId endpointId);
