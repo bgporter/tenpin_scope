@@ -33,6 +33,9 @@ namespace
 constexpr int kMargin { 8 };
 constexpr int kSummaryHeight { 24 };
 constexpr int kButtonWidth { 64 };
+constexpr int kSubscribeWidth { 96 };
+/// The size of the dot that marks a subscribed resource in the list.
+constexpr float kMarkerSize { 6.0f };
 constexpr int kEncodingWidth { 130 };
 constexpr int kToolbarGap { 4 };
 } // namespace
@@ -59,6 +62,9 @@ PropertiesView::PropertiesView ()
     editButton.onClick    = [this] { startEditing (); };
     revertButton.onClick  = [this] { stopEditing (); };
     sendButton.onClick    = [this] { send (); };
+    subscribeButton.onClick = [this] { toggleSubscription (); };
+    subscribeButton.setClickingTogglesState (false);
+    subscribeButton.setTooltip ("Keep this resource up to date: the device sends its changes");
     fullButton.onClick    = [this] { setPartial (false); };
     partialButton.onClick = [this] { setPartial (true); };
     for (auto* button : { &fullButton, &partialButton })
@@ -71,7 +77,8 @@ PropertiesView::PropertiesView ()
     encodingBox.setTooltip ("The encoding the data is sent in");
     editStatusLabel.setJustificationType (juce::Justification::centredLeft);
     for (auto* c : std::initializer_list<juce::Component*> { &editButton, &fullButton, &partialButton, &encodingBox,
-                                                            &sendButton, &revertButton, &editStatusLabel })
+                                                            &sendButton, &revertButton, &subscribeButton,
+                                                            &editStatusLabel })
         addChildComponent (c);
 }
 
@@ -126,6 +133,7 @@ void PropertiesView::resized ()
         toolbar.removeFromLeft (kToolbarGap);
     };
     place (editButton, kButtonWidth);
+    place (subscribeButton, kSubscribeWidth);
     if (fullButton.isVisible ())
     {
         fullButton.setBounds (toolbar.removeFromLeft (kButtonWidth));
@@ -208,6 +216,7 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 row.text     = resource.resource.get ();
                 row.status   = deviceInfoText::resourceStatusText (resource, now);
                 row.warn     = resource.state (now) == ResourceStatus::noReply || resource.state (now) == ResourceStatus::error;
+                row.subscribed = resource.isSubscribed ();
                 newRows.push_back (row);
 
                 if (row.block == selectedBlock && row.resource == selectedResource)
@@ -229,6 +238,12 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                     for (const auto& name : resource.encodings.get ())
                         if (!name.equalsIgnoreCase ("ASCII") && scope::peEncodingNamed (name) != scope::PeEncoding::unknown)
                             newDetail.encodings.addIfNotAlreadyThere (name);
+                    auto sub                  = resource.subscription ();
+                    newDetail.subscribable    = resource.canSubscribe.get ();
+                    newDetail.subscribed      = row.subscribed;
+                    newDetail.subscribeUsable = resource.canSubscribe.get () && !resource.requireResId.get () && canSend
+                                                && (!sub || sub->canRequest (now));
+                    newDetail.subscribeStatus = deviceInfoText::subscribeStatusText (resource, now);
                 }
             }
         }
@@ -299,6 +314,10 @@ void PropertiesView::updateEditControls ()
     sendButton.setVisible (isEditing);
     revertButton.setVisible (isEditing);
     editStatusLabel.setVisible (detail.resource);
+    subscribeButton.setVisible (detail.subscribable);
+    subscribeButton.setEnabled (detail.subscribeUsable);
+    subscribeButton.setButtonText (detail.subscribed ? "Unsubscribe" : "Subscribe");
+    subscribeButton.setToggleState (detail.subscribed, juce::dontSendNotification);
 
     juce::String status;
     if (isEditing)
@@ -328,6 +347,8 @@ void PropertiesView::updateEditControls ()
     }
     else
         status = detail.settable && detail.editNote.isNotEmpty () ? detail.editNote : detail.setStatus;
+    if (detail.subscribeStatus.isNotEmpty ())
+        status = status.isEmpty () ? detail.subscribeStatus : status + ";  " + detail.subscribeStatus;
     editStatusLabel.setText (status, juce::dontSendNotification);
     resized ();
 }
@@ -392,6 +413,14 @@ void PropertiesView::send ()
         editing->sent = true;
 }
 
+void PropertiesView::toggleSubscription ()
+{
+    auto resource = selectedResourceInfo ();
+    if (!resource || !canSend)
+        return;
+    resource->requestSubscribe (!resource->isSubscribed (), DeviceInfo::now ());
+}
+
 void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int width, int height, bool)
 {
     auto* laf = _10PinLookAndFeel::getFrom (*this);
@@ -429,6 +458,12 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
             {
                 g.setColour (juce::Colour (palette.highlightedFill.get ()).withAlpha (0.35f));
                 g.fillRect (0, 0, width, height);
+            }
+            if (row.subscribed)
+            {
+                g.setColour (palette.highlightedFill.get ());
+                g.fillEllipse (kMargin - kMarkerSize / 2.0f, (static_cast<float> (height) - kMarkerSize) / 2.0f, kMarkerSize,
+                               kMarkerSize);
             }
             g.setFont (laf->getValueFont ());
             g.setColour (palette.defaultText.get ());

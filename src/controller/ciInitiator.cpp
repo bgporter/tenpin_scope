@@ -70,6 +70,8 @@ void CiInitiator::update (double now)
     if (canSend && !canSend ())
         return;
 
+    sendSubscriptionReplies ();
+
     for (auto& block : info.functionBlocks ())
     {
         if (!block.hasInfo.get () || !block.active.get () || !block.claimsCi ())
@@ -153,6 +155,7 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
 
     // what the user asked for goes ahead of what the panel reads by itself
     sendSets (block, now);
+    sendSubscriptions (block, now);
 
     for (auto& resource : block.resources ())
     {
@@ -202,6 +205,57 @@ void CiInitiator::sendSets (FunctionBlockInfo& block, double now)
         const int chunkSize = std::max (1, maxSysex - kPeChunkOverhead - static_cast<int> (message.headerData ().size ()));
         if (!sendPe || !sendPe (message, chunkSize))
             resource.setFailed ("Could not be sent");
+    }
+}
+
+void CiInitiator::sendSubscriptions (FunctionBlockInfo& block, double now)
+{
+    for (auto& sub : block.subscriptions ())
+    {
+        const int asked = sub.asked.get ();
+        if (asked == 0)
+            continue;
+        if (block.requestsInFlight (now) >= std::max (1, block.peSimultaneous.get ()))
+            return;
+
+        auto* header = new juce::DynamicObject ();
+        if (asked == 1)
+        {
+            header->setProperty ("command", "start");
+            header->setProperty ("resource", sub.resource.get ());
+        }
+        else
+        {
+            header->setProperty ("command", "end");
+            header->setProperty ("subscribeId", sub.subscribeId.get ());
+        }
+        const auto text = juce::JSON::toString (juce::var { header }, true).toStdString ();
+
+        // marked first: sending can run the endpoints' receive paths
+        sub.sent (now, block.takeRequestId ());
+        const auto bytes = scope::CiPeSubscriptionInquiry::make (format (block), sourceMuid, block.ciMuid.get (),
+                                                                 sub.requestId.get (), text, 1, 1, {});
+        if (!send ({ scope::MessageType::ci, block.firstGroup.get (), bytes }))
+            sub.failed ("Could not be sent");
+    }
+}
+
+void CiInitiator::sendSubscriptionReplies ()
+{
+    // taken off the queue first: sending can run the endpoints' receive paths. They answer the device's requests,
+    // so they do not wait for room among ours.
+    for (const auto& reply : info.takeSubscriptionReplies ())
+    {
+        auto* header = new juce::DynamicObject ();
+        header->setProperty ("status", reply.status);
+        if (reply.message.isNotEmpty ())
+            header->setProperty ("message", reply.message);
+        if (reply.subscribeId.isNotEmpty ())
+            header->setProperty ("subscribeId", reply.subscribeId);
+        const auto text  = juce::JSON::toString (juce::var { header }, true).toStdString ();
+        const int fmt    = std::clamp (reply.format, scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
+        const auto bytes = scope::CiPeSubscriptionReply::make (fmt, sourceMuid, reply.muid, reply.requestId, text, 1, 1, {});
+        send ({ scope::MessageType::ci, reply.group, bytes });
     }
 }
 

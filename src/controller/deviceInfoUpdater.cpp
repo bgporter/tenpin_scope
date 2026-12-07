@@ -28,6 +28,7 @@
 #include <map>
 
 #include "ciInitiator.h"
+#include "midi/ci/jsonPointer.h"
 #include "midi/ci/peDisplay.h"
 
 namespace
@@ -56,6 +57,13 @@ std::optional<FunctionBlockInfo> ciBlock (DeviceInfo& info, int group, int sourc
     if (block->hasCiReply.get () && block->ciMuid.get () != sourceMuid)
         return std::nullopt;
     return block;
+}
+
+/// Why a NAK refused something: its text, or its status code if it has none.
+juce::String nakReason (const scope::CiNak& nak)
+{
+    const auto text = juce::String (nak.messageText ()).trim ();
+    return text.isNotEmpty () ? text : "Status " + juce::String (nak.statusCode ());
 }
 
 /// What the Stream packets tell us.
@@ -143,6 +151,10 @@ protected:
     {
         if (message.ciType () == scope::CiType::peSetPropertyDataReply)
             return onSetReply (message);
+        if (message.ciType () == scope::CiType::peSubscriptionReply)
+            return onSubscriptionReply (message);
+        if (message.ciType () == scope::CiType::peSubscriptionInquiry)
+            return onSubscriptionMessage (message);
         if (message.ciType () != scope::CiType::peGetPropertyDataReply)
             return Result::notHandled;
         auto block = ciBlock (info, message.group, message.sourceMuid ());
@@ -197,6 +209,111 @@ private:
         return Result::notHandled;
     }
 
+    /// The answer to one of our subscriptions' start or end, known by its request ID.
+    Result onSubscriptionReply (const scope::PeMessage& message)
+    {
+        if (message.destMuid () != appMuid ())
+            return Result::notHandled;
+        for (auto& sub : info.subscriptions ())
+        {
+            // one we stopped waiting for still counts: a start the device took must not be lost
+            if (sub.muid.get () != message.sourceMuid () || !(sub.awaiting.get () || sub.noReply.get ())
+                || sub.requestId.get () != message.requestId ())
+                continue;
+            const auto header = message.header ();
+            sub.answered (header.getProperty ("status", 200), header.getProperty ("message", {}).toString (),
+                          header.getProperty ("subscribeId", {}).toString ());
+            return Result::ok;
+        }
+        return Result::notHandled;
+    }
+
+    /**
+     * The device's own Subscription message (PE 11): an update, a notify or an end. Every one addressed to us is
+     * answered, by a reply queued on the model for the CiInitiator to send. It is found by the device's MUID and the
+     * subscribeId, not by its block, so one that comes while the blocks are being read again is still answered.
+     */
+    Result onSubscriptionMessage (const scope::PeMessage& message)
+    {
+        if (message.destMuid () != appMuid ())
+            return Result::notHandled;
+        const auto header  = message.header ();
+        const auto command = header.getProperty ("command", {}).toString ();
+        const auto id      = header.getProperty ("subscribeId", {}).toString ();
+        SubscriptionReply reply { message.group, message.messageFormat (), message.sourceMuid (), message.requestId (),
+                                  200, {}, id };
+
+        auto sub = info.findSubscriptionById (message.sourceMuid (), id);
+        if (!sub)
+        {
+            reply.status  = 400;
+            reply.message = "Unknown subscribeId";
+            info.queueSubscriptionReply (reply);
+            return Result::ok;
+        }
+
+        auto resource = resourceOf (*sub);
+        if (command == "full")
+        {
+            if (resource)
+                recordResource (*resource, message, header, 200);
+        }
+        else if (command == "partial")
+        {
+            // one we cannot apply is still taken (PE 11.2): reading the resource again catches us up
+            if (resource && !applyPartial (*resource, message.body ()))
+                resource->queried = false;
+        }
+        else if (command == "notify")
+        {
+            if (resource)
+                resource->queried = false;
+        }
+        else if (command == "end")
+            sub->endByDevice ();
+        else
+        {
+            reply.status  = 400;
+            reply.message = "Unknown command";
+        }
+        info.queueSubscriptionReply (reply);
+        return Result::ok;
+    }
+
+    /// The resource a subscription is to, if the block it is on is known now.
+    std::optional<ResourceInfo> resourceOf (SubscriptionInfo& sub)
+    {
+        for (auto& block : info.functionBlocks ())
+            if (block.hasCiReply.get () && block.ciMuid.get () == sub.muid.get ())
+                return block.findResource (sub.resource.get ());
+        return std::nullopt;
+    }
+
+    /// Applies a partial update (JSON Pointer to value) to the stored data; false if it is not JSON or a pointer
+    /// leads nowhere.
+    static bool applyPartial (ResourceInfo& resource, const juce::var& update)
+    {
+        const auto mediaType = resource.mediaType.get ();
+        if (mediaType.isNotEmpty () && mediaType != "application/json")
+            return false;
+        juce::var document;
+        if (!resource.hasReply.get () || juce::JSON::parse (resource.body.get ().toString (), document).failed ())
+            return false;
+        const auto updated = scope::applyJsonPointers (document, update);
+        if (!updated)
+            return false;
+
+        const auto compact = juce::JSON::toString (*updated, true);
+        auto view = scope::peDataView ({ compact.toRawUTF8 (), compact.toRawUTF8 () + compact.getNumBytesAsUTF8 () },
+                                       "application/json");
+        resource.dataSize    = static_cast<int> (view.decodedSize);
+        resource.body        = juce::MemoryBlock (view.bytes.data (), view.bytes.size ());
+        resource.text        = view.text;
+        resource.truncated   = view.truncated;
+        resource.decodeError = "";
+        return true;
+    }
+
     static bool looksLikeResourceList (const juce::var& body)
     {
         if (!body.isArray () || body.size () == 0)
@@ -238,7 +355,7 @@ private:
         {
             // what the device said instead of a list
             const auto note = message.header ().getProperty ("message", {}).toString ();
-            block.listError = status != 200 ? "Status " + juce::String (status) + (note.isEmpty () ? "" : ": " + note)
+            block.listError = status != 200 ? peStatusText (status, note)
                                             : juce::String ("The ResourceList was not a list");
             info.gotReply ();
             return Result::ok;
@@ -407,6 +524,8 @@ protected:
     {
         if (nak.originalSubId () == scope::CiType::peSetPropertyDataInquiry)
             return setRefused (nak);
+        if (nak.originalSubId () == scope::CiType::peSubscriptionInquiry)
+            return subscriptionRefused (nak);
         // a refusal of one of our Set Profile messages: the NAK names the message, not the profile, so it is every
         // profile of the block that is waiting for that message
         const int original = nak.originalSubId ();
@@ -428,9 +547,8 @@ protected:
         if (!oldest)
             return Result::notHandled;
 
-        const auto text           = juce::String (nak.messageText ()).trim ();
         oldest->switchAwaiting  = false;
-        oldest->switchRejection = text.isNotEmpty () ? text : "Status " + juce::String (nak.statusCode ());
+        oldest->switchRejection = nakReason (nak);
         return Result::ok;
     }
 
@@ -475,8 +593,22 @@ private:
         {
             if (!resource.setAwaiting.get () || resource.setRequestId.get () != nak.detail (0))
                 continue;
-            const auto text = juce::String (nak.messageText ()).trim ();
-            resource.setFailed (text.isNotEmpty () ? text : "Status " + juce::String (nak.statusCode ()));
+            resource.setFailed (nakReason (nak));
+            return Result::ok;
+        }
+        return Result::notHandled;
+    }
+
+    /// A NAK to one of our subscriptions' start or end: its first detail byte is the request ID.
+    Result subscriptionRefused (const scope::CiNak& nak)
+    {
+        if (nak.destMuid () != appMuid ())
+            return Result::notHandled;
+        for (auto& sub : info.subscriptions ())
+        {
+            if (sub.muid.get () != nak.sourceMuid () || !sub.awaiting.get () || sub.requestId.get () != nak.detail (0))
+                continue;
+            sub.failed (nakReason (nak));
             return Result::ok;
         }
         return Result::notHandled;

@@ -93,6 +93,9 @@ juce::String resourceSummaryText (ResourceInfo& resource);
 /// Where the resource's last Set stands: "Setting...", "Set OK", "Set: no reply", "Set failed: <why>"; empty when
 /// nothing has been asked.
 juce::String setStatusText (ResourceInfo& resource, double now = DeviceInfo::now ());
+/// Where the resource's subscription stands: "Subscribing...", "Subscribed", "Unsubscribing...", "Ended by device",
+/// "Subscribe: no reply", "Subscribe failed: <why>" (and the same for unsubscribing); empty when it never had one.
+juce::String subscribeStatusText (ResourceInfo& resource, double now = DeviceInfo::now ());
 /// Why the resource has no editor (it cannot be set, needs a resource ID, or is not JSON); empty when it can be
 /// edited.
 juce::String editUnavailableText (ResourceInfo& resource);

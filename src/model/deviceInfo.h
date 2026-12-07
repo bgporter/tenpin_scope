@@ -36,6 +36,9 @@
 /// How long an inquiry may go unanswered before the panel says "no reply", in seconds.
 constexpr double kDeviceInfoNoReplySeconds = 3.0;
 
+/// A PE reply's status for people: "Status 404", or "Status 404: No such resource" when it gave a message.
+juce::String peStatusText (int status, const juce::String& message);
+
 /// How a function block's MIDI-CI Discovery stands.
 enum class CiStatus
 {
@@ -156,6 +159,131 @@ public:
     {
         const auto byteAt = [&] (int i) { return static_cast<uint8_t> (text.substring (2 * i, 2 * i + 2).getHexValue32 ()); };
         return { byteAt (0), byteAt (1), byteAt (2), byteAt (3), byteAt (4) };
+    }
+};
+
+/**
+ * @brief Our subscription to one resource of one device, known by the device's MUID and the resource's name.
+ *
+ * It lives on the DeviceInfo, not on the ResourceInfo, so it outlasts what forgetWhatWeKnow () drops: a Refresh
+ * does not end it. The user asks through ResourceInfo::requestSubscribe (); the CiInitiator sends the "start" or
+ * "end"; the DeviceInfoUpdater records the device's reply and its own Subscription messages.
+ */
+class SubscriptionInfo : public cello::Object
+{
+public:
+    static const inline juce::Identifier type { "Subscription" };
+
+    SubscriptionInfo (int theMuid, const juce::String& theResource)
+    : cello::Object { type.toString (), nullptr }
+    {
+        muid     = theMuid;
+        resource = theResource;
+    }
+
+    SubscriptionInfo (const juce::ValueTree& valueTree)
+    : cello::Object { type.toString (), valueTree }
+    {
+    }
+
+    SubscriptionInfo (const SubscriptionInfo& other)
+    : cello::Object { type.toString (), other }
+    {
+    }
+
+    /// The MUID of the device (the function block) the resource is on.
+    MAKE_VALUE_MEMBER (int, muid, 0);
+    MAKE_VALUE_MEMBER (juce::String, resource, "");
+    /// What the device called the subscription when it accepted the "start", or empty.
+    MAKE_VALUE_MEMBER (juce::String, subscribeId, "");
+    /// The device accepted the "start" and nothing has ended it since.
+    MAKE_VALUE_MEMBER (bool, active, false);
+    /// The device sent "end".
+    MAKE_VALUE_MEMBER (bool, endedByDevice, false);
+
+    /// @name Starting and ending
+    ///@{
+    /// 0 for none, 1 for start, 2 for end: asked for and not sent yet (time is when it was asked).
+    MAKE_VALUE_MEMBER (int, asked, 0);
+    /// True from the moment the message goes out until its reply arrives or it times out.
+    MAKE_VALUE_MEMBER (bool, awaiting, false);
+    /// What the last request was: true for start.
+    MAKE_VALUE_MEMBER (bool, starting, false);
+    MAKE_VALUE_MEMBER (double, time, 0.0);
+    MAKE_VALUE_MEMBER (int, requestId, -1);
+    MAKE_VALUE_MEMBER (bool, noReply, false);
+    /// Why the device refused the last request, or empty.
+    MAKE_VALUE_MEMBER (juce::String, rejection, "");
+    ///@}
+
+    /// Where the last start or end stands, given the current time.
+    SwitchStatus status (double at);
+    /// True when a new start or end would not collide with one still in progress.
+    bool canRequest (double at);
+    /// Asks for a start (on) or an end, forgetting how the last request went.
+    void request (bool on, double at);
+    /// Records that the start or end went out now with this request ID.
+    void sent (double at, int theRequestId);
+    /// Records the device's reply: 200 is success, anything else is why it failed. A start's reply names the
+    /// subscription.
+    void answered (int status, const juce::String& message, const juce::String& theSubscribeId);
+    /// Records that the request failed without a reply that says why (a NAK, a send that did not go out).
+    void failed (const juce::String& why);
+    /// Records that the device ended the subscription.
+    void endByDevice ();
+    /// Ends the wait if it has gone kDeviceInfoNoReplySeconds without a reply.
+    void releaseIfTimedOut (double at);
+};
+
+/// A reply to one of the device's Subscription messages, waiting for the CiInitiator to send it.
+struct SubscriptionReply
+{
+    /// The group the device's message came on, and its message format.
+    int group { 0 };
+    int format { 0 };
+    /// The device's MUID, which the reply goes to.
+    int muid { 0 };
+    /// The request ID of the device's message, which the reply carries back.
+    int requestId { 0 };
+    int status { 200 };
+    juce::String message;
+    juce::String subscribeId;
+};
+
+class SubscriptionReplyInfo : public cello::Object
+{
+public:
+    static const inline juce::Identifier type { "SubscriptionReply" };
+
+    SubscriptionReplyInfo (const SubscriptionReply& reply)
+    : cello::Object { type.toString (), nullptr }
+    {
+        group       = reply.group;
+        format      = reply.format;
+        muid        = reply.muid;
+        requestId   = reply.requestId;
+        status      = reply.status;
+        message     = reply.message;
+        subscribeId = reply.subscribeId;
+    }
+
+    SubscriptionReplyInfo (const juce::ValueTree& valueTree)
+    : cello::Object { type.toString (), valueTree }
+    {
+    }
+
+    MAKE_VALUE_MEMBER (int, group, 0);
+    MAKE_VALUE_MEMBER (int, format, 0);
+    MAKE_VALUE_MEMBER (int, muid, 0);
+    MAKE_VALUE_MEMBER (int, requestId, 0);
+    MAKE_VALUE_MEMBER (int, status, 200);
+    MAKE_VALUE_MEMBER (juce::String, message, "");
+    MAKE_VALUE_MEMBER (juce::String, subscribeId, "");
+
+    SubscriptionReply reply () const
+    {
+        return { group.get (), format.get (), muid.get (), requestId.get (), status.get (), message.get (),
+                 subscribeId.get () };
     }
 };
 
@@ -316,6 +444,17 @@ public:
     void setAnswered (int status, const juce::String& message);
     /// Records that the Set failed without a reply that says why (a NAK, a send that did not go out).
     void setFailed (const juce::String& why);
+
+    /// @name Subscribing
+    ///@{
+    /// Our subscription to this resource, if we ever asked for one: found on the DeviceInfo by the block's MUID.
+    std::optional<SubscriptionInfo> subscription ();
+    /// True while the device has a subscription of ours to this resource.
+    bool isSubscribed ();
+    /// Asks to start (on) or end the subscription; false (and nothing changes) if a request is still in progress, it
+    /// is already as asked, or the resource is not in a DeviceInfo.
+    bool requestSubscribe (bool on, double at);
+    ///@}
 };
 
 /**
@@ -431,7 +570,7 @@ public:
     ///@}
 
     /// A request ID (0 to 127) for a new PE request to this block: the next one round from the last that no request
-    /// still waiting for its reply holds.
+    /// still waiting for its reply holds (a Get, a Set, a subscription's start or end).
     int takeRequestId ();
 
     /// The resources the block lists, in the order it listed them.
@@ -442,9 +581,12 @@ public:
     /// Drops the resources whose names are not in \c keep.
     void keepResources (const juce::StringArray& keep);
     void clearResources ();
-    /// How many of our Gets (the list's, and the resources') are out and not answered yet, not counting those that
-    /// have gone so long without a reply that they read as "no reply": those must not hold up the rest.
+    /// How many of our requests (the list's Get, the resources' Gets and Sets, the subscriptions' starts and ends) are
+    /// out and not answered yet, not counting those that have gone so long without a reply that they read as "no
+    /// reply": those must not hold up the rest.
     int requestsInFlight (double at);
+    /// Our subscriptions to this block's resources (those on the DeviceInfo with its MUID).
+    std::vector<SubscriptionInfo> subscriptions ();
     /// Ends the wait of each request that has gone kDeviceInfoNoReplySeconds without a reply: it reads as no reply
     /// from now on, a reply that comes later is not taken as its answer, and its request ID can be used again.
     void releaseTimedOut (double at);
@@ -560,8 +702,8 @@ public:
     void markQueried (double at = now ());
     /// The device connected again: what is here may be out of date, and the inquiries need sending again.
     void markReconnected ();
-    /// Forgets everything the device told us (not the query state), so a new answer starts from nothing and a
-    /// block that has gone away does not linger.
+    /// Forgets everything the device told us (not the query state, our subscriptions or the replies still to send),
+    /// so a new answer starts from nothing and a block that has gone away does not linger.
     void forgetWhatWeKnow ();
     /// What the panel should say, given the current time.
     Status status (double at = now ());
@@ -583,4 +725,22 @@ public:
 
     /// A reply arrived: ends the wait, and the info is current again.
     void gotReply ();
+
+    /// @name Subscriptions
+    ///@{
+    std::vector<SubscriptionInfo> subscriptions ();
+    std::optional<SubscriptionInfo> findSubscription (int muid, const juce::String& resource);
+    /// The subscription of this device that the device calls by this ID.
+    std::optional<SubscriptionInfo> findSubscriptionById (int muid, const juce::String& subscribeId);
+    /// The subscription to this resource of this device, added (off) if it is new.
+    SubscriptionInfo subscription (int muid, const juce::String& resource);
+    ///@}
+
+    /// @name Replies to the device's Subscription messages
+    /// The DeviceInfoUpdater queues them; the CiInitiator sends them, so the receive path never sends.
+    ///@{
+    void queueSubscriptionReply (const SubscriptionReply& reply);
+    /// The queued replies, oldest first, taken off the queue.
+    std::vector<SubscriptionReply> takeSubscriptionReplies ();
+    ///@}
 };

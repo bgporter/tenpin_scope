@@ -71,7 +71,9 @@ public:
      * Nothing goes out until the endpoint's own inquiries have (the DeviceInfo has been queried), and nothing while
      * sending is not allowed. A profile the user asked to switch on or off (ProfileInfo::requestSwitch) is sent
      * its Set Profile On or Off to the CI device ID it is at, and a resource the user asked to set
-     * (ResourceInfo::requestSet) its Set Property Data, in chunks that fit the block's largest sysex message.
+     * (ResourceInfo::requestSet) its Set Property Data, in chunks that fit the block's largest sysex message, and a
+     * subscription the user asked to start or end (ResourceInfo::requestSubscribe) its Subscription message. The
+     * replies to the device's own Subscription messages go out first, whatever the block is busy with.
      */
     void update (double now = DeviceInfo::now ());
 
@@ -85,6 +87,10 @@ private:
     void sendProfileSwitches (FunctionBlockInfo& block, double now);
     /// Sends the Set Property Data messages the user asked for, as far as the block takes requests at once.
     void sendSets (FunctionBlockInfo& block, double now);
+    /// Sends the subscription starts and ends the user asked for, as far as the block takes requests at once.
+    void sendSubscriptions (FunctionBlockInfo& block, double now);
+    /// Sends the replies to the device's Subscription messages that the DeviceInfoUpdater queued.
+    void sendSubscriptionReplies ();
     /// Sends a Get Property Data for this resource (the header's "resource") with this request ID.
     void sendGet (FunctionBlockInfo& block, const juce::String& resource, int requestId);
     int format (FunctionBlockInfo& block) const;

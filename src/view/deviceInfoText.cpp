@@ -324,6 +324,27 @@ juce::String setStatusText (ResourceInfo& resource, double now)
     return {};
 }
 
+juce::String subscribeStatusText (ResourceInfo& resource, double now)
+{
+    auto sub = resource.subscription ();
+    if (!sub)
+        return {};
+    const juce::String verb = sub->starting.get () ? "Subscribe" : "Unsubscribe";
+    switch (sub->status (now))
+    {
+        case SwitchStatus::pending:
+        case SwitchStatus::waiting: return sub->starting.get () ? "Subscribing..." : "Unsubscribing...";
+        case SwitchStatus::noReply: return verb + ": no reply";
+        case SwitchStatus::rejected: return verb + " failed: " + sub->rejection.get ();
+        case SwitchStatus::idle: break;
+    }
+    if (sub->active.get ())
+        return "Subscribed";
+    if (sub->endedByDevice.get ())
+        return "Ended by device";
+    return {};
+}
+
 juce::String editUnavailableText (ResourceInfo& resource)
 {
     if (resource.canSet.get () == "none")
