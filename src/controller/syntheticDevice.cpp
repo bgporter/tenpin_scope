@@ -28,8 +28,10 @@
 
 #include "midi/ci/discovery.h"
 #include "midi/ci/jsonPointer.h"
+#include "midi/ci/management.h"
 #include "midi/ci/peMessage.h"
 #include "midi/ci/peSet.h"
+#include "midi/ci/profile.h"
 #include "midi/ci/propertyExchange.h"
 #include "midi/ump/stream.h"
 #include "midi/ump/sysex7.h"
@@ -150,6 +152,9 @@ public:
 
     void reset ()
     {
+        profiles = { { kChannelProfile, 0x00, false, true },
+                     { kBlockProfile, scope::CiDeviceId::functionBlock, true, true },
+                     { kFixedProfile, scope::CiDeviceId::functionBlock, false, false } };
         resources.clear ();
         add ({ "DeviceInfo",
                json (R"({"manufacturerId":[125,0,0],"manufacturer":"Development","familyId":[1,0],"family":"Synthetic",
@@ -212,7 +217,9 @@ public:
         identity.revision     = { 1, 0, 0, 0 };
         sendCi (inquiry.group, scope::CiDiscoveryReply::make (formatFor (inquiry.messageFormat ()), device.deviceMuid,
                                                               inquiry.sourceMuid (), identity,
-                                                              scope::CiCategory::propertyExchange, kMaxSysex));
+                                                              scope::CiCategory::profileConfiguration
+                                                                  | scope::CiCategory::propertyExchange,
+                                                              kMaxSysex));
         return HandlerResult::ok;
     }
 
@@ -222,6 +229,59 @@ public:
             return HandlerResult::ok;
         sendCi (inquiry.group, scope::CiPeCapabilitiesReply::make (formatFor (inquiry.messageFormat ()), device.deviceMuid,
                                                                    inquiry.sourceMuid (), kSimultaneousRequests, 1, 0));
+        return HandlerResult::ok;
+    }
+
+    // ---- Profile Configuration
+
+    /// To the function block: one reply per address that has profiles, channels first (groups would follow), and
+    /// always a last one at the function block. To a channel or the group: that address alone, empty if it has none.
+    HandlerResult profileInquiry (const scope::CiProfileInquiry& inquiry)
+    {
+        if (inquiry.destMuid () != device.deviceMuid)
+            return HandlerResult::ok;
+        const int address = inquiry.deviceId ();
+        if (address == scope::CiDeviceId::functionBlock)
+        {
+            // the table keeps channels in order, ahead of the function block's own
+            std::vector<int> channels;
+            for (const auto& p : profiles)
+                if (scope::CiDeviceId::isChannel (p.address) && std::find (channels.begin (), channels.end (), p.address) == channels.end ())
+                    channels.push_back (p.address);
+            for (int channel : channels)
+                profileInquiryReply (inquiry, channel);
+        }
+        profileInquiryReply (inquiry, address);
+        return HandlerResult::ok;
+    }
+
+    /// Set Profile On / Off: a profile it has at that address switches if it can, and reports from there what it now
+    /// is (so the one that cannot be switched answers with the opposite report); one it does not have there gets a
+    /// NAK.
+    HandlerResult setProfile (const scope::CiProfileMessage& set, bool on)
+    {
+        if (set.destMuid () != device.deviceMuid)
+            return HandlerResult::ok;
+        const int format = formatFor (set.messageFormat ());
+        const auto it    = std::find_if (profiles.begin (), profiles.end (), [&] (const Profile& p)
+                                         { return p.id == set.profile () && p.address == set.deviceId (); });
+        if (it == profiles.end ())
+        {
+            const auto id = set.profile ();
+            sendCi (set.group, scope::CiNak::make (format, device.deviceMuid, set.sourceMuid (), set.ciType (),
+                                                   scope::CiNakStatus::profileNotSupported, 0,
+                                                   { id.byte1, id.byte2, id.byte3, id.byte4, id.byte5 },
+                                                   "Profile not supported on the requested Channel, Group, or Function Block", set.deviceId ()));
+            return HandlerResult::ok;
+        }
+        if (it->canSwitch)
+            it->enabled = on;
+        // a channel's profile is one channel wide; at the function block the count is the block's, sent as 0
+        const int reportedChannels = scope::CiDeviceId::isChannel (it->address) ? 1 : 0;
+        sendCi (set.group, it->enabled ? scope::CiProfileEnabled::make (format, device.deviceMuid, it->id,
+                                                                        reportedChannels, it->address)
+                                       : scope::CiProfileDisabled::make (format, device.deviceMuid, it->id,
+                                                                         reportedChannels, it->address));
         return HandlerResult::ok;
     }
 
@@ -274,6 +334,16 @@ private:
         bool canPaginate { false };
     };
 
+    /// One of its profiles, where it is and whether it is on.
+    struct Profile
+    {
+        scope::ProfileId id;
+        /// The CI device ID it is at: a channel (0x00 to 0x0F) or the function block.
+        int address;
+        bool enabled;
+        bool canSwitch;
+    };
+
     struct Subscription
     {
         juce::String id;
@@ -288,6 +358,17 @@ private:
         /// How many times it has changed by itself.
         int changes { 0 };
     };
+
+    /// The Reply to Profile Inquiry for the profiles at this address.
+    void profileInquiryReply (const scope::CiMessage& inquiry, int address)
+    {
+        std::vector<scope::ProfileId> on, off;
+        for (const auto& p : profiles)
+            if (p.address == address)
+                (p.enabled ? on : off).push_back (p.id);
+        sendCi (inquiry.group, scope::CiProfileInquiryReply::make (formatFor (inquiry.messageFormat ()), device.deviceMuid,
+                                                                   inquiry.sourceMuid (), on, off, address));
+    }
 
     void add (Resource resource) { resources.push_back (std::move (resource)); }
 
@@ -572,6 +653,7 @@ private:
     }
 
     SyntheticDevice& device;
+    std::vector<Profile> profiles;
     std::vector<Resource> resources;
     std::vector<Subscription> subscriptions;
     int nextSubscribeId { 1 };
@@ -628,6 +710,9 @@ protected:
     {
         return responder.peCapabilitiesInquiry (m);
     }
+    HandlerResult onCiProfileInquiry (const scope::CiProfileInquiry& m) override { return responder.profileInquiry (m); }
+    HandlerResult onCiProfileSetOn (const scope::CiProfileSetOn& m) override { return responder.setProfile (m, true); }
+    HandlerResult onCiProfileSetOff (const scope::CiProfileSetOff& m) override { return responder.setProfile (m, false); }
 
 private:
     SyntheticDevice::Responder& responder;

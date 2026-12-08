@@ -41,6 +41,8 @@ namespace CiDeviceId
 {
 constexpr int group         = 0x7E;
 constexpr int functionBlock = 0x7F;
+/// True for a channel's address (0x00 to 0x0F), not a group's or the function block's.
+constexpr bool isChannel (int deviceId) { return deviceId >= 0 && deviceId <= 0x0F; }
 } // namespace CiDeviceId
 
 namespace CiType

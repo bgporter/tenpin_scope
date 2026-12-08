@@ -34,14 +34,15 @@
 
 #include "midi/capture/captureLog.h"
 #include "midi/capture/ingest.h"
+#include "midi/ci/ciMessage.h"
 #include "midi/handler/dispatcher.h"
 #include "midi/packet.h"
 
 /**
  * @brief A made-up MIDI 2.0 device that answers what the app sends, as hardware would: UMP Stream discovery,
- * MIDI-CI Discovery and Property Exchange (Get, Set, Subscription), with a few resources to try them on: X-Program
- * needs a resId, and X-ProgramList, read in pages (canPaginate, with a totalCount in every reply), links to each of
- * its resIds.
+ * MIDI-CI Discovery, Profile Configuration (Profile Inquiry, Set Profile On / Off) and Property Exchange (Get, Set,
+ * Subscription), with a few profiles and resources to try them on: X-Program needs a resId, and X-ProgramList, read
+ * in pages (canPaginate, with a totalCount in every reply), links to each of its resIds.
  *
  * It reads what it is sent with the app's own assemblers and parsers, and builds its answers with the app's own
  * builders. Each answer is due kReplyDelay after what it answers; a subscription's updates come on a clock. It
@@ -67,6 +68,14 @@ public:
     /// How many notifies X-PatchNames sends before it ends the subscription itself.
     static constexpr int kPatchNamesNotifies { 3 };
 
+    /// Its profiles, made up under the development manufacturer ID. On the function block, on to start, and can be
+    /// switched:
+    static constexpr scope::ProfileId kBlockProfile { 0x7D, 0x00, 0x00, 0x01, 0x00 };
+    /// On channel 1 (CI device ID 0x00), off to start, and can be switched; its reports say 1 channel:
+    static constexpr scope::ProfileId kChannelProfile { 0x7D, 0x00, 0x00, 0x02, 0x00 };
+    /// On the function block, and cannot be switched: it stays off, and a Set Profile On gets a Profile Disabled.
+    static constexpr scope::ProfileId kFixedProfile { 0x7D, 0x00, 0x00, 0x03, 0x00 };
+
     /// A device with this MUID; a random one if none is given.
     explicit SyntheticDevice (int muid = 0);
     ~SyntheticDevice ();
@@ -75,8 +84,8 @@ public:
     void receive (std::span<const scope::Packet> packets, double at);
     /// The packets due by this time, oldest first, taken off the queue.
     std::vector<scope::Packet> take (double at);
-    /// Starts again as if switched off and on: a new MUID (random if 0), every resource back to its starting
-    /// value, no subscriptions, nothing waiting to go out.
+    /// Starts again as if switched off and on: a new MUID (random if 0), every profile and resource back to its
+    /// starting state, no subscriptions, nothing waiting to go out.
     void restart (int newMuid = 0);
 
     int muid () const { return deviceMuid; }

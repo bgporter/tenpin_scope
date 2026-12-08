@@ -56,9 +56,10 @@ struct CiAckNak : public CiMessage
 
 protected:
     static std::vector<uint8_t> make (int ciType, int format, int sourceMuid, int destMuid, int originalSubId,
-                                      int statusCode, int statusData, const Details& details, std::string_view text)
+                                      int statusCode, int statusData, const Details& details, std::string_view text,
+                                      int deviceId)
     {
-        CiWriter w { ciType, format, sourceMuid, destMuid };
+        CiWriter w { ciType, format, sourceMuid, destMuid, deviceId };
         w.u7 (originalSubId).u7 (statusCode).u7 (statusData);
         for (auto d : details)
             w.u7 (d);
@@ -69,22 +70,26 @@ protected:
 struct CiAck : public CiAckNak
 {
     using CiAckNak::CiAckNak;
+    /// \c deviceId is the address it answers for: a channel, a group or the function block.
     static std::vector<uint8_t> make (int format, int sourceMuid, int destMuid, int originalSubId, int statusCode,
-                                      int statusData, const Details& details, std::string_view text)
+                                      int statusData, const Details& details, std::string_view text,
+                                      int deviceId = CiDeviceId::functionBlock)
     {
         return CiAckNak::make (CiType::ack, format, sourceMuid, destMuid, originalSubId, statusCode, statusData,
-                               details, text);
+                               details, text, deviceId);
     }
 };
 
 struct CiNak : public CiAckNak
 {
     using CiAckNak::CiAckNak;
+    /// \c deviceId is the address it answers for: a channel, a group or the function block.
     static std::vector<uint8_t> make (int format, int sourceMuid, int destMuid, int originalSubId, int statusCode,
-                                      int statusData, const Details& details, std::string_view text)
+                                      int statusData, const Details& details, std::string_view text,
+                                      int deviceId = CiDeviceId::functionBlock)
     {
         return CiAckNak::make (CiType::nak, format, sourceMuid, destMuid, originalSubId, statusCode, statusData,
-                               details, text);
+                               details, text, deviceId);
     }
 };
 

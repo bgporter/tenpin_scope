@@ -49,10 +49,11 @@ struct CiProfileInquiryReply : public CiMessage
 {
     using CiMessage::CiMessage;
 
+    /// \c deviceId is the address these profiles are at: a channel, a group or the function block.
     static std::vector<uint8_t> make (int format, int sourceMuid, int destMuid, std::span<const ProfileId> enabled,
-                                      std::span<const ProfileId> disabled)
+                                      std::span<const ProfileId> disabled, int deviceId = CiDeviceId::functionBlock)
     {
-        CiWriter w { CiType::profileInquiryReply, format, sourceMuid, destMuid };
+        CiWriter w { CiType::profileInquiryReply, format, sourceMuid, destMuid, deviceId };
         w.u14 (static_cast<int> (enabled.size ()));
         for (const auto& p : enabled)
             w.profile (p);
@@ -120,24 +121,27 @@ struct CiProfileSetOff : public CiProfileMessage
     }
 };
 
-/// CI Profile Enabled Report (0x24), to broadcast: [18..19] channels enabled (format 2+).
+/// CI Profile Enabled Report (0x24), to broadcast from the profile's address: [18..19] channels enabled (format 2+).
 struct CiProfileEnabled : public CiProfileMessage
 {
     using CiProfileMessage::CiProfileMessage;
-    static std::vector<uint8_t> make (int format, int sourceMuid, const ProfileId& p, int numChannels)
+    static std::vector<uint8_t> make (int format, int sourceMuid, const ProfileId& p, int numChannels,
+                                      int deviceId = CiDeviceId::functionBlock)
     {
-        return makeWithChannels (CiType::profileEnabled, format, sourceMuid, ciBroadcastMuid, p, numChannels);
+        return makeWithChannels (CiType::profileEnabled, format, sourceMuid, ciBroadcastMuid, p, numChannels, deviceId);
     }
     int numChannels () const { return channelCount (); }
 };
 
-/// CI Profile Disabled Report (0x25), to broadcast: [18..19] channels disabled (format 2+).
+/// CI Profile Disabled Report (0x25), to broadcast from the profile's address: [18..19] channels disabled (format
+/// 2+).
 struct CiProfileDisabled : public CiProfileMessage
 {
     using CiProfileMessage::CiProfileMessage;
-    static std::vector<uint8_t> make (int format, int sourceMuid, const ProfileId& p, int numChannels)
+    static std::vector<uint8_t> make (int format, int sourceMuid, const ProfileId& p, int numChannels,
+                                      int deviceId = CiDeviceId::functionBlock)
     {
-        return makeWithChannels (CiType::profileDisabled, format, sourceMuid, ciBroadcastMuid, p, numChannels);
+        return makeWithChannels (CiType::profileDisabled, format, sourceMuid, ciBroadcastMuid, p, numChannels, deviceId);
     }
     int numChannels () const { return channelCount (); }
 };

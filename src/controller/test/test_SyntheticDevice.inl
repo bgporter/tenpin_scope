@@ -25,6 +25,8 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/discovery.h"
+#include "midi/ci/management.h"
+#include "midi/ci/profile.h"
 #include "midi/ci/peMessage.h"
 #include "midi/ci/propertyExchange.h"
 #include "midi/message/message.h"
@@ -239,7 +241,7 @@ public:
                   expect (rig.texts (StreamStatus::functionBlockNameNotification) == std::vector<juce::String> { "Main" });
               });
 
-        test ("Discovery is answered from its MUID, claiming Property Exchange only, 512-byte sysex",
+        test ("Discovery is answered from its MUID, claiming Profile Configuration and Property Exchange, 512-byte sysex",
               [&] ()
               {
                   Rig rig;
@@ -252,7 +254,7 @@ public:
                   const CiDiscoveryReply reply { replies[0] };
                   expectEquals (reply.sourceMuid (), dev);
                   expectEquals (reply.destMuid (), app);
-                  expectEquals (reply.ciCategories (), CiCategory::propertyExchange);
+                  expectEquals (reply.ciCategories (), CiCategory::profileConfiguration | CiCategory::propertyExchange);
                   expectEquals (reply.maxSysexSize (), 512);
                   expectEquals (replies[0].group, 0);
               });
@@ -268,6 +270,178 @@ public:
                   rig.sendCi (inquiry);
                   rig.advance (1.0);
                   expect (rig.ci (CiType::discoveryReply).empty ());
+              });
+
+        // Profile Configuration: a message with no body, at this address
+        const auto profileMessage = [] (int ciType, int address)
+        { return CiWriter { ciType, 2, app, dev, address }.take (); };
+
+        test ("a Profile Inquiry to the function block gets channel 1's reply, then a last one at 0x7F",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiProfileInquiry::make (2, app, dev));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  const auto replies = rig.ci (CiType::profileInquiryReply);
+                  expectEquals ((int) replies.size (), 2);
+                  if (replies.size () != 2)
+                      return;
+                  const CiProfileInquiryReply channel { replies[0] };
+                  expectEquals (channel.deviceId (), 0);
+                  expectEquals (channel.sourceMuid (), dev);
+                  expectEquals (channel.destMuid (), app);
+                  expectEquals (channel.enabledCount (), 0);
+                  expectEquals (channel.disabledCount (), 1);
+                  expect (channel.disabled (0) == SyntheticDevice::kChannelProfile);
+
+                  const CiProfileInquiryReply block { replies[1] };
+                  expectEquals (block.deviceId (), (int) CiDeviceId::functionBlock);
+                  expectEquals (block.enabledCount (), 1);
+                  expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
+                  expectEquals (block.disabledCount (), 1);
+                  expect (block.disabled (0) == SyntheticDevice::kFixedProfile);
+              });
+
+        test ("a Profile Inquiry to one channel or the group is answered from there alone, empty if it has none",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (profileMessage (CiType::profileInquiry, 0));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  auto replies = rig.ci (CiType::profileInquiryReply);
+                  expectEquals ((int) replies.size (), 1);
+                  if (replies.size () == 1)
+                  {
+                      const CiProfileInquiryReply r { replies[0] };
+                      expectEquals (r.deviceId (), 0);
+                      expectEquals (r.disabledCount (), 1);
+                  }
+                  for (int address : { 5, (int) CiDeviceId::group })
+                  {
+                      rig.log.clear ();
+                      rig.sendCi (profileMessage (CiType::profileInquiry, address));
+                      rig.advance (SyntheticDevice::kReplyDelay);
+                      replies = rig.ci (CiType::profileInquiryReply);
+                      expectEquals ((int) replies.size (), 1);
+                      if (replies.size () != 1)
+                          continue;
+                      const CiProfileInquiryReply r { replies[0] };
+                      expectEquals (r.deviceId (), address);
+                      expectEquals (r.enabledCount (), 0);
+                      expectEquals (r.disabledCount (), 0);
+                  }
+              });
+
+        test ("a Profile Inquiry to another MUID is not answered",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiProfileInquiry::make (2, app, dev + 1));
+                  rig.advance (1.0);
+                  expect (rig.ci (CiType::profileInquiryReply).empty ());
+              });
+
+        test ("Set Profile On / Off switches a profile and reports it from its own address",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiProfileSetOn::make (2, app, dev, SyntheticDevice::kChannelProfile, 1, 0));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  const auto enabled = rig.ci (CiType::profileEnabled);
+                  expectEquals ((int) enabled.size (), 1);
+                  if (enabled.size () == 1)
+                  {
+                      const CiProfileEnabled e { enabled[0] };
+                      expectEquals (e.deviceId (), 0);
+                      expectEquals (e.sourceMuid (), dev);
+                      expect (e.isBroadcast ());
+                      expect (e.profile () == SyntheticDevice::kChannelProfile);
+                      expectEquals (e.numChannels (), 1);
+                  }
+
+                  rig.sendCi (CiProfileSetOff::make (2, app, dev, SyntheticDevice::kBlockProfile));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  const auto disabled = rig.ci (CiType::profileDisabled);
+                  expectEquals ((int) disabled.size (), 1);
+                  if (disabled.size () == 1)
+                  {
+                      const CiProfileDisabled d { disabled[0] };
+                      expectEquals (d.deviceId (), (int) CiDeviceId::functionBlock);
+                      expect (d.profile () == SyntheticDevice::kBlockProfile);
+                      expectEquals (d.numChannels (), 0);
+                  }
+
+                  // the inquiry now says so
+                  rig.log.clear ();
+                  rig.sendCi (CiProfileInquiry::make (2, app, dev));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  const auto replies = rig.ci (CiType::profileInquiryReply);
+                  expectEquals ((int) replies.size (), 2);
+                  if (replies.size () == 2)
+                  {
+                      const CiProfileInquiryReply channel { replies[0] };
+                      expectEquals (channel.enabledCount (), 1);
+                      const CiProfileInquiryReply block { replies[1] };
+                      expectEquals (block.enabledCount (), 0);
+                      expectEquals (block.disabledCount (), 2);
+                  }
+              });
+
+        test ("asked for what it already is, a profile reports what it is",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiProfileSetOn::make (2, app, dev, SyntheticDevice::kBlockProfile, 0));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  expectEquals ((int) rig.ci (CiType::profileEnabled).size (), 1);
+                  rig.sendCi (CiProfileSetOff::make (2, app, dev, SyntheticDevice::kChannelProfile, 0));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  expectEquals ((int) rig.ci (CiType::profileDisabled).size (), 1);
+              });
+
+        test ("the profile that cannot be switched answers a Set Profile On with Profile Disabled",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiProfileSetOn::make (2, app, dev, SyntheticDevice::kFixedProfile, 0));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  expect (rig.ci (CiType::profileEnabled).empty ());
+                  const auto disabled = rig.ci (CiType::profileDisabled);
+                  expectEquals ((int) disabled.size (), 1);
+                  if (disabled.size () == 1)
+                  {
+                      const CiProfileDisabled d { disabled[0] };
+                      expectEquals (d.deviceId (), (int) CiDeviceId::functionBlock);
+                      expect (d.profile () == SyntheticDevice::kFixedProfile);
+                  }
+              });
+
+        test ("a Set for a profile it does not have at that address gets a NAK: status 0x04, the profile, and text",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiProfileSetOn::make (2, app, dev, SyntheticDevice::kChannelProfile, 1, 5));
+                  rig.sendCi (CiProfileSetOff::make (2, app, dev, SyntheticDevice::kChannelProfile));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  expect (rig.ci (CiType::profileEnabled).empty ());
+                  expect (rig.ci (CiType::profileDisabled).empty ());
+                  const auto naks = rig.ci (CiType::nak);
+                  expectEquals ((int) naks.size (), 2);
+                  if (naks.size () != 2)
+                      return;
+                  const CiNak on { naks[0] };
+                  expectEquals (on.sourceMuid (), dev);
+                  expectEquals (on.destMuid (), app);
+                  expectEquals (on.originalSubId (), CiType::profileSetOn);
+                  expectEquals (on.statusCode (), CiNakStatus::profileNotSupported);
+                  expectEquals (on.deviceId (), 5);
+                  const auto& id = SyntheticDevice::kChannelProfile;
+                  expect (on.detail (0) == id.byte1 && on.detail (1) == id.byte2 && on.detail (2) == id.byte3
+                          && on.detail (3) == id.byte4 && on.detail (4) == id.byte5);
+                  expect (!on.messageText ().empty ());
+                  const CiNak off { naks[1] };
+                  expectEquals (off.originalSubId (), CiType::profileSetOff);
+                  expectEquals (off.deviceId (), (int) CiDeviceId::functionBlock);
               });
 
         test ("PE Capabilities: two requests at once",
@@ -607,6 +781,27 @@ public:
 
                   SyntheticDevice random;
                   expect (random.muid () > 0 && random.muid () < 0x0FFFFF00);
+              });
+
+        test ("a restart puts every profile back as it started",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiProfileSetOn::make (2, app, dev, SyntheticDevice::kChannelProfile, 1, 0));
+                  rig.sendCi (CiProfileSetOff::make (2, app, dev, SyntheticDevice::kBlockProfile));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  rig.device.restart (dev);
+                  rig.log.clear ();
+                  rig.sendCi (CiProfileInquiry::make (2, app, dev));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  const auto replies = rig.ci (CiType::profileInquiryReply);
+                  expectEquals ((int) replies.size (), 2);
+                  if (replies.size () != 2)
+                      return;
+                  expectEquals (CiProfileInquiryReply { replies[0] }.enabledCount (), 0);
+                  const CiProfileInquiryReply block { replies[1] };
+                  expectEquals (block.enabledCount (), 1);
+                  expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
               });
     }
 };

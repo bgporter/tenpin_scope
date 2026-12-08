@@ -775,12 +775,14 @@ private:
         auto profile     = block->profile (report.profile (), report.deviceId ());
         profile.enabled  = enabled;
         profile.channels = channels;
-        // the report is what we were waiting for, whoever asked for the change
-        if (profile.switchAwaiting.get () && profile.switchTarget.get () == enabled)
-        {
-            profile.switchAwaiting  = false;
-            profile.switchRejection = "";
-        }
+        if (!profile.switchAwaiting.get ())
+            return Result::ok;
+        // the report is what we were waiting for, whoever asked for the change; the opposite report, from where the
+        // profile is, is the device refusing it
+        profile.switchAwaiting  = false;
+        profile.switchRejection = profile.switchTarget.get () == enabled
+                                      ? juce::String ()
+                                      : juce::String ("the device kept it ") + (enabled ? "on" : "off");
         return Result::ok;
     }
 
