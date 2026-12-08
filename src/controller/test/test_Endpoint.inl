@@ -30,6 +30,7 @@
 #include "midi/ump/stream.h"
 #include "midi/ump/systemCommon.h"
 #include "midi/ump/sysex7.h"
+#include "view/deviceInfoText.h"
 
 class Test_Endpoint : public TestSuite
 {
@@ -516,6 +517,66 @@ public:
                   tick (static_cast<int> (SyntheticDevice::kSettingsPeriod / 0.06) + 2);
                   const auto value = juce::JSON::parse (settings.body.get ().toString ());
                   expectEquals (static_cast<int> (value.getProperty ("volume", {})), 107, "the partial update arrived");
+              });
+
+        test ("on a Synthetic Device, the Profiles fill in, switch from their own addresses, and a rejected switch reads as one",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  MidiProperties midiProperties { runtime };
+                  CaptureClock clock;
+                  double deviceTime = 100.0;
+                  Endpoint endpoint { std::make_unique<SyntheticDeviceSource> ([&] { return deviceTime; }),
+                                      Endpoint::Identity { {}, "Synthetic Device" }, midiProperties, context, clock,
+                                      nullptr };
+                  auto info       = endpoint.getMidiEndpointProperties ().deviceInfo;
+                  const auto tick = [&] (int times)
+                  {
+                      for (int i = 0; i < times; ++i)
+                      {
+                          deviceTime += 0.06;
+                          endpoint.processPackets ();
+                      }
+                  };
+
+                  expect (endpoint.queryDeviceInfo ());
+                  tick (60);
+                  auto block = info.findFunctionBlock (0);
+                  expect (block.has_value () && block->supportsProfiles () && block->hasProfileReply.get ());
+                  if (!block)
+                      return;
+                  expectEquals ((int) block->profiles ().size (), 3);
+                  if (block->profiles ().size () != 3)
+                      return;
+                  auto channel = block->profile (SyntheticDevice::kChannelProfile, 0);
+                  auto onBlock = block->profile (SyntheticDevice::kBlockProfile, CiDeviceId::functionBlock);
+                  auto fixed   = block->profile (SyntheticDevice::kFixedProfile, CiDeviceId::functionBlock);
+                  expect (!channel.enabled.get ());
+                  expect (onBlock.enabled.get ());
+                  expect (!fixed.enabled.get ());
+
+                  // switching each one that can be switched, on then off, is reported back from its own address
+                  for (auto* p : { &channel, &onBlock })
+                  {
+                      const bool wasOn = p->enabled.get ();
+                      for (const bool on : { !wasOn, wasOn })
+                      {
+                          expect (p->requestSwitch (on, DeviceInfo::now ()));
+                          tick (5);
+                          expect (p->switchStatus (DeviceInfo::now ()) == SwitchStatus::idle, deviceInfoText::profileSwitchNote (*p));
+                          expect (p->enabled.get () == on);
+                      }
+                  }
+                  expectEquals (channel.channels.get (), 1, "a channel's profile is one channel wide");
+
+                  // the one that cannot be switched says so at once, not after the wait runs out
+                  expect (fixed.requestSwitch (true, DeviceInfo::now ()));
+                  tick (5);
+                  expect (fixed.switchStatus (DeviceInfo::now ()) == SwitchStatus::rejected);
+                  expectEquals (deviceInfoText::profileSwitchNote (fixed), juce::String ("Rejected: the device kept it off"));
+                  expect (!fixed.enabled.get ());
+                  expectEquals ((int) block->profiles ().size (), 3, "every report came from a profile's own address");
               });
 
         test ("on a Synthetic Device, X-ProgramList's links give X-Program its resIds, each read, set and subscribed to by itself",

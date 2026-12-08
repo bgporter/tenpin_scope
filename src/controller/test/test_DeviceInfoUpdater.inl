@@ -1296,12 +1296,33 @@ public:
                   expect (p.switchStatus (2.0) == SwitchStatus::idle);
               });
 
-        test ("a report of the opposite change does not end the wait",
+        test ("a report of the opposite state at the profile's address ends the wait as a rejection",
+              [&] ()
+              {
+                  Rig rig;
+                  auto on = switching (rig, true);
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileDisabled::make (2, 0x42, piano, 0)));
+                  rig.updater.update (rig.log);
+                  expect (!on.switchAwaiting.get ());
+                  expect (on.switchStatus (2.0) == SwitchStatus::rejected);
+                  expectEquals (on.switchRejection.get (), juce::String ("the device kept it off"));
+                  expect (!on.enabled.get ());
+
+                  Rig rig2;
+                  auto off = switching (rig2, false);
+                  rig2.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileEnabled::make (2, 0x42, piano, 0)));
+                  rig2.updater.update (rig2.log);
+                  expect (off.switchStatus (2.0) == SwitchStatus::rejected);
+                  expectEquals (off.switchRejection.get (), juce::String ("the device kept it on"));
+                  expect (off.enabled.get ());
+              });
+
+        test ("a report for the same profile at another address leaves the wait alone",
               [&] ()
               {
                   Rig rig;
                   auto p = switching (rig, true);
-                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileDisabled::make (2, 0x42, piano, 1)));
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileDisabled::make (2, 0x42, piano, 1, 3)));
                   rig.updater.update (rig.log);
                   expect (p.switchAwaiting.get ());
               });

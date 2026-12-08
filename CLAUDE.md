@@ -32,8 +32,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
 - `src/controller/` — `MidiController` (session, the list of endpoints), `Endpoint` (one recorded endpoint: capture
   registration, timestamps, pause, `SendPath`, counts) over a `TrafficSource`: `DeviceSource` (a real device's
   juce::ump input and output), `ScriptSource` (plays `syntheticScript ()`, the scripted test traffic) or
-  `SyntheticDeviceSource` (a `SyntheticDevice`, a made-up MIDI 2.0 device that answers Property Exchange); only the
-  Debug build adds the scripted and Synthetic Device endpoints, `EventFilter`
+  `SyntheticDeviceSource` (a `SyntheticDevice`, a made-up MIDI 2.0 device that answers Profile Configuration and
+  Property Exchange); only the Debug build adds the scripted and Synthetic Device endpoints, `EventFilter`
 - `src/view/` — UI; `EventListView` does virtual scrolling with a pooled set of `EventView`s; `rowLayout.h` places a Row's
   fields and measures its height without an `EventView`, so only visible rows get one
 

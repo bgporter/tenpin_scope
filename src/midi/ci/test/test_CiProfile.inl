@@ -102,6 +102,21 @@ public:
                   expectEquals (d.numChannels (), 1);
               });
 
+        test ("inquiry replies and enabled / disabled reports carry the address they are given, and default to the "
+              "function block",
+              [&] ()
+              {
+                  const auto reply = CiProfileInquiryReply::make (2, srcMuid, dstMuid, {}, {}, 3);
+                  expectEquals ((int) reply[1], 3);
+                  const auto on = CiProfileEnabled::make (2, srcMuid, standard, 1, 0);
+                  expectEquals ((int) on[1], 0);
+                  const auto off = CiProfileDisabled::make (2, srcMuid, standard, 1, CiDeviceId::group);
+                  expectEquals ((int) off[1], 0x7E);
+                  expectEquals ((int) CiProfileInquiryReply::make (2, srcMuid, dstMuid, {}, {})[1], 0x7F);
+                  expectEquals ((int) CiProfileEnabled::make (2, srcMuid, standard, 1)[1], 0x7F);
+                  expectEquals ((int) CiProfileDisabled::make (2, srcMuid, standard, 1)[1], 0x7F);
+              });
+
         test ("added / removed reports",
               [&] ()
               {
