@@ -157,13 +157,17 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
     sendSets (block, now);
     sendSubscriptions (block, now);
 
-    // counted once, then as each Get goes out: counting again for each resource walks every resource each time,
-    // which a block with hundreds of resIds cannot afford on every tick
-    int inFlight     = block.requestsInFlight (now);
-    const int most   = std::max (1, block.peSimultaneous.get ());
-    for (auto& resource : block.resources ())
+    // one that needs a resId is asked for through its resIds, each once the user wants it; a block with hundreds of
+    // resIds cannot afford a look at each of them on every tick, so only those to read are
+    auto toRead = block.resourcesToRead ();
+    if (toRead.empty ())
+        return;
+    // counted once, then as each Get goes out
+    int inFlight   = block.requestsInFlight (now);
+    const int most = std::max (1, block.peSimultaneous.get ());
+    for (auto& resource : toRead)
     {
-        // one that needs a resId is asked for through its resIds, each once the user wants it
+        // sending can run the endpoints' receive paths, which may have asked for it already
         if (!resource.wantsRead ())
             continue;
         if (inFlight >= most)
@@ -177,7 +181,7 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
 
 void CiInitiator::sendSets (FunctionBlockInfo& block, double now)
 {
-    for (auto& resource : block.resources ())
+    for (auto& resource : block.resourcesToSet ())
     {
         if (!resource.setPending.get ())
             continue;

@@ -120,11 +120,7 @@ int DeviceInfo::countTimedOut (double at)
         count += block.propertiesStatus (at) == FeatureStatus::noReply ? 1 : 0;
         for (auto& profile : block.profiles ())
             count += profile.switchStatus (at) == SwitchStatus::noReply ? 1 : 0;
-        for (auto& resource : block.resources ())
-        {
-            count += resource.state (at) == ResourceStatus::noReply ? 1 : 0;
-            count += resource.setStatus (at) == SetStatus::noReply ? 1 : 0;
-        }
+        count += block.countResourcesTimedOut (at);
     }
     for (auto& sub : subscriptions ())
         count += sub.status (at) == SwitchStatus::noReply ? 1 : 0;
@@ -458,16 +454,56 @@ ResourceStatus ResourceInfo::state (double at)
     return ResourceStatus::notAsked;
 }
 
+std::vector<ResourceInfo> FunctionBlockInfo::resourcesWhere (const std::function<bool (const juce::ValueTree&)>& keep)
+{
+    // the trees first, so the vector is the right size before any ResourceInfo goes in: growing it would copy them
+    std::vector<juce::ValueTree> trees;
+    for (const auto& listed : *this)
+    {
+        if (!listed.hasType (ResourceInfo::type))
+            continue;
+        if (keep (listed))
+            trees.push_back (listed);
+        for (const auto& child : listed)
+            if (child.hasType (ResourceInfo::type) && keep (child))
+                trees.push_back (child);
+    }
+    std::vector<ResourceInfo> list;
+    list.reserve (trees.size ());
+    for (const auto& tree : trees)
+        list.emplace_back (tree);
+    return list;
+}
+
 std::vector<ResourceInfo> FunctionBlockInfo::resources ()
 {
-    std::vector<ResourceInfo> list;
-    for (auto& listed : listedResources ())
+    return resourcesWhere ([] (const juce::ValueTree&) { return true; });
+}
+
+std::vector<ResourceInfo> FunctionBlockInfo::resourcesToRead ()
+{
+    return resourcesWhere ([] (const juce::ValueTree& t) { return ResourceInfo::wantsRead (t); });
+}
+
+std::vector<ResourceInfo> FunctionBlockInfo::resourcesToSet ()
+{
+    return resourcesWhere ([] (const juce::ValueTree& t) { return ResourceInfo::hasSetToSend (t); });
+}
+
+std::vector<ResourceInfo> FunctionBlockInfo::resourcesWithRequestsOut ()
+{
+    return resourcesWhere ([] (const juce::ValueTree& t) { return ResourceInfo::hasRequestOut (t); });
+}
+
+int FunctionBlockInfo::countResourcesTimedOut (double at)
+{
+    int count = 0;
+    for (auto& resource : resourcesWhere ([] (const juce::ValueTree& t) { return ResourceInfo::mayReadNoReply (t); }))
     {
-        list.push_back (listed);
-        for (auto& child : listed.resIds ())
-            list.push_back (child);
+        count += resource.state (at) == ResourceStatus::noReply ? 1 : 0;
+        count += resource.setStatus (at) == SetStatus::noReply ? 1 : 0;
     }
-    return list;
+    return count;
 }
 
 std::vector<ResourceInfo> FunctionBlockInfo::listedResources ()
@@ -534,7 +570,7 @@ std::vector<SubscriptionInfo> FunctionBlockInfo::subscriptions ()
 int FunctionBlockInfo::requestsInFlight (double at)
 {
     int count = listAwaiting.get () && at - listQueryTime.get () <= kDeviceInfoNoReplySeconds ? 1 : 0;
-    for (auto& r : resources ())
+    for (auto& r : resourcesWithRequestsOut ())
     {
         // a Get of one that has data (a later page, a read again) is out as much as a first one
         if (r.awaiting.get () && at - r.queryTime.get () <= kDeviceInfoNoReplySeconds)
@@ -554,7 +590,7 @@ int FunctionBlockInfo::takeRequestId ()
     std::array<bool, count> held {};
     if (listAwaiting.get () && listRequestId.get () >= 0)
         held[static_cast<size_t> (listRequestId.get () & 0x7F)] = true;
-    for (auto& r : resources ())
+    for (auto& r : resourcesWithRequestsOut ())
     {
         if (r.awaiting.get () && r.requestId.get () >= 0)
             held[static_cast<size_t> (r.requestId.get () & 0x7F)] = true;
@@ -586,7 +622,7 @@ void FunctionBlockInfo::releaseTimedOut (double at)
     // the list's status reads from listQueryTime, so it goes on saying "no reply" once the wait is over
     if (listAwaiting.get () && at - listQueryTime.get () > kDeviceInfoNoReplySeconds)
         listAwaiting = false;
-    for (auto& r : resources ())
+    for (auto& r : resourcesWhere ([] (const juce::ValueTree& t) { return ResourceInfo::canTimeOut (t); }))
         r.releaseIfTimedOut (at);
 }
 
@@ -777,12 +813,43 @@ void ResourceInfo::copyEntry (ResourceInfo& from)
     columns      = from.columns.get ();
 }
 
-bool ResourceInfo::wantsRead ()
+namespace
+{
+/// A flag of a resource, read from its tree. Its constructor stores every member's starting value, so each is there.
+bool flag (const juce::ValueTree& tree, const juce::Identifier& id)
+{
+    return static_cast<bool> (tree.getProperty (id));
+}
+} // namespace
+
+bool ResourceInfo::wantsRead (const juce::ValueTree& tree)
 {
     // the list is itself a resource some devices list; it is read by itself, before everything else
-    if (queried.get () || !canGet.get () || needsResId () || resource.get () == "ResourceList")
+    const auto theResId = tree.getProperty (resIdId).toString ();
+    if (flag (tree, queriedId) || !flag (tree, canGetId) || (flag (tree, requireResIdId) && theResId.isEmpty ())
+        || tree.getProperty (resourceId).toString () == "ResourceList")
         return false;
-    return resId.get ().isEmpty () || wanted.get ();
+    return theResId.isEmpty () || flag (tree, wantedId);
+}
+
+bool ResourceInfo::hasRequestOut (const juce::ValueTree& tree)
+{
+    return flag (tree, awaitingId) || flag (tree, setAwaitingId);
+}
+
+bool ResourceInfo::hasSetToSend (const juce::ValueTree& tree)
+{
+    return flag (tree, setPendingId);
+}
+
+bool ResourceInfo::canTimeOut (const juce::ValueTree& tree)
+{
+    return hasRequestOut (tree) || hasSetToSend (tree);
+}
+
+bool ResourceInfo::mayReadNoReply (const juce::ValueTree& tree)
+{
+    return canTimeOut (tree) || flag (tree, noReplyId) || flag (tree, setNoReplyId);
 }
 
 std::optional<ResourceNotes> ResourceInfo::notes (bool add)

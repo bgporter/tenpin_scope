@@ -363,6 +363,109 @@ public:
                   expect (r.state (11.0) == ResourceStatus::error);
               });
 
+        test ("with resources and resIds in mixed states, the counts, request IDs and timeouts take in each of them",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  const double t = 10.0;
+                  const double late = t + kDeviceInfoNoReplySeconds + 1.0;
+
+                  auto getFresh = block.resource ("GetFresh"); // a Get out now
+                  getFresh.ask (t + 2.0, 5);
+                  auto getOld = block.resource ("GetOld"); // a Get that will have timed out
+                  getOld.ask (t, 6);
+                  auto setOut = block.resource ("SetOut"); // a Set out now
+                  setOut.requestSet ("{}", false, "ASCII", t + 2.0);
+                  setOut.setSent (t + 2.0, 7);
+                  auto setWaiting = block.resource ("SetWaiting"); // a Set not sent yet
+                  setWaiting.requestSet ("{}", false, "ASCII", t + 2.0);
+                  auto idle = block.resource ("Idle"); // read, nothing going on
+                  idle.ask (t, 8);
+                  idle.awaiting = false;
+                  idle.hasReply = true;
+                  idle.status   = 200;
+
+                  auto parent = block.resource ("Parent");
+                  parent.requireResId = true;
+                  for (int i = 0; i < 20; ++i)
+                      parent.addLinkedResId ("r" + juce::String (i), {}); // found, never read
+                  auto resGet = *parent.findResId ("r1"); // a resId's Get out now
+                  resGet.want ();
+                  resGet.ask (t + 2.0, 9);
+                  auto resOld = *parent.findResId ("r2"); // a resId's Get that will have timed out
+                  resOld.want ();
+                  resOld.ask (t, 10);
+                  auto resSet = *parent.findResId ("r3"); // a resId's Set out now
+                  resSet.requestSet ("{}", false, "ASCII", t + 2.0);
+                  resSet.setSent (t + 2.0, 11);
+                  auto resNoReply = *parent.findResId ("r4"); // already timed out before
+                  resNoReply.noReply = true;
+                  auto resSetNoReply = *parent.findResId ("r5");
+                  resSetNoReply.setNoReply = true;
+                  block.ciMuid = 0x42; // a subscription's start out now
+                  auto subOut  = props.deviceInfo.subscription (0x42, "Idle");
+                  subOut.sent (t + 2.0, 12);
+
+                  expectEquals (block.requestsInFlight (t + 2.5), 7);
+                  std::set<int> taken;
+                  for (int i = 0; i < 128 - 7; ++i)
+                      taken.insert (block.takeRequestId ());
+                  for (int held : { 5, 6, 7, 9, 10, 11, 12 })
+                      expect (!taken.contains (held), "held: " + juce::String (held));
+                  expectEquals ((int) taken.size (), 128 - 7, "every other ID, once each");
+
+                  // half a second past the timeout of those asked at t: the ones sent at t + 2 are still in time
+                  const double mid = t + kDeviceInfoNoReplySeconds + 0.5;
+                  expectEquals (block.requestsInFlight (mid), 5);
+                  props.deviceInfo.recordTimeouts (mid);
+                  expect (!getOld.awaiting.get () && getOld.noReply.get ());
+                  expect (!resOld.awaiting.get () && resOld.noReply.get ());
+                  expect (getFresh.awaiting.get () && resGet.awaiting.get () && setOut.setAwaiting.get ());
+                  expectEquals (props.deviceInfo.timedOut.get (), 4, "two Gets just now, a Get and a Set before");
+
+                  props.deviceInfo.recordTimeouts (late + 2.0);
+                  expectEquals (block.requestsInFlight (late + 2.0), 0);
+                  expect (setWaiting.setNoReply.get () && !setWaiting.setPending.get (), "never sent: given up");
+                  expectEquals (props.deviceInfo.timedOut.get (), 10, "the nine resources' and the subscription's");
+                  expect (idle.state (late + 2.0) == ResourceStatus::data);
+              });
+
+        test ("the resources to read are those that want a read, in the block's order; those to set have a Set waiting",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  block.resource ("ResourceList");
+                  block.resource ("A");
+                  block.resource ("Read").ask (1.0, 1);
+                  auto noGet   = block.resource ("NoGet");
+                  noGet.canGet = false;
+                  auto parent  = block.resource ("Parent");
+                  parent.requireResId = true;
+                  for (int i = 0; i < 5; ++i)
+                      parent.addLinkedResId ("r" + juce::String (i), {});
+                  parent.findResId ("r3")->want ();
+                  parent.findResId ("r1")->want ();
+                  block.resource ("B");
+
+                  juce::StringArray names;
+                  for (auto& r : block.resourcesToRead ())
+                  {
+                      expect (r.wantsRead ());
+                      names.add (r.resource.get () + "/" + r.resId.get ());
+                  }
+                  expectEquals (names.joinIntoString (" "), juce::String ("A/ Parent/r1 Parent/r3 B/"));
+
+                  expect (block.resourcesToSet ().empty ());
+                  parent.findResId ("r4")->requestSet ("{}", false, "ASCII", 1.0);
+                  block.findResource ("A")->requestSet ("{}", false, "ASCII", 1.0);
+                  names.clear ();
+                  for (auto& r : block.resourcesToSet ())
+                      names.add (r.resource.get () + "/" + r.resId.get ());
+                  expectEquals (names.joinIntoString (" "), juce::String ("A/ Parent/r4"));
+              });
+
         test ("a PE request that times out lets go of its request ID and no longer counts as in flight",
               [&] ()
               {

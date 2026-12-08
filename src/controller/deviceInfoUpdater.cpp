@@ -173,7 +173,7 @@ protected:
             block->listAwaiting = false;
             return recordList (*block, message, status);
         }
-        for (auto& resource : block->resources ())
+        for (auto& resource : block->resourcesWithRequestsOut ())
         {
             if (toUs && resource.awaiting.get () && resource.requestId.get () == id)
             {
@@ -198,7 +198,7 @@ private:
         if (!block || message.destMuid () != appMuid ())
             return Result::notHandled;
         const auto header = message.header ();
-        for (auto& resource : block->resources ())
+        for (auto& resource : block->resourcesWithRequestsOut ())
         {
             if (!resource.setAwaiting.get () || resource.setRequestId.get () != message.requestId ())
                 continue;
@@ -737,7 +737,7 @@ private:
         auto block = ciBlock (info, nak.group, nak.sourceMuid ());
         if (!block)
             return Result::notHandled;
-        for (auto& resource : block->resources ())
+        for (auto& resource : block->resourcesWithRequestsOut ())
         {
             if (!resource.setAwaiting.get () || resource.setRequestId.get () != nak.detail (0))
                 continue;

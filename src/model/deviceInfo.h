@@ -24,6 +24,7 @@
 
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -487,7 +488,22 @@ public:
     void want () { wanted = true; }
     /// True when it is to be read now: not asked for yet, gettable, not the ResourceList, not a resource that needs a
     /// resId, and, for a resId, wanted.
-    bool wantsRead ();
+    bool wantsRead () { return wantsRead (*this); }
+
+    /// @name Read from a resource's tree, without building a ResourceInfo
+    /// Building one costs a cello::Value per member, so the walks over every resource on the tick path pick the few
+    /// they act on with these (see FunctionBlockInfo::resources ()).
+    ///@{
+    static bool wantsRead (const juce::ValueTree& tree);
+    /// A Get or a Set of ours is out and not answered or given up.
+    static bool hasRequestOut (const juce::ValueTree& tree);
+    /// A Set is asked for and not sent yet.
+    static bool hasSetToSend (const juce::ValueTree& tree);
+    /// A request is out or waiting to go, so it can time out (releaseIfTimedOut () has something to do).
+    static bool canTimeOut (const juce::ValueTree& tree);
+    /// state () or setStatus () may read as no reply: a request can time out, or one already has.
+    static bool mayReadNoReply (const juce::ValueTree& tree);
+    ///@}
     /// The function block it is in, if it is in one.
     std::optional<FunctionBlockInfo> block ();
 
@@ -754,7 +770,20 @@ public:
     int takeRequestId ();
 
     /// Every resource of the block: those it lists, in the order it listed them, each followed by its resIds.
+    ///
+    /// Each ResourceInfo costs a cello::Value per member to build, so a walk that runs on every tick or every packet
+    /// asks for just the ones it acts on (resourcesToRead (), resourcesToSet (), resourcesWithRequestsOut ()): those
+    /// are picked by reading their trees, and only they are built.
     std::vector<ResourceInfo> resources ();
+    /// Those that want a read now (ResourceInfo::wantsRead ()), in the order of resources ().
+    std::vector<ResourceInfo> resourcesToRead ();
+    /// Those with a Set asked for and not sent yet, in the order of resources ().
+    std::vector<ResourceInfo> resourcesToSet ();
+    /// Those with a Get or a Set of ours out and not answered or given up (even one that has gone so long it reads as
+    /// no reply, until releaseTimedOut () gives it up), in the order of resources ().
+    std::vector<ResourceInfo> resourcesWithRequestsOut ();
+    /// How many of its resources' Gets and Sets read as no reply at this time.
+    int countResourcesTimedOut (double at);
     /// Only the resources the block lists.
     std::vector<ResourceInfo> listedResources ();
     /// The listed resource with this name, or with \c resId, that resId of it.
@@ -798,6 +827,10 @@ public:
     bool supportsPropertyExchange () { return hasCiReply.get () && (ciCategories.get () & scope::CiCategory::propertyExchange) != 0; }
     /// True once a Function Block Info notification has filled in the fields above (the name can arrive first).
     MAKE_VALUE_MEMBER (bool, hasInfo, false);
+
+private:
+    /// The resources and resIds whose trees \c keep takes, in the order of resources (); each is built once.
+    std::vector<ResourceInfo> resourcesWhere (const std::function<bool (const juce::ValueTree&)>& keep);
 };
 
 /**
