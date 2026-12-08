@@ -168,9 +168,11 @@ public:
         // devices would go on sending updates for subscriptions nobody holds
         if (midiController != nullptr)
             midiController->endSubscriptions ();
-        midiController = nullptr;
 
-        mainWindow = nullptr; // (deletes our window)
+        // the window goes first, as it came last: while its event list still listens, the controller's teardown would
+        // have it lay out every captured row again
+        mainWindow     = nullptr; // (deletes our window)
+        midiController = nullptr;
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         lookAndFeel = nullptr;
         appContext  = nullptr;
