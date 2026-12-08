@@ -88,6 +88,12 @@ learns resIds from links in data the device has sent, or the user types them; ea
 resource, read, set and subscribed to like an ordinary resource.
 _Avoid_: resource ID, sub-resource, entry
 
+**Page**:
+Part of a list resource that the device lets the app read in parts (`canPaginate`): up to a fixed number of entries
+from a given offset, with the total the device has. A list read this way is **partly read** until every page is in;
+what has been read is kept and shown, and more is read only when asked for.
+_Avoid_: chunk (that is a piece of one message), batch
+
 ## Display
 
 **Row**:
