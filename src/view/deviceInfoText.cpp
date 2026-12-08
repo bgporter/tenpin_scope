@@ -278,7 +278,13 @@ juce::String resourceStatusText (ResourceInfo& resource, double now)
         case ResourceStatus::noReply: state = "No reply"; break;
         case ResourceStatus::error: state = "Status " + juce::String (resource.status.get ()); break;
         case ResourceStatus::notAsked: state = isResId ? juce::String ("Not read yet") : juce::String (); break;
-        case ResourceStatus::data: break;
+        case ResourceStatus::data:
+            // what was read stays; the page after it is what is in question
+            if (resource.isReadingMore ())
+                state = "Reading more...";
+            else if (resource.pageError.get ().isNotEmpty ())
+                state = "Read more failed: " + resource.pageError.get ();
+            break;
     }
     // a resId the device will likely refuse is still asked about: what it said shows beside the warning
     if (!isResId || isValidResId (resource.resId.get ()))
@@ -311,6 +317,8 @@ bool resourceStatusWarns (ResourceInfo& resource, double now)
     if (resource.resId.get ().isNotEmpty () && !isValidResId (resource.resId.get ()))
         return true;
     const auto state = resource.state (now);
+    if (state == ResourceStatus::data && resource.pageError.get ().isNotEmpty () && !resource.awaiting.get ())
+        return true;
     return !resource.needsResId () && (state == ResourceStatus::noReply || state == ResourceStatus::error);
 }
 
@@ -403,7 +411,35 @@ juce::String editUnavailableText (ResourceInfo& resource)
                                 : (declared.isEmpty () ? juce::String ("application/json") : declared[0]);
     if (mediaType != "application/json")
         return "Only JSON can be edited (this is " + mediaType + ")";
+    if (resource.canSet.get () == "full")
+        return fullSetUnavailableText (resource);
     return {};
+}
+
+namespace
+{
+/// How many entries are read, and of how many if the device said: "50 of 128", "50".
+juce::String entriesReadText (ResourceInfo& resource)
+{
+    const auto read = juce::String (resource.entriesRead.get ());
+    return resource.totalCount.get () < 0 ? read : read + " of " + juce::String (resource.totalCount.get ());
+}
+} // namespace
+
+juce::String pageCountText (ResourceInfo& resource)
+{
+    if (!resource.paged.get ())
+        return {};
+    if (resource.totalCount.get () < 0)
+        return entriesReadText (resource) + " read, total unknown";
+    return entriesReadText (resource) + " entries";
+}
+
+juce::String fullSetUnavailableText (ResourceInfo& resource)
+{
+    if (!resource.isPartlyRead ())
+        return {};
+    return "Read the whole list to send a full Set: " + entriesReadText (resource) + " read";
 }
 
 juce::String byteSizeText (int bytes)
@@ -436,6 +472,8 @@ juce::String resourceSummaryText (ResourceInfo& resource)
             parts.add ("incomplete");
         if (resource.decodeError.get ().isNotEmpty ())
             parts.add (resource.decodeError.get ());
+        parts.add (pageCountText (resource));
+        parts.removeEmptyStrings ();
     }
     return parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
 }

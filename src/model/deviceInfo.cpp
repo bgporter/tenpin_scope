@@ -24,6 +24,7 @@
 
 #include "deviceInfo.h"
 
+#include <algorithm>
 #include <array>
 
 juce::String peStatusText (int status, const juce::String& message)
@@ -268,11 +269,15 @@ bool ProfileInfo::requestSwitch (bool on, double at)
 
 void ResourceInfo::ask (double at, int theRequestId)
 {
-    queried   = true;
-    awaiting  = true;
-    noReply   = false;
-    queryTime = at;
-    requestId = theRequestId;
+    const auto range = pageToRead ();
+    askedOffset      = range ? range->offset : 0;
+    askedLimit       = range ? range->limit : 0;
+    readMoreWanted   = false;
+    queried          = true;
+    awaiting         = true;
+    noReply          = false;
+    queryTime        = at;
+    requestId        = theRequestId;
 }
 
 void ResourceInfo::releaseIfTimedOut (double at)
@@ -281,6 +286,9 @@ void ResourceInfo::releaseIfTimedOut (double at)
     {
         awaiting = false;
         noReply  = true;
+        // a later page: what was read before it stays, and says the page did not come
+        if (askedForLaterPage ())
+            pageError = "No reply";
     }
     // a Set that went out, or one nothing has sent yet: either way it is given up, not sent late
     if ((setAwaiting.get () || setPending.get ()) && at - setTime.get () > kDeviceInfoNoReplySeconds)
@@ -289,6 +297,90 @@ void ResourceInfo::releaseIfTimedOut (double at)
         setPending  = false;
         setNoReply  = true;
     }
+}
+
+void ResourceInfo::readAgain ()
+{
+    queried        = false;
+    readMoreWanted = false;
+}
+
+std::optional<PageRange> ResourceInfo::pageToRead ()
+{
+    if (!canPaginate.get () || readWhole.get ())
+        return std::nullopt;
+    if (readMoreWanted.get ())
+        return PageRange { entriesRead.get (), kPePageSize };
+    return PageRange { 0, std::max (kPePageSize, entriesRead.get ()) };
+}
+
+bool ResourceInfo::isPartlyRead ()
+{
+    if (!paged.get () || readWhole.get ())
+        return false;
+    return totalCount.get () >= 0 ? entriesRead.get () < totalCount.get () : lastPageFull.get ();
+}
+
+bool ResourceInfo::canReadMore ()
+{
+    return isPartlyRead () && queried.get () && !awaiting.get () && !readMoreWanted.get ();
+}
+
+bool ResourceInfo::requestReadMore ()
+{
+    if (!canReadMore ())
+        return false;
+    readMoreWanted = true;
+    queried        = false;
+    return true;
+}
+
+void ResourceInfo::recordPage (int count, std::optional<int> total)
+{
+    const bool later = askedForLaterPage ();
+    paged            = true;
+    entriesRead      = later ? entriesRead.get () + count : count;
+    lastPageFull     = count >= askedLimit.get ();
+    pageError        = "";
+    if (total)
+        totalCount = *total;
+    else
+        // a short page is the end, so it says how many there are
+        totalCount = lastPageFull.get () ? -1 : entriesRead.get ();
+}
+
+void ResourceInfo::recordWholeList (int count)
+{
+    paged        = canPaginate.get () && !readWhole.get ();
+    entriesRead  = count;
+    totalCount   = count;
+    lastPageFull = false;
+    pageError    = "";
+}
+
+void ResourceInfo::forgetPages ()
+{
+    paged          = false;
+    entriesRead    = 0;
+    totalCount     = -1;
+    lastPageFull   = false;
+    readMoreWanted = false;
+    pageError      = "";
+}
+
+std::optional<PageRange> ResourceInfo::askedPage ()
+{
+    if (askedLimit.get () <= 0)
+        return std::nullopt;
+    return PageRange { askedOffset.get (), askedLimit.get () };
+}
+
+void ResourceInfo::readWholeFromNowOn ()
+{
+    readWhole      = true;
+    paged          = false;
+    readMoreWanted = false;
+    pageError      = "";
 }
 
 SetStatus ResourceInfo::setStatus (double at)
@@ -444,7 +536,8 @@ int FunctionBlockInfo::requestsInFlight (double at)
     int count = listAwaiting.get () && at - listQueryTime.get () <= kDeviceInfoNoReplySeconds ? 1 : 0;
     for (auto& r : resources ())
     {
-        if (r.state (at) == ResourceStatus::waiting)
+        // a Get of one that has data (a later page, a read again) is out as much as a first one
+        if (r.awaiting.get () && at - r.queryTime.get () <= kDeviceInfoNoReplySeconds)
             ++count;
         if (r.setStatus (at) == SetStatus::waiting)
             ++count;
@@ -966,7 +1059,7 @@ void DeviceInfo::resumeSubscriptions (double at)
         for (auto& block : functionBlocks ())
             if (block.number.get () == sub.blockNumber.get () && block.ciMuid.get () == sub.muid.get ())
                 if (auto resource = block.findResource (sub.resource.get (), sub.resId.get ()))
-                    resource->queried = false;
+                    resource->readAgain ();
     }
 }
 

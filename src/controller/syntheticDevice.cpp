@@ -68,10 +68,17 @@ juce::var patchNames ()
     return names;
 }
 
-/// The titles of the programs X-ProgramList lists.
+/// The titles X-ProgramList's programs take, in turn.
 const juce::StringArray kProgramTitles { "Warm Pad",  "Bright Lead", "Glass Keys", "Dark Bass",  "Soft Choir", "Hollow Bell",
                                          "Wide Strings", "Thin Pluck", "Deep Organ", "Airy Flute", "Brass Hit", "Sweep",
                                          "Drone",     "Arp",         "Noise",      "Sub Bass" };
+
+/// The title of program i (0-based): the titles in turn, numbered from their second time round ("Warm Pad 2").
+juce::String programTitle (int i)
+{
+    const int round = i / kProgramTitles.size ();
+    return kProgramTitles[i % kProgramTitles.size ()] + (round == 0 ? juce::String () : " " + juce::String (round + 1));
+}
 
 /// The resId of program i (0-based): p01 up.
 juce::String programId (int i)
@@ -98,7 +105,8 @@ juce::var programs ()
 {
     auto* all = new juce::DynamicObject ();
     for (int i = 0; i < SyntheticDevice::kPrograms; ++i)
-        all->setProperty (programId (i), object ({ { "name", kProgramTitles[i] }, { "volume", 100 - i }, { "cutoff", 20 + 5 * i } }));
+        all->setProperty (programId (i), object ({ { "name", programTitle (i) }, { "volume", 127 - i % 128 },
+                                                   { "cutoff", (20 + 5 * i) % 128 } }));
     return juce::var { all };
 }
 
@@ -109,8 +117,8 @@ juce::var programList ()
     for (int i = 0; i < SyntheticDevice::kPrograms; ++i)
     {
         juce::Array<juce::var> links;
-        links.add (object ({ { "resource", "X-Program" }, { "resId", programId (i) }, { "title", kProgramTitles[i] } }));
-        list.add (object ({ { "title", kProgramTitles[i] }, { i % 2 == 0 ? "link" : "links", links } }));
+        links.add (object ({ { "resource", "X-Program" }, { "resId", programId (i) }, { "title", programTitle (i) } }));
+        list.add (object ({ { "title", programTitle (i) }, { i % 2 == 0 ? "link" : "links", links } }));
     }
     return list;
 }
@@ -150,7 +158,7 @@ public:
         add ({ "X-Settings", json (R"({"name":"Init","volume":100,"tempo":120,"lfo":{"rate":5,"shape":"sine"}})"),
                "partial", true, { "ASCII", "Mcoded7", "zlib+Mcoded7" } });
         add ({ "X-PatchNames", patchNames (), "none", true });
-        add ({ "X-ProgramList", programList () });
+        add ({ "X-ProgramList", programList (), "none", false, { "ASCII" }, false, true });
         add ({ "X-Program", programs (), "partial", true, { "ASCII" }, true });
         subscriptions.clear ();
         nextSubscribeId = 1;
@@ -262,6 +270,8 @@ private:
         bool canSubscribe { false };
         juce::StringArray encodings { "ASCII" };
         bool requireResId { false };
+        /// A list it lets the app read in pages (canPaginate): a Get may give an offset and a limit.
+        bool canPaginate { false };
     };
 
     struct Subscription
@@ -348,6 +358,8 @@ private:
                 o->setProperty ("canSubscribe", true);
             if (r.requireResId)
                 o->setProperty ("requireResId", true);
+            if (r.canPaginate)
+                o->setProperty ("canPaginate", true);
             if (r.encodings != juce::StringArray { "ASCII" })
             {
                 juce::Array<juce::var> encodings;
@@ -380,7 +392,24 @@ private:
                 return reply (m, type, 404, "No such resId");
             return reply (m, type, 200, {}, text (entry));
         }
+        if (resource->canPaginate)
+            return reply (m, type, 200, {}, text (page (resource->value, header)),
+                          object ({ { "totalCount", resource->value.size () } }));
         reply (m, type, 200, {}, text (resource->value));
+    }
+
+    /// The part of a list a Get asks for: from its "offset" (0 if none), at most its "limit" entries (all if none).
+    static juce::var page (const juce::var& list, const juce::var& header)
+    {
+        const auto* entries = list.getArray ();
+        if (entries == nullptr)
+            return list;
+        const int offset = std::max (0, static_cast<int> (header.getProperty ("offset", 0)));
+        const int limit  = header.hasProperty ("limit") ? std::max (0, static_cast<int> (header["limit"])) : entries->size ();
+        juce::Array<juce::var> part;
+        for (int i = offset; i < std::min (entries->size (), offset + limit); ++i)
+            part.add (entries->getReference (i));
+        return part;
     }
 
     void set (const scope::PeMessage& m)

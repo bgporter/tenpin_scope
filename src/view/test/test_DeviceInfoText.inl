@@ -421,6 +421,86 @@ public:
                   expectEquals (editUnavailableText (r), juce::String ());
               });
 
+        /// A list read in pages, its first page of 50 in.
+        auto partlyRead = [] (MidiEndpointProperties& props, std::optional<int> total)
+        {
+            auto r        = props.deviceInfo.functionBlock (0).resource ("X-ProgramList");
+            r.canPaginate = true;
+            r.ask (1.0, 3);
+            r.awaiting  = false;
+            r.hasReply  = true;
+            r.status    = 200;
+            r.mediaType = "application/json";
+            r.dataSize  = 312;
+            r.recordPage (50, total);
+            return r;
+        };
+
+        test ("a list read in pages says how much of it is read, or that the total is unknown",
+              [&] ()
+              {
+                  const auto dot = juce::String::fromUTF8 (" \xc2\xb7 ");
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = partlyRead (props, 128);
+                  expectEquals (resourceSummaryText (r), "Status 200" + dot + "application/json" + dot + "312 bytes" + dot
+                                                             + "50 of 128 entries");
+                  r.requestReadMore ();
+                  r.ask (2.0, 4);
+                  r.awaiting = false;
+                  r.recordPage (50, 128);
+                  expectEquals (pageCountText (r), juce::String ("100 of 128 entries"));
+                  r.requestReadMore ();
+                  r.ask (3.0, 5);
+                  r.awaiting = false;
+                  r.recordPage (28, 128);
+                  expectEquals (pageCountText (r), juce::String ("128 of 128 entries"));
+
+                  MidiEndpointProperties other { juce::ump::EndpointId {} };
+                  auto unknownTotal = partlyRead (other, std::nullopt);
+                  expectEquals (pageCountText (unknownTotal), juce::String ("50 read, total unknown"));
+
+                  auto plain = props.deviceInfo.functionBlock (0).resource ("DeviceInfo");
+                  expectEquals (pageCountText (plain), juce::String (), "one read whole");
+              });
+
+        test ("a page on its way, or one that failed, shows beside the list's name",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = partlyRead (props, 128);
+                  expectEquals (resourceStatusText (r, 2.0), juce::String ());
+                  r.requestReadMore ();
+                  r.ask (2.0, 4);
+                  expectEquals (resourceStatusText (r, 2.5), juce::String ("Reading more..."));
+                  r.awaiting  = false;
+                  r.pageError = "Status 500: Busy";
+                  expectEquals (resourceStatusText (r, 2.5), juce::String ("Read more failed: Status 500: Busy"));
+                  expect (resourceStatusWarns (r, 2.5));
+              });
+
+        test ("while a list is partly read, a full Set is not offered, and one that takes only full Sets cannot be edited",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r   = partlyRead (props, 128);
+                  r.canSet = "partial";
+                  expectEquals (fullSetUnavailableText (r), juce::String ("Read the whole list to send a full Set: 50 of 128 read"));
+                  expectEquals (editUnavailableText (r), juce::String (), "partial Sets can still be sent");
+                  r.canSet = "full";
+                  expectEquals (editUnavailableText (r), juce::String ("Read the whole list to send a full Set: 50 of 128 read"));
+
+                  MidiEndpointProperties other { juce::ump::EndpointId {} };
+                  auto unknownTotal = partlyRead (other, std::nullopt);
+                  expectEquals (fullSetUnavailableText (unknownTotal), juce::String ("Read the whole list to send a full Set: 50 read"));
+
+                  r.requestReadMore ();
+                  r.ask (2.0, 4);
+                  r.awaiting = false;
+                  r.recordPage (78, 128);
+                  expectEquals (fullSetUnavailableText (r), juce::String (), "all read");
+                  expectEquals (editUnavailableText (r), juce::String ());
+              });
+
         test ("a resource's summary line gives its status, type, encoding and size",
               [&] ()
               {

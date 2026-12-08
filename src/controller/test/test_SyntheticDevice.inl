@@ -319,12 +319,12 @@ public:
                   expect (entry ("X-ProgramList").isObject ());
               });
 
-        test ("X-ProgramList lists 16 programs, each with a title and a link to its X-Program, half link, half links",
+        test ("X-ProgramList lists 128 programs, each with a title and a link to its X-Program, half link, half links",
               [&] ()
               {
                   Rig rig;
                   const auto list = rig.get ("X-ProgramList", 1);
-                  expectEquals (list.size (), 16);
+                  expectEquals (list.size (), 128, "read whole when the Get asks for no page");
                   int links = 0;
                   for (int i = 0; i < list.size (); ++i)
                   {
@@ -337,7 +337,36 @@ public:
                       expectEquals (link["resId"].toString (), juce::String::formatted ("p%02d", i + 1));
                       expectEquals (link["title"].toString (), entry["title"].toString ());
                   }
-                  expectEquals (links, 8);
+                  expectEquals (links, 64);
+              });
+
+        test ("X-ProgramList is read in pages: it honours offset and limit, and every reply gives the totalCount",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto entries = rig.getWith (R"({"resource":"ResourceList"})", 1);
+                  bool paginates     = false;
+                  for (const auto& e : *entries.getArray ())
+                      if (e["resource"].toString () == "X-ProgramList")
+                          paginates = static_cast<bool> (e["canPaginate"]);
+                  expect (paginates, "the ResourceList says so");
+
+                  const auto first = rig.getWith (R"({"resource":"X-ProgramList","offset":0,"limit":50})", 2);
+                  expectEquals (first.size (), 50);
+                  expectEquals (first[0]["title"].toString (), juce::String ("Warm Pad"));
+                  const auto last = rig.getWith (R"({"resource":"X-ProgramList","offset":100,"limit":50})", 3);
+                  expectEquals (last.size (), 28);
+                  expectEquals (last[0][last[0].hasProperty ("links") ? "links" : "link"][0]["resId"].toString (),
+                                juce::String ("p101"));
+                  const auto past = rig.getWith (R"({"resource":"X-ProgramList","offset":200,"limit":50})", 4);
+                  expectEquals (past.size (), 0);
+                  for (int id = 1; id <= 4; ++id)
+                      expectEquals (static_cast<int> (rig.reply (CiType::peGetPropertyDataReply, id)->header ()
+                                                          .getProperty ("totalCount", -1)),
+                                    id == 1 ? -1 : 128, "request " + juce::String (id));
+                  rig.get ("X-ProgramList", 5);
+                  expectEquals (static_cast<int> (rig.reply (CiType::peGetPropertyDataReply, 5)->header ().getProperty ("totalCount", -1)),
+                                128, "a whole read too");
               });
 
         test ("each X-Program resId has its own name, volume and cutoff; an unknown one is 404",
@@ -345,14 +374,14 @@ public:
               {
                   Rig rig;
                   const auto p01 = rig.getWith (R"({"resource":"X-Program","resId":"p01"})", 1);
-                  const auto p16 = rig.getWith (R"({"resource":"X-Program","resId":"p16"})", 2);
+                  const auto p16 = rig.getWith (R"({"resource":"X-Program","resId":"p128"})", 2);
                   for (const auto& p : { p01, p16 })
                   {
                       expect (p["name"].toString ().isNotEmpty ());
                       expect (p.hasProperty ("volume") && p.hasProperty ("cutoff"));
                   }
                   expect (p01["name"] != p16["name"]);
-                  rig.getWith (R"({"resource":"X-Program","resId":"p17"})", 3);
+                  rig.getWith (R"({"resource":"X-Program","resId":"p129"})", 3);
                   expectEquals (rig.status (CiType::peGetPropertyDataReply, 3), 404);
               });
 
@@ -365,7 +394,7 @@ public:
                   expect (static_cast<int> (rig.getWith (R"({"resource":"X-Program","resId":"p03"})", 3)["volume"]) != 5);
                   expectEquals (rig.set (R"({"resource":"X-Program","resId":"p02"})", R"({"name":"Mine","volume":1,"cutoff":2})", 4), 200);
                   expectEquals (rig.getWith (R"({"resource":"X-Program","resId":"p02"})", 5)["name"].toString (), juce::String ("Mine"));
-                  expectEquals (rig.set (R"({"resource":"X-Program","resId":"p99"})", "{}", 6), 404);
+                  expectEquals (rig.set (R"({"resource":"X-Program","resId":"p999"})", "{}", 6), 404);
                   expectEquals (rig.set (R"({"resource":"X-Program"})", "{}", 7), 400);
               });
 
@@ -375,7 +404,7 @@ public:
                   Rig rig;
                   const auto id = rig.subscribe ("X-Program", 1, "p04");
                   expect (id.isNotEmpty ());
-                  rig.subscribe ("X-Program", 2, "p99");
+                  rig.subscribe ("X-Program", 2, "p999");
                   expectEquals (rig.status (CiType::peSubscriptionReply, 2), 404);
                   rig.advance (SyntheticDevice::kProgramPeriod * 2 + 0.01);
                   const auto partial = rig.updates ("partial");

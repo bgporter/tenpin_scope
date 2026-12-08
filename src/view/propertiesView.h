@@ -51,6 +51,9 @@
  * only asks (ResourceInfo::requestSubscribe); the CiInitiator sends the start or end, and the device's updates
  * change the data shown.
  *
+ * A list the device lets us read in pages shows its first page; while it is partly read, a Read more button beside
+ * Edit and Subscribe asks for the next page (ResourceInfo::requestReadMore ()), and only partial Sets can be sent.
+ *
  * A resource that needs a resId is a row that opens to show its resIds, one row each, and says how many it has. Its
  * own row shows what its ResourceList entry allows and an Add field, to type a resId; nothing is sent for it. A resId's
  * row works like an ordinary resource, except that it is read only once it is selected.
@@ -129,6 +132,11 @@ private:
         bool setOk { false };
         /// It takes partial Sets as well as full ones.
         bool canSetPartial { false };
+        /// Why a full Set cannot be sent now (the list is partly read), or empty.
+        juce::String fullSetNote;
+        /// It is a list partly read, and more can be asked for now; and whether to show the button at all.
+        bool readMoreUsable { false };
+        bool showsReadMore { false };
         /// The encodings it takes besides ASCII.
         juce::StringArray encodings;
         /// Its ResourceList entry says it can be subscribed to.
@@ -185,6 +193,8 @@ private:
     void send ();
     /// Asks to start the selected resource's subscription, or to end it.
     void toggleSubscription ();
+    /// Asks for the next page of the selected list.
+    void readMore ();
     /// The selected resource in the last snapshot, if it is still there.
     std::optional<ResourceInfo> selectedResourceInfo ();
     /// The device's value as text to edit: the decoded data as it is, "{}" if there is none.
@@ -216,6 +226,7 @@ private:
     juce::TextButton sendButton { "Send" };
     juce::TextButton revertButton { "Revert" };
     juce::TextButton subscribeButton { "Subscribe" };
+    juce::TextButton readMoreButton { "Read more" };
     juce::TextEditor resIdEditor;
     juce::TextButton addButton { "Add" };
     /// The Set's state, what is wrong with the text, or why the resource cannot be edited.

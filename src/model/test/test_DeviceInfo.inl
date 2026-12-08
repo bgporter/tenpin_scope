@@ -1201,6 +1201,167 @@ public:
                   expect (!p1.queried.get ());
               });
 
+        /// A list resource of block 0 that the device reads in pages.
+        auto pagedList = [&] (MidiEndpointProperties& props)
+        {
+            auto r        = props.deviceInfo.functionBlock (0).resource ("X-ProgramList");
+            r.canPaginate = true;
+            return r;
+        };
+        /// The range a resource's next Get asks for, as "offset+limit", or "whole".
+        auto rangeOf = [] (ResourceInfo& r)
+        {
+            const auto range = r.pageToRead ();
+            return range ? juce::String (range->offset) + "+" + juce::String (range->limit) : juce::String ("whole");
+        };
+
+        test ("a list the device reads in pages asks for its first page; any other resource for the whole of it",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto list = pagedList (props);
+                  expectEquals (rangeOf (list), juce::String ("0+50"));
+                  list.ask (1.0, 3);
+                  expectEquals (list.askedOffset.get (), 0);
+                  expectEquals (list.askedLimit.get (), 50);
+
+                  auto plain = props.deviceInfo.functionBlock (0).resource ("DeviceInfo");
+                  expectEquals (rangeOf (plain), juce::String ("whole"));
+                  plain.ask (1.0, 4);
+                  expectEquals (plain.askedLimit.get (), 0, "no limit: the whole of it");
+              });
+
+        test ("Read more asks for the next page; reading again asks for as many entries as were read, in one Get",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto list = pagedList (props);
+                  expect (!list.canReadMore (), "nothing read yet");
+                  list.ask (1.0, 3);
+                  list.awaiting = false;
+                  list.recordPage (50, 128);
+                  expect (list.isPartlyRead ());
+                  expectEquals (list.entriesRead.get (), 50);
+                  expectEquals (list.totalCount.get (), 128);
+
+                  expect (list.canReadMore ());
+                  expect (list.requestReadMore ());
+                  expect (list.wantsRead (), "the next page is read");
+                  expectEquals (rangeOf (list), juce::String ("50+50"));
+                  list.ask (2.0, 4);
+                  list.hasReply = true;
+                  list.status   = 200;
+                  expectEquals (props.deviceInfo.functionBlock (0).requestsInFlight (2.5), 1,
+                                "a page counts against the requests the block takes at once, though data is shown");
+                  expect (!list.canReadMore (), "a page is on its way");
+                  expect (!list.requestReadMore ());
+                  list.awaiting = false;
+                  list.recordPage (50, 128);
+                  expectEquals (list.entriesRead.get (), 100);
+
+                  list.readAgain ();
+                  expect (list.wantsRead ());
+                  expectEquals (rangeOf (list), juce::String ("0+100"));
+                  list.ask (3.0, 5);
+                  list.awaiting = false;
+                  list.recordPage (100, 128);
+                  expectEquals (list.entriesRead.get (), 100, "the same extent, not more");
+
+                  list.requestReadMore ();
+                  list.ask (4.0, 6);
+                  list.awaiting = false;
+                  list.recordPage (28, 128);
+                  expectEquals (list.entriesRead.get (), 128);
+                  expect (!list.isPartlyRead ());
+                  expect (!list.canReadMore (), "every entry is read");
+                  expect (!list.requestReadMore ());
+              });
+
+        test ("a re-read asked for while Read more waits to go out reads to the same extent instead",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto list = pagedList (props);
+                  list.ask (1.0, 3);
+                  list.awaiting = false;
+                  list.recordPage (50, 128);
+                  list.requestReadMore ();
+                  list.readAgain ();
+                  expectEquals (rangeOf (list), juce::String ("0+50"));
+              });
+
+        test ("without a totalCount, a full page means there may be more and a short page is the end",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto list = pagedList (props);
+                  list.ask (1.0, 3);
+                  list.awaiting = false;
+                  list.recordPage (50, std::nullopt);
+                  expect (list.isPartlyRead ());
+                  expectEquals (list.totalCount.get (), -1, "unknown");
+
+                  list.requestReadMore ();
+                  list.ask (2.0, 4);
+                  list.awaiting = false;
+                  list.recordPage (20, std::nullopt);
+                  expect (!list.isPartlyRead ());
+                  expectEquals (list.totalCount.get (), 70, "a short page is the end, so the total is known");
+              });
+
+        test ("a later page that gets no reply keeps what was read and says so; Read more asks for that page again",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto list = pagedList (props);
+                  list.ask (1.0, 3);
+                  list.awaiting = false;
+                  list.hasReply = true;
+                  list.status   = 200;
+                  list.recordPage (50, 128);
+                  list.requestReadMore ();
+                  list.ask (2.0, 4);
+                  props.deviceInfo.recordTimeouts (2.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  expectEquals (list.pageError.get (), juce::String ("No reply"));
+                  expect (list.state (10.0) == ResourceStatus::data, "what was read stays");
+                  expectEquals (list.entriesRead.get (), 50);
+                  expect (list.requestReadMore ());
+                  expectEquals (rangeOf (list), juce::String ("50+50"));
+                  list.ask (11.0, 5);
+                  list.awaiting = false;
+                  list.recordPage (50, 128);
+                  expectEquals (list.pageError.get (), juce::String (), "the page came this time");
+              });
+
+        test ("a list whose device ignored paging is read whole from then on",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto list = pagedList (props);
+                  list.ask (1.0, 3);
+                  list.awaiting = false;
+                  list.readWholeFromNowOn ();
+                  expect (!list.isPartlyRead ());
+                  expect (!list.canReadMore ());
+                  expectEquals (rangeOf (list), juce::String ("whole"));
+              });
+
+        test ("a full value from the device makes a paged list all read",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto list = pagedList (props);
+                  list.ask (1.0, 3);
+                  list.awaiting = false;
+                  list.recordPage (50, 128);
+                  list.recordWholeList (130);
+                  expect (!list.isPartlyRead ());
+                  expectEquals (list.entriesRead.get (), 130);
+                  expectEquals (list.totalCount.get (), 130);
+                  list.readAgain ();
+                  expectEquals (rangeOf (list), juce::String ("0+130"));
+              });
+
         test ("a watcher hears property changes and children added anywhere below the tree",
               [&] ()
               {

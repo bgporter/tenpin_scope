@@ -43,7 +43,8 @@ int appMuid ();
  * DeviceInfo to see what to ask next. So it asks the same questions however the answers got there. It asks each
  * function block that claims MIDI-CI for Discovery, each one that answers that it does Profiles for its profiles,
  * and each one that does Property Exchange for its capabilities, then its ResourceList, then each resource in the
- * list. A resource that needs a resId is never asked for itself; each of its resIds is, once the user wants it, with
+ * list. A list the ResourceList marks canPaginate is asked for a page at a time (ResourceInfo::pageToRead ()), each
+ * page an ordinary Get. A resource that needs a resId is never asked for itself; each of its resIds is, once the user wants it, with
  * the resId in the header of its Get, Set and Subscription start. Message thread only.
  */
 class CiInitiator
@@ -103,8 +104,9 @@ private:
     /// Sends the replies to the device's Subscription messages that the DeviceInfoUpdater queued.
     void sendSubscriptionReplies ();
     /// Sends a Get Property Data for this resource (the header's "resource", and "resId" if it is not empty) with
-    /// this request ID.
-    void sendGet (FunctionBlockInfo& block, const juce::String& resource, const juce::String& resId, int requestId);
+    /// this request ID, and the part of a list to read ("offset" and "limit") if \c page is given.
+    void sendGet (FunctionBlockInfo& block, const juce::String& resource, const juce::String& resId, int requestId,
+                  std::optional<PageRange> page = std::nullopt);
     int format (FunctionBlockInfo& block) const;
 
     DeviceInfo info;
