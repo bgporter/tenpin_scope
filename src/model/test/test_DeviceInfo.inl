@@ -938,6 +938,269 @@ public:
                   expectEquals (heard, 1);
               });
 
+        /// A block whose X-Program needs a resId.
+        const auto programs = [] (MidiEndpointProperties& props)
+        {
+            auto block   = props.deviceInfo.functionBlock (0);
+            block.ciMuid = 0x1234;
+            auto r          = block.resource ("X-Program");
+            r.requireResId  = true;
+            r.canSet        = "partial";
+            r.canSubscribe  = true;
+            r.encodings     = juce::StringArray { "ASCII", "Mcoded7" };
+            return r;
+        };
+
+        test ("a resId is a child of its resource: each once, linked ones in the order found, typed ones after",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r     = programs (props);
+                  auto block = props.deviceInfo.functionBlock (0);
+                  block.resource ("DeviceInfo");
+                  expect (r.needsResId ());
+
+                  r.addTypedResId ("mine");
+                  r.addLinkedResId ("p02", "Bright Lead");
+                  r.addLinkedResId ("p01", "Warm Pad");
+                  r.addLinkedResId ("p02", "again");
+
+                  juce::StringArray ids;
+                  for (auto& child : r.resIds ())
+                      ids.add (child.resId.get ());
+                  expectEquals (ids.joinIntoString (","), juce::String ("p02,p01,mine"));
+                  auto p02 = r.findResId ("p02");
+                  expect (p02.has_value ());
+                  if (!p02)
+                      return;
+                  expectEquals (p02->title.get (), juce::String ("Bright Lead"), "the first link's title");
+                  expectEquals (p02->resource.get (), juce::String ("X-Program"));
+                  expect (!p02->needsResId ());
+                  expectEquals (p02->canSet.get (), juce::String ("partial"), "its ResourceList entry is its resource's");
+                  expect (p02->canSubscribe.get ());
+                  expect (p02->encodings.get ().contains ("Mcoded7"));
+                  expect (p02->linked.get () && !p02->typed.get ());
+                  expect (r.findResId ("mine")->typed.get ());
+
+                  // every resource, each resId after its own, for request IDs, timeouts and replies
+                  juce::StringArray all;
+                  for (auto& each : block.resources ())
+                      all.add (each.resource.get () + "/" + each.resId.get ());
+                  expectEquals (all.joinIntoString (","), juce::String ("X-Program/,X-Program/p02,X-Program/p01,X-Program/mine,DeviceInfo/"));
+                  expectEquals ((int) block.listedResources ().size (), 2);
+                  expect (block.findResource ("X-Program", "p01").has_value ());
+                  expect (!block.findResource ("X-Program", "p09").has_value ());
+              });
+
+        test ("a typed resId is any text up to 36 characters; one that exists is the same row",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = programs (props);
+                  expect (!r.addTypedResId ("").has_value ());
+                  expect (!r.addTypedResId (juce::String::repeatedString ("a", 37)).has_value ());
+                  expect (r.addTypedResId (juce::String::repeatedString ("a", 36)).has_value ());
+                  auto odd = r.addTypedResId ("Not Valid!");
+                  expect (odd.has_value (), "still added");
+                  r.addLinkedResId ("p01", "Warm Pad");
+                  auto again = r.addTypedResId ("p01");
+                  expect (again.has_value () && again->linked.get ());
+                  expectEquals ((int) r.resIds ().size (), 3);
+
+                  expect (isValidResId ("p01_x9"));
+                  expect (!isValidResId ("Not Valid!"));
+                  expect (!isValidResId ("P01"));
+              });
+
+        test ("typed resIds and expanded rows outlast a Refresh while the resource still needs a resId; links are found again",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = programs (props);
+                  r.addLinkedResId ("p01", "Warm Pad");
+                  r.addTypedResId ("mine");
+                  r.setExpanded (true);
+                  expect (r.isExpanded ());
+
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto again = programs (props);
+                  expect (again.isExpanded ());
+                  props.deviceInfo.restoreResIds (props.deviceInfo.functionBlock (0));
+                  juce::StringArray ids;
+                  for (auto& child : again.resIds ())
+                      ids.add (child.resId.get ());
+                  expectEquals (ids.joinIntoString (","), juce::String ("mine"));
+                  expect (!again.findResId ("mine")->queried.get (), "values are forgotten");
+
+                  // a link found again goes ahead of the typed ones
+                  again.addLinkedResId ("p01", "Warm Pad");
+                  expectEquals (again.resIds ()[0].resId.get (), juce::String ("p01"));
+
+                  // no longer needing a resId: the typed ones go
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto plain = props.deviceInfo.functionBlock (0).resource ("X-Program");
+                  props.deviceInfo.restoreResIds (props.deviceInfo.functionBlock (0));
+                  expect (plain.resIds ().empty ());
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto back = programs (props);
+                  props.deviceInfo.restoreResIds (props.deviceInfo.functionBlock (0));
+                  expect (back.resIds ().empty (), "forgotten, not kept for later");
+
+                  back.addTypedResId ("mine");
+                  props.deviceInfo.markReconnected ();
+                  auto fresh = programs (props);
+                  props.deviceInfo.restoreResIds (props.deviceInfo.functionBlock (0));
+                  expect (fresh.resIds ().empty ());
+                  expect (!fresh.isExpanded (), "a reconnect clears everything");
+              });
+
+        test ("a resource that needs a resId gets nothing read; a resId is read only once it is wanted",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r     = programs (props);
+                  auto child = *r.addLinkedResId ("p01", "Warm Pad");
+                  expect (!r.wantsRead ());
+                  expect (!child.wantsRead ());
+                  child.want ();
+                  expect (child.wantsRead ());
+                  child.ask (10.0, 3);
+                  expect (!child.wantsRead (), "asked already");
+                  auto plain = props.deviceInfo.functionBlock (0).resource ("DeviceInfo");
+                  expect (plain.wantsRead (), "an ordinary resource is read without being wanted");
+                  plain.canGet = false;
+                  expect (!plain.wantsRead ());
+                  expect (!props.deviceInfo.functionBlock (0).resource ("ResourceList").wantsRead ());
+              });
+
+        test ("a resId's requests hold request IDs and count as in flight, and time out like any",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r     = programs (props);
+                  auto block = props.deviceInfo.functionBlock (0);
+                  auto child = *r.addLinkedResId ("p01", {});
+                  child.ask (10.0, block.takeRequestId ());
+                  expectEquals (block.requestsInFlight (10.5), 1);
+                  for (int i = 0; i < 127; ++i)
+                      expect (block.takeRequestId () != child.requestId.get ());
+                  props.deviceInfo.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  expect (child.state (20.0) == ResourceStatus::noReply);
+              });
+
+        test ("a resId's subscription is its own: found by resource and resId",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r  = programs (props);
+                  auto p1 = *r.addLinkedResId ("p01", {});
+                  auto p2 = *r.addLinkedResId ("p02", {});
+                  expect (!r.requestSubscribe (true, 10.0), "the resource itself cannot be subscribed to");
+                  expect (p1.requestSubscribe (true, 10.0));
+                  auto sub = *p1.subscription ();
+                  expectEquals (sub.resId.get (), juce::String ("p01"));
+                  sub.sent (10.0, 1);
+                  sub.answered (200, {}, "s1");
+                  expect (p1.isSubscribed ());
+                  expect (!p2.isSubscribed ());
+                  expect (!p2.subscription ().has_value ());
+                  expect (!r.subscription ().has_value ());
+              });
+
+        test ("after a Refresh, a resId's subscription is kept, with its row, while its resource needs a resId and is subscribable",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r   = programs (props);
+                  auto p1  = *r.addLinkedResId ("p01", {});
+                  auto sub = on (p1);
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto again = programs (props);
+                  props.deviceInfo.restoreResIds (props.deviceInfo.functionBlock (0));
+                  props.deviceInfo.matchSubscriptions (props.deviceInfo.functionBlock (0));
+                  auto row = again.findResId ("p01");
+                  expect (row.has_value (), "a subscribed row is kept");
+                  if (!row)
+                      return;
+                  expect (row->isSubscribed ());
+                  expect (sub.asked.get () == 0, "nothing to send");
+
+                  // no longer needing a resId: ended and dropped
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto block   = props.deviceInfo.functionBlock (0);
+                  block.ciMuid = 0x1234;
+                  block.resource ("X-Program").canSubscribe = true;
+                  props.deviceInfo.matchSubscriptions (block);
+                  expect (sub.asked.get () == 2, "an end to send");
+                  expect (sub.dropWhenEnded.get ());
+              });
+
+        test ("after a Refresh, a resId whose subscription is ended because its resource is no longer subscribable has no row left",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r  = programs (props);
+                  auto p1 = *r.addLinkedResId ("p01", {});
+                  auto sub = on (p1);
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto again         = programs (props);
+                  again.canSubscribe = false;
+                  props.deviceInfo.matchSubscriptions (props.deviceInfo.functionBlock (0));
+                  expect (sub.asked.get () == 2, "an end to send");
+                  expect (again.resIds ().empty (), "nothing keeps its row");
+              });
+
+        test ("typed resIds keep the order typed through a Refresh, one with a subscription too",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = programs (props);
+                  r.addTypedResId ("a");
+                  auto b = *r.addTypedResId ("b");
+                  r.addTypedResId ("c");
+                  on (b);
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto again = programs (props);
+                  props.deviceInfo.matchSubscriptions (props.deviceInfo.functionBlock (0));
+                  props.deviceInfo.restoreResIds (props.deviceInfo.functionBlock (0));
+                  juce::StringArray ids;
+                  for (auto& child : again.resIds ())
+                      ids.add (child.resId.get ());
+                  expectEquals (ids.joinIntoString (","), juce::String ("a,b,c"));
+              });
+
+        test ("typing a resId whose row is there only for its subscription makes it typed, so it outlasts the subscription",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = programs (props);
+                  auto p1 = *r.addLinkedResId ("p01", {});
+                  on (p1);
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto again = programs (props);
+                  props.deviceInfo.matchSubscriptions (props.deviceInfo.functionBlock (0));
+                  auto row = again.addTypedResId ("p01");
+                  expect (row.has_value () && row->typed.get ());
+
+                  props.deviceInfo.removeSubscription (*row->subscription ());
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto back = programs (props);
+                  props.deviceInfo.restoreResIds (props.deviceInfo.functionBlock (0));
+                  expect (back.findResId ("p01").has_value ());
+              });
+
+        test ("resuming a resId's subscription reads that resId again",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r  = programs (props);
+                  auto p1 = *r.addLinkedResId ("p01", {});
+                  p1.queried = true;
+                  on (p1).suspend ();
+                  props.deviceInfo.resumeSubscriptions (12.0);
+                  expect (!p1.queried.get ());
+              });
+
         test ("a watcher hears property changes and children added anywhere below the tree",
               [&] ()
               {

@@ -83,9 +83,21 @@ juce::String profileStatusText (FeatureStatus status);
 /// What a block's Properties section says when there is no resource list to show; empty for \c data.
 juce::String propertiesStatusText (FeatureStatus status);
 /// What the list says beside a resource that has no data to show: "Waiting...", "No reply", "Status 404", "Needs a
-/// resource ID"; empty when it has data or has not been asked for.
+/// resId" (one that needs a resId and has none); for a resId, also "Not read yet" or that it is not a valid resId.
+/// Empty when it has data or (an ordinary resource) has not been asked for.
 juce::String resourceStatusText (ResourceInfo& resource, double now = DeviceInfo::now ());
-/// What the resource's ResourceList entry allows: Get, Set, Subscribe, resource IDs, pagination, flow control, its
+/// The warning for a resId PE does not allow (outside a-z, 0-9 and _).
+juce::String invalidResIdText ();
+/// What a resource that needs a resId says above its details: how many resIds it has, or that it needs one.
+juce::String resIdCountText (ResourceInfo& resource);
+/// A resource's ResourceList schema, pretty-printed under a "Schema:" line; empty if it has none.
+juce::String resourceSchemaText (ResourceInfo& resource);
+/// True when resourceStatusText says something went wrong (no reply, an error status, an invalid resId).
+bool resourceStatusWarns (ResourceInfo& resource, double now = DeviceInfo::now ());
+/// A resource's name in the list: its name, with how many resIds it has if it needs one ("X-Program  (16)"); a
+/// resId reads as itself and its link's title ("p01  Warm Pad").
+juce::String resourceRowText (ResourceInfo& resource);
+/// What the resource's ResourceList entry allows: Get, Set, Subscribe, resIds, pagination, flow control, its
 /// media types and encodings, and whether it gave a schema or columns.
 juce::String resourceCapabilitiesText (ResourceInfo& resource);
 /// The line above a resource's data: its status, media type, encoding and size.
@@ -97,7 +109,7 @@ juce::String setStatusText (ResourceInfo& resource, double now = DeviceInfo::now
 /// "Suspended" (while recording is paused), "Lost: device restarted",
 /// "Subscribe: no reply", "Subscribe failed: <why>" (and the same for unsubscribing); empty when it never had one.
 juce::String subscribeStatusText (ResourceInfo& resource, double now = DeviceInfo::now ());
-/// Why the resource has no editor (it cannot be set, needs a resource ID, or is not JSON); empty when it can be
+/// Why the resource has no editor (it cannot be set, needs a resId, or is not JSON); empty when it can be
 /// edited.
 juce::String editUnavailableText (ResourceInfo& resource);
 /// A size in bytes as people write it: "312 bytes", "1.5 KB", "2.0 MB".

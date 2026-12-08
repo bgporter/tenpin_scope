@@ -51,7 +51,8 @@ struct PeSetBody
 PeSetBody peSetBody (const juce::String& text, PeEncoding encoding);
 
 /// The header of a Set Property Data: the resource, "setPartial" for a partial Set, and the encoding unless ASCII.
-juce::String peSetHeader (const juce::String& resource, bool partial, const juce::String& encodingName);
+juce::String peSetHeader (const juce::String& resource, bool partial, const juce::String& encodingName,
+                          const juce::String& resId = {});
 
 /// Why \c text is not exactly one JSON value, or empty if it is.
 juce::String jsonError (const juce::String& text);

@@ -31,6 +31,12 @@ juce::String peStatusText (int status, const juce::String& message)
     return "Status " + juce::String (status) + (message.isEmpty () ? "" : ": " + message);
 }
 
+bool isValidResId (const juce::String& resId)
+{
+    return resId.isNotEmpty () && resId.length () <= kMaxResIdLength
+           && resId.containsOnly ("abcdefghijklmnopqrstuvwxyz0123456789_");
+}
+
 void DeviceInfo::markQueried (double at)
 {
     queried   = true;
@@ -63,9 +69,11 @@ void DeviceInfo::markReconnected ()
         // what it had before is not to be shown as what it has now
         block.clearProfiles ();
     }
-    // the device has forgotten our subscriptions, and the replies were to messages from before
+    // the device has forgotten our subscriptions, and the replies were to messages from before; what was typed and
+    // opened was for the device as it was
     for (int i = getNumChildren () - 1; i >= 0; --i)
-        if ((*this)[i].hasType (SubscriptionInfo::type) || (*this)[i].hasType (SubscriptionReplyInfo::type))
+        if ((*this)[i].hasType (SubscriptionInfo::type) || (*this)[i].hasType (SubscriptionReplyInfo::type)
+            || (*this)[i].hasType (ResourceNotes::type))
             remove (i);
     if (hasEndpointInfo.get () || hasDeviceIdentity.get () || !functionBlocks ().empty ())
         stale = true;
@@ -361,17 +369,35 @@ ResourceStatus ResourceInfo::state (double at)
 std::vector<ResourceInfo> FunctionBlockInfo::resources ()
 {
     std::vector<ResourceInfo> list;
+    for (auto& listed : listedResources ())
+    {
+        list.push_back (listed);
+        for (auto& child : listed.resIds ())
+            list.push_back (child);
+    }
+    return list;
+}
+
+std::vector<ResourceInfo> FunctionBlockInfo::listedResources ()
+{
+    std::vector<ResourceInfo> list;
     for (const auto& child : *this)
         if (child.hasType (ResourceInfo::type))
             list.emplace_back (child);
     return list;
 }
 
-std::optional<ResourceInfo> FunctionBlockInfo::findResource (const juce::String& name)
+std::optional<ResourceInfo> FunctionBlockInfo::findResource (const juce::String& name, const juce::String& resId)
 {
     for (const auto& child : *this)
-        if (child.hasType (ResourceInfo::type) && ResourceInfo { child }.resource.get () == name)
-            return ResourceInfo { child };
+    {
+        if (!child.hasType (ResourceInfo::type) || ResourceInfo { child }.resource.get () != name)
+            continue;
+        ResourceInfo found { child };
+        if (resId.isEmpty ())
+            return found;
+        return found.findResId (resId);
+    }
     return std::nullopt;
 }
 
@@ -535,16 +561,165 @@ std::vector<FunctionBlockInfo> DeviceInfo::functionBlocks ()
 
 namespace
 {
+/// The block a resource (or a resId of one) is in, if it is in one.
+juce::ValueTree blockTreeOf (const juce::ValueTree& resourceTree)
+{
+    auto parent = resourceTree.getParent ();
+    if (parent.hasType (ResourceInfo::type))
+        parent = parent.getParent ();
+    return parent.hasType (FunctionBlockInfo::type) ? parent : juce::ValueTree {};
+}
+
 /// The DeviceInfo a resource's block is in, if it is in one.
 std::optional<DeviceInfo> deviceInfoOf (const juce::ValueTree& resourceTree)
 {
-    const auto blockTree = resourceTree.getParent ();
+    const auto blockTree = blockTreeOf (resourceTree);
     const auto infoTree  = blockTree.getParent ();
-    if (!blockTree.hasType (FunctionBlockInfo::type) || !infoTree.hasType (DeviceInfo::type))
+    if (!blockTree.isValid () || !infoTree.hasType (DeviceInfo::type))
         return std::nullopt;
     return DeviceInfo { cello::Object { DeviceInfo::type.toString (), infoTree } };
 }
 } // namespace
+
+std::optional<FunctionBlockInfo> ResourceInfo::block ()
+{
+    const auto tree = blockTreeOf (*this);
+    if (!tree.isValid ())
+        return std::nullopt;
+    return FunctionBlockInfo { tree };
+}
+
+std::vector<ResourceInfo> ResourceInfo::resIds ()
+{
+    std::vector<ResourceInfo> list;
+    for (const auto& child : *this)
+        if (child.hasType (ResourceInfo::type))
+            list.emplace_back (child);
+    return list;
+}
+
+std::optional<ResourceInfo> ResourceInfo::findResId (const juce::String& id)
+{
+    for (auto& child : resIds ())
+        if (child.resId.get () == id)
+            return child;
+    return std::nullopt;
+}
+
+std::optional<ResourceInfo> ResourceInfo::addLinkedResId (const juce::String& id, const juce::String& linkTitle)
+{
+    auto child = addResId (id);
+    if (!child || child->linked.get ())
+        return child;
+    // the linked ones come first, in the order found: it goes after the last of them
+    int linkedCount = 0;
+    int index       = -1;
+    auto tree       = static_cast<juce::ValueTree> (*this);
+    for (int i = 0; i < tree.getNumChildren (); ++i)
+    {
+        if (tree.getChild (i) == static_cast<juce::ValueTree> (*child))
+            index = i;
+        else if (ResourceInfo { tree.getChild (i) }.linked.get ())
+            ++linkedCount;
+    }
+    if (index != linkedCount)
+        tree.moveChild (index, linkedCount, nullptr);
+    child->linked = true;
+    if (child->title.get ().isEmpty ())
+        child->title = linkTitle;
+    return child;
+}
+
+std::optional<ResourceInfo> ResourceInfo::addTypedResId (const juce::String& id)
+{
+    // one that is there already is that one; it is only remembered as typed if nothing else would keep it
+    auto existing = findResId (id);
+    if (existing && (existing->linked.get () || existing->typed.get ()))
+        return existing;
+    auto child = existing ? existing : addResId (id);
+    if (!child)
+        return child;
+    child->typed = true;
+    if (auto kept = notes (true))
+    {
+        auto typedIds = kept->typedResIds.get ();
+        typedIds.addIfNotAlreadyThere (id);
+        kept->typedResIds = typedIds;
+    }
+    return child;
+}
+
+std::optional<ResourceInfo> ResourceInfo::addResId (const juce::String& id)
+{
+    if (id.isEmpty () || id.length () > kMaxResIdLength || resId.get ().isNotEmpty ())
+        return std::nullopt;
+    if (auto existing = findResId (id))
+        return existing;
+    ResourceInfo added { resource.get () };
+    added.copyEntry (*this);
+    added.resId = id;
+    append (&added);
+    return added;
+}
+
+void ResourceInfo::removeResIds ()
+{
+    for (int i = getNumChildren () - 1; i >= 0; --i)
+        if ((*this)[i].hasType (ResourceInfo::type))
+            remove (i);
+}
+
+void ResourceInfo::copyEntry (ResourceInfo& from)
+{
+    canGet       = from.canGet.get ();
+    canSet       = from.canSet.get ();
+    canSubscribe = from.canSubscribe.get ();
+    requireResId = from.requireResId.get ();
+    canPaginate  = from.canPaginate.get ();
+    fcOnGet      = from.fcOnGet.get ();
+    fcOnSet      = from.fcOnSet.get ();
+    mediaTypes   = from.mediaTypes.get ();
+    encodings    = from.encodings.get ();
+    schema       = from.schema.get ();
+    columns      = from.columns.get ();
+}
+
+bool ResourceInfo::wantsRead ()
+{
+    // the list is itself a resource some devices list; it is read by itself, before everything else
+    if (queried.get () || !canGet.get () || needsResId () || resource.get () == "ResourceList")
+        return false;
+    return resId.get ().isEmpty () || wanted.get ();
+}
+
+std::optional<ResourceNotes> ResourceInfo::notes (bool add)
+{
+    auto info       = deviceInfoOf (*this);
+    auto blockInfo  = block ();
+    if (!info || !blockInfo || resId.get ().isNotEmpty ())
+        return std::nullopt;
+    if (auto existing = info->findResourceNotes (blockInfo->number.get (), resource.get ()))
+        return existing;
+    if (!add)
+        return std::nullopt;
+    ResourceNotes added { blockInfo->number.get (), resource.get () };
+    info->append (&added);
+    return added;
+}
+
+bool ResourceInfo::isExpanded ()
+{
+    auto kept = notes (false);
+    return kept && kept->expanded.get ();
+}
+
+void ResourceInfo::setExpanded (bool expanded)
+{
+    if (expanded == isExpanded ())
+        return;
+    if (auto kept = notes (true))
+        kept->expanded = expanded;
+}
 
 SwitchStatus SubscriptionInfo::status (double at)
 {
@@ -674,11 +849,11 @@ void SubscriptionInfo::releaseIfTimedOut (double at)
 
 std::optional<SubscriptionInfo> ResourceInfo::subscription ()
 {
-    auto info = deviceInfoOf (*this);
-    if (!info)
+    auto info      = deviceInfoOf (*this);
+    auto blockInfo = block ();
+    if (!info || !blockInfo)
         return std::nullopt;
-    const FunctionBlockInfo block { static_cast<juce::ValueTree> (*this).getParent () };
-    return info->findSubscription (block.ciMuid.get (), resource.get ());
+    return info->findSubscription (blockInfo->ciMuid.get (), resource.get (), resId.get ());
 }
 
 bool ResourceInfo::isSubscribed ()
@@ -689,17 +864,19 @@ bool ResourceInfo::isSubscribed ()
 
 bool ResourceInfo::requestSubscribe (bool on, double at)
 {
-    auto info = deviceInfoOf (*this);
-    if (!info)
+    auto info      = deviceInfoOf (*this);
+    auto blockInfo = block ();
+    // the resource itself is not something the device can be asked about; its resIds are
+    if (!info || !blockInfo || needsResId ())
         return false;
-    const FunctionBlockInfo block { static_cast<juce::ValueTree> (*this).getParent () };
-    auto existing = info->findSubscription (block.ciMuid.get (), resource.get ());
+    const int muid = blockInfo->ciMuid.get ();
+    auto existing  = info->findSubscription (muid, resource.get (), resId.get ());
     const bool active = existing && existing->active.get ();
     if (on == active || (existing && !existing->canRequest (at)))
         return false;
 
-    auto sub        = existing ? *existing : info->subscription (block.ciMuid.get (), resource.get ());
-    sub.blockNumber = block.number.get ();
+    auto sub        = existing ? *existing : info->subscription (muid, resource.get (), resId.get ());
+    sub.blockNumber = blockInfo->number.get ();
     sub.request (on, at);
     return true;
 }
@@ -713,10 +890,11 @@ std::vector<SubscriptionInfo> DeviceInfo::subscriptions ()
     return list;
 }
 
-std::optional<SubscriptionInfo> DeviceInfo::findSubscription (int muid, const juce::String& resource)
+std::optional<SubscriptionInfo> DeviceInfo::findSubscription (int muid, const juce::String& resource,
+                                                             const juce::String& resId)
 {
     for (auto& sub : subscriptions ())
-        if (sub.muid.get () == muid && sub.resource.get () == resource)
+        if (sub.muid.get () == muid && sub.resource.get () == resource && sub.resId.get () == resId)
             return sub;
     return std::nullopt;
 }
@@ -731,11 +909,11 @@ std::optional<SubscriptionInfo> DeviceInfo::findSubscriptionById (int muid, cons
     return std::nullopt;
 }
 
-SubscriptionInfo DeviceInfo::subscription (int muid, const juce::String& resource)
+SubscriptionInfo DeviceInfo::subscription (int muid, const juce::String& resource, const juce::String& resId)
 {
-    if (auto existing = findSubscription (muid, resource))
+    if (auto existing = findSubscription (muid, resource, resId))
         return *existing;
-    SubscriptionInfo added { muid, resource };
+    SubscriptionInfo added { muid, resource, resId };
     append (&added);
     return added;
 }
@@ -746,17 +924,28 @@ void DeviceInfo::matchSubscriptions (FunctionBlockInfo block, double at)
     {
         if (sub.blockNumber.get () != block.number.get ())
             continue;
+        auto resource = block.findResource (sub.resource.get ());
+        // a resId is only asked about while its resource needs one; its row stays while the subscription does
+        const bool hasResId = sub.resId.get ().isNotEmpty ();
+        const bool resIdOk  = !hasResId || (resource && resource->requireResId.get ());
+        // one that stays (kept, lost, or waiting for its answer) keeps its row, to show where it stands
+        const auto keepRow = [&]
+        {
+            if (hasResId && resIdOk)
+                resource->addResId (sub.resId.get ());
+        };
         if (sub.muid.get () != block.ciMuid.get ())
         {
             sub.lose (block.ciMuid.get ());
+            keepRow ();
             continue;
         }
         // one waiting for the device's answer is left until it comes: the device may have taken it
-        if (sub.awaiting.get ())
+        if (sub.awaiting.get () || (resource && resource->canSubscribe.get () && resIdOk))
+        {
+            keepRow ();
             continue;
-        const auto resource = block.findResource (sub.resource.get ());
-        if (resource && resource->canSubscribe.get ())
-            continue;
+        }
         if (!sub.active.get ())
         {
             removeSubscription (sub);
@@ -776,8 +965,50 @@ void DeviceInfo::resumeSubscriptions (double at)
         // what changed while recording was paused went unheard
         for (auto& block : functionBlocks ())
             if (block.number.get () == sub.blockNumber.get () && block.ciMuid.get () == sub.muid.get ())
-                if (auto resource = block.findResource (sub.resource.get ()))
+                if (auto resource = block.findResource (sub.resource.get (), sub.resId.get ()))
                     resource->queried = false;
+    }
+}
+
+std::optional<ResourceNotes> DeviceInfo::findResourceNotes (int blockNumber, const juce::String& resource)
+{
+    for (const auto& child : *this)
+    {
+        if (!child.hasType (ResourceNotes::type))
+            continue;
+        ResourceNotes kept { child };
+        if (kept.blockNumber.get () == blockNumber && kept.resource.get () == resource)
+            return kept;
+    }
+    return std::nullopt;
+}
+
+void DeviceInfo::restoreResIds (FunctionBlockInfo block)
+{
+    for (const auto& child : *this)
+    {
+        if (!child.hasType (ResourceNotes::type))
+            continue;
+        ResourceNotes kept { child };
+        if (kept.blockNumber.get () != block.number.get ())
+            continue;
+        auto resource = block.findResource (kept.resource.get ());
+        if (!resource || !resource->requireResId.get ())
+        {
+            kept.typedResIds = juce::StringArray {};
+            continue;
+        }
+        // after the rest, in the order typed, even one already back for its subscription
+        auto tree = static_cast<juce::ValueTree> (*resource);
+        for (const auto& id : kept.typedResIds.get ())
+        {
+            auto row = resource->addResId (id);
+            if (!row)
+                continue;
+            row->typed = true;
+            if (!row->linked.get ())
+                tree.moveChild (tree.indexOf (*row), tree.getNumChildren () - 1, nullptr);
+        }
     }
 }
 

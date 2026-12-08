@@ -893,6 +893,94 @@ public:
                   expect (sub.has_value () && sub->asked.get () == 2, "an end to send");
               });
 
+        /// A block whose ResourceList has X-Program (needs a resId, subscribable) and X-ProgramList, the list read
+        /// with request ID 3 and answered with this body.
+        auto programList = [&] (Rig& rig, std::string_view body)
+        {
+            auto block = peBlock (rig);
+            getReply (rig, 1, R"({"status":200})",
+                      R"([{"resource":"X-ProgramList"},{"resource":"X-Other"},
+                          {"resource":"X-Program","requireResId":true,"canSubscribe":true,"canSet":"partial"}])");
+            auto list = *block.findResource ("X-ProgramList");
+            list.ask (1.0, 3);
+            getReply (rig, 3, R"({"status":200})", body);
+            return *block.findResource ("X-Program");
+        };
+        auto idsOf = [] (ResourceInfo r)
+        {
+            juce::StringArray ids;
+            for (auto& child : r.resIds ())
+                ids.add (child.resId.get () + (child.title.get ().isEmpty () ? "" : "=" + child.title.get ()));
+            return ids.joinIntoString (",");
+        };
+
+        test ("links in a reply, link or links, at any depth, give the resource they name its resIds, with their titles",
+              [&] ()
+              {
+                  Rig rig;
+                  auto programs = programList (rig, R"([
+                      {"title":"One","link":[{"resource":"X-Program","resId":"p01","title":"Warm Pad"}]},
+                      {"title":"Two","links":[{"resource":"X-Program","resId":"p02"},
+                                              {"resource":"X-Other","resId":"o1"},
+                                              {"resource":"X-Missing","resId":"m1"},
+                                              {"resource":"X-Program"}]},
+                      {"deep":{"more":[{"link":{"resource":"X-Program","resId":"p03","title":"Deep"}}]}},
+                      {"link":[{"resource":"X-Program","resId":"p01","title":"Again"}]}
+                  ])");
+                  expectEquals (idsOf (programs), juce::String ("p01=Warm Pad,p02,p03=Deep"));
+                  auto block = *programs.block ();
+                  expect (block.findResource ("X-Other")->resIds ().empty (), "only a resource that needs a resId gets them");
+                  expect (!block.findResource ("X-Missing").has_value ());
+                  expect (!programs.findResId ("p01")->queried.get (), "nothing is read because it was found");
+              });
+
+        test ("a resId's own reply, and its subscription's updates, land on it alone",
+              [&] ()
+              {
+                  Rig rig;
+                  auto programs = programList (rig, R"([{"link":[{"resource":"X-Program","resId":"p01"}]},
+                                                        {"link":[{"resource":"X-Program","resId":"p02"}]}])");
+                  auto p01 = *programs.findResId ("p01");
+                  auto p02 = *programs.findResId ("p02");
+                  p01.ask (2.0, 20);
+                  p02.ask (2.0, 21);
+                  expect (getReply (rig, 21, R"({"status":404,"message":"No such program"})", ""));
+                  expect (getReply (rig, 20, R"({"status":200})", R"({"name":"A","volume":1})"));
+                  expect (p01.state (3.0) == ResourceStatus::data);
+                  expect (p02.state (3.0) == ResourceStatus::error);
+                  expectEquals (p02.statusMessage.get (), juce::String ("No such program"));
+                  expect (!programs.hasReply.get ());
+
+                  p01.requestSubscribe (true, 3.0);
+                  p01.subscription ()->sent (3.0, 30);
+                  expect (peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"sub1"})"));
+                  expect (p01.isSubscribed ());
+                  expect (peFromBlock (rig, CiType::peSubscriptionInquiry, 50,
+                                       R"({"command":"partial","subscribeId":"sub1"})", R"({"/volume":99})"));
+                  expectEquals (static_cast<int> (juce::JSON::parse (p01.body.get ().toString ()).getProperty ("volume", {})), 99);
+                  expect (!p02.hasReply.get () || p02.status.get () == 404);
+              });
+
+        test ("a Refresh rebuilds linked resIds from the data read again, keeping typed and subscribed ones",
+              [&] ()
+              {
+                  Rig rig;
+                  auto programs = programList (rig, R"([{"link":[{"resource":"X-Program","resId":"p01"}]},
+                                                        {"link":[{"resource":"X-Program","resId":"p02"}]}])");
+                  programs.addTypedResId ("mine");
+                  auto p02 = *programs.findResId ("p02");
+                  p02.requestSubscribe (true, 3.0);
+                  p02.subscription ()->sent (3.0, 30);
+                  peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"sub1"})");
+
+                  rig.props.deviceInfo.forgetWhatWeKnow ();
+                  auto again = programList (rig, R"([{"link":[{"resource":"X-Program","resId":"p09"}]}])");
+                  expectEquals (idsOf (again), juce::String ("p09,p02,mine"));
+                  expect (again.findResId ("p02")->isSubscribed ());
+                  expect (rig.props.deviceInfo.findSubscription (0x42, "X-Program", "p02")->asked.get () == 0,
+                          "nothing sent");
+              });
+
         test ("a Subscription message with an ID we do not know is answered with an error",
               [&] ()
               {

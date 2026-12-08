@@ -81,6 +81,13 @@ A made-up MIDI 2.0 device, in debug builds only, behind its own endpoint: it ans
 Discovery and Property Exchange as hardware would, so the device panel can be tried without hardware. Its Restart
 button switches it off and on. Unlike a **Synthetic endpoint**, it is queried like a real device.
 
+**resId**:
+The Resource ID a Property Exchange request names to pick one entry of a resource whose ResourceList entry says
+`requireResId`, such as one program of a program resource. Such a resource is never asked for without one. The app
+learns resIds from links in data the device has sent, or the user types them; each one is a row of its own under its
+resource, read, set and subscribed to like an ordinary resource.
+_Avoid_: resource ID, sub-resource, entry
+
 ## Display
 
 **Row**:

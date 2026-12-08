@@ -268,17 +268,58 @@ juce::String propertiesStatusText (FeatureStatus status)
 
 juce::String resourceStatusText (ResourceInfo& resource, double now)
 {
-    if (resource.requireResId.get ())
-        return "Needs a resource ID";
+    if (resource.needsResId ())
+        return resource.resIds ().empty () ? juce::String ("Needs a resId") : juce::String ();
+    const bool isResId = resource.resId.get ().isNotEmpty ();
+    juce::String state;
     switch (resource.state (now))
     {
-        case ResourceStatus::waiting: return "Waiting...";
-        case ResourceStatus::noReply: return "No reply";
-        case ResourceStatus::error: return "Status " + juce::String (resource.status.get ());
-        case ResourceStatus::notAsked:
+        case ResourceStatus::waiting: state = "Waiting..."; break;
+        case ResourceStatus::noReply: state = "No reply"; break;
+        case ResourceStatus::error: state = "Status " + juce::String (resource.status.get ()); break;
+        case ResourceStatus::notAsked: state = isResId ? juce::String ("Not read yet") : juce::String (); break;
         case ResourceStatus::data: break;
     }
-    return {};
+    // a resId the device will likely refuse is still asked about: what it said shows beside the warning
+    if (!isResId || isValidResId (resource.resId.get ()))
+        return state;
+    const bool asked = resource.state (now) != ResourceStatus::notAsked;
+    return invalidResIdText () + (asked && state.isNotEmpty () ? "; " + state : juce::String ());
+}
+
+juce::String invalidResIdText ()
+{
+    return "Not a valid resId (a-z, 0-9, _)";
+}
+
+juce::String resIdCountText (ResourceInfo& resource)
+{
+    const auto count = static_cast<int> (resource.resIds ().size ());
+    if (count == 0)
+        return "Needs a resId: add one to read it";
+    return juce::String (count) + (count == 1 ? " resId" : " resIds");
+}
+
+juce::String resourceSchemaText (ResourceInfo& resource)
+{
+    const auto schema = resource.schema.get ();
+    return schema.isEmpty () ? juce::String () : "Schema:\n" + juce::JSON::toString (juce::JSON::parse (schema));
+}
+
+bool resourceStatusWarns (ResourceInfo& resource, double now)
+{
+    if (resource.resId.get ().isNotEmpty () && !isValidResId (resource.resId.get ()))
+        return true;
+    const auto state = resource.state (now);
+    return !resource.needsResId () && (state == ResourceStatus::noReply || state == ResourceStatus::error);
+}
+
+juce::String resourceRowText (ResourceInfo& resource)
+{
+    if (resource.resId.get ().isNotEmpty ())
+        return resource.resId.get () + (resource.title.get ().isEmpty () ? juce::String () : "  " + resource.title.get ());
+    const auto count = resource.needsResId () ? static_cast<int> (resource.resIds ().size ()) : 0;
+    return resource.resource.get () + (count == 0 ? juce::String () : "  (" + juce::String (count) + ")");
 }
 
 juce::String resourceCapabilitiesText (ResourceInfo& resource)
@@ -289,8 +330,8 @@ juce::String resourceCapabilitiesText (ResourceInfo& resource)
         parts.add ("Set: " + resource.canSet.get ());
     if (resource.canSubscribe.get ())
         parts.add ("Subscribe");
-    if (resource.requireResId.get ())
-        parts.add ("Needs a resource ID");
+    if (resource.needsResId ())
+        parts.add ("Needs a resId");
     if (resource.canPaginate.get ())
         parts.add ("Paginates");
     juce::StringArray flowControl;
@@ -353,8 +394,8 @@ juce::String editUnavailableText (ResourceInfo& resource)
 {
     if (resource.canSet.get () == "none")
         return "This resource cannot be set";
-    if (resource.requireResId.get ())
-        return "Needs a resource ID";
+    if (resource.needsResId ())
+        return "Needs a resId";
     // what the data is, once it has been read; until then, what the list says it holds
     const bool read      = resource.hasReply.get () && resource.status.get () == 200 && resource.mediaType.get ().isNotEmpty ();
     const auto declared  = resource.mediaTypes.get ();

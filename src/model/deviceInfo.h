@@ -39,6 +39,11 @@ constexpr double kDeviceInfoNoReplySeconds = 3.0;
 /// A PE reply's status for people: "Status 404", or "Status 404: No such resource" when it gave a message.
 juce::String peStatusText (int status, const juce::String& message);
 
+/// The longest resId (and resource name) Property Exchange allows.
+constexpr int kMaxResIdLength = 36;
+/// True if \c resId is made only of what PE allows in one: a-z, 0-9 and _ (PE Common Rules 13.1.1).
+bool isValidResId (const juce::String& resId);
+
 /// How a function block's MIDI-CI Discovery stands.
 enum class CiStatus
 {
@@ -163,7 +168,8 @@ public:
 };
 
 /**
- * @brief Our subscription to one resource of one device, known by the device's MUID and the resource's name.
+ * @brief Our subscription to one resource of one device, known by the device's MUID, the resource's name and, for a
+ * resource that needs one, its resId.
  *
  * It lives on the DeviceInfo, not on the ResourceInfo, so it outlasts what forgetWhatWeKnow () drops: a Refresh
  * does not end it. The user asks through ResourceInfo::requestSubscribe (); the CiInitiator sends the "start" or
@@ -174,11 +180,12 @@ class SubscriptionInfo : public cello::Object
 public:
     static const inline juce::Identifier type { "Subscription" };
 
-    SubscriptionInfo (int theMuid, const juce::String& theResource)
+    SubscriptionInfo (int theMuid, const juce::String& theResource, const juce::String& theResId = {})
     : cello::Object { type.toString (), nullptr }
     {
         muid     = theMuid;
         resource = theResource;
+        resId    = theResId;
     }
 
     SubscriptionInfo (const juce::ValueTree& valueTree)
@@ -194,6 +201,8 @@ public:
     /// The MUID of the device (the function block) the resource is on.
     MAKE_VALUE_MEMBER (int, muid, 0);
     MAKE_VALUE_MEMBER (juce::String, resource, "");
+    /// The resId the start named, or empty for a resource that needs none.
+    MAKE_VALUE_MEMBER (juce::String, resId, "");
     /// What the device called the subscription when it accepted the "start", or empty.
     MAKE_VALUE_MEMBER (juce::String, subscribeId, "");
     /// The device accepted the "start" and nothing has ended it since.
@@ -336,9 +345,51 @@ enum class SetStatus
     rejected
 };
 
+class FunctionBlockInfo;
+
+/**
+ * @brief What we keep about one listed resource across a Refresh (DeviceInfo::forgetWhatWeKnow), until a reconnect:
+ * whether its row is expanded and the resIds the user typed for it. A child of DeviceInfo.
+ */
+class ResourceNotes : public cello::Object
+{
+public:
+    static const inline juce::Identifier type { "ResourceNotes" };
+
+    ResourceNotes (int theBlock, const juce::String& theResource)
+    : cello::Object { type.toString (), nullptr }
+    {
+        blockNumber = theBlock;
+        resource    = theResource;
+    }
+
+    ResourceNotes (const juce::ValueTree& valueTree)
+    : cello::Object { type.toString (), valueTree }
+    {
+    }
+
+    ResourceNotes (const ResourceNotes& other)
+    : cello::Object { type.toString (), other }
+    {
+    }
+
+    MAKE_VALUE_MEMBER (int, blockNumber, -1);
+    MAKE_VALUE_MEMBER (juce::String, resource, "");
+    /// Its resIds are shown in the list.
+    MAKE_VALUE_MEMBER (bool, expanded, false);
+    /// The resIds the user typed, in the order typed.
+    MAKE_VALUE_MEMBER (juce::StringArray, typedResIds, juce::StringArray {});
+};
+
 /**
  * @brief One Property Exchange resource a function block lists, and what its Get Property Data said. A child of
  * FunctionBlockInfo.
+ *
+ * A resource whose ResourceList entry says requireResId is never asked for itself (needsResId ()): each resId the
+ * app knows for it is a ResourceInfo child of it (PE Common Rules 8.5), with the same ResourceList entry, that is read,
+ * set and subscribed to like an ordinary resource, its requests naming the resId. A resId is found in a link in data
+ * the device sent (PE 13) or typed by the user. Unlike an ordinary resource, it is read only once it is wanted (the
+ * user selected it).
  */
 class ResourceInfo : public cello::Object
 {
@@ -372,7 +423,7 @@ public:
     /// What the entry said, or the spec's default where it said nothing.
     ///@{
     MAKE_VALUE_MEMBER (bool, canSubscribe, false);
-    /// Every request for it must carry a "resId", which the app does not do yet.
+    /// Every request for it must carry a "resId": it is asked for only through its resIds.
     MAKE_VALUE_MEMBER (bool, requireResId, false);
     MAKE_VALUE_MEMBER (bool, canPaginate, false);
     /// The device wants flow control on a Get / a Set of this resource.
@@ -386,6 +437,49 @@ public:
     /// The entry's "columns" (for a list resource) as JSON text, or empty.
     MAKE_VALUE_MEMBER (juce::String, columns, "");
     ///@}
+
+    /// @name A resId of a resource that needs one
+    ///@{
+    /// The resId its requests carry; empty on a resource that is not one.
+    MAKE_VALUE_MEMBER (juce::String, resId, "");
+    /// The "title" of the first link that named it, or empty.
+    MAKE_VALUE_MEMBER (juce::String, title, "");
+    /// A link in data the device sent named it.
+    MAKE_VALUE_MEMBER (bool, linked, false);
+    /// The user typed it.
+    MAKE_VALUE_MEMBER (bool, typed, false);
+    /// The user selected it, so it is to be read (and read again when it changes).
+    MAKE_VALUE_MEMBER (bool, wanted, false);
+    ///@}
+
+    /// True for a resource that needs a resId and is not one: nothing is ever sent for it.
+    bool needsResId () { return requireResId.get () && resId.get ().isEmpty (); }
+    /// The resIds known for it, linked ones in the order found, then the rest.
+    std::vector<ResourceInfo> resIds ();
+    std::optional<ResourceInfo> findResId (const juce::String& id);
+    /// A link names this resId: added if it is new (with the link's title), and placed after the other linked ones
+    /// if it was only typed. Nothing for an empty resId or one over kMaxResIdLength.
+    std::optional<ResourceInfo> addLinkedResId (const juce::String& id, const juce::String& linkTitle);
+    /// The user typed this resId: added if it is new, and remembered through a Refresh while the resource still needs
+    /// a resId. Nothing for an empty resId or one over kMaxResIdLength.
+    std::optional<ResourceInfo> addTypedResId (const juce::String& id);
+    /// This resId, added (neither linked nor typed: kept for its subscription, say) after the rest if it is new.
+    /// Nothing for an empty resId or one over kMaxResIdLength.
+    std::optional<ResourceInfo> addResId (const juce::String& id);
+    /// Drops every resId of it.
+    void removeResIds ();
+    /// Whether the list shows its resIds; kept through a Refresh, until a reconnect.
+    bool isExpanded ();
+    void setExpanded (bool expanded);
+    /// Copies the ResourceList entry (what the device allows) from another resource.
+    void copyEntry (ResourceInfo& from);
+    /// Asks for it to be read: a resId is read only once it is wanted.
+    void want () { wanted = true; }
+    /// True when it is to be read now: not asked for yet, gettable, not the ResourceList, not a resource that needs a
+    /// resId, and, for a resId, wanted.
+    bool wantsRead ();
+    /// The function block it is in, if it is in one.
+    std::optional<FunctionBlockInfo> block ();
 
     /// @name Our Get Property Data
     ///@{
@@ -467,14 +561,19 @@ public:
 
     /// @name Subscribing
     ///@{
-    /// Our subscription to this resource, if we ever asked for one: found on the DeviceInfo by the block's MUID.
+    /// Our subscription to this resource, if we ever asked for one: found on the DeviceInfo by the block's MUID, the
+    /// resource and the resId.
     std::optional<SubscriptionInfo> subscription ();
     /// True while the device has a subscription of ours to this resource.
     bool isSubscribed ();
     /// Asks to start (on) or end the subscription; false (and nothing changes) if a request is still in progress, it
-    /// is already as asked, or the resource is not in a DeviceInfo.
+    /// is already as asked, the resource needs a resId, or it is not in a DeviceInfo.
     bool requestSubscribe (bool on, double at);
     ///@}
+
+private:
+    /// Our notes on this resource on the DeviceInfo, added if \c add and there are none.
+    std::optional<ResourceNotes> notes (bool add);
 };
 
 /**
@@ -593,12 +692,15 @@ public:
     /// still waiting for its reply holds (a Get, a Set, a subscription's start or end).
     int takeRequestId ();
 
-    /// The resources the block lists, in the order it listed them.
+    /// Every resource of the block: those it lists, in the order it listed them, each followed by its resIds.
     std::vector<ResourceInfo> resources ();
-    std::optional<ResourceInfo> findResource (const juce::String& name);
+    /// Only the resources the block lists.
+    std::vector<ResourceInfo> listedResources ();
+    /// The listed resource with this name, or with \c resId, that resId of it.
+    std::optional<ResourceInfo> findResource (const juce::String& name, const juce::String& resId = {});
     /// The resource with this name, added if it is new.
     ResourceInfo resource (const juce::String& name);
-    /// Drops the resources whose names are not in \c keep.
+    /// Drops the resources whose names are not in \c keep, with their resIds.
     void keepResources (const juce::StringArray& keep);
     void clearResources ();
     /// How many of our requests (the list's Get, the resources' Gets and Sets, the subscriptions' starts and ends) are
@@ -722,8 +824,8 @@ public:
     void markQueried (double at = now ());
     /// The device connected again: what is here may be out of date, and the inquiries need sending again.
     void markReconnected ();
-    /// Forgets everything the device told us (not the query state, our subscriptions or the replies still to send),
-    /// so a new answer starts from nothing and a block that has gone away does not linger.
+    /// Forgets everything the device told us (not the query state, our subscriptions, what we keep about resources or
+    /// the replies still to send), so a new answer starts from nothing and a block that has gone away does not linger.
     void forgetWhatWeKnow ();
     /// What the panel should say, given the current time.
     Status status (double at = now ());
@@ -749,22 +851,34 @@ public:
     /// @name Subscriptions
     ///@{
     std::vector<SubscriptionInfo> subscriptions ();
-    std::optional<SubscriptionInfo> findSubscription (int muid, const juce::String& resource);
+    std::optional<SubscriptionInfo> findSubscription (int muid, const juce::String& resource, const juce::String& resId = {});
     /// The subscription of this device that the device calls by this ID.
     std::optional<SubscriptionInfo> findSubscriptionById (int muid, const juce::String& subscribeId);
-    /// The subscription to this resource of this device, added (off) if it is new.
-    SubscriptionInfo subscription (int muid, const juce::String& resource);
+    /// The subscription to this resource (and resId) of this device, added (off) if it is new.
+    SubscriptionInfo subscription (int muid, const juce::String& resource, const juce::String& resId = {});
     /**
      * @brief Squares the block's subscriptions with the ResourceList it just sent (after a Refresh, say). One to the
      * same MUID whose resource is still listed and subscribable is kept. One whose block answered with a new MUID
      * is lost: the device has forgotten it, so nothing is sent. One whose resource is gone or no longer subscribable
-     * is ended and then forgotten.
+     * (or, for a resId, no longer needs one) is ended and then forgotten. A resId whose subscription is kept or lost
+     * gets its row back.
      */
     void matchSubscriptions (FunctionBlockInfo block, double at = now ());
-    /// Starts each suspended subscription again, and reads its resource again.
+    /// Starts each suspended subscription again, and reads its resource (or resId) again.
     void resumeSubscriptions (double at);
     /// Forgets the subscription, whatever state it is in.
     void removeSubscription (const SubscriptionInfo& sub);
+    ///@}
+
+    /// @name What is kept about resources through a Refresh
+    ///@{
+    /// The notes on this block's resource, if there are any.
+    std::optional<ResourceNotes> findResourceNotes (int blockNumber, const juce::String& resource);
+    /**
+     * @brief Gives the block's resources that need a resId back the resIds the user typed for them, once its new
+     * ResourceList has been recorded. Those of a resource that is gone or no longer needs a resId are forgotten.
+     */
+    void restoreResIds (FunctionBlockInfo block);
     ///@}
 
     /// @name Replies to the device's Subscription messages

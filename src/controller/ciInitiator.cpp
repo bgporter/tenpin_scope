@@ -149,7 +149,7 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
         block.listAwaiting  = true;
         block.listQueryTime = now;
         block.listRequestId = block.takeRequestId ();
-        sendGet (block, "ResourceList", block.listRequestId.get ());
+        sendGet (block, "ResourceList", {}, block.listRequestId.get ());
         return;
     }
 
@@ -161,13 +161,12 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
     {
         if (block.requestsInFlight (now) >= std::max (1, block.peSimultaneous.get ()))
             return;
-        // the list is itself a resource some devices list; one that needs a resId cannot be asked for without one
-        if (resource.queried.get () || !resource.canGet.get () || resource.requireResId.get ()
-            || resource.resource.get () == "ResourceList")
+        // one that needs a resId is asked for through its resIds, each once the user wants it
+        if (!resource.wantsRead ())
             continue;
         // marked first: sending can run the endpoints' receive paths
         resource.ask (now, block.takeRequestId ());
-        sendGet (block, resource.resource.get (), resource.requestId.get ());
+        sendGet (block, resource.resource.get (), resource.resId.get (), resource.requestId.get ());
     }
 }
 
@@ -188,7 +187,8 @@ void CiInitiator::sendSets (FunctionBlockInfo& block, double now)
             resource.setFailed (body.error);
             continue;
         }
-        const auto header = scope::peSetHeader (resource.resource.get (), resource.setPartial.get (), encodingName);
+        const auto header = scope::peSetHeader (resource.resource.get (), resource.setPartial.get (), encodingName,
+                                                resource.resId.get ());
 
         // the first chunk carries the header too, and must still have room for data; a block that did not say how
         // much it takes gets the least MIDI-CI allows for Property Exchange
@@ -243,6 +243,8 @@ bool CiInitiator::sendSubscription (SubscriptionInfo& sub, bool start)
     {
         header->setProperty ("command", "start");
         header->setProperty ("resource", sub.resource.get ());
+        if (sub.resId.get ().isNotEmpty ())
+            header->setProperty ("resId", sub.resId.get ());
     }
     else
     {
@@ -295,11 +297,13 @@ void CiInitiator::sendSubscriptionReplies ()
     }
 }
 
-void CiInitiator::sendGet (FunctionBlockInfo& block, const juce::String& resource, int requestId)
+void CiInitiator::sendGet (FunctionBlockInfo& block, const juce::String& resource, const juce::String& resId,
+                           int requestId)
 {
-
     auto* header = new juce::DynamicObject ();
     header->setProperty ("resource", resource);
+    if (resId.isNotEmpty ())
+        header->setProperty ("resId", resId);
     const auto text  = juce::JSON::toString (juce::var { header }, true).toStdString ();
     const auto bytes = scope::CiPeGetPropertyDataInquiry::make (format (block), sourceMuid, block.ciMuid.get (), requestId, text);
     send ({ scope::MessageType::ci, block.firstGroup.get (), bytes });
