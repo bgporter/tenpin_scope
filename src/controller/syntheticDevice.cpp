@@ -68,6 +68,17 @@ juce::var patchNames ()
     return names;
 }
 
+/// The titles of the programs X-ProgramList lists.
+const juce::StringArray kProgramTitles { "Warm Pad",  "Bright Lead", "Glass Keys", "Dark Bass",  "Soft Choir", "Hollow Bell",
+                                         "Wide Strings", "Thin Pluck", "Deep Organ", "Airy Flute", "Brass Hit", "Sweep",
+                                         "Drone",     "Arp",         "Noise",      "Sub Bass" };
+
+/// The resId of program i (0-based): p01 up.
+juce::String programId (int i)
+{
+    return juce::String::formatted ("p%02d", i + 1);
+}
+
 /// A JSON object as compact text.
 std::string text (const juce::var& value)
 {
@@ -80,6 +91,28 @@ juce::var object (std::initializer_list<std::pair<const char*, juce::var>> prope
     for (const auto& [key, value] : properties)
         o->setProperty (key, value);
     return juce::var { o };
+}
+
+/// X-Program's value: each resId's own program.
+juce::var programs ()
+{
+    auto* all = new juce::DynamicObject ();
+    for (int i = 0; i < SyntheticDevice::kPrograms; ++i)
+        all->setProperty (programId (i), object ({ { "name", kProgramTitles[i] }, { "volume", 100 - i }, { "cutoff", 20 + 5 * i } }));
+    return juce::var { all };
+}
+
+/// X-ProgramList: each program's title and a link to its X-Program resId, half by "link" and half by "links".
+juce::var programList ()
+{
+    juce::Array<juce::var> list;
+    for (int i = 0; i < SyntheticDevice::kPrograms; ++i)
+    {
+        juce::Array<juce::var> links;
+        links.add (object ({ { "resource", "X-Program" }, { "resId", programId (i) }, { "title", kProgramTitles[i] } }));
+        list.add (object ({ { "title", kProgramTitles[i] }, { i % 2 == 0 ? "link" : "links", links } }));
+    }
+    return list;
 }
 
 /// Copies every property of \c extra (if it is an object) onto \c header.
@@ -117,7 +150,8 @@ public:
         add ({ "X-Settings", json (R"({"name":"Init","volume":100,"tempo":120,"lfo":{"rate":5,"shape":"sine"}})"),
                "partial", true, { "ASCII", "Mcoded7", "zlib+Mcoded7" } });
         add ({ "X-PatchNames", patchNames (), "none", true });
-        add ({ "X-Program", {}, "none", false, { "ASCII" }, true });
+        add ({ "X-ProgramList", programList () });
+        add ({ "X-Program", programs (), "partial", true, { "ASCII" }, true });
         subscriptions.clear ();
         nextSubscribeId = 1;
         nextRequestId   = 0;
@@ -234,6 +268,8 @@ private:
     {
         juce::String id;
         juce::String resource;
+        /// The resId it is to, for a resource that needs one.
+        juce::String resId;
         /// Who subscribed, and where its messages go.
         int muid;
         int group;
@@ -259,6 +295,8 @@ private:
             return kSettingsPeriod;
         if (resource == "CurrentMode")
             return kModePeriod;
+        if (resource == "X-Program")
+            return kProgramPeriod;
         return kPatchNamesPeriod;
     }
 
@@ -337,7 +375,10 @@ private:
             const auto resId = header.getProperty ("resId", {}).toString ();
             if (resId.isEmpty ())
                 return reply (m, type, 400, "resId required");
-            return reply (m, type, 200, {}, text (object ({ { "resId", resId }, { "name", "Program " + resId } })));
+            const auto entry = resource->value.getProperty (resId, {});
+            if (entry.isVoid ())
+                return reply (m, type, 404, "No such resId");
+            return reply (m, type, 200, {}, text (entry));
         }
         reply (m, type, 200, {}, text (resource->value));
     }
@@ -349,8 +390,17 @@ private:
         auto* resource     = find (header.getProperty ("resource", {}).toString ());
         if (resource == nullptr)
             return reply (m, type, 404, "No such resource");
-        if (resource->requireResId && header.getProperty ("resId", {}).toString ().isEmpty ())
-            return reply (m, type, 400, "resId required");
+        // a resource that needs a resId holds one value for each
+        const auto resId = header.getProperty ("resId", {}).toString ();
+        auto current     = resource->value;
+        if (resource->requireResId)
+        {
+            if (resId.isEmpty ())
+                return reply (m, type, 400, "resId required");
+            current = resource->value.getProperty (resId, {});
+            if (current.isVoid ())
+                return reply (m, type, 404, "No such resId");
+        }
         if (resource->canSet == "none")
             return reply (m, type, 405, "This resource cannot be set");
         const bool partial = static_cast<bool> (header.getProperty ("setPartial", false));
@@ -372,7 +422,7 @@ private:
         juce::var updated = data;
         if (partial)
         {
-            const auto patched = scope::applyJsonPointers (resource->value, data);
+            const auto patched = scope::applyJsonPointers (current, data);
             if (!patched)
                 return reply (m, type, 400, "A pointer does not lead to anything in the data");
             updated = *patched;
@@ -380,11 +430,14 @@ private:
         if (resource->name == "CurrentMode" && !kModes.contains (updated.toString ()))
             return reply (m, type, 400, "Unknown mode: " + updated.toString ());
 
-        resource->value = updated;
+        if (resource->requireResId)
+            resource->value.getDynamicObject ()->setProperty (resId, updated);
+        else
+            resource->value = updated;
         reply (m, type, 200);
         // what changed goes to whoever is subscribed to it
         for (auto& sub : subscriptions)
-            if (sub.resource == resource->name)
+            if (sub.resource == resource->name && sub.resId == resId)
                 subscriptionMessage (sub, partial ? "partial" : "full", partial ? text (data) : text (updated),
                                      now + kReplyDelay);
     }
@@ -399,13 +452,16 @@ private:
             auto* resource = find (header.getProperty ("resource", {}).toString ());
             if (resource == nullptr)
                 return reply (m, type, 404, "No such resource");
-            if (resource->requireResId && header.getProperty ("resId", {}).toString ().isEmpty ())
+            const auto resId = header.getProperty ("resId", {}).toString ();
+            if (resource->requireResId && resId.isEmpty ())
                 return reply (m, type, 400, "resId required");
+            if (resource->requireResId && resource->value.getProperty (resId, {}).isVoid ())
+                return reply (m, type, 404, "No such resId");
             if (!resource->canSubscribe)
                 return reply (m, type, 405, "This resource cannot be subscribed to");
             const auto id = "sub" + juce::String (nextSubscribeId++);
-            subscriptions.push_back ({ id, resource->name, m.sourceMuid (), m.group, formatFor (m.messageFormat ()),
-                                       now + periodOf (resource->name) });
+            subscriptions.push_back ({ id, resource->name, resource->requireResId ? resId : juce::String (), m.sourceMuid (),
+                                       m.group, formatFor (m.messageFormat ()), now + periodOf (resource->name) });
             return reply (m, type, 200, {}, {}, object ({ { "subscribeId", id } }));
         }
         if (command == "end")
@@ -451,6 +507,19 @@ private:
             const auto update = object ({ { pointer, value } });
             if (const auto patched = scope::applyJsonPointers (resource->value, update))
                 resource->value = *patched;
+            subscriptionMessage (sub, "partial", text (update), at);
+            return false;
+        }
+        if (resource->name == "X-Program")
+        {
+            // its volume and cutoff in turn, as a partial update
+            auto program        = resource->value.getProperty (sub.resId, {});
+            const bool volume   = change % 2 == 0;
+            const auto* pointer = volume ? "/volume" : "/cutoff";
+            const int value     = (static_cast<int> (program[volume ? "volume" : "cutoff"]) + 3) % 128;
+            const auto update   = object ({ { pointer, value } });
+            if (const auto patched = scope::applyJsonPointers (program, update))
+                resource->value.getDynamicObject ()->setProperty (sub.resId, *patched);
             subscriptionMessage (sub, "partial", text (update), at);
             return false;
         }

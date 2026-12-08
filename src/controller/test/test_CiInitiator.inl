@@ -636,7 +636,7 @@ public:
                   expectEquals ((int) seen.size (), 127); // every ID but the held one came round
               });
 
-        test ("a resource that needs a resource ID is not asked for: a Get without one can only fail",
+        test ("a resource that needs a resId is not asked for: a Get without one can only fail",
               [&] ()
               {
                   Rig rig;
@@ -650,7 +650,66 @@ public:
                   expect (!block.findResource ("X-Patch")->queried.get ());
               });
 
+        /// A resource of the listed block that needs a resId, with p01 linked.
+        auto programs = [&] (FunctionBlockInfo& block)
+        {
+            auto r          = block.resource ("X-Program");
+            r.requireResId  = true;
+            r.canSet        = "full";
+            r.canSubscribe  = true;
+            return *r.addLinkedResId ("p01", "Warm Pad");
+        };
+
+        test ("a resId is read only once it is wanted, and its Get names it",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto p01   = programs (block);
+                  rig.tick (2.0);
+                  expectEquals ((int) rig.payloads.size (), 1, "nothing read because it was found");
+
+                  p01.want ();
+                  rig.tick (3.0);
+                  rig.tick (3.1);
+                  expectEquals ((int) rig.payloads.size (), 2);
+                  if (rig.payloads.size () != 2)
+                      return;
+                  const auto header = getHeader (rig.payloads[1]);
+                  expectEquals (header.getProperty ("resource", {}).toString (), juce::String ("X-Program"));
+                  expectEquals (header.getProperty ("resId", {}).toString (), juce::String ("p01"));
+                  scope::Message m { MessageType::ci, 0, rig.payloads[1] };
+                  expectEquals (CiPeGetPropertyDataInquiry { m }.requestId (), p01.requestId.get ());
+              });
+
+        test ("an ordinary resource's Get names no resId",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  block.resource ("DeviceInfo");
+                  rig.tick (2.0);
+                  expectEquals ((int) rig.payloads.size (), 2);
+                  expect (!getHeader (rig.payloads[1]).hasProperty ("resId"));
+              });
+
         const auto peHeader = [] (const Rig::SentPe& sent) { return sent.message ().header (); };
+
+        test ("a Set of a resId names it",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto p01   = programs (block);
+                  p01.requestSet (R"({"volume":1})", false, "ASCII", 2.0);
+                  rig.tick (2.0);
+                  expectEquals ((int) rig.pe.size (), 1);
+                  if (rig.pe.size () != 1)
+                      return;
+                  expectEquals (peHeader (rig.pe[0]).getProperty ("resource", {}).toString (), juce::String ("X-Program"));
+                  expectEquals (peHeader (rig.pe[0]).getProperty ("resId", {}).toString (), juce::String ("p01"));
+                  expect (!peHeader (rig.pe[0]).hasProperty ("setPartial"));
+              });
         const auto peBody   = [] (const Rig::SentPe& sent)
         {
             const auto decoded = sent.message ().decodedData ();
@@ -852,6 +911,32 @@ public:
                   expectEquals (header.getProperty ("command", {}).toString (), juce::String ("start"));
                   expectEquals (header.getProperty ("resource", {}).toString (), juce::String ("CurrentMode"));
                   expect (r.subscription ()->status (2.2) == SwitchStatus::waiting);
+              });
+
+        test ("a start for a resId names it; one for an ordinary resource names none",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto p01   = programs (block);
+                  auto plain = subscribable (block);
+                  p01.requestSubscribe (true, 2.0);
+                  plain.requestSubscribe (true, 2.0);
+                  rig.tick (2.0);
+                  const auto sent = sentOfType (rig, CiType::peSubscriptionInquiry);
+                  expectEquals ((int) sent.size (), 2);
+                  if (sent.size () != 2)
+                      return;
+                  juce::StringArray named;
+                  for (const auto& [group, payload] : sent)
+                  {
+                      const auto header = headerOf (payload);
+                      named.add (header.getProperty ("resource", {}).toString () + "/"
+                                 + header.getProperty ("resId", {}).toString ());
+                      expect (header.hasProperty ("resId") == (header.getProperty ("resource", {}).toString () == "X-Program"));
+                  }
+                  named.sort (false);
+                  expectEquals (named.joinIntoString (","), juce::String ("CurrentMode/,X-Program/p01"));
               });
 
         test ("an end names the subscription by the ID the device gave it",

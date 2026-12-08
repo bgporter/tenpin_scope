@@ -38,6 +38,12 @@ constexpr int kSubscribeWidth { 96 };
 constexpr float kMarkerSize { 6.0f };
 constexpr int kEncodingWidth { 130 };
 constexpr int kToolbarGap { 4 };
+/// The room the open/closed triangle of a resource with resIds takes, and how far its resIds are indented.
+constexpr int kDisclosureWidth { 12 };
+constexpr int kResIdIndent { 16 };
+/// A click left of here is on the triangle.
+constexpr int kDisclosureEnd { 2 * kMargin + kDisclosureWidth + kMargin / 2 };
+constexpr int kResIdEditorWidth { 180 };
 } // namespace
 
 PropertiesView::PropertiesView ()
@@ -76,9 +82,16 @@ PropertiesView::PropertiesView ()
     partialButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
     encodingBox.setTooltip ("The encoding the data is sent in");
     editStatusLabel.setJustificationType (juce::Justification::centredLeft);
+    resIdEditor.setTextToShowWhenEmpty ("Add resId", juce::Colours::grey);
+    resIdEditor.setInputRestrictions (kMaxResIdLength);
+    resIdEditor.setTooltip ("A resId to ask the device about: a-z, 0-9 and _, up to 36 characters");
+    resIdEditor.onReturnKey = [this] { addResId (); };
+    resIdEditor.onTextChange = [this] { addButton.setEnabled (resIdEditor.getText ().trim ().isNotEmpty ()); };
+    addButton.onClick = [this] { addResId (); };
+    addButton.setEnabled (false);
     for (auto* c : std::initializer_list<juce::Component*> { &editButton, &fullButton, &partialButton, &encodingBox,
                                                             &sendButton, &revertButton, &subscribeButton,
-                                                            &editStatusLabel })
+                                                            &resIdEditor, &addButton, &editStatusLabel })
         addChildComponent (c);
 }
 
@@ -132,6 +145,8 @@ void PropertiesView::resized ()
         c.setBounds (toolbar.removeFromLeft (width));
         toolbar.removeFromLeft (kToolbarGap);
     };
+    place (resIdEditor, kResIdEditorWidth);
+    place (addButton, kButtonWidth);
     place (editButton, kButtonWidth);
     place (subscribeButton, kSubscribeWidth);
     if (fullButton.isVisible ())
@@ -192,62 +207,79 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
             const auto status = block.propertiesStatus (now);
             title.status      = deviceInfoText::propertiesStatusText (status);
             title.warn        = status == FeatureStatus::noReply || status == FeatureStatus::discoveryNoReply;
-            const auto resources = block.resources ();
             newRows.push_back (title);
 
             if (status != FeatureStatus::data)
                 continue;
             if (block.listError.get ().isNotEmpty () && !block.hasResourceList.get ())
             {
-                newRows.push_back ({ Row::Kind::note, block.number.get (), {}, "ResourceList: " + block.listError.get (), {}, true });
+                newRows.push_back ({ Row::Kind::note, block.number.get (), {}, {}, "ResourceList: " + block.listError.get (), {}, true });
                 continue;
             }
-            if (resources.empty ())
+            if (block.listedResources ().empty ())
             {
-                newRows.push_back ({ Row::Kind::note, block.number.get (), {}, "No resources", {}, false });
+                newRows.push_back ({ Row::Kind::note, block.number.get (), {}, {}, "No resources", {}, false });
                 continue;
             }
-            for (auto resource : resources)
+            const auto addRow = [&] (ResourceInfo resource, Row row)
             {
-                Row row;
-                row.kind     = Row::Kind::resource;
-                row.block    = block.number.get ();
-                row.resource = resource.resource.get ();
-                row.text     = resource.resource.get ();
-                row.status   = deviceInfoText::resourceStatusText (resource, now);
-                row.warn     = resource.state (now) == ResourceStatus::noReply || resource.state (now) == ResourceStatus::error;
+                row.kind       = Row::Kind::resource;
+                row.block      = block.number.get ();
+                row.resource   = resource.resource.get ();
+                row.resId      = resource.resId.get ();
+                row.text       = deviceInfoText::resourceRowText (resource);
+                row.status     = deviceInfoText::resourceStatusText (resource, now);
+                row.warn       = deviceInfoText::resourceStatusWarns (resource, now);
                 row.subscribed = resource.isSubscribed ();
                 if (auto sub = resource.subscription ())
                     row.suspended = sub->suspended.get ();
                 newRows.push_back (row);
+                if (!isSelected (row))
+                    return;
 
-                if (row.block == selectedBlock && row.resource == selectedResource)
+                selectionFound = true;
+                // a resId is read once it is selected; selecting it is what wanting it is
+                if (row.resId.isNotEmpty () && !resource.wanted.get ())
+                    resource.want ();
+                newDetail.capabilities = deviceInfoText::resourceCapabilitiesText (resource);
+                newDetail.summary      = deviceInfoText::resourceSummaryText (resource);
+                newDetail.resource     = true;
+                if (resource.needsResId ())
                 {
-                    selectionFound = true;
-                    newDetail.capabilities = deviceInfoText::resourceCapabilitiesText (resource);
-                    newDetail.summary      = deviceInfoText::resourceSummaryText (resource);
-                    if (newDetail.summary.isEmpty ())
-                        newDetail.summary = row.status.isEmpty () ? (resource.canGet.get () ? "Not asked for yet" : "This resource cannot be read")
-                                                                  : row.status;
-                    newDetail.text          = resource.text.get ();
-                    newDetail.resource      = true;
-                    newDetail.settable      = resource.canSet.get () != "none";
-                    newDetail.editNote      = deviceInfoText::editUnavailableText (resource);
-                    newDetail.setStatus     = deviceInfoText::setStatusText (resource, now);
-                    newDetail.setBusy       = !resource.canRequestSet (now);
-                    newDetail.setOk         = resource.setStatus (now) == SetStatus::ok;
-                    newDetail.canSetPartial = resource.canSet.get () == "partial";
-                    for (const auto& name : resource.encodings.get ())
-                        if (!name.equalsIgnoreCase ("ASCII") && scope::peEncodingNamed (name) != scope::PeEncoding::unknown)
-                            newDetail.encodings.addIfNotAlreadyThere (name);
-                    auto sub                  = resource.subscription ();
-                    newDetail.subscribable    = resource.canSubscribe.get ();
-                    newDetail.subscribed      = row.subscribed;
-                    newDetail.suspended       = row.suspended;
-                    newDetail.subscribeUsable = resource.canSubscribe.get () && !resource.requireResId.get () && canSend
-                                                && (!sub || sub->canRequest (now));
-                    newDetail.subscribeStatus = deviceInfoText::subscribeStatusText (resource, now);
+                    newDetail.summary      = deviceInfoText::resIdCountText (resource);
+                    newDetail.showsAddResId = true;
+                    newDetail.text         = deviceInfoText::resourceSchemaText (resource);
+                    return;
                 }
+                if (newDetail.summary.isEmpty ())
+                    newDetail.summary = row.status.isEmpty () ? (resource.canGet.get () ? "Not asked for yet" : "This resource cannot be read")
+                                                              : row.status;
+                newDetail.text          = resource.text.get ();
+                newDetail.settable      = resource.canSet.get () != "none";
+                newDetail.editNote      = deviceInfoText::editUnavailableText (resource);
+                newDetail.setStatus     = deviceInfoText::setStatusText (resource, now);
+                newDetail.setBusy       = !resource.canRequestSet (now);
+                newDetail.setOk         = resource.setStatus (now) == SetStatus::ok;
+                newDetail.canSetPartial = resource.canSet.get () == "partial";
+                for (const auto& name : resource.encodings.get ())
+                    if (!name.equalsIgnoreCase ("ASCII") && scope::peEncodingNamed (name) != scope::PeEncoding::unknown)
+                        newDetail.encodings.addIfNotAlreadyThere (name);
+                auto sub                  = resource.subscription ();
+                newDetail.subscribable    = resource.canSubscribe.get ();
+                newDetail.subscribed      = row.subscribed;
+                newDetail.suspended       = row.suspended;
+                newDetail.subscribeUsable = resource.canSubscribe.get () && canSend && (!sub || sub->canRequest (now));
+                newDetail.subscribeStatus = deviceInfoText::subscribeStatusText (resource, now);
+            };
+            for (auto resource : block.listedResources ())
+            {
+                Row row;
+                row.expandable = resource.needsResId ();
+                row.expanded   = row.expandable && resource.isExpanded ();
+                addRow (resource, row);
+                if (row.expanded)
+                    for (auto& child : resource.resIds ())
+                        addRow (child, {});
             }
         }
         if (newRows.empty ())
@@ -264,7 +296,7 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
         // the list box keeps a row number; the selection is a resource, which may be on another row now
         list.deselectAllRows ();
         for (size_t i = 0; i < rows.size (); ++i)
-            if (rows[i].kind == Row::Kind::resource && rows[i].block == selectedBlock && rows[i].resource == selectedResource)
+            if (rows[i].kind == Row::Kind::resource && isSelected (rows[i]))
                 list.selectRow (static_cast<int> (i), false, true);
         rebuilding = false;
         list.repaint ();
@@ -275,11 +307,12 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
         // the resource went away (a reconnect, a new list): nothing is selected now
         selectedBlock = -1;
         selectedResource.clear ();
+        selectedResId.clear ();
     }
     // the edit is of the selected resource; it ends when that goes, and when the device takes the Set
     const bool editEnds = editing
                           && (editing->block != selectedBlock || editing->resource != selectedResource
-                              || (editing->sent && newDetail.setOk));
+                              || editing->resId != selectedResId || (editing->sent && newDetail.setOk));
     if (editEnds)
         editing.reset ();
     if (editEnds || newDetail != detail)
@@ -321,6 +354,8 @@ void PropertiesView::updateEditControls ()
     subscribeButton.setEnabled (detail.subscribeUsable);
     subscribeButton.setButtonText (detail.suspended ? "Suspended" : detail.subscribed ? "Unsubscribe" : "Subscribe");
     subscribeButton.setToggleState (detail.subscribed || detail.suspended, juce::dontSendNotification);
+    resIdEditor.setVisible (detail.showsAddResId);
+    addButton.setVisible (detail.showsAddResId);
 
     juce::String status;
     if (isEditing)
@@ -348,6 +383,12 @@ void PropertiesView::updateEditControls ()
         if (!canSend)
             status = "Nothing can be sent while recording is paused";
     }
+    else if (detail.showsAddResId)
+    {
+        const auto typed = resIdEditor.getText ().trim ();
+        status = typed.isNotEmpty () && !isValidResId (typed) ? deviceInfoText::invalidResIdText () + ": it is added anyway"
+                                                              : juce::String ();
+    }
     else
         status = detail.settable && detail.editNote.isNotEmpty () ? detail.editNote : detail.setStatus;
     if (detail.subscribeStatus.isNotEmpty ())
@@ -361,7 +402,7 @@ std::optional<ResourceInfo> PropertiesView::selectedResourceInfo ()
     if (!lastInfo || selectedBlock < 0)
         return std::nullopt;
     auto block = lastInfo->findFunctionBlock (selectedBlock);
-    return block ? block->findResource (selectedResource) : std::nullopt;
+    return block ? block->findResource (selectedResource, selectedResId) : std::nullopt;
 }
 
 juce::String PropertiesView::editableText (ResourceInfo& resource)
@@ -379,6 +420,7 @@ void PropertiesView::startEditing ()
     editing.emplace ();
     editing->block    = selectedBlock;
     editing->resource = selectedResource;
+    editing->resId    = selectedResId;
     encodingBox.clear (juce::dontSendNotification);
     viewer.setReadOnly (false);
     viewer.setCaretVisible (true);
@@ -456,15 +498,31 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
             break;
         case Row::Kind::resource:
         {
-            const bool selected = row.block == selectedBlock && row.resource == selectedResource;
-            if (selected)
+            if (isSelected (row))
             {
                 g.setColour (juce::Colour (palette.highlightedFill.get ()).withAlpha (0.35f));
                 g.fillRect (0, 0, width, height);
             }
+            // names leave room for the triangle; a resId's is indented under its resource's
+            const bool isResId = row.resId.isNotEmpty ();
+            const int nameX    = 2 * kMargin + kDisclosureWidth + (isResId ? kResIdIndent : 0);
+            if (row.expandable)
+            {
+                const auto box = juce::Rectangle<float> (2.0f * kMargin, 0.0f, static_cast<float> (kDisclosureWidth),
+                                                         static_cast<float> (height))
+                                     .withSizeKeepingCentre (8.0f, 8.0f);
+                juce::Path triangle;
+                if (row.expanded)
+                    triangle.addTriangle (box.getTopLeft (), box.getTopRight (), { box.getCentreX (), box.getBottom () });
+                else
+                    triangle.addTriangle (box.getTopLeft (), box.getBottomLeft (), { box.getRight (), box.getCentreY () });
+                g.setColour (palette.secondaryText.get ());
+                g.fillPath (triangle);
+            }
             if (row.subscribed || row.suspended)
             {
-                const juce::Rectangle<float> mark { kMargin - kMarkerSize / 2.0f, (static_cast<float> (height) - kMarkerSize) / 2.0f,
+                const float markX = static_cast<float> (isResId ? nameX - kMargin : kMargin);
+                const juce::Rectangle<float> mark { markX - kMarkerSize / 2.0f, (static_cast<float> (height) - kMarkerSize) / 2.0f,
                                                     kMarkerSize, kMarkerSize };
                 g.setColour (palette.highlightedFill.get ());
                 if (row.subscribed)
@@ -474,14 +532,15 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
             }
             g.setFont (laf->getValueFont ());
             g.setColour (palette.defaultText.get ());
-            const int nameWidth = row.status.isEmpty () ? width - 3 * kMargin
-                                                        : juce::jmin (width - 3 * kMargin,
+            const int room      = width - nameX - kMargin;
+            const int nameWidth = row.status.isEmpty () ? room
+                                                        : juce::jmin (room,
                                                                       juce::GlyphArrangement::getStringWidthInt (laf->getValueFont (), row.text) + 8);
-            g.drawText (row.text, 2 * kMargin, 0, nameWidth, height, juce::Justification::centredLeft, true);
+            g.drawText (row.text, nameX, 0, nameWidth, height, juce::Justification::centredLeft, true);
             if (row.status.isNotEmpty ())
             {
                 g.setColour (row.warn ? palette.midi1Value.get () : palette.secondaryText.get ());
-                g.drawText (row.status, 2 * kMargin + nameWidth, 0, width - nameWidth - 3 * kMargin, height,
+                g.drawText (row.status, nameX + nameWidth, 0, room - nameWidth, height,
                             juce::Justification::centredLeft, true);
             }
             break;
@@ -495,10 +554,63 @@ void PropertiesView::selectedRowsChanged (int lastRowSelected)
         return;
     const auto& row = rows[static_cast<size_t> (lastRowSelected)];
     // titles and notes are not things to select; the selection stays where it was
-    if (row.kind != Row::Kind::resource || (row.block == selectedBlock && row.resource == selectedResource))
+    if (row.kind != Row::Kind::resource || isSelected (row))
         return;
-    selectedBlock    = row.block;
-    selectedResource = row.resource;
+    select (row.block, row.resource, row.resId);
+}
+
+void PropertiesView::select (int block, const juce::String& resource, const juce::String& resId)
+{
+    selectedBlock    = block;
+    selectedResource = resource;
+    selectedResId    = resId;
     list.repaint ();
     update (lastInfo, canSend);
+}
+
+void PropertiesView::listBoxItemClicked (int rowIndex, const juce::MouseEvent& e)
+{
+    // the triangle opens and closes; the rest of the row selects it
+    if (e.x < kDisclosureEnd)
+        toggleExpanded (rowIndex);
+}
+
+void PropertiesView::listBoxItemDoubleClicked (int rowIndex, const juce::MouseEvent& e)
+{
+    if (e.x >= kDisclosureEnd)
+        toggleExpanded (rowIndex);
+}
+
+void PropertiesView::toggleExpanded (int rowIndex)
+{
+    if (!lastInfo || rowIndex < 0 || rowIndex >= static_cast<int> (rows.size ()))
+        return;
+    const auto row = rows[static_cast<size_t> (rowIndex)];
+    if (!row.expandable)
+        return;
+    auto block = lastInfo->findFunctionBlock (row.block);
+    auto resource = block ? block->findResource (row.resource) : std::nullopt;
+    if (!resource)
+        return;
+    resource->setExpanded (!row.expanded);
+    // a resId that is no longer shown cannot stay selected: its resource is
+    if (row.expanded && selectedBlock == row.block && selectedResource == row.resource && selectedResId.isNotEmpty ())
+        select (row.block, row.resource, {});
+    else
+        update (lastInfo, canSend);
+}
+
+void PropertiesView::addResId ()
+{
+    auto resource = selectedResourceInfo ();
+    const auto typed = resIdEditor.getText ().trim ();
+    if (!resource || !resource->needsResId () || typed.isEmpty ())
+        return;
+    // one that is there already is selected
+    auto child = resource->addTypedResId (typed);
+    if (!child)
+        return;
+    resIdEditor.clear ();
+    resource->setExpanded (true);
+    select (selectedBlock, selectedResource, child->resId.get ());
 }

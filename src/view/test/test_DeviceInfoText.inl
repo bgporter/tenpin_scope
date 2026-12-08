@@ -251,13 +251,50 @@ public:
                   expectEquals (resourceStatusText (r, 2.0), juce::String ());
               });
 
-        test ("a resource that needs a resource ID says so beside its name, since it is never asked for",
+        test ("a resource that needs a resId says so beside its name until it has some, then counts them",
               [&] ()
               {
                   MidiEndpointProperties props { juce::ump::EndpointId {} };
                   auto r         = props.deviceInfo.functionBlock (0).resource ("X-Patch");
                   r.requireResId = true;
-                  expectEquals (resourceStatusText (r, 1.0), juce::String ("Needs a resource ID"));
+                  expectEquals (resourceStatusText (r, 1.0), juce::String ("Needs a resId"));
+                  expectEquals (resourceRowText (r), juce::String ("X-Patch"));
+                  r.addLinkedResId ("p01", "Warm Pad");
+                  r.addTypedResId ("p02");
+                  expectEquals (resourceStatusText (r, 1.0), juce::String ());
+                  expectEquals (resourceRowText (r), juce::String ("X-Patch  (2)"));
+
+                  auto plain = props.deviceInfo.functionBlock (0).resource ("DeviceInfo");
+                  expectEquals (resourceRowText (plain), juce::String ("DeviceInfo"));
+              });
+
+        test ("a resId reads as itself and its link's title; it says it has not been read, and warns when it is not valid",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r         = props.deviceInfo.functionBlock (0).resource ("X-Patch");
+                  r.requireResId = true;
+                  r.canSet       = "full";
+                  auto p01       = *r.addLinkedResId ("p01", "Warm Pad");
+                  auto odd       = *r.addTypedResId ("Odd One");
+                  expectEquals (resourceRowText (p01), juce::String ("p01  Warm Pad"));
+                  expectEquals (resourceRowText (odd), juce::String ("Odd One"));
+                  expectEquals (resourceStatusText (p01, 1.0), juce::String ("Not read yet"));
+                  expect (!resourceStatusWarns (p01, 1.0));
+                  expectEquals (resourceStatusText (odd, 1.0), juce::String ("Not a valid resId (a-z, 0-9, _)"));
+                  expect (resourceStatusWarns (odd, 1.0));
+                  odd.hasReply = true;
+                  odd.status   = 404;
+                  expectEquals (resourceStatusText (odd, 1.0), juce::String ("Not a valid resId (a-z, 0-9, _); Status 404"),
+                                "what the device said shows too");
+
+                  p01.ask (1.0, 2);
+                  expectEquals (resourceStatusText (p01, 2.0), juce::String ("Waiting..."));
+                  p01.hasReply = true;
+                  p01.status   = 404;
+                  expectEquals (resourceStatusText (p01, 2.0), juce::String ("Status 404"));
+                  expect (resourceStatusWarns (p01, 2.0));
+                  expectEquals (editUnavailableText (p01), juce::String (), "a resId can be edited");
               });
 
         test ("a resource's capabilities line says what its ResourceList entry allows",
@@ -280,7 +317,7 @@ public:
                   r.schema       = R"({"type":"object"})";
                   r.columns      = R"([{"property":"name"}])";
                   expectEquals (resourceCapabilitiesText (r),
-                                "No Get" + dot + "Set: partial" + dot + "Subscribe" + dot + "Needs a resource ID" + dot
+                                "No Get" + dot + "Set: partial" + dot + "Subscribe" + dot + "Needs a resId" + dot
                                     + "Paginates" + dot + "Flow control on Get, Set" + dot + "application/json, image/png"
                                     + dot + "ASCII, Mcoded7" + dot + "Schema" + dot + "Columns");
               });
@@ -372,7 +409,7 @@ public:
                   expectEquals (editUnavailableText (r), juce::String ());
 
                   r.requireResId = true;
-                  expectEquals (editUnavailableText (r), juce::String ("Needs a resource ID"));
+                  expectEquals (editUnavailableText (r), juce::String ("Needs a resId"));
                   r.requireResId = false;
 
                   // what it says it holds, until a reply says what it does

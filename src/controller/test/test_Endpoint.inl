@@ -518,6 +518,73 @@ public:
                   expectEquals (static_cast<int> (value.getProperty ("volume", {})), 107, "the partial update arrived");
               });
 
+        test ("on a Synthetic Device, X-ProgramList's links give X-Program its resIds, each read, set and subscribed to by itself",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  MidiProperties midiProperties { runtime };
+                  CaptureClock clock;
+                  double deviceTime = 100.0;
+                  Endpoint endpoint { std::make_unique<SyntheticDeviceSource> ([&] { return deviceTime; }),
+                                      Endpoint::Identity { {}, "Synthetic Device" }, midiProperties, context, clock,
+                                      nullptr };
+                  auto info       = endpoint.getMidiEndpointProperties ().deviceInfo;
+                  const auto tick = [&] (int times)
+                  {
+                      for (int i = 0; i < times; ++i)
+                      {
+                          deviceTime += 0.06;
+                          endpoint.processPackets ();
+                      }
+                  };
+
+                  endpoint.queryDeviceInfo ();
+                  tick (60);
+                  auto block = info.findFunctionBlock (0);
+                  auto programs = block ? block->findResource ("X-Program") : std::nullopt;
+                  expect (programs.has_value ());
+                  if (!programs)
+                      return;
+                  const auto ids = programs->resIds ();
+                  expectEquals ((int) ids.size (), SyntheticDevice::kPrograms);
+                  if (ids.size () < 4)
+                      return;
+                  expectEquals (ids[0].resId.get (), juce::String ("p01"));
+                  expectEquals (ids[1].resId.get (), juce::String ("p02"), "from \"links\"");
+                  expect (ids[0].title.get ().isNotEmpty ());
+                  for (auto id : ids)
+                      expect (!id.queried.get (), "nothing read because it was found");
+
+                  auto p03 = ids[2];
+                  p03.want ();
+                  tick (5);
+                  expect (p03.hasReply.get () && p03.status.get () == 200);
+                  expect (p03.text.get ().contains ("cutoff"), p03.text.get ());
+
+                  auto unknown = *programs->addTypedResId ("p99");
+                  unknown.want ();
+                  tick (5);
+                  expectEquals (unknown.status.get (), 404);
+
+                  expect (p03.requestSet (R"({"/volume":1})", true, "ASCII", DeviceInfo::now ()));
+                  tick (10);
+                  expectEquals (static_cast<int> (juce::JSON::parse (p03.body.get ().toString ()).getProperty ("volume", {})), 1,
+                                "read again after the Set");
+
+                  auto p04 = ids[3];
+                  p04.want ();
+                  expect (p04.requestSubscribe (true, DeviceInfo::now ()));
+                  tick (5);
+                  expect (p04.isSubscribed ());
+                  const auto before = juce::JSON::parse (p04.body.get ().toString ()).getProperty ("volume", {});
+                  tick (static_cast<int> (SyntheticDevice::kProgramPeriod / 0.06) + 2);
+                  const auto after = juce::JSON::parse (p04.body.get ().toString ()).getProperty ("volume", {});
+                  expect (before != after, "the partial update arrived");
+                  expectEquals (static_cast<int> (juce::JSON::parse (p03.body.get ().toString ()).getProperty ("volume", {})), 1,
+                                "on that resId alone");
+              });
+
         test ("the output half of a MIDI 1.0 pair makes up a block on the input half and asks it, no Stream inquiries",
               [&] ()
               {

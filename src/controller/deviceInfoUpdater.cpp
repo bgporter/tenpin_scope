@@ -263,6 +263,8 @@ private:
             // one we cannot apply is still taken (PE 11.2): reading the resource again catches us up
             if (resource && !applyPartial (*resource, message.body ()))
                 resource->queried = false;
+            else if (resource)
+                gatherLinks (*resource);
         }
         else if (command == "notify")
         {
@@ -285,7 +287,7 @@ private:
     {
         for (auto& block : info.functionBlocks ())
             if (block.hasCiReply.get () && block.ciMuid.get () == sub.muid.get ())
-                return block.findResource (sub.resource.get ());
+                return block.findResource (sub.resource.get (), sub.resId.get ());
         return std::nullopt;
     }
 
@@ -380,9 +382,16 @@ private:
             resource.encodings    = strings (entry, "encodings", "ASCII");
             resource.schema       = jsonText (entry, "schema");
             resource.columns      = jsonText (entry, "columns");
+            // its resIds have the entry it has, as long as it still needs them
+            if (!resource.requireResId.get ())
+                resource.removeResIds ();
+            for (auto& child : resource.resIds ())
+                child.copyEntry (resource);
         }
         block.keepResources (names);
+        // typed resIds go after the rest
         info.matchSubscriptions (block);
+        info.restoreResIds (block);
         block.hasResourceList = true;
         block.listError       = "";
         info.gotReply ();
@@ -405,8 +414,63 @@ private:
         resource.incomplete    = message.incomplete;
         // the value a Set changed has been read: the Set is done with
         resource.setOk         = false;
+        if (status == 200)
+            gatherLinks (resource);
         info.gotReply ();
         return Result::ok;
+    }
+
+    /**
+     * The resIds the links in a resource's data name (PE 13): every "link" or "links" (an array of links, or one
+     * link), at any depth. A link that names a resource of the same block that needs a resId, and gives one, adds it
+     * to that resource; any other adds nothing.
+     */
+    static void gatherLinks (ResourceInfo& resource)
+    {
+        const auto mediaType = resource.mediaType.get ();
+        if (mediaType.isNotEmpty () && mediaType != "application/json")
+            return;
+        auto block = resource.block ();
+        juce::var document;
+        if (!block || juce::JSON::parse (resource.body.get ().toString (), document).failed ())
+            return;
+        gatherLinks (*block, document);
+    }
+
+    static void gatherLinks (FunctionBlockInfo& block, const juce::var& value)
+    {
+        if (const auto* array = value.getArray ())
+        {
+            for (const auto& item : *array)
+                gatherLinks (block, item);
+            return;
+        }
+        const auto* object = value.getDynamicObject ();
+        if (object == nullptr)
+            return;
+        for (const auto& property : object->getProperties ())
+        {
+            if (property.name == juce::Identifier ("link") || property.name == juce::Identifier ("links"))
+            {
+                if (const auto* links = property.value.getArray ())
+                    for (const auto& link : *links)
+                        addLink (block, link);
+                else
+                    addLink (block, property.value);
+            }
+            gatherLinks (block, property.value);
+        }
+    }
+
+    static void addLink (FunctionBlockInfo& block, const juce::var& link)
+    {
+        if (!link.isObject ())
+            return;
+        const auto id = link.getProperty ("resId", {}).toString ();
+        auto target   = block.findResource (link.getProperty ("resource", {}).toString ());
+        if (id.isEmpty () || !target || !target->needsResId ())
+            return;
+        target->addLinkedResId (id, link.getProperty ("title", {}).toString ());
     }
 
     DeviceInfo info;

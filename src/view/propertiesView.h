@@ -51,6 +51,10 @@
  * only asks (ResourceInfo::requestSubscribe); the CiInitiator sends the start or end, and the device's updates
  * change the data shown.
  *
+ * A resource that needs a resId is a row that opens to show its resIds, one row each, and says how many it has. Its
+ * own row shows what its ResourceList entry allows and an Add field, to type a resId; nothing is sent for it. A resId's
+ * row works like an ordinary resource, except that it is read only once it is selected.
+ *
  * Shows a snapshot of a DeviceInfo, taken by update (); the owner calls it when the DeviceInfo may have changed.
  * Unlike the other tabs it fills the space it is given, with a scroll bar of its own for each side.
  */
@@ -73,7 +77,8 @@ public:
     static constexpr int kListWidth { 340 };
 
 private:
-    /// One line of the list: a function block's title, a resource of it, or a note under the title.
+    /// One line of the list: a function block's title, a resource of it (or a resId of a resource), or a note under
+    /// the title.
     struct Row
     {
         enum class Kind
@@ -86,6 +91,8 @@ private:
         /// The function block number, and (for a resource) its name; they say what the row stands for.
         int block { -1 };
         juce::String resource;
+        /// For a resId's row, the resId.
+        juce::String resId;
         /// The title, resource name or note.
         juce::String text;
         /// For a block: why there is no list. For a resource: why it has no data, if it does not.
@@ -95,6 +102,9 @@ private:
         bool subscribed { false };
         /// For a resource: its subscription was ended for a pause in recording, to start again after it.
         bool suspended { false };
+        /// For a resource that needs a resId: it opens to show its resIds, and whether it is open.
+        bool expandable { false };
+        bool expanded { false };
         bool operator== (const Row&) const = default;
     };
 
@@ -131,6 +141,8 @@ private:
         bool subscribeUsable { false };
         /// Where the subscription stands, or empty.
         juce::String subscribeStatus;
+        /// It needs a resId: the Add field is shown.
+        bool showsAddResId { false };
         bool operator== (const Detail&) const = default;
     };
 
@@ -139,6 +151,7 @@ private:
     {
         int block { -1 };
         juce::String resource;
+        juce::String resId;
         bool partial { false };
         /// A Set has been sent from this edit: when the device takes it, the edit is over.
         bool sent { false };
@@ -148,6 +161,19 @@ private:
     int getNumRows () override { return static_cast<int> (rows.size ()); }
     void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool rowIsSelected) override;
     void selectedRowsChanged (int lastRowSelected) override;
+    void listBoxItemClicked (int row, const juce::MouseEvent& e) override;
+    void listBoxItemDoubleClicked (int row, const juce::MouseEvent& e) override;
+
+    /// Opens or closes a resource's list of resIds; closing it moves the selection from one of them to it.
+    void toggleExpanded (int row);
+    /// Adds the resId typed in the Add field to the selected resource and selects it.
+    void addResId ();
+    /// Selects this resource (or resId), and shows it.
+    void select (int block, const juce::String& resource, const juce::String& resId);
+    bool isSelected (const Row& row) const
+    {
+        return row.block == selectedBlock && row.resource == selectedResource && row.resId == selectedResId;
+    }
 
     void applyColours ();
     void showDetail (const Detail& detail);
@@ -170,6 +196,7 @@ private:
     /// The resource whose data is shown, kept by name so it stays selected while the list is rebuilt.
     int selectedBlock { -1 };
     juce::String selectedResource;
+    juce::String selectedResId;
     Detail detail;
     /// True while the list is being rebuilt: the list box may move its selection then, and that is not the user.
     bool rebuilding { false };
@@ -189,6 +216,8 @@ private:
     juce::TextButton sendButton { "Send" };
     juce::TextButton revertButton { "Revert" };
     juce::TextButton subscribeButton { "Subscribe" };
+    juce::TextEditor resIdEditor;
+    juce::TextButton addButton { "Add" };
     /// The Set's state, what is wrong with the text, or why the resource cannot be edited.
     juce::Label editStatusLabel;
 };

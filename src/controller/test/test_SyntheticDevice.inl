@@ -143,8 +143,12 @@ public:
         /// Gets a resource and returns its data, read as JSON.
         juce::var get (const juce::String& resource, int requestId = 100)
         {
-            sendPe (scope::CiType::peGetPropertyDataInquiry, requestId,
-                    ("{\"resource\":\"" + resource + "\"}").toStdString ());
+            return getWith ("{\"resource\":\"" + resource + "\"}", requestId);
+        }
+        /// Gets with this header and returns the data, read as JSON.
+        juce::var getWith (const juce::String& header, int requestId)
+        {
+            sendPe (scope::CiType::peGetPropertyDataInquiry, requestId, header.toStdString ());
             advance (SyntheticDevice::kReplyDelay);
             const auto r = reply (scope::CiType::peGetPropertyDataReply, requestId);
             return r ? r->body () : juce::var ();
@@ -157,10 +161,12 @@ public:
             return status (scope::CiType::peSetPropertyDataReply, requestId);
         }
         /// Starts a subscription and returns the ID the device gave it, or empty.
-        juce::String subscribe (const juce::String& resource, int requestId)
+        juce::String subscribe (const juce::String& resource, int requestId, const juce::String& resId = {})
         {
             sendPe (scope::CiType::peSubscriptionInquiry, requestId,
-                    ("{\"command\":\"start\",\"resource\":\"" + resource + "\"}").toStdString ());
+                    ("{\"command\":\"start\",\"resource\":\"" + resource + "\""
+                     + (resId.isEmpty () ? juce::String () : ",\"resId\":\"" + resId + "\"") + "}")
+                        .toStdString ());
             advance (SyntheticDevice::kReplyDelay);
             const auto r = reply (scope::CiType::peSubscriptionReply, requestId);
             return r ? r->header ().getProperty ("subscribeId", {}).toString () : juce::String ();
@@ -286,13 +292,13 @@ public:
                   expect (rig.log.size () == 0);
               });
 
-        test ("the ResourceList lists the five resources with what each allows",
+        test ("the ResourceList lists the six resources with what each allows",
               [&] ()
               {
                   Rig rig;
                   const auto list = rig.get ("ResourceList");
-                  expect (list.isArray () && list.size () == 5, juce::JSON::toString (list, true));
-                  if (!list.isArray () || list.size () != 5)
+                  expect (list.isArray () && list.size () == 6, juce::JSON::toString (list, true));
+                  if (!list.isArray () || list.size () != 6)
                       return;
                   const auto entry = [&] (const char* name)
                   {
@@ -308,6 +314,84 @@ public:
                   expectEquals (entry ("X-Settings")["encodings"].size (), 3);
                   expect (static_cast<bool> (entry ("X-PatchNames")["canSubscribe"]));
                   expect (static_cast<bool> (entry ("X-Program")["requireResId"]));
+                  expectEquals (entry ("X-Program")["canSet"].toString (), juce::String ("partial"));
+                  expect (static_cast<bool> (entry ("X-Program")["canSubscribe"]));
+                  expect (entry ("X-ProgramList").isObject ());
+              });
+
+        test ("X-ProgramList lists 16 programs, each with a title and a link to its X-Program, half link, half links",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto list = rig.get ("X-ProgramList", 1);
+                  expectEquals (list.size (), 16);
+                  int links = 0;
+                  for (int i = 0; i < list.size (); ++i)
+                  {
+                      const auto entry = list[i];
+                      expect (entry["title"].toString ().isNotEmpty ());
+                      const bool plural = entry.hasProperty ("links");
+                      links += plural ? 1 : 0;
+                      const auto link = entry[plural ? "links" : "link"][0];
+                      expectEquals (link["resource"].toString (), juce::String ("X-Program"));
+                      expectEquals (link["resId"].toString (), juce::String::formatted ("p%02d", i + 1));
+                      expectEquals (link["title"].toString (), entry["title"].toString ());
+                  }
+                  expectEquals (links, 8);
+              });
+
+        test ("each X-Program resId has its own name, volume and cutoff; an unknown one is 404",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto p01 = rig.getWith (R"({"resource":"X-Program","resId":"p01"})", 1);
+                  const auto p16 = rig.getWith (R"({"resource":"X-Program","resId":"p16"})", 2);
+                  for (const auto& p : { p01, p16 })
+                  {
+                      expect (p["name"].toString ().isNotEmpty ());
+                      expect (p.hasProperty ("volume") && p.hasProperty ("cutoff"));
+                  }
+                  expect (p01["name"] != p16["name"]);
+                  rig.getWith (R"({"resource":"X-Program","resId":"p17"})", 3);
+                  expectEquals (rig.status (CiType::peGetPropertyDataReply, 3), 404);
+              });
+
+        test ("an X-Program resId takes full and partial Sets, which change it alone",
+              [&] ()
+              {
+                  Rig rig;
+                  expectEquals (rig.set (R"({"resource":"X-Program","resId":"p02","setPartial":true})", R"({"/volume":5})", 1), 200);
+                  expectEquals (static_cast<int> (rig.getWith (R"({"resource":"X-Program","resId":"p02"})", 2)["volume"]), 5);
+                  expect (static_cast<int> (rig.getWith (R"({"resource":"X-Program","resId":"p03"})", 3)["volume"]) != 5);
+                  expectEquals (rig.set (R"({"resource":"X-Program","resId":"p02"})", R"({"name":"Mine","volume":1,"cutoff":2})", 4), 200);
+                  expectEquals (rig.getWith (R"({"resource":"X-Program","resId":"p02"})", 5)["name"].toString (), juce::String ("Mine"));
+                  expectEquals (rig.set (R"({"resource":"X-Program","resId":"p99"})", "{}", 6), 404);
+                  expectEquals (rig.set (R"({"resource":"X-Program"})", "{}", 7), 400);
+              });
+
+        test ("a subscription to an X-Program resId gets partial updates every 4 s, for that resId alone",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto id = rig.subscribe ("X-Program", 1, "p04");
+                  expect (id.isNotEmpty ());
+                  rig.subscribe ("X-Program", 2, "p99");
+                  expectEquals (rig.status (CiType::peSubscriptionReply, 2), 404);
+                  rig.advance (SyntheticDevice::kProgramPeriod * 2 + 0.01);
+                  const auto partial = rig.updates ("partial");
+                  expectEquals ((int) partial.size (), 2);
+                  for (const auto& u : partial)
+                      expectEquals (u.header ().getProperty ("subscribeId", {}).toString (), id);
+                  // the update is the value a Get gives
+                  const auto program = rig.getWith (R"({"resource":"X-Program","resId":"p04"})", 3);
+                  if (!partial.empty ())
+                      for (const auto& p : partial.back ().body ().getDynamicObject ()->getProperties ())
+                          expect (program.getProperty (juce::Identifier (p.name.toString ().substring (1)), {}) == p.value);
+
+                  rig.set (R"({"resource":"X-Program","resId":"p05","setPartial":true})", R"({"/volume":3})", 4);
+                  expectEquals ((int) rig.updates ("partial").size (), 2, "another resId's Set is not this subscription's");
+                  rig.set (R"({"resource":"X-Program","resId":"p04","setPartial":true})", R"({"/volume":3})", 5);
+                  expectEquals ((int) rig.updates ("partial").size (), 3);
               });
 
         test ("each resource can be got; X-PatchNames comes in several chunks",
@@ -486,6 +570,11 @@ public:
                   expectEquals ((int) rig.updates ("full").size (), (int) before, "no subscriptions");
                   rig.get ("CurrentMode", 3);
                   expect (!rig.reply (CiType::peGetPropertyDataReply, 3).has_value (), "the old MUID is not its own");
+
+                  rig.device.restart (dev);
+                  rig.set (R"({"resource":"X-Program","resId":"p01","setPartial":true})", R"({"/name":"Changed"})", 4);
+                  rig.device.restart (dev);
+                  expect (rig.getWith (R"({"resource":"X-Program","resId":"p01"})", 5)["name"].toString () != "Changed");
 
                   SyntheticDevice random;
                   expect (random.muid () > 0 && random.muid () < 0x0FFFFF00);
