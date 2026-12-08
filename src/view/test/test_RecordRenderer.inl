@@ -45,7 +45,7 @@ public:
                   expectEquals (row.name, juce::String (packetName (capture.log.packet (seq))));
                   expect (row.style == RowStyle::midi2);
                   expect (!row.message);
-                  expectEquals (row.endpoint, juce::String ("Synth"));
+                  expectEquals (row.endpoint, juce::String::fromUTF8 ("\u2190 Synth"));
                   expectEquals (row.time, fmt::time (1.5));
                   expectEquals (row.valuesOf ("grp")[0], juce::String ("1"));
                   expectEquals (row.valuesOf ("ch")[0], juce::String ("2"));
@@ -53,6 +53,39 @@ public:
                   expectEquals ((int) row.lines.size (), 2);
                   expectEquals (row.lines[1].front ().label, juce::String ("ump"));
                   expect (!row.fallback);
+              });
+
+        test ("a sent message and the packets it was split into all point to the endpoint; a received one points from it",
+              [&] ()
+              {
+                  Capture capture;
+                  const auto ep = capture.addEndpoint ("Synthetic Device");
+                  const std::vector<uint8_t> bytes { 0x41, 0x10, 0x42, 0x12, 0x00, 0x01, 0x02, 0x03 };
+                  std::vector<Packet> packets;
+                  for (const auto& s : makeSysex7Packets (1_gr, bytes))
+                  {
+                      Packet p { s };
+                      p.endpointIndex = ep;
+                      packets.push_back (p);
+                  }
+                  Sysex7Message sent { 0, bytes };
+                  sent.endpointIndex = ep;
+                  capture.ingest.transmit (sent, packets);
+                  const auto received = capture.log.endSequence ();
+                  for (const auto& p : packets)
+                      capture.ingest.receive (p);
+
+                  const RecordRenderer renderer { capture };
+                  for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
+                  {
+                      const auto row = renderer.render (seq, RenderSettings {});
+                      const auto tag = seq < received ? "\u2192 " : "\u2190 ";
+                      expectEquals (row.endpoint, juce::String::fromUTF8 (tag) + "Synthetic Device");
+                  }
+                  // the sent message, its 2 packets, then the 2 received packets and their message
+                  expectEquals ((int) (capture.log.endSequence () - capture.log.firstSequence ()), 6);
+                  expect (capture.log.kind (capture.log.firstSequence ()) == RecordKind::message);
+                  expect (capture.log.kind (capture.log.endSequence () - 1) == RecordKind::message);
               });
 
         test ("a record no handler recognises gets a fallback row, marked as one",

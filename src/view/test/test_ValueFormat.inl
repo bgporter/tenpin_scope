@@ -262,6 +262,25 @@ public:
                   expectEquals (fmt::direction (0), juce::String ("Reserved (0)"));
                   expectEquals (fmt::deviceId (0x20), juce::String ("Reserved (0x20)"));
               });
+
+        test ("the endpoint column shows an arrow for a record's direction, then names its endpoint, packet or message",
+              [&] ()
+              {
+                  scope::Capture capture;
+                  const auto ep = capture.addEndpoint ("Synthetic Device");
+
+                  scope::Packet packet;
+                  packet.endpointIndex = ep;
+                  expectEquals (fmt::endpoint (capture, packet), juce::String::fromUTF8 ("\u2190 Synthetic Device"));
+                  packet.direction = scope::Direction::tx;
+                  expectEquals (fmt::endpoint (capture, packet), juce::String::fromUTF8 ("\u2192 Synthetic Device"));
+
+                  scope::Message message;
+                  message.endpointIndex = ep;
+                  expectEquals (fmt::endpoint (capture, message), juce::String::fromUTF8 ("\u2190 Synthetic Device"));
+                  message.direction = scope::Direction::tx;
+                  expectEquals (fmt::endpoint (capture, message), juce::String::fromUTF8 ("\u2192 Synthetic Device"));
+              });
     }
 };
 

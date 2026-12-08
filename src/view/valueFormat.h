@@ -146,6 +146,6 @@ juce::String manufacturerId (int byte0, int byte1, int byte2);
  */
 juce::String time (double seconds);
 
-/// The name of the endpoint a record came from or went to.
+/// An arrow for the record's direction (\u2190 received, \u2192 sent), then the name of the endpoint it came from or went to.
 juce::String endpoint (const scope::Capture& capture, const scope::RecordInfo& record);
 } // namespace fmt

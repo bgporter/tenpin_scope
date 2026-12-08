@@ -526,7 +526,9 @@ juce::String time (double seconds)
 juce::String endpoint (const scope::Capture& capture, const scope::RecordInfo& record)
 {
     const auto name = capture.endpointName (record.endpointIndex);
-    return juce::String::fromUTF8 (name.data (), static_cast<int> (name.size ()));
+    // sent: an arrow to the endpoint; received: an arrow from it
+    const auto tag  = juce::String::fromUTF8 (record.direction == scope::Direction::tx ? "\u2192 " : "\u2190 ");
+    return tag + juce::String::fromUTF8 (name.data (), static_cast<int> (name.size ()));
 }
 } // namespace fmt
 
