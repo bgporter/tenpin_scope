@@ -693,6 +693,67 @@ public:
                   expect (!getHeader (rig.payloads[1]).hasProperty ("resId"));
               });
 
+        test ("a list the device reads in pages asks for its first page; any other resource's Get carries no offset or limit",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  block.resource ("X-ProgramList").canPaginate = true;
+                  block.resource ("DeviceInfo");
+                  rig.tick (2.0);
+                  expectEquals ((int) rig.payloads.size (), 3);
+                  if (rig.payloads.size () != 3)
+                      return;
+                  const auto paged = getHeader (rig.payloads[1]);
+                  expectEquals (paged.getProperty ("resource", {}).toString (), juce::String ("X-ProgramList"));
+                  expectEquals (static_cast<int> (paged.getProperty ("offset", -1)), 0);
+                  expectEquals (static_cast<int> (paged.getProperty ("limit", -1)), 50);
+                  const auto whole = getHeader (rig.payloads[2]);
+                  expect (!whole.hasProperty ("offset") && !whole.hasProperty ("limit"));
+              });
+
+        test ("Read more goes out as an ordinary Get for the next page; a re-read asks for as many entries as were read",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 1);
+                  auto list  = block.resource ("X-ProgramList");
+                  list.canPaginate = true;
+                  rig.tick (2.0);
+                  list.awaiting = false;
+                  list.recordPage (50, 128);
+
+                  list.requestReadMore ();
+                  rig.allowed = false;
+                  rig.tick (3.0);
+                  expectEquals ((int) rig.payloads.size (), 2, "not while sending is not allowed");
+                  rig.allowed = true;
+                  block.resource ("Busy").ask (3.0, block.takeRequestId ());
+                  rig.tick (3.1);
+                  expectEquals ((int) rig.payloads.size (), 2, "it counts against the requests the block takes at once");
+                  block.resource ("Busy").awaiting = false;
+                  rig.tick (3.2);
+                  expectEquals ((int) rig.payloads.size (), 3);
+                  if (rig.payloads.size () != 3)
+                      return;
+                  auto header = getHeader (rig.payloads[2]);
+                  expectEquals (static_cast<int> (header.getProperty ("offset", -1)), 50);
+                  expectEquals (static_cast<int> (header.getProperty ("limit", -1)), 50);
+                  scope::Message m { MessageType::ci, 0, rig.payloads[2] };
+                  expectEquals (CiPeGetPropertyDataInquiry { m }.requestId (), list.requestId.get (), "its own request ID");
+
+                  list.awaiting = false;
+                  list.recordPage (50, 128);
+                  list.readAgain ();
+                  rig.tick (4.0);
+                  expectEquals ((int) rig.payloads.size (), 4);
+                  if (rig.payloads.size () != 4)
+                      return;
+                  header = getHeader (rig.payloads[3]);
+                  expectEquals (static_cast<int> (header.getProperty ("offset", -1)), 0);
+                  expectEquals (static_cast<int> (header.getProperty ("limit", -1)), 100);
+              });
+
         const auto peHeader = [] (const Rig::SentPe& sent) { return sent.message ().header (); };
 
         test ("a Set of a resId names it",

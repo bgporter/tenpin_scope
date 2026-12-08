@@ -981,6 +981,236 @@ public:
                           "nothing sent");
               });
 
+        /// A JSON list of \c count programs from number \c first (1-based), each a title and a link to its X-Program resId.
+        auto programEntries = [] (int first, int count)
+        {
+            juce::StringArray entries;
+            for (int i = first; i < first + count; ++i)
+            {
+                const auto id = juce::String::formatted ("p%03d", i);
+                entries.add (R"({"title":"T)" + juce::String (i) + R"(","link":{"resource":"X-Program","resId":")" + id
+                             + R"("}})");
+            }
+            return ("[" + entries.joinIntoString (",") + "]").toStdString ();
+        };
+        /// A block with X-ProgramList (read in pages, subscribable, settable) and X-Program (needs a resId).
+        auto pagedBlock = [&] (Rig& rig)
+        {
+            auto block = peBlock (rig);
+            getReply (rig, 1, R"({"status":200})",
+                      R"([{"resource":"X-ProgramList","canPaginate":true,"canSubscribe":true,"canSet":"partial"},
+                          {"resource":"X-Program","requireResId":true}])");
+            return block;
+        };
+        /// Sends the list's next Get (as the initiator would, with request ID 3) and answers it.
+        auto readPage = [&] (Rig& rig, std::string_view header, const std::string& body)
+        {
+            auto list = *rig.props.deviceInfo.findFunctionBlock (0)->findResource ("X-ProgramList");
+            list.ask (1.0, 3);
+            expect (getReply (rig, 3, header, body));
+            return list;
+        };
+        /// Titles of the stored list's entries, joined: "T1..T50" shows the first and last.
+        auto titleSpan = [] (ResourceInfo& list)
+        {
+            const auto value = juce::JSON::parse (list.body.get ().toString ());
+            if (!value.isArray () || value.size () == 0)
+                return juce::String ("not a list");
+            return value[0].getProperty ("title", {}).toString () + ".."
+                   + value[value.size () - 1].getProperty ("title", {}).toString () + " (" + juce::String (value.size ()) + ")";
+        };
+
+        test ("pages of a list are joined in order: the first replaces what was read, each later one adds to it",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = pagedBlock (rig);
+                  auto list  = readPage (rig, R"({"status":200,"totalCount":128})", programEntries (1, 50));
+                  expectEquals (titleSpan (list), juce::String ("T1..T50 (50)"));
+                  expect (list.isPartlyRead ());
+                  expectEquals (list.totalCount.get (), 128);
+                  expectEquals ((int) block.findResource ("X-Program")->resIds ().size (), 50);
+                  expect (list.text.get ().contains ("T50"), "the viewer shows it");
+
+                  list.requestReadMore ();
+                  readPage (rig, R"({"status":200,"totalCount":128})", programEntries (51, 50));
+                  expectEquals (titleSpan (list), juce::String ("T1..T100 (100)"));
+                  expectEquals ((int) block.findResource ("X-Program")->resIds ().size (), 100, "links of the new page");
+                  expectEquals (list.dataSize.get (), (int) list.body.get ().getSize ());
+                  expect (list.text.get ().contains ("T100"));
+
+                  list.requestReadMore ();
+                  readPage (rig, R"({"status":200,"totalCount":128})", programEntries (101, 28));
+                  expectEquals (titleSpan (list), juce::String ("T1..T128 (128)"));
+                  expect (!list.isPartlyRead ());
+                  expectEquals ((int) block.findResource ("X-Program")->resIds ().size (), 128);
+
+                  list.readAgain ();
+                  readPage (rig, R"({"status":200,"totalCount":128})", programEntries (1, 128));
+                  expectEquals (titleSpan (list), juce::String ("T1..T128 (128)"), "a re-read replaces, it does not add");
+              });
+
+        test ("without a totalCount the list is read until a page comes back short",
+              [&] ()
+              {
+                  Rig rig;
+                  pagedBlock (rig);
+                  auto list = readPage (rig, R"({"status":200})", programEntries (1, 50));
+                  expect (list.isPartlyRead ());
+                  expectEquals (list.totalCount.get (), -1);
+                  list.requestReadMore ();
+                  readPage (rig, R"({"status":200})", programEntries (51, 10));
+                  expect (!list.isPartlyRead ());
+                  expectEquals (titleSpan (list), juce::String ("T1..T60 (60)"));
+              });
+
+        test ("a later page that fails keeps what was read and says why; Read more asks for it again",
+              [&] ()
+              {
+                  Rig rig;
+                  pagedBlock (rig);
+                  auto list = readPage (rig, R"({"status":200,"totalCount":128})", programEntries (1, 50));
+                  list.requestReadMore ();
+                  readPage (rig, R"({"status":500,"message":"Busy"})", "");
+                  expectEquals (titleSpan (list), juce::String ("T1..T50 (50)"));
+                  expect (list.state (5.0) == ResourceStatus::data);
+                  expectEquals (list.status.get (), 200);
+                  expectEquals (list.pageError.get (), juce::String ("Status 500: Busy"));
+                  expect (list.requestReadMore ());
+                  expectEquals (list.pageToRead ()->offset, 50);
+
+                  // one whose chunks stopped coming
+                  static std::vector<uint8_t> payload;
+                  const auto body = programEntries (51, 50);
+                  payload         = PeMessage::make (R"({"status":200,"totalCount":128})", body);
+                  PeMessage message { 0, { CiType::peGetPropertyDataReply, 2, 0x7F, 0x42, appMuid (), 3 }, payload };
+                  message.endpointIndex = mine;
+                  message.direction     = Direction::rx;
+                  message.incomplete    = true;
+                  list.ask (2.0, 3);
+                  rig.updater.apply (message);
+                  expectEquals (titleSpan (list), juce::String ("T1..T50 (50)"));
+                  expect (list.pageError.get ().isNotEmpty ());
+                  expect (list.requestReadMore ());
+              });
+
+        test ("a reply that is not a list, or that is the whole list, is kept whole and the list is read whole from then on",
+              [&] ()
+              {
+                  Rig rig;
+                  pagedBlock (rig);
+                  auto list = readPage (rig, R"({"status":200})", R"({"not":"a list"})");
+                  expect (list.readWhole.get ());
+                  expect (!list.isPartlyRead ());
+                  expect (list.text.get ().contains ("a list"));
+                  expect (!list.pageToRead ().has_value ());
+
+                  Rig other;
+                  pagedBlock (other);
+                  auto ignores = readPage (other, R"({"status":200,"totalCount":128})", programEntries (1, 50));
+                  ignores.requestReadMore ();
+                  readPage (other, R"({"status":200})", programEntries (1, 128));
+                  expect (ignores.readWhole.get (), "more than it asked for: the offset was ignored");
+                  expectEquals (titleSpan (ignores), juce::String ("T1..T128 (128)"));
+                  expect (!ignores.isPartlyRead ());
+              });
+
+        test ("a later page that starts the list over (the device ignored the offset) is not added: the list is read whole",
+              [&] ()
+              {
+                  Rig rig;
+                  pagedBlock (rig);
+                  auto list = readPage (rig, R"({"status":200})", programEntries (1, 50));
+                  list.requestReadMore ();
+                  readPage (rig, R"({"status":200})", programEntries (1, 50));
+                  expectEquals (titleSpan (list), juce::String ("T1..T50 (50)"), "no entry twice");
+                  expect (list.readWhole.get ());
+                  expect (!list.isPartlyRead ());
+                  expect (!list.queried.get (), "read again, whole");
+                  expect (!list.pageToRead ().has_value ());
+              });
+
+        test ("a read again that fails, or a full update that is not a list, leaves no count of pages behind",
+              [&] ()
+              {
+                  Rig rig;
+                  pagedBlock (rig);
+                  auto list = readPage (rig, R"({"status":200,"totalCount":128})", programEntries (1, 50));
+                  list.readAgain ();
+                  readPage (rig, R"({"status":404,"message":"Gone"})", "");
+                  expect (list.state (5.0) == ResourceStatus::error, "as any read that fails");
+                  expect (!list.paged.get ());
+                  expect (!list.isPartlyRead ());
+                  expectEquals (list.pageToRead ()->limit, 50, "the first page next time");
+
+                  Rig other;
+                  pagedBlock (other);
+                  auto subscribedList = readPage (other, R"({"status":200,"totalCount":128})", programEntries (1, 50));
+                  subscribedList.requestSubscribe (true, 1.0);
+                  subscribedList.subscription ()->sent (1.0, 30);
+                  peFromBlock (other, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"sub1"})");
+                  peFromBlock (other, CiType::peSubscriptionInquiry, 50, R"({"command":"full","subscribeId":"sub1"})",
+                               R"({"not":"a list"})");
+                  expect (!subscribedList.paged.get ());
+                  expect (!subscribedList.isPartlyRead ());
+                  other.props.deviceInfo.takeSubscriptionReplies ();
+              });
+
+        test ("a full update makes the list all read; a partial one past the entries read is read again to the same extent",
+              [&] ()
+              {
+                  Rig rig;
+                  pagedBlock (rig);
+                  auto list = readPage (rig, R"({"status":200,"totalCount":128})", programEntries (1, 50));
+                  list.requestSubscribe (true, 1.0);
+                  list.subscription ()->sent (1.0, 30);
+                  peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"sub1"})");
+
+                  peFromBlock (rig, CiType::peSubscriptionInquiry, 50, R"({"command":"partial","subscribeId":"sub1"})",
+                               R"({"/3/title":"Changed"})");
+                  expect (list.queried.get (), "within what was read: applied");
+                  expect (list.text.get ().contains ("Changed"));
+
+                  peFromBlock (rig, CiType::peSubscriptionInquiry, 51, R"({"command":"partial","subscribeId":"sub1"})",
+                               R"({"/70/title":"Later"})");
+                  expect (!list.queried.get (), "past what was read: read again");
+                  expectEquals (list.pageToRead ()->limit, 50);
+
+                  list.queried = true;
+                  peFromBlock (rig, CiType::peSubscriptionInquiry, 52, R"({"command":"full","subscribeId":"sub1"})",
+                               programEntries (1, 60));
+                  expect (!list.isPartlyRead ());
+                  expectEquals (list.entriesRead.get (), 60);
+                  expectEquals (titleSpan (list), juce::String ("T1..T60 (60)"));
+                  rig.props.deviceInfo.takeSubscriptionReplies ();
+              });
+
+        test ("a notify or an accepted Set reads a list read to 100 entries again in one Get of 100",
+              [&] ()
+              {
+                  Rig rig;
+                  pagedBlock (rig);
+                  auto list = readPage (rig, R"({"status":200,"totalCount":128})", programEntries (1, 50));
+                  list.requestReadMore ();
+                  readPage (rig, R"({"status":200,"totalCount":128})", programEntries (51, 50));
+
+                  list.requestSet (R"({"/0/title":"x"})", true, "ASCII", 2.0);
+                  list.setSent (2.0, 20);
+                  setReply (rig, 20, R"({"status":200})");
+                  expect (!list.queried.get ());
+                  expectEquals (list.pageToRead ()->offset, 0);
+                  expectEquals (list.pageToRead ()->limit, 100);
+
+                  readPage (rig, R"({"status":200,"totalCount":128})", programEntries (1, 100));
+                  list.requestSubscribe (true, 3.0);
+                  list.subscription ()->sent (3.0, 30);
+                  peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"sub1"})");
+                  list.requestReadMore ();
+                  peFromBlock (rig, CiType::peSubscriptionInquiry, 50, R"({"command":"notify","subscribeId":"sub1"})");
+                  expectEquals (list.pageToRead ()->limit, 100, "the notify's read again wins over Read more");
+                  expectEquals (list.pageToRead ()->offset, 0);
+              });
+
         test ("a Subscription message with an ID we do not know is answered with an error",
               [&] ()
               {

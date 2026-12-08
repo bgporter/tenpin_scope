@@ -44,6 +44,16 @@ constexpr int kMaxResIdLength = 36;
 /// True if \c resId is made only of what PE allows in one: a-z, 0-9 and _ (PE Common Rules 13.1.1).
 bool isValidResId (const juce::String& resId);
 
+/// How many entries of a list one page asks for (PE Common Rules 8.6.2).
+constexpr int kPePageSize = 50;
+
+/// The part of a list one Get asks for: the header's "offset" and "limit".
+struct PageRange
+{
+    int offset { 0 };
+    int limit { 0 };
+};
+
 /// How a function block's MIDI-CI Discovery stands.
 enum class CiStatus
 {
@@ -493,10 +503,61 @@ public:
     MAKE_VALUE_MEMBER (bool, noReply, false);
     ///@}
 
-    /// Records that our Get went out now with this request ID.
+    /// Records that our Get went out now with this request ID, and the part of the list it asked for (pageToRead ()).
     void ask (double at, int theRequestId);
     /// Ends the wait if it has gone kDeviceInfoNoReplySeconds without a reply (see FunctionBlockInfo::releaseTimedOut).
     void releaseIfTimedOut (double at);
+    /// Asks for it to be read again (it changed): a list read in pages is read to the extent it was, in one Get.
+    void readAgain ();
+
+    /// @name Reading a list in pages
+    /// A resource the ResourceList marks canPaginate is read a page at a time: the first page by itself, each next
+    /// one when asked for (requestReadMore ()). The stored value is every entry read so far, in order.
+    ///@{
+    /// The stored value is a list read in pages (the device answered a paged Get with a list).
+    MAKE_VALUE_MEMBER (bool, paged, false);
+    /// The device ignored paging (it sent something that is not a list, or the whole list): read whole from now on.
+    MAKE_VALUE_MEMBER (bool, readWhole, false);
+    /// How many entries the stored value has.
+    MAKE_VALUE_MEMBER (int, entriesRead, 0);
+    /// How many the device has (its "totalCount", or what a short page showed), or -1 if unknown.
+    MAKE_VALUE_MEMBER (int, totalCount, -1);
+    /// The last page had as many entries as it asked for: without a totalCount, there may be more.
+    MAKE_VALUE_MEMBER (bool, lastPageFull, false);
+    /// The "offset" and "limit" our last Get asked for; a limit of 0 asked for the whole of it.
+    MAKE_VALUE_MEMBER (int, askedOffset, 0);
+    MAKE_VALUE_MEMBER (int, askedLimit, 0);
+    /// The user asked for the next page and its Get has not gone out.
+    MAKE_VALUE_MEMBER (bool, readMoreWanted, false);
+    /// Why the last page after the first did not arrive, or empty: what was read before it stays.
+    MAKE_VALUE_MEMBER (juce::String, pageError, "");
+    ///@}
+
+    /// The part of the list the next Get asks for: the first page, the next one (Read more), or as many entries as
+    /// were read (a read again); nothing for a resource read whole.
+    std::optional<PageRange> pageToRead ();
+    /// True while some of a list read in pages is read and the device may have more.
+    bool isPartlyRead ();
+    /// True when Read more can be asked for now: partly read, and no Get of it waiting to go out or for its reply.
+    bool canReadMore ();
+    /// Asks for the next page; false (and nothing changes) if canReadMore () is not true.
+    bool requestReadMore ();
+    /// Records a page of \c count entries from the device, with its totalCount if it gave one: the first page (offset
+    /// 0) replaces what was read, a later one adds to it.
+    void recordPage (int count, std::optional<int> total);
+    /// Records a whole list of \c count entries (a subscription's full update): every entry is read.
+    void recordWholeList (int count);
+    /// The device ignored paging: what it sent is the whole value, and the resource is read whole from now on.
+    void readWholeFromNowOn ();
+    /// What is stored is not a list read in pages (a read that failed, a value that is not a list): no count is kept,
+    /// and the next read is of the first page.
+    void forgetPages ();
+    /// The part of the list our last Get asked for, if it asked for a page.
+    std::optional<PageRange> askedPage ();
+    /// True if our last Get asked for a page after the first.
+    bool askedForLaterPage () { return askedOffset.get () > 0; }
+    /// True while a page after the first is on its way: what was read before it is still shown.
+    bool isReadingMore () { return awaiting.get () && askedForLaterPage (); }
 
     /// @name The reply
     ///@{

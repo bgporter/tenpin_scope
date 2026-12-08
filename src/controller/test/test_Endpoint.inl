@@ -547,7 +547,7 @@ public:
                   if (!programs)
                       return;
                   const auto ids = programs->resIds ();
-                  expectEquals ((int) ids.size (), SyntheticDevice::kPrograms);
+                  expectEquals ((int) ids.size (), kPePageSize, "the links on the list's first page");
                   if (ids.size () < 4)
                       return;
                   expectEquals (ids[0].resId.get (), juce::String ("p01"));
@@ -562,7 +562,7 @@ public:
                   expect (p03.hasReply.get () && p03.status.get () == 200);
                   expect (p03.text.get ().contains ("cutoff"), p03.text.get ());
 
-                  auto unknown = *programs->addTypedResId ("p99");
+                  auto unknown = *programs->addTypedResId ("p999");
                   unknown.want ();
                   tick (5);
                   expectEquals (unknown.status.get (), 404);
@@ -583,6 +583,78 @@ public:
                   expect (before != after, "the partial update arrived");
                   expectEquals (static_cast<int> (juce::JSON::parse (p03.body.get ().toString ()).getProperty ("volume", {})), 1,
                                 "on that resId alone");
+              });
+
+        test ("on a Synthetic Device, X-ProgramList is read a page at a time; a Refresh goes back to its first page",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  MidiProperties midiProperties { runtime };
+                  CaptureClock clock;
+                  double deviceTime = 100.0;
+                  Endpoint endpoint { std::make_unique<SyntheticDeviceSource> ([&] { return deviceTime; }),
+                                      Endpoint::Identity { {}, "Synthetic Device" }, midiProperties, context, clock,
+                                      nullptr };
+                  auto info       = endpoint.getMidiEndpointProperties ().deviceInfo;
+                  const auto tick = [&] (int times)
+                  {
+                      for (int i = 0; i < times; ++i)
+                      {
+                          deviceTime += 0.06;
+                          endpoint.processPackets ();
+                      }
+                  };
+                  const auto find = [&] (const char* name) { return info.findFunctionBlock (0)->findResource (name); };
+                  const auto readOf = [] (ResourceInfo& r)
+                  { return juce::String (r.entriesRead.get ()) + " of " + juce::String (r.totalCount.get ()); };
+
+                  endpoint.queryDeviceInfo ();
+                  tick (60);
+                  auto list = find ("X-ProgramList");
+                  expect (list.has_value ());
+                  if (!list)
+                      return;
+                  expectEquals (readOf (*list), juce::String ("50 of 128"));
+                  expectEquals ((int) find ("X-Program")->resIds ().size (), 50);
+                  find ("X-Program")->addTypedResId ("p101");
+
+                  expect (list->requestReadMore ());
+                  tick (10);
+                  expectEquals (readOf (*list), juce::String ("100 of 128"));
+                  expectEquals ((int) find ("X-Program")->resIds ().size (), 101, "with p101, typed");
+                  const auto value = juce::JSON::parse (list->body.get ().toString ());
+                  expectEquals (value[50]["title"].toString (), value[50].hasProperty ("link")
+                                                                    ? value[50]["link"][0]["title"].toString ()
+                                                                    : value[50]["links"][0]["title"].toString (),
+                                "entries 51 on follow the first 50, in order");
+
+                  expect (list->requestReadMore ());
+                  tick (10);
+                  expectEquals (readOf (*list), juce::String ("128 of 128"));
+                  expect (!list->canReadMore (), "Read more is gone");
+                  auto programs = *find ("X-Program");
+                  expectEquals ((int) programs.resIds ().size (), 128);
+
+                  // a subscribed resId linked only from a later page (and p101, typed before its page was read)
+                  auto p120 = *programs.findResId ("p120");
+                  p120.want ();
+                  expect (p120.requestSubscribe (true, DeviceInfo::now ()));
+                  tick (10);
+                  expect (p120.isSubscribed ());
+
+                  endpoint.queryDeviceInfo ();
+                  tick (60);
+                  auto again = find ("X-ProgramList");
+                  expect (again.has_value ());
+                  if (!again)
+                      return;
+                  expectEquals (readOf (*again), juce::String ("50 of 128"), "the first page");
+                  auto programsAgain = *find ("X-Program");
+                  expectEquals ((int) programsAgain.resIds ().size (), 52, "the first page's links, and the two that stay");
+                  expect (programsAgain.findResId ("p101").has_value ());
+                  expect (programsAgain.findResId ("p120").has_value () && programsAgain.findResId ("p120")->isSubscribed ());
+                  expect (!programsAgain.findResId ("p51").has_value (), "linked only from a page not read again");
               });
 
         test ("the output half of a MIDI 1.0 pair makes up a block on the input half and asks it, no Stream inquiries",

@@ -34,6 +34,7 @@ constexpr int kMargin { 8 };
 constexpr int kSummaryHeight { 24 };
 constexpr int kButtonWidth { 64 };
 constexpr int kSubscribeWidth { 96 };
+constexpr int kReadMoreWidth { 88 };
 /// The size of the dot that marks a subscribed resource in the list.
 constexpr float kMarkerSize { 6.0f };
 constexpr int kEncodingWidth { 130 };
@@ -71,6 +72,8 @@ PropertiesView::PropertiesView ()
     subscribeButton.onClick = [this] { toggleSubscription (); };
     subscribeButton.setClickingTogglesState (false);
     subscribeButton.setTooltip ("Keep this resource up to date: the device sends its changes");
+    readMoreButton.onClick = [this] { readMore (); };
+    readMoreButton.setTooltip ("Read the next " + juce::String (kPePageSize) + " entries of the list");
     fullButton.onClick    = [this] { setPartial (false); };
     partialButton.onClick = [this] { setPartial (true); };
     for (auto* button : { &fullButton, &partialButton })
@@ -90,7 +93,7 @@ PropertiesView::PropertiesView ()
     addButton.onClick = [this] { addResId (); };
     addButton.setEnabled (false);
     for (auto* c : std::initializer_list<juce::Component*> { &editButton, &fullButton, &partialButton, &encodingBox,
-                                                            &sendButton, &revertButton, &subscribeButton,
+                                                            &sendButton, &revertButton, &subscribeButton, &readMoreButton,
                                                             &resIdEditor, &addButton, &editStatusLabel })
         addChildComponent (c);
 }
@@ -149,6 +152,7 @@ void PropertiesView::resized ()
     place (addButton, kButtonWidth);
     place (editButton, kButtonWidth);
     place (subscribeButton, kSubscribeWidth);
+    place (readMoreButton, kReadMoreWidth);
     if (fullButton.isVisible ())
     {
         fullButton.setBounds (toolbar.removeFromLeft (kButtonWidth));
@@ -261,6 +265,9 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 newDetail.setBusy       = !resource.canRequestSet (now);
                 newDetail.setOk         = resource.setStatus (now) == SetStatus::ok;
                 newDetail.canSetPartial = resource.canSet.get () == "partial";
+                newDetail.fullSetNote   = deviceInfoText::fullSetUnavailableText (resource);
+                newDetail.showsReadMore  = resource.isPartlyRead ();
+                newDetail.readMoreUsable = canSend && resource.canReadMore ();
                 for (const auto& name : resource.encodings.get ())
                     if (!name.equalsIgnoreCase ("ASCII") && scope::peEncodingNamed (name) != scope::PeEncoding::unknown)
                         newDetail.encodings.addIfNotAlreadyThere (name);
@@ -354,12 +361,18 @@ void PropertiesView::updateEditControls ()
     subscribeButton.setEnabled (detail.subscribeUsable);
     subscribeButton.setButtonText (detail.suspended ? "Suspended" : detail.subscribed ? "Unsubscribe" : "Subscribe");
     subscribeButton.setToggleState (detail.subscribed || detail.suspended, juce::dontSendNotification);
+    readMoreButton.setVisible (detail.showsReadMore);
+    readMoreButton.setEnabled (detail.readMoreUsable);
     resIdEditor.setVisible (detail.showsAddResId);
     addButton.setVisible (detail.showsAddResId);
 
     juce::String status;
     if (isEditing)
     {
+        // a full Set of a list partly read would drop the entries not read
+        if (detail.fullSetNote.isNotEmpty () && !editing->partial)
+            setPartial (true);
+        fullButton.setEnabled (detail.fullSetNote.isEmpty ());
         fullButton.setToggleState (!editing->partial, juce::dontSendNotification);
         partialButton.setToggleState (editing->partial, juce::dontSendNotification);
         // what is offered follows the resource; what was picked stays if it still is
@@ -380,6 +393,8 @@ void PropertiesView::updateEditControls ()
         const auto jsonProblem = scope::jsonError (viewer.getText ());
         sendButton.setEnabled (jsonProblem.isEmpty () && canSend && !detail.setBusy);
         status = jsonProblem.isNotEmpty () ? "Not JSON: " + jsonProblem : detail.setStatus;
+        if (detail.fullSetNote.isNotEmpty ())
+            status = status.isEmpty () ? detail.fullSetNote : status + ";  " + detail.fullSetNote;
         if (!canSend)
             status = "Nothing can be sent while recording is paused";
     }
@@ -421,10 +436,12 @@ void PropertiesView::startEditing ()
     editing->block    = selectedBlock;
     editing->resource = selectedResource;
     editing->resId    = selectedResId;
+    // only partial Sets while the list is partly read
+    editing->partial  = detail.fullSetNote.isNotEmpty ();
     encodingBox.clear (juce::dontSendNotification);
     viewer.setReadOnly (false);
     viewer.setCaretVisible (true);
-    viewer.setText (editableText (*resource), false);
+    viewer.setText (editing->partial ? juce::String ("{}") : editableText (*resource), false);
     viewer.moveCaretToTop (false);
     viewer.grabKeyboardFocus ();
     updateEditControls ();
@@ -464,6 +481,14 @@ void PropertiesView::toggleSubscription ()
     if (!resource || !canSend)
         return;
     resource->requestSubscribe (!resource->isSubscribed (), DeviceInfo::now ());
+}
+
+void PropertiesView::readMore ()
+{
+    auto resource = selectedResourceInfo ();
+    if (!resource || !canSend)
+        return;
+    resource->requestReadMore ();
 }
 
 void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int width, int height, bool)

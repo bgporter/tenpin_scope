@@ -166,7 +166,7 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
             continue;
         // marked first: sending can run the endpoints' receive paths
         resource.ask (now, block.takeRequestId ());
-        sendGet (block, resource.resource.get (), resource.resId.get (), resource.requestId.get ());
+        sendGet (block, resource.resource.get (), resource.resId.get (), resource.requestId.get (), resource.askedPage ());
     }
 }
 
@@ -298,12 +298,17 @@ void CiInitiator::sendSubscriptionReplies ()
 }
 
 void CiInitiator::sendGet (FunctionBlockInfo& block, const juce::String& resource, const juce::String& resId,
-                           int requestId)
+                           int requestId, std::optional<PageRange> page)
 {
     auto* header = new juce::DynamicObject ();
     header->setProperty ("resource", resource);
     if (resId.isNotEmpty ())
         header->setProperty ("resId", resId);
+    if (page)
+    {
+        header->setProperty ("offset", page->offset);
+        header->setProperty ("limit", page->limit);
+    }
     const auto text  = juce::JSON::toString (juce::var { header }, true).toStdString ();
     const auto bytes = scope::CiPeGetPropertyDataInquiry::make (format (block), sourceMuid, block.ciMuid.get (), requestId, text);
     send ({ scope::MessageType::ci, block.firstGroup.get (), bytes });

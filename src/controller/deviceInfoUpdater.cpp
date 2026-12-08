@@ -178,6 +178,8 @@ protected:
             if (toUs && resource.awaiting.get () && resource.requestId.get () == id)
             {
                 resource.awaiting = false;
+                if (resource.askedPage ())
+                    return recordPage (resource, message, header, status);
                 return recordResource (resource, message, header, status);
             }
         }
@@ -203,7 +205,7 @@ private:
             const int status = header.getProperty ("status", 200);
             resource.setAnswered (status, header.getProperty ("message", {}).toString ());
             if (status == 200)
-                resource.queried = false;
+                resource.readAgain ();
             return Result::ok;
         }
         return Result::notHandled;
@@ -256,20 +258,29 @@ private:
         if (command == "full")
         {
             if (resource)
+            {
                 recordResource (*resource, message, header, 200);
+                // all there is: a list read in pages is all read
+                const auto body = message.body ();
+                if (const auto* entries = body.getArray ())
+                    resource->recordWholeList (entries->size ());
+                else
+                    resource->forgetPages ();
+            }
         }
         else if (command == "partial")
         {
-            // one we cannot apply is still taken (PE 11.2): reading the resource again catches us up
+            // one we cannot apply is still taken (PE 11.2): reading the resource again catches us up. In a list read
+            // partly read, a pointer past the entries read leads nowhere, so it is read again to the same extent.
             if (resource && !applyPartial (*resource, message.body ()))
-                resource->queried = false;
+                resource->readAgain ();
             else if (resource)
                 gatherLinks (*resource);
         }
         else if (command == "notify")
         {
             if (resource)
-                resource->queried = false;
+                resource->readAgain ();
         }
         else if (command == "end")
             sub->endByDevice ();
@@ -305,7 +316,14 @@ private:
         if (!updated)
             return false;
 
-        const auto compact = juce::JSON::toString (*updated, true);
+        storeJson (resource, *updated);
+        return true;
+    }
+
+    /// Stores a JSON value as the resource's data, and its text for the viewer.
+    static void storeJson (ResourceInfo& resource, const juce::var& value)
+    {
+        const auto compact = juce::JSON::toString (value, true);
         auto view = scope::peDataView ({ compact.toRawUTF8 (), compact.toRawUTF8 () + compact.getNumBytesAsUTF8 () },
                                        "application/json");
         resource.dataSize    = static_cast<int> (view.decodedSize);
@@ -313,7 +331,6 @@ private:
         resource.text        = view.text;
         resource.truncated   = view.truncated;
         resource.decodeError = "";
-        return true;
     }
 
     static bool looksLikeResourceList (const juce::var& body)
@@ -416,6 +433,72 @@ private:
         resource.setOk         = false;
         if (status == 200)
             gatherLinks (resource);
+        info.gotReply ();
+        return Result::ok;
+    }
+
+    /**
+     * The reply to a Get that asked for a page of a list (PE Common Rules 8.6.2). The first page (offset 0, which is
+     * also what a read again asks for) is recorded like any reply; a later one adds its entries to what was read. A
+     * later page that fails leaves what was read as it was and says why; a first page that fails is recorded as any
+     * failed read, with no count of pages left. A reply that is not a list, or has more entries than were asked for
+     * (the device ignored the offset), is the whole value: the resource is read whole from then on. So is a later
+     * page that starts as the list does (the device ignored the offset and honoured the limit): it is not added, and
+     * the list is read again, whole.
+     */
+    Result recordPage (ResourceInfo& resource, const scope::PeMessage& message, const juce::var& header, int status)
+    {
+        const bool later = resource.askedForLaterPage ();
+        const auto body  = message.body ();
+        const bool ok    = status == 200 && !message.incomplete;
+        if (later && !ok)
+        {
+            resource.pageError = status != 200 ? peStatusText (status, header.getProperty ("message", {}).toString ())
+                                               : juce::String ("Incomplete reply");
+            info.gotReply ();
+            return Result::ok;
+        }
+        const auto* entries = body.getArray ();
+        if (ok && (entries == nullptr || entries->size () > resource.askedLimit.get ()))
+        {
+            resource.readWholeFromNowOn ();
+            if (entries != nullptr)
+                resource.recordWholeList (entries->size ());
+            return recordResource (resource, message, header, status);
+        }
+        if (!ok)
+        {
+            resource.forgetPages ();
+            return recordResource (resource, message, header, status);
+        }
+
+        std::optional<int> total;
+        if (header.hasProperty ("totalCount"))
+            total = static_cast<int> (header["totalCount"]);
+        if (!later)
+        {
+            resource.recordPage (entries->size (), total);
+            return recordResource (resource, message, header, status);
+        }
+
+        // what was read, then this page
+        juce::var joined;
+        if (juce::JSON::parse (resource.body.get ().toString (), joined).failed () || !joined.isArray ())
+            joined = juce::Array<juce::var> {};
+        if (!entries->isEmpty () && joined.size () > 0
+            && juce::JSON::toString (entries->getReference (0), true) == juce::JSON::toString (joined[0], true))
+        {
+            resource.readWholeFromNowOn ();
+            resource.readAgain ();
+            info.gotReply ();
+            return Result::ok;
+        }
+        for (const auto& entry : *entries)
+            joined.append (entry);
+        resource.recordPage (entries->size (), total);
+        storeJson (resource, joined);
+        resource.incomplete = false;
+        gatherLinks (resource);
         info.gotReply ();
         return Result::ok;
     }

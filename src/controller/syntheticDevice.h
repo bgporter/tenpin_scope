@@ -40,7 +40,8 @@
 /**
  * @brief A made-up MIDI 2.0 device that answers what the app sends, as hardware would: UMP Stream discovery,
  * MIDI-CI Discovery and Property Exchange (Get, Set, Subscription), with a few resources to try them on: X-Program
- * needs a resId, and X-ProgramList links to each of its resIds.
+ * needs a resId, and X-ProgramList, read in pages (canPaginate, with a totalCount in every reply), links to each of
+ * its resIds.
  *
  * It reads what it is sent with the app's own assemblers and parsers, and builds its answers with the app's own
  * builders. Each answer is due kReplyDelay after what it answers; a subscription's updates come on a clock. It
@@ -61,8 +62,8 @@ public:
     static constexpr double kPatchNamesPeriod { 7.0 };
     /// How often each subscribed X-Program resId changes by itself, in seconds.
     static constexpr double kProgramPeriod { 4.0 };
-    /// How many programs X-ProgramList lists, each an X-Program resId (p01 up).
-    static constexpr int kPrograms { 16 };
+    /// How many programs X-ProgramList lists, each an X-Program resId (p01 up). The list is read in pages.
+    static constexpr int kPrograms { 128 };
     /// How many notifies X-PatchNames sends before it ends the subscription itself.
     static constexpr int kPatchNamesNotifies { 3 };
 
