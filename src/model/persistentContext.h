@@ -29,6 +29,7 @@
 #include "utility/logger.h"
 #include "model/appearance.h"
 #include "model/displayFormat.h"
+#include "model/zoom.h"
 
 struct EventViewContext : public cello::Object
 {
@@ -105,6 +106,7 @@ public:
         // restrict sidebar width to a reasonable range
         sidebarWidth.onSet = [] (int newValue) { return std::clamp (newValue, 150, 400); };
         detailPanelHeight.onSet = [] (int newValue) { return std::clamp (newValue, 60, 2000); };
+        zoomPercent.onSet = [] (int newValue) { return zoom::nearestStep (newValue); };
     }
 
     PersistentContext (const juce::File& file)
@@ -143,6 +145,9 @@ public:
 
     MAKE_VALUE_MEMBER (juce::String, windowState, {});
     MAKE_VALUE_MEMBER (int, sidebarWidth, 200);
+    /// How large the whole window's contents are drawn, as a percentage: always one of zoom::steps when set here.
+    /// Read it through zoom::nearestStep, since a prefs file edited by hand can hold anything.
+    MAKE_VALUE_MEMBER (int, zoomPercent, zoom::actualSize);
     /// @name The detail panel under the event list
     ///@{
     MAKE_VALUE_MEMBER (bool, detailPanelVisible, false);

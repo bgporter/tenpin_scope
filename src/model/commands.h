@@ -8,5 +8,8 @@ enum CommandID
     decTextHeight,
     toggleDetailPanel,
     copy,
+    zoomIn,
+    zoomOut,
+    actualSize,
 };
 } // namespace AppCommands
