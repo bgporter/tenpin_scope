@@ -85,7 +85,7 @@ struct Row
     juce::String endpoint;
     juce::String name;
     RowStyle style { RowStyle::undefined };
-    /// True for a message record (drawn on a lighter background than a packet).
+    /// True for a message record (drawn on a background raised from a packet's: see raised ()).
     bool message { false };
     /// True if the app has no specific display for the record, so the row shows its generic name and raw
     /// contents (for a MIDI-CI message, its address, then the rest of its payload).

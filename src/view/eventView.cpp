@@ -204,7 +204,7 @@ void EventView::show (const Row& row)
     const auto [label, value] = coloursFor (row.style, pal);
     juce::Colour background   = pal.umpBackground.get ();
     if (row.message)
-        background = background.brighter (0.1f);
+        background = raised (background);
     setColors (background, label, value, pal.outline.get ());
 
     setTime (row.time);

@@ -89,6 +89,15 @@ public:
                   palette.show (PaletteSpec::builtInDefault (), Appearance::dark);
                   expect (!palette.hasattr ("accent"));
               });
+
+        test ("a raised background moves a tenth of the way away from the background it sits on",
+              [this] ()
+              {
+                  // dark: a tenth of the way to white, as message rows always were (0x0F + 240 / 11)
+                  expect (raised (juce::Colour (0xFF0F0F0F)) == juce::Colour (0xFF242424));
+                  // light: a tenth of the way to black (255 * 10 / 11)
+                  expect (raised (juce::Colours::white) == juce::Colour (0xFFE7E7E7));
+              });
     }
 
 private:

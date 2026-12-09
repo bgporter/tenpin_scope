@@ -152,6 +152,17 @@ public:
 private:
 };
 
+/**
+ * @brief A background one step raised from this one, as a message row is from a packet row: lighter on a dark
+ * background, darker by a like amount on a light one. Decided by the colour itself, not the appearance, so it holds
+ * for a palette whose one dark set shows in Light too.
+ */
+inline juce::Colour raised (juce::Colour background)
+{
+    constexpr float step = 0.1f;
+    return background.getPerceivedBrightness () > 0.5f ? background.darker (step) : background.brighter (step);
+}
+
 inline juce::Image renderSvgWithColor (const void* data, int dataSize,
                                         juce::Colour originalColor, juce::Colour newColor, int size)
 {
