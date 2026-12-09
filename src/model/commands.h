@@ -6,6 +6,7 @@ enum CommandID
 {
     incTextHeight = 0x2000,
     decTextHeight,
-    toggleDevicePanel,
+    toggleDetailPanel,
+    copy,
 };
 } // namespace AppCommands

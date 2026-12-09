@@ -105,12 +105,16 @@ _Avoid_: event view (that is the component that draws a row), cell
 
 **Expandable row**:
 A row that shows less than its whole record: something in it was cut short, or it holds Property Exchange JSON
-written on one line. Only an expandable row offers its record to the detail panel.
+written on one line. Only an expandable row offers its record to the detail panel, through the icon at the end of its
+first line, which is filled while that record is in the panel. Changing a display setting can change which rows are
+expandable.
 _Avoid_: truncated row, detailed row
 
 **Detail panel**:
 The panel under the event list that shows more about one thing than a row or the sidebar can: either a device
-(its endpoint info, profiles and properties) or one record in full. It shows one at a time.
+(its endpoint info, profiles and properties) or one record in full, as text. It shows one at a time: whatever was asked
+for last, and asking again for what it shows hides it. A record that leaves the capture keeps its text there, marked
+as gone.
 _Avoid_: device panel, info panel, inspector
 
 **Record rendering**:

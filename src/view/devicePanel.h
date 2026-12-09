@@ -38,7 +38,7 @@
 #include "model/runtimeContext.h"
 
 /**
- * @brief The panel under the event list that shows what is known about the endpoint selected in the sidebar.
+ * @brief The detail panel showing a device: what is known about the endpoint selected in the sidebar.
  *
  * It only reads the endpoint's DeviceInfo, and rebuilds when that changes (there is no timer). What it asks of the
  * endpoint is to send its inquiries: when the panel is showing and an endpoint is selected, and again when Refresh

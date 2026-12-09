@@ -50,7 +50,7 @@ public:
         col1Width.onSet    = [] (int v) { return std::clamp (v, 20, 200); };
         col2Width.onSet    = [] (int v) { return std::clamp (v, 20, 200); };
         col3Width.onSet = [] (int v) { return std::clamp (v, 20, 400); };
-        devicePanelHeight.onSet = [] (int v) { return std::clamp (v, 60, 2000); };
+        detailPanelHeight.onSet = [] (int v) { return std::clamp (v, 60, 2000); };
     }
 
     /// a 'temp' var where we can store the *last* sidebar width value during dragging.
@@ -61,8 +61,12 @@ public:
     MAKE_VALUE_MEMBER (int, col3Width, 160);
     /// The endpoint index of the endpoint selected in the sidebar, or -1 for none.
     MAKE_VALUE_MEMBER (int, selectedEndpoint, -1);
-    /// The device panel's height while it is being dragged; saved to the PersistentContext when the drag ends.
-    MAKE_VALUE_MEMBER (int, devicePanelHeight, 220);
+    /// The detail panel's height while it is being dragged; saved to the PersistentContext when the drag ends.
+    MAKE_VALUE_MEMBER (int, detailPanelHeight, 220);
+    /// True when the detail panel shows a record (detailRecord); false when it shows the selected endpoint's device.
+    MAKE_VALUE_MEMBER (bool, detailShowsRecord, false);
+    /// The sequence number of the record the detail panel shows, or last showed; 0 for none.
+    MAKE_VALUE_MEMBER (juce::int64, detailRecord, 0);
     // used to control the slide in/out of the settings window.
     MAKE_VALUE_MEMBER (float, settingsPos, 0.f);
     // monotonic counter; increment to trigger a clear of all endpoint event lists.
