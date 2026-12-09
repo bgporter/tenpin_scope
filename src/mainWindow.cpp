@@ -28,6 +28,8 @@
 #include "model/detailChoice.h"
 #include "model/persistentContext.h"
 #include "view/lookAndFeel.h"
+#include "view/zoomHost.h"
+#include "model/zoom.h"
 #include <juce_core/juce_core.h>
 
 namespace
@@ -48,8 +50,7 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
 , appContext (theAppContext)
 {
     setUsingNativeTitleBar (true);
-    auto mainComponent = std::make_unique<MainComponent> (appContext);
-    setContentOwned (mainComponent.release (), true);
+    setContentOwned (new ZoomHost (appContext, std::make_unique<MainComponent> (appContext), kMinWidth), true);
 
 #if JUCE_IOS || JUCE_ANDROID
     setFullScreen (true);
@@ -163,25 +164,44 @@ ApplicationCommandTarget* MainWindow::getNextCommandTarget ()
 void MainWindow::getAllCommands (juce::Array<juce::CommandID>& commands)
 {
     commands.addArray (
-        { AppCommands::incTextHeight, AppCommands::decTextHeight, AppCommands::toggleDetailPanel, AppCommands::copy });
+        { AppCommands::zoomIn, AppCommands::zoomOut, AppCommands::actualSize, AppCommands::incTextHeight,
+          AppCommands::decTextHeight, AppCommands::toggleDetailPanel, AppCommands::copy });
 }
 
 void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result)
 {
     PersistentContext pc { appContext };
     const float textHeight = pc.eventViewContext.textHeight.get ();
+    const int zoomPercent  = zoom::nearestStep (pc.zoomPercent.get ());
+    // Text size keeps the zoom keys with Option (Alt) added; the plain ones belong to zoom.
+    constexpr auto textSizeModifiers = juce::ModifierKeys::commandModifier | juce::ModifierKeys::altModifier;
 
     switch (commandID)
     {
+        case AppCommands::zoomIn:
+            result.setInfo ("Zoom In", "Draw the whole window larger", "View", 0);
+            result.setActive (zoomPercent < zoom::steps.back ());
+            result.addDefaultKeypress ('=', juce::ModifierKeys::commandModifier);
+            break;
+        case AppCommands::zoomOut:
+            result.setInfo ("Zoom Out", "Draw the whole window smaller", "View", 0);
+            result.setActive (zoomPercent > zoom::actualSize);
+            result.addDefaultKeypress ('-', juce::ModifierKeys::commandModifier);
+            break;
+        case AppCommands::actualSize:
+            result.setInfo ("Actual Size", "Draw the whole window at 100 %", "View", 0);
+            result.setActive (zoomPercent != zoom::actualSize);
+            result.addDefaultKeypress ('0', juce::ModifierKeys::commandModifier);
+            break;
         case AppCommands::incTextHeight:
             result.setInfo ("Larger Text", "Increase text size", "View", 0);
             result.setActive (textHeight < 24.f);
-            result.addDefaultKeypress ('=', juce::ModifierKeys::commandModifier);
+            result.addDefaultKeypress ('=', textSizeModifiers);
             break;
         case AppCommands::decTextHeight:
             result.setInfo ("Smaller Text", "Decrease text size", "View", 0);
             result.setActive (textHeight > 8.f);
-            result.addDefaultKeypress ('-', juce::ModifierKeys::commandModifier);
+            result.addDefaultKeypress ('-', textSizeModifiers);
             break;
         case AppCommands::toggleDetailPanel:
             result.setInfo ("Detail Panel", "Show or hide the detail panel", "View", 0);
@@ -205,6 +225,15 @@ bool MainWindow::perform (const juce::ApplicationCommandTarget::InvocationInfo& 
 
     switch (info.commandID)
     {
+        case AppCommands::zoomIn:
+            pc.zoomPercent = zoom::zoomedIn (zoom::nearestStep (pc.zoomPercent.get ()));
+            return true;
+        case AppCommands::zoomOut:
+            pc.zoomPercent = zoom::zoomedOut (zoom::nearestStep (pc.zoomPercent.get ()));
+            return true;
+        case AppCommands::actualSize:
+            pc.zoomPercent = zoom::actualSize;
+            return true;
         case AppCommands::incTextHeight:
             pc.eventViewContext.textHeight = current + 1.f;
             return true;
@@ -232,6 +261,10 @@ void MainWindow::createEditMenu (juce::PopupMenu& menu)
 
 void MainWindow::createViewMenu (juce::PopupMenu& menu)
 {
+    menu.addCommandItem (cmdManager, AppCommands::zoomIn);
+    menu.addCommandItem (cmdManager, AppCommands::zoomOut);
+    menu.addCommandItem (cmdManager, AppCommands::actualSize);
+    menu.addSeparator ();
     menu.addCommandItem (cmdManager, AppCommands::incTextHeight);
     menu.addCommandItem (cmdManager, AppCommands::decTextHeight);
     menu.addSeparator ();

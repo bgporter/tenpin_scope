@@ -113,6 +113,8 @@ set (SOURCES_MODEL
     src/model/persistentContext.h
     src/model/filterToggles.h
     src/model/filterToggles.cpp
+    src/model/zoom.h
+    src/model/zoom.cpp
     src/model/runtimeContext.h)
 
 
@@ -234,6 +236,8 @@ set(SOURCES_VIEW
     src/view/propertiesView.cpp
     src/view/panelDivider.h
     src/view/panelDivider.cpp
+    src/view/zoomHost.h
+    src/view/zoomHost.cpp
     src/view/deviceView.h
     src/view/deviceView.cpp
     src/view/endpointView.h
