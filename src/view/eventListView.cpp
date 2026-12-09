@@ -122,6 +122,7 @@ std::unique_ptr<EventView> EventListView::createEventView (int row, const Row& r
     if (rendered.expandable)
     {
         const auto sequence = sequenceOf (row);
+        eventView->sequence = sequence;
         eventView->onExpand = [this, sequence] { DetailChoice { appContext }.toggleRecord (sequence); };
         eventView->setDetailShown (DetailChoice { appContext }.showsRecord (sequence));
     }
@@ -131,10 +132,11 @@ std::unique_ptr<EventView> EventListView::createEventView (int row, const Row& r
 
 void EventListView::updateDetailHighlights ()
 {
+    // each view knows its own record: the visible range can run ahead of the views while rows are added
     const DetailChoice choice { appContext };
-    for (size_t i = 0; i < visibleEventViews.size (); ++i)
-        visibleEventViews[i]->setDetailShown (
-            choice.showsRecord (sequenceOf (visibleEventRange.getStart () + static_cast<int> (i))));
+    for (auto& eventView : visibleEventViews)
+        if (eventView->sequence != 0)
+            eventView->setDetailShown (choice.showsRecord (eventView->sequence));
 }
 
 RowMeasure EventListView::rowMeasure ()

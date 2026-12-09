@@ -161,6 +161,7 @@ void EventView::reset ()
     eventValue.reset ();
     dataValues.clear ();
     onExpand    = nullptr;
+    sequence    = 0;
     expandable  = false;
     detailShown = false;
     expandButton.setVisible (false);

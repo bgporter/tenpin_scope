@@ -55,6 +55,8 @@ public:
 
     /// Called when an expandable row's icon is clicked: it asks the detail panel for the row's record.
     std::function<void ()> onExpand;
+    /// The sequence number of an expandable row's record, which its icon offers to the detail panel; 0 otherwise.
+    uint64_t sequence { 0 };
 
     /// Highlights an expandable row's icon while its record is in the detail panel.
     void setDetailShown (bool shown);
