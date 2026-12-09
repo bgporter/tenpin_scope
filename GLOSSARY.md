@@ -78,7 +78,7 @@ _Avoid_: test device, mock endpoint
 
 **Synthetic Device**:
 A made-up MIDI 2.0 device, in debug builds only, behind its own endpoint: it answers Stream discovery, MIDI-CI
-Discovery, Profile Configuration and Property Exchange as hardware would, so the device panel can be tried without
+Discovery, Profile Configuration and Property Exchange as hardware would, so the detail panel can be tried without
 hardware. One of its profiles cannot be switched, to show a rejected switch. Its Restart
 button switches it off and on. Unlike a **Synthetic endpoint**, it is queried like a real device.
 
@@ -102,6 +102,16 @@ What one record looks like in the event list, as text: its time, endpoint, name,
 lines, before any layout. Every record has a row; one the app has no specific display for gets a fallback row with
 its name and raw contents (for a MIDI-CI message, its address, then the rest of its payload).
 _Avoid_: event view (that is the component that draws a row), cell
+
+**Expandable row**:
+A row that shows less than its whole record: something in it was cut short, or it holds Property Exchange JSON
+written on one line. Only an expandable row offers its record to the detail panel.
+_Avoid_: truncated row, detailed row
+
+**Detail panel**:
+The panel under the event list that shows more about one thing than a row or the sidebar can: either a device
+(its endpoint info, profiles and properties) or one record in full. It shows one at a time.
+_Avoid_: device panel, info panel, inspector
 
 **Record rendering**:
 Turning a record and the current display settings into its row. It reads nothing else, so a row can be checked
