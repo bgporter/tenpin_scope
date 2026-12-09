@@ -1,6 +1,7 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/management.h"
+#include "midi/ci/peDisplay.h"
 #include "midi/ci/peMessage.h"
 #include "midi/ci/propertyExchange.h"
 #include "midi/ump/channelVoice1.h"
@@ -129,6 +130,80 @@ public:
                   decimal.format.value = ValueFormatType::Decimal;
                   const auto row = RecordRenderer { capture }.render (seq, decimal);
                   expectEquals (row.valuesOf ("vel")[0], juce::String ("32768"));
+              });
+
+        test ("a sysex7 row with more bytes than maxDataBytes is expandable; one with fewer is not",
+              [&] ()
+              {
+                  Capture capture;
+                  const std::vector<uint8_t> bytes { 0x41, 0x10, 0x42, 0x12, 0x00, 0x01, 0x02, 0x03 };
+                  const auto seq = receiveSysex (capture, bytes);
+                  RenderSettings settings;
+                  settings.format.maxDataBytes = 4;
+                  expect (RecordRenderer { capture }.render (seq, settings).expandable);
+                  settings.format.maxDataBytes = 8;
+                  expect (!RecordRenderer { capture }.render (seq, settings).expandable);
+              });
+
+        test ("a record's full text starts with its time, direction and endpoint, and name",
+              [&] ()
+              {
+                  Capture capture;
+                  const auto ep = capture.addEndpoint ("Synth");
+                  for (const auto& s : makeSysex7Packets (1_gr, std::vector<uint8_t> { 0x41, 0x10, 0x42 }))
+                  {
+                      Packet p { s };
+                      p.endpointIndex = ep;
+                      p.timestamp     = 2.25;
+                      capture.ingest.receive (p);
+                  }
+                  const auto seq     = capture.log.endSequence () - 1;
+                  const auto message = capture.log.message (seq);
+                  const auto heading = juce::StringArray::fromLines (
+                      RecordRenderer { capture }.fullText (seq, RenderSettings {}))[0];
+                  expect (heading.startsWith (fmt::time (message.timestamp)), heading);
+                  expect (heading.contains (juce::String::fromUTF8 ("\u2190 Synth")), heading);
+                  expect (heading.endsWith (messageName (message)), heading);
+              });
+
+        test ("a sysex message's full text lists all its data, past maxDataBytes, one field per line",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("Synth");
+                  const std::vector<uint8_t> bytes { 0x41, 0x10, 0x42, 0x12, 0x00, 0x01, 0x02, 0x03 };
+                  const auto seq = receiveSysex (capture, bytes);
+                  RenderSettings settings;
+                  settings.format.maxDataBytes = 4;
+                  const auto lines = juce::StringArray::fromLines (RecordRenderer { capture }.fullText (seq, settings));
+                  expect (lines.contains ("data: 41 10 42 12 00 01 02 03"), lines.joinIntoString ("\n"));
+                  expect (lines.contains ("mfr: 0x41"), lines.joinIntoString ("\n"));
+              });
+
+        test ("a value longer than kPeViewMaxChars stops there, with a note saying how much was shown",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("Synth");
+                  std::vector<uint8_t> bytes (100000, 0x12);
+                  bytes[0]       = 0x7D;
+                  const auto seq = receiveSysex (capture, bytes);
+                  const auto lines =
+                      juce::StringArray::fromLines (RecordRenderer { capture }.fullText (seq, RenderSettings {}));
+                  const auto data = lines.indexOf ("data:");
+                  expect (data > 0);
+                  expect (lines[data + 1].startsWith ("7D 12 12"));
+                  expect (static_cast<size_t> (lines[data + 1].length ()) <= kPeViewMaxChars);
+                  expect (static_cast<size_t> (lines[data + 1].length ()) > kPeViewMaxChars - 3);
+                  expect (lines[data + 2].contains ("of 100000 bytes"), lines[data + 2]);
+              });
+
+        test ("a packet row is not expandable",
+              [&] ()
+              {
+                  Capture capture;
+                  const auto seq = capture.log.append (noteOn (capture.addEndpoint ("Synth")));
+                  expect (!RecordRenderer { capture }.render (seq, RenderSettings {}).expandable);
               });
 
         test ("a sysex7 message row lists its payload and is drawn as a message",
@@ -280,6 +355,51 @@ public:
                   expectEquals (chunk.text ("data"), joined.text ("data"));
                   expectEquals (chunk.valuesOf ("chunk")[0], juce::String ("1 of 1"));
                   expect (!chunk.has ("  value"));
+              });
+
+        test ("a joined PE message row and a PE chunk row with short JSON are expandable; a short middle chunk is not",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 5, R"({"status":200})", 1,
+                                                                         1, R"({"a":1})"));
+                  RecordRenderer renderer { capture };
+                  expect (renderer.render (lastOf (capture, MessageType::ci), RenderSettings {}).expandable);
+                  expect (renderer.render (lastOf (capture, MessageType::propertyExchange), RenderSettings {})
+                              .expandable);
+
+                  const auto middle = receiveSysex (capture,
+                                                    CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 7, "", 3, 2, "abc"));
+                  expect (!renderer.render (middle, RenderSettings {}).expandable);
+              });
+
+        test ("a PE message's full text has its header and its whole body pretty-printed",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  juce::StringArray entries;
+                  for (int i = 0; i < 40; ++i)
+                      entries.add ("\"key" + juce::String (i) + "\":" + juce::String (i));
+                  const auto body = ("{" + entries.joinIntoString (",") + "}").toStdString ();
+                  expect (body.size () > 300);
+                  receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 5, resourceHeader, 1, 1,
+                                                                         body));
+                  const auto text = RecordRenderer { capture }.fullText (lastOf (capture, MessageType::propertyExchange),
+                                                                         RenderSettings {});
+                  const auto lines = juce::StringArray::fromLines (text);
+                  expect (lines.contains ("header:"), text);
+                  expect (lines.contains ("data:"), text);
+                  // one property per line, indented, to the last
+                  for (const auto* key : { "\"resource\": \"DeviceInfo\"", "\"key0\": 0", "\"key39\": 39" })
+                  {
+                      bool found = false;
+                      for (const auto& line : lines)
+                          found = found || (line.startsWith (" ") && line.contains (key));
+                      expect (found, juce::String (key) + " in\n" + text);
+                  }
+                  expect (!text.contains (juce::String::fromUTF8 ("\u2026")), text);
               });
 
         test ("a 1-of-1 chunk with zlib+Mcoded7 data shows the decoded JSON",

@@ -43,6 +43,10 @@ struct RenderSettings
     bool umpShowParsedData { true };
     /// Show a packet's raw words.
     bool umpShowRawData { true };
+    /// Write the record in full, for the detail panel, instead of as a row: byte lists and PE data are not cut at
+    /// the row's limits (each long value stops at scope::kPeViewMaxChars, with a note), PE JSON is pretty-printed,
+    /// and no value is split so that it can wrap.
+    bool full { false };
 
     static RenderSettings from (const PersistentContext& pc);
 };
@@ -86,6 +90,9 @@ struct Row
     /// True if the app has no specific display for the record, so the row shows its generic name and raw
     /// contents (for a MIDI-CI message, its address, then the rest of its payload).
     bool fallback { false };
+    /// True if the row shows less than its whole record: something in it was cut short, or it holds Property
+    /// Exchange JSON written on one line. Only an expandable row offers its record to the detail panel.
+    bool expandable { false };
     /// The data fields, in lines. There is always at least one line; a line may be empty.
     std::vector<std::vector<Field>> lines { {} };
 
@@ -105,10 +112,15 @@ struct Row
 class RowBuilder
 {
 public:
-    explicit RowBuilder (Row& theRow)
+    /// \c full: the record is being written in full (RenderSettings::full), not as a row.
+    explicit RowBuilder (Row& theRow, bool full = false)
     : row { theRow }
+    , fullText { full }
     {
     }
+
+    /// True when the record is being written in full, so nothing is cut short (see RenderSettings::full).
+    bool full () const { return fullText; }
 
     void setTime (const juce::String& value) { row.time = value; }
     void setEndpoint (const juce::String& value) { row.endpoint = value; }
@@ -119,19 +131,34 @@ public:
         row.message = message;
     }
 
-    /// Appends a (label, value) field to the current line.
+    /// Appends a (label, value) field to the current line. Written in full, a value longer than
+    /// scope::kPeViewMaxChars stops there, with a note.
     void addValue (const juce::String& label, const juce::String& value);
     /// Appends a value that may wrap: one field per space-separated word, the first with the label. A final
-    /// parenthesised part, such as a byte list's "(+N bytes…)", stays whole.
+    /// parenthesised part, such as a byte list's "(+N bytes…)", stays whole. Written in full, one field.
     void addWords (const juce::String& label, const juce::String& value);
+    /// Appends a value already cut to its length, then \c note on a line of its own when there is one: what
+    /// addValue () does with a long value written in full.
+    void addCutValue (const juce::String& label, const juce::String& value, const juce::String& note);
+    /// Appends a byte list in the Data format, as addWords () does, or as one value when \c wrap is false. A list
+    /// cut at maxDataBytes makes the row expandable. Written in full, the list ignores maxDataBytes and stops only
+    /// at scope::kPeViewMaxChars characters, with a note.
+    void addData (const juce::String& label, std::span<const uint8_t> bytes, const fmt::Settings& settings,
+                  bool wrap = true);
     /// Starts a new line.
     void addLine () { row.lines.emplace_back (); }
     /// Marks the row as a fallback: the app has no specific display for this record.
     void markFallback () { row.fallback = true; }
+    /// Marks the row as expandable: it shows less than its whole record.
+    void markExpandable () { row.expandable = true; }
 
     /// True once anything (a field or a line break) has been added.
     bool hasData () const { return row.lines.size () > 1 || !row.lines.front ().empty (); }
 
 private:
     Row& row;
+    bool fullText;
 };
+
+/// The note after a value written in full that had to stop: "(showing the first <shown> of <whole>)".
+juce::String cutNote (const juce::String& shown, const juce::String& whole);

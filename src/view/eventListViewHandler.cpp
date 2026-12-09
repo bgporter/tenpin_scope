@@ -541,7 +541,7 @@ Handler::Result EventListViewHandler::addSysex7DataValues (const scope::Sysex7& 
     row->addValue ("grp", fmt::number ((int) e.userGroup ()));
     row->addValue ("status", fmt::sysexStatus (e.status ()));
     if (const int n = std::clamp ((int) e.numBytes (), 0, scope::Sysex7::maxDataBytes); n > 0)
-        row->addValue ("data", fmt::data (bytesOf (e, n), settings->format));
+        row->addData ("data", bytesOf (e, n), settings->format, false);
     return Handler::Result::ok;
 }
 
@@ -584,7 +584,7 @@ Handler::Result EventListViewHandler::addSysex8DataValues (const scope::Sysex8& 
     // clamped to 0–13. The special unknown-quality value (0xF) produces 14 here
     // and is intentionally skipped.
     if (const int n = std::min ((int) e.numBytes () - 1, scope::Sysex8::maxDataBytes); n > 0)
-        row->addValue ("data", fmt::data (bytesOf (e, n), settings->format));
+        row->addData ("data", bytesOf (e, n), settings->format, false);
 
     return Handler::Result::ok;
 }
@@ -638,7 +638,7 @@ Handler::Result EventListViewHandler::onMixedDataSetPayload (const scope::MixedD
         return Handler::Result::ok;
     row->addValue ("grp", fmt::number ((int) e.userGroup ()));
     row->addValue ("mds", fmt::number ((int) e.mdsId ()));
-    row->addValue ("data", fmt::data (bytesOf (e, scope::MixedDataSetPayload::maxDataBytes), settings->format));
+    row->addData ("data", bytesOf (e, scope::MixedDataSetPayload::maxDataBytes), settings->format, false);
     return Handler::Result::ok;
 }
 

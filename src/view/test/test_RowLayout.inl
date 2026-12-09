@@ -154,6 +154,24 @@ public:
                   expectEquals (placements.back ().line, 0);
               });
 
+        test ("an expandable row's first line leaves room for its icon, so its values wrap sooner",
+              [&] ()
+              {
+                  const auto plain = longRow ();
+                  const auto withIcon = expandable (longRow ());
+                  bool wrapsSooner    = false;
+                  for (int width = rowLayout::minWrapWidth; width <= 2400; width += 10)
+                  {
+                      const int plainHeight = measure ().height (plain, width, columns ());
+                      const int iconHeight  = measure ().height (withIcon, width, columns ());
+                      expect (iconHeight >= plainHeight);
+                      wrapsSooner = wrapsSooner || iconHeight > plainHeight;
+                  }
+                  expect (wrapsSooner);
+                  // the icon takes no line of its own
+                  expectEquals (measure ().height (expandable (makeRow ({ {} })), 1200, columns ()), oneLine ());
+              });
+
         test ("matches the height EventView takes for the same Row",
               [&] ()
               {
@@ -163,6 +181,8 @@ public:
                                  { { "ump", "40903C00 64000000" } } }),
                       longRow (),
                       makeRow ({ {}, { { "", "a value alone" } }, { { "a label alone", "" } } }),
+                      expandable (longRow ()),
+                      expandable (makeRow ({ { { "grp", "1" } }, { { "ump", "40903C00" } } })),
                   };
                   for (float textHeight : { 11.f, 14.f, 20.f })
                   {
@@ -217,6 +237,12 @@ private:
         row.name     = "MIDI 2 Note On";
         row.style    = RowStyle::midi2;
         row.lines    = std::move (lines);
+        return row;
+    }
+
+    static Row expandable (Row row)
+    {
+        row.expandable = true;
         return row;
     }
 

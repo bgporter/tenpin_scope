@@ -72,7 +72,18 @@ int lineHeight (float naturalTextHeight)
     return static_cast<int> (std::ceil (naturalTextHeight * (1.0f + 2.0f * paddingFraction)));
 }
 
-std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding)
+int iconSize (float naturalTextHeight)
+{
+    return static_cast<int> (std::ceil (naturalTextHeight));
+}
+
+int iconReserve (float naturalTextHeight)
+{
+    return iconSize (naturalTextHeight) + padding (naturalTextHeight);
+}
+
+std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding,
+                              int firstLineReserve)
 {
     const bool wrap          = width >= minWrapWidth;
     const int availableWidth = width - columns.fitted (width).valuesOriginX ();
@@ -83,7 +94,8 @@ std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int wi
     for (const auto& valueWidth : valueWidths)
     {
         const int spanned = valueWidth.value_or (0) + padding;
-        if (!valueWidth || (wrap && x > 0 && x + spanned > availableWidth))
+        const int lineWidth = line == 0 ? availableWidth - firstLineReserve : availableWidth;
+        if (!valueWidth || (wrap && x > 0 && x + spanned > lineWidth))
         {
             ++line;
             x = 0;
@@ -95,9 +107,10 @@ std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int wi
     return placements;
 }
 
-int lineCount (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding)
+int lineCount (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding,
+               int firstLineReserve)
 {
-    const auto placements = place (valueWidths, width, columns, padding);
+    const auto placements = place (valueWidths, width, columns, padding, firstLineReserve);
     return placements.empty () ? 1 : placements.back ().line + 1;
 }
 
@@ -127,7 +140,8 @@ int RowMeasure::height (const Row& row, int width, const rowLayout::Columns& col
             widths.push_back (widthOrBreak (static_cast<int> (layoutOf (field.label, field.value).getWidth ())));
     }
 
-    return lineCount (widths, width, columns, padding (naturalHeight)) * lineHeight (naturalHeight);
+    const int reserve = row.expandable ? iconReserve (naturalHeight) : 0;
+    return lineCount (widths, width, columns, padding (naturalHeight), reserve) * lineHeight (naturalHeight);
 }
 
 #if RUN_UNIT_TESTS

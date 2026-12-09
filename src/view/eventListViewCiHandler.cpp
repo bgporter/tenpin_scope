@@ -87,7 +87,7 @@ template <typename T> void addDiscoveryCommonFields (RowBuilder* view, const T& 
 template <typename T> void addExtraData (RowBuilder* view, const T& m, const fmt::Settings& settings)
 {
     if (auto extra = m.extraData (); !extra.empty ())
-        view->addWords ("extra", fmt::data (extra, settings));
+        view->addData ("extra", extra, settings);
 }
 
 template <typename T> void displayAckNak (RowBuilder* view, const T& m, const fmt::Settings& settings)
@@ -102,7 +102,7 @@ template <typename T> void displayAckNak (RowBuilder* view, const T& m, const fm
     const uint8_t details[] { static_cast<uint8_t> (m.detail (0)), static_cast<uint8_t> (m.detail (1)),
                               static_cast<uint8_t> (m.detail (2)), static_cast<uint8_t> (m.detail (3)),
                               static_cast<uint8_t> (m.detail (4)) };
-    view->addWords ("details", fmt::data (details, settings));
+    view->addData ("details", details, settings);
     const auto text = juce::String (m.messageText ());
     if (text.isNotEmpty ())
     {
@@ -449,7 +449,7 @@ Handler::Result EventListViewCiHandler::onCiProfileDetailsInquiryReply (const sc
     if (auto data = m.targetData (); !data.empty ())
     {
         row->addLine ();
-        row->addWords ("data", fmt::data (data, settings->format));
+        row->addData ("data", data, settings->format);
     }
     return Handler::Result::ok;
 }
@@ -465,7 +465,7 @@ Handler::Result EventListViewCiHandler::onCiProfileSpecificData (const scope::Ci
     {
         row->addLine ();
         row->addValue ("bytes", fmt::number (static_cast<int> (data.size ())));
-        row->addWords ("data", fmt::data (data, settings->format));
+        row->addData ("data", data, settings->format);
     }
     return Handler::Result::ok;
 }
@@ -506,7 +506,7 @@ Handler::Result EventListViewCiHandler::onCiMessage (const scope::CiMessage& m)
     if (m.payload.size () > scope::ciHeaderSize)
     {
         row->addLine ();
-        row->addWords ("data", fmt::data (std::span { m.payload }.subspan (scope::ciHeaderSize), settings->format));
+        row->addData ("data", std::span { m.payload }.subspan (scope::ciHeaderSize), settings->format);
     }
     return Handler::Result::ok;
 }

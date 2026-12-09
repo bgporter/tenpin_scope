@@ -24,14 +24,70 @@
 
 #include "eventView.h"
 
+#include <map>
+
+#include <ImageData.h>
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 #include "palette.h"
 #include "rowLayout.h"
 
+namespace
+{
+/// The dock_to_bottom icon, outlined or filled, in this colour; drawn once per colour and kept.
+juce::Image dockIcon (bool filled, juce::Colour colour)
+{
+    static std::map<std::pair<bool, juce::uint32>, juce::Image> cache;
+    auto& image = cache[{ filled, colour.getARGB () }];
+    if (image.isNull ())
+    {
+        // drawn at twice the largest size it is shown, so it stays sharp on a high-density display
+        constexpr int size = 48;
+        image = filled ? renderSvgWithColor (ImageData::dock_to_bottom_24dp_F3F3F3_FILL1_wght400_GRAD0_opsz24_svg,
+                                             ImageData::dock_to_bottom_24dp_F3F3F3_FILL1_wght400_GRAD0_opsz24_svgSize,
+                                             juce::Colour (0xFFF3F3F3), colour, size)
+                       : renderSvgWithColor (ImageData::dock_to_bottom_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+                                             ImageData::dock_to_bottom_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
+                                             juce::Colour (0xFFF3F3F3), colour, size);
+    }
+    return image;
+}
+} // namespace
+
 EventView::EventView (AppContext& theAppContext)
 : appContext { theAppContext }
 {
+    expandButton.setTooltip ("Show this record in full in the detail panel");
+    expandButton.onClick = [this]
+    {
+        if (onExpand)
+            onExpand ();
+    };
+    addChildComponent (expandButton);
+}
+
+void EventView::setDetailShown (bool shown)
+{
+    if (shown == detailShown)
+        return;
+    detailShown = shown;
+    updateIcon ();
+}
+
+void EventView::updateIcon ()
+{
+    if (!expandable)
+        return;
+    const auto image = dockIcon (detailShown, labelColour);
+    expandButton.setImages (false, true, true,
+                            image, detailShown ? 1.0f : 0.7f, juce::Colours::transparentBlack,
+                            image, 1.0f, juce::Colours::transparentBlack,
+                            image, 1.0f, juce::Colours::transparentBlack);
+}
+
+int EventView::iconReserve () const
+{
+    return expandable && timeValue ? rowLayout::iconReserve (timeValue->getHeight ()) : 0;
 }
 
 void EventView::paint (juce::Graphics& g)
@@ -76,11 +132,17 @@ void EventView::resized ()
         eventValue->setBounds (columns.eventX (), padding, columns.event, contentH);
 
     const auto widths     = valueWidths ();
-    const auto placements = rowLayout::place (widths, getWidth (), columns, padding);
+    const auto placements = rowLayout::place (widths, getWidth (), columns, padding, iconReserve ());
     for (size_t i = 0; i < dataValues.size (); ++i)
         if (widths[i])
             dataValues[i]->setBounds (valuesX + placements[i].x, placements[i].line * lineH + padding, *widths[i],
                                       contentH);
+
+    if (expandable)
+    {
+        const int size = rowLayout::iconSize (naturalH);
+        expandButton.setBounds (getWidth () - padding - size, padding, size, size);
+    }
 }
 
 std::vector<rowLayout::ValueWidth> EventView::valueWidths () const
@@ -98,6 +160,10 @@ void EventView::reset ()
     endpointValue.reset ();
     eventValue.reset ();
     dataValues.clear ();
+    onExpand    = nullptr;
+    expandable  = false;
+    detailShown = false;
+    expandButton.setVisible (false);
     // Reset size to zero so that the next sizeToWidth() call always triggers
     // resized(), which positions the newly-created child components.
 
@@ -152,6 +218,14 @@ void EventView::show (const Row& row)
         for (const auto& field : row.lines[i])
             addValue (field.label, field.value);
     }
+
+    expandable = row.expandable;
+    if (expandable)
+    {
+        updateIcon ();
+        expandButton.setVisible (true);
+        expandButton.toFront (false);
+    }
 }
 
 void EventView::setTime (const juce::String& value)
@@ -198,6 +272,6 @@ int EventView::getContentHeight (int width) const
 
     RuntimeContext rc { appContext };
     return rowLayout::lineCount (valueWidths (), width, rowLayout::Columns::from (rc),
-                                 rowLayout::padding (timeValue->getHeight ()))
+                                 rowLayout::padding (timeValue->getHeight ()), iconReserve ())
            * lineH;
 }
