@@ -97,6 +97,18 @@ public:
                   choice.toggleVisible ();
                   expect (choice.showsRecord (7));
               });
+
+        test ("the close button hides the panel; shown again, it shows the same record",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  DetailChoice choice { context };
+                  choice.toggleRecord (9);
+                  choice.hide ();
+                  expect (!choice.visible ());
+                  choice.toggleVisible ();
+                  expect (choice.showsRecord (9));
+              });
     }
 };
 

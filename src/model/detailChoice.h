@@ -56,6 +56,8 @@ public:
     void toggleDevice (int endpointIndex);
     /// The menu's Detail Panel item: shows or hides the panel, with what it last showed.
     void toggleVisible ();
+    /// The panel's close button: hides it. Shown again, it shows what it showed.
+    void hide ();
 
 private:
     RuntimeContext runtimeContext;

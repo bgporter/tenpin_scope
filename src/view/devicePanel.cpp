@@ -32,7 +32,9 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
 : appContext { theAppContext }
 , runtimeContext { appContext }
 , persistentContext { appContext }
+, closeButton { appContext }
 {
+    addAndMakeVisible (closeButton);
     titleLabel.setJustificationType (juce::Justification::centredLeft);
     statusLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (titleLabel);
@@ -109,6 +111,9 @@ void DevicePanel::resized ()
 {
     auto bounds = getLocalBounds ();
     auto header = bounds.removeFromTop (kHeaderHeight).reduced (6, 2);
+    closeButton.setBounds (header.removeFromRight (PanelCloseButton::kSize).withSizeKeepingCentre (
+        PanelCloseButton::kSize, PanelCloseButton::kSize));
+    header.removeFromRight (6);
     refreshButton.setBounds (header.removeFromRight (80));
     header.removeFromRight (6);
     propertiesTab.setBounds (header.removeFromRight (90));

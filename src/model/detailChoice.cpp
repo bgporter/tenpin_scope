@@ -76,6 +76,11 @@ void DetailChoice::toggleVisible ()
     persistentContext.detailPanelVisible = !visible ();
 }
 
+void DetailChoice::hide ()
+{
+    persistentContext.detailPanelVisible = false;
+}
+
 #if RUN_UNIT_TESTS
 #include "test/test_DetailChoice.inl"
 #endif
