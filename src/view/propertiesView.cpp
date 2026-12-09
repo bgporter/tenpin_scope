@@ -503,9 +503,9 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
     {
         case Row::Kind::block:
         {
-            g.setFont (laf->getLabelFont ().boldened ());
+            g.setFont (laf->getLabelFont ());
             g.setColour (palette.defaultText.get ());
-            const int titleWidth = juce::jmin (width - kMargin, juce::GlyphArrangement::getStringWidthInt (laf->getLabelFont ().boldened (), row.text) + 12);
+            const int titleWidth = juce::jmin (width - kMargin, juce::GlyphArrangement::getStringWidthInt (laf->getLabelFont (), row.text) + 12);
             g.drawText (row.text, kMargin, 0, titleWidth, height, juce::Justification::centredLeft, true);
             if (row.status.isNotEmpty ())
             {

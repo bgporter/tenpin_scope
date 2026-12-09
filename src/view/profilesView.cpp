@@ -148,9 +148,9 @@ void ProfilesView::paint (juce::Graphics& g)
 
     for (const auto& section : sections)
     {
-        g.setFont (labelFont.boldened ());
+        g.setFont (labelFont);
         g.setColour (palette.defaultText.get ());
-        const int titleWidth = juce::GlyphArrangement::getStringWidthInt (labelFont.boldened (), section.title) + 12;
+        const int titleWidth = juce::GlyphArrangement::getStringWidthInt (labelFont, section.title) + 12;
         g.drawText (section.title, kMargin, y, titleWidth, kRowHeight, juce::Justification::centredLeft);
         if (section.status.isNotEmpty ())
         {
