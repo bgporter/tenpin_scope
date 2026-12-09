@@ -121,14 +121,14 @@ void PropertiesView::applyColours ()
         label->setColour (juce::Label::textColourId, palette.secondaryText.get ());
     }
     list.setColour (juce::ListBox::backgroundColourId, palette.surfaceMid.get ());
-    viewer.setFont (laf->getMonospaceFont ().withHeight (13.0f));
     viewer.setColour (juce::TextEditor::backgroundColourId, palette.deepBackground.get ());
     viewer.setColour (juce::TextEditor::textColourId, palette.defaultText.get ());
     viewer.setColour (juce::TextEditor::highlightColourId, palette.highlightedFill.get ());
     viewer.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     viewer.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-    // the font applies to text already there only when it is set again
-    viewer.setText (detail.text, false);
+    // restyles the text already there, which keeps the font and colour it was written in (setText with the same
+    // text does nothing); an edit in progress keeps its text
+    viewer.applyFontToAllText (laf->getMonospaceFont ().withHeight (13.0f));
 }
 
 void PropertiesView::resized ()

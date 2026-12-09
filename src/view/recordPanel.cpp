@@ -73,15 +73,14 @@ void RecordPanel::lookAndFeelChanged ()
     const auto& palette = laf->getPalette ();
     titleLabel.setFont (laf->getLabelFont ());
     titleLabel.setColour (juce::Label::textColourId, palette.defaultText.get ());
-    // the font and size the event list's values are drawn in
-    viewer.setFont (laf->getValueFont ());
     viewer.setColour (juce::TextEditor::backgroundColourId, palette.deepBackground.get ());
     viewer.setColour (juce::TextEditor::textColourId, palette.defaultText.get ());
     viewer.setColour (juce::TextEditor::highlightColourId, palette.highlightedFill.get ());
     viewer.setColour (juce::TextEditor::outlineColourId, juce::Colours::transparentBlack);
     viewer.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
-    // the font applies to text already there only when it is set again
-    viewer.setText (viewer.getText (), false);
+    // the font and text size the event list's values are drawn in; this restyles the text already there, which
+    // keeps the font and colour it was written in (setText with the same text does nothing)
+    viewer.applyFontToAllText (laf->getValueFont ());
 }
 
 void RecordPanel::paint (juce::Graphics& g)
