@@ -85,7 +85,6 @@ PropertiesView::PropertiesView ()
     partialButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
     encodingBox.setTooltip ("The encoding the data is sent in");
     editStatusLabel.setJustificationType (juce::Justification::centredLeft);
-    resIdEditor.setTextToShowWhenEmpty ("Add resId", juce::Colours::grey);
     resIdEditor.setInputRestrictions (kMaxResIdLength);
     resIdEditor.setTooltip ("A resId to ask the device about: a-z, 0-9 and _, up to 36 characters");
     resIdEditor.onReturnKey = [this] { addResId (); };
@@ -120,6 +119,8 @@ void PropertiesView::applyColours ()
         label->setFont (laf->getValueFont ());
         label->setColour (juce::Label::textColourId, palette.secondaryText.get ());
     }
+    colourEditStatus ();
+    resIdEditor.setTextToShowWhenEmpty ("Add resId", palette.secondaryText.get ());
     list.setColour (juce::ListBox::backgroundColourId, palette.surfaceMid.get ());
     viewer.setColour (juce::TextEditor::backgroundColourId, palette.deepBackground.get ());
     viewer.setColour (juce::TextEditor::textColourId, palette.defaultText.get ());
@@ -129,6 +130,16 @@ void PropertiesView::applyColours ()
     // restyles the text already there, which keeps the font and colour it was written in (setText with the same
     // text does nothing); an edit in progress keeps its text
     viewer.applyFontToAllText (laf->getMonospaceFont ().withHeight (13.0f));
+}
+
+void PropertiesView::colourEditStatus ()
+{
+    if (auto* laf = _10PinLookAndFeel::getFrom (*this))
+    {
+        const auto& palette = laf->getPalette ();
+        editStatusLabel.setColour (juce::Label::textColourId,
+                                   palette.statusColour (editStatusLevel, palette.secondaryText.get ()));
+    }
 }
 
 void PropertiesView::resized ()
@@ -210,19 +221,19 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
 
             const auto status = block.propertiesStatus (now);
             title.status      = deviceInfoText::propertiesStatusText (status);
-            title.warn        = status == FeatureStatus::noReply || status == FeatureStatus::discoveryNoReply;
+            title.level       = deviceInfoText::featureStatusLevel (status);
             newRows.push_back (title);
 
             if (status != FeatureStatus::data)
                 continue;
             if (block.listError.get ().isNotEmpty () && !block.hasResourceList.get ())
             {
-                newRows.push_back ({ Row::Kind::note, block.number.get (), {}, {}, "ResourceList: " + block.listError.get (), {}, true });
+                newRows.push_back ({ Row::Kind::note, block.number.get (), {}, {}, "ResourceList: " + block.listError.get (), {}, StatusLevel::error });
                 continue;
             }
             if (block.listedResources ().empty ())
             {
-                newRows.push_back ({ Row::Kind::note, block.number.get (), {}, {}, "No resources", {}, false });
+                newRows.push_back ({ Row::Kind::note, block.number.get (), {}, {}, "No resources", {}, StatusLevel::none });
                 continue;
             }
             const auto addRow = [&] (ResourceInfo resource, Row row)
@@ -233,7 +244,7 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 row.resId      = resource.resId.get ();
                 row.text       = deviceInfoText::resourceRowText (resource);
                 row.status     = deviceInfoText::resourceStatusText (resource, now);
-                row.warn       = deviceInfoText::resourceStatusWarns (resource, now);
+                row.level      = deviceInfoText::resourceStatusLevel (resource, now);
                 row.subscribed = resource.isSubscribed ();
                 if (auto sub = resource.subscription ())
                     row.suspended = sub->suspended.get ();
@@ -262,6 +273,7 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 newDetail.settable      = resource.canSet.get () != "none";
                 newDetail.editNote      = deviceInfoText::editUnavailableText (resource);
                 newDetail.setStatus     = deviceInfoText::setStatusText (resource, now);
+                newDetail.setLevel      = deviceInfoText::setStatusLevel (resource, now);
                 newDetail.setBusy       = !resource.canRequestSet (now);
                 newDetail.setOk         = resource.setStatus (now) == SetStatus::ok;
                 newDetail.canSetPartial = resource.canSet.get () == "partial";
@@ -277,6 +289,7 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 newDetail.suspended       = row.suspended;
                 newDetail.subscribeUsable = resource.canSubscribe.get () && canSend && (!sub || sub->canRequest (now));
                 newDetail.subscribeStatus = deviceInfoText::subscribeStatusText (resource, now);
+                newDetail.subscribeLevel  = deviceInfoText::subscribeStatusLevel (resource, now);
             };
             for (auto resource : block.listedResources ())
             {
@@ -367,6 +380,7 @@ void PropertiesView::updateEditControls ()
     addButton.setVisible (detail.showsAddResId);
 
     juce::String status;
+    auto level = StatusLevel::none;
     if (isEditing)
     {
         // a full Set of a list partly read would drop the entries not read
@@ -393,10 +407,15 @@ void PropertiesView::updateEditControls ()
         const auto jsonProblem = scope::jsonError (viewer.getText ());
         sendButton.setEnabled (jsonProblem.isEmpty () && canSend && !detail.setBusy);
         status = jsonProblem.isNotEmpty () ? "Not JSON: " + jsonProblem : detail.setStatus;
+        if (jsonProblem.isEmpty ())
+            level = detail.setLevel;
         if (detail.fullSetNote.isNotEmpty ())
             status = status.isEmpty () ? detail.fullSetNote : status + ";  " + detail.fullSetNote;
         if (!canSend)
+        {
             status = "Nothing can be sent while recording is paused";
+            level  = StatusLevel::none;
+        }
     }
     else if (detail.showsAddResId)
     {
@@ -404,10 +423,23 @@ void PropertiesView::updateEditControls ()
         status = typed.isNotEmpty () && !isValidResId (typed) ? deviceInfoText::invalidResIdText () + ": it is added anyway"
                                                               : juce::String ();
     }
+    else if (detail.settable && detail.editNote.isNotEmpty ())
+        status = detail.editNote;
     else
-        status = detail.settable && detail.editNote.isNotEmpty () ? detail.editNote : detail.setStatus;
+    {
+        status = detail.setStatus;
+        level  = detail.setLevel;
+    }
     if (detail.subscribeStatus.isNotEmpty ())
+    {
         status = status.isEmpty () ? detail.subscribeStatus : status + ";  " + detail.subscribeStatus;
+        level  = std::max (level, detail.subscribeLevel);
+    }
+    if (level != editStatusLevel)
+    {
+        editStatusLevel = level;
+        colourEditStatus ();
+    }
     editStatusLabel.setText (status, juce::dontSendNotification);
     resized ();
 }
@@ -510,7 +542,7 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
             if (row.status.isNotEmpty ())
             {
                 g.setFont (laf->getValueFont ());
-                g.setColour (row.warn ? palette.midi1Value.get () : palette.secondaryText.get ());
+                g.setColour (palette.statusColour (row.level, palette.secondaryText.get ()));
                 g.drawText (row.status, kMargin + titleWidth, 0, width - titleWidth - 2 * kMargin, height,
                             juce::Justification::centredLeft, true);
             }
@@ -518,7 +550,7 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
         }
         case Row::Kind::note:
             g.setFont (laf->getValueFont ());
-            g.setColour (row.warn ? palette.midi1Value.get () : palette.secondaryText.get ());
+            g.setColour (palette.statusColour (row.level, palette.secondaryText.get ()));
             g.drawText (row.text, 2 * kMargin, 0, width - 3 * kMargin, height, juce::Justification::centredLeft, true);
             break;
         case Row::Kind::resource:
@@ -564,7 +596,7 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
             g.drawText (row.text, nameX, 0, nameWidth, height, juce::Justification::centredLeft, true);
             if (row.status.isNotEmpty ())
             {
-                g.setColour (row.warn ? palette.midi1Value.get () : palette.secondaryText.get ());
+                g.setColour (palette.statusColour (row.level, palette.secondaryText.get ()));
                 g.drawText (row.status, nameX + nameWidth, 0, room - nameWidth, height,
                             juce::Justification::centredLeft, true);
             }

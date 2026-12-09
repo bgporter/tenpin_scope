@@ -93,20 +93,20 @@ int EventView::iconReserve () const
 void EventView::paint (juce::Graphics& g)
 {
     const auto& palette = _10PinLookAndFeel::paletteFor (*this);
-    g.fillAll (bgColor.isTransparent () ? palette.umpBackground.get () : bgColor);
+    g.fillAll (bgColor.isTransparent () ? palette.deepBackground.get () : bgColor);
 
     RuntimeContext rc { appContext };
     const float h       = static_cast<float> (getHeight ());
     const auto columns  = rowLayout::Columns::from (rc).fitted (getWidth ());
 
     // column divider lines
-    g.setColour (palette.outline.get ());
+    g.setColour (palette.divider.get ());
     g.drawVerticalLine (columns.timeDividerX (), 0.0f, h);
     g.drawVerticalLine (columns.endpointDividerX (), 0.0f, h);
     g.drawVerticalLine (columns.eventDividerX (), 0.0f, h);
 
     // bottom border between events
-    g.setColour (palette.outline.get ());
+    g.setColour (palette.divider.get ());
     g.drawHorizontalLine (getHeight () - 1, 0.0f, static_cast<float> (getWidth ()));
 }
 
@@ -202,10 +202,10 @@ void EventView::show (const Row& row)
 {
     const auto& pal = _10PinLookAndFeel::paletteFor (*this);
     const auto [label, value] = coloursFor (row.style, pal);
-    juce::Colour background   = pal.umpBackground.get ();
+    juce::Colour background   = pal.deepBackground.get ();
     if (row.message)
         background = raised (background);
-    setColors (background, label, value, pal.outline.get ());
+    setColors (background, label, value, pal.divider.get ());
 
     setTime (row.time);
     setEndpoint (row.endpoint);

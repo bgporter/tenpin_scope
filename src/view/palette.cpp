@@ -41,6 +41,41 @@ void Palette::show (const PaletteSpec& spec, Appearance shown)
         if (colours != nullptr)
             for (const auto& colour : *colours)
                 tree.setProperty (colour.name, colour.value, nullptr);
+    deriveLabels (spec.setFor (set));
+}
+
+void Palette::deriveLabels (const juce::NamedValueSet* written)
+{
+    if (written == nullptr)
+        return;
+    static const char* const kinds[] = { "midi2",  "midi1",    "utility", "systemCommon", "sysex7", "sysex8",
+                                         "flexData", "stream", "midiCi",  "pe",           "undefined" };
+    const juce::Colour background = deepBackground.get ();
+    for (const auto* kind : kinds)
+    {
+        const juce::Identifier value { juce::String (kind) + "Value" };
+        const juce::Identifier label { juce::String (kind) + "Label" };
+        if (!written->contains (value) || written->contains (label))
+            continue;
+        const auto blended = resolve (value).interpolatedWith (background, labelBlend);
+        setattr (label, PaletteColor { "#" + blended.toDisplayString (false) });
+    }
+}
+
+juce::Colour Palette::resolve (const juce::Identifier& name) const
+{
+    return checkReference (getattr (name, PaletteColor {}));
+}
+
+juce::Colour Palette::statusColour (StatusLevel level, juce::Colour otherwise) const
+{
+    switch (level)
+    {
+        case StatusLevel::warning: return warningText.get ();
+        case StatusLevel::error: return errorText.get ();
+        case StatusLevel::none: break;
+    }
+    return otherwise;
 }
 
 #if RUN_UNIT_TESTS

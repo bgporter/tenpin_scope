@@ -127,7 +127,7 @@ void EndpointInfoView::paint (juce::Graphics& g)
         for (size_t c = 0; c < cells.size () && c < std::size (kColumnWidths); ++c)
         {
             // a block that claims MIDI-CI and does not answer is worth noticing
-            g.setColour (cells[c] == deviceInfoText::noReply ? palette.midi1Value.get () : colour);
+            g.setColour (cells[c] == deviceInfoText::noReply ? palette.warningText.get () : colour);
             g.drawText (cells[c], x, y, kColumnWidths[c] - 6, kRowHeight, juce::Justification::centredLeft, true);
             x += kColumnWidths[c];
         }

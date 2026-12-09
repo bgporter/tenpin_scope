@@ -27,14 +27,9 @@
 namespace valueText
 {
 
-namespace
-{
-/// The colon between a label and its value is always this grey, whatever the label's colour.
-const juce::Colour colonColour { 0xFF555555 };
-} // namespace
-
 juce::AttributedString labeledText (const juce::String& label, juce::Colour labelColour, const juce::String& value,
-                                    juce::Colour valueColour, const juce::Font& labelFont, const juce::Font& valueFont)
+                                    juce::Colour valueColour, juce::Colour colonColour, const juce::Font& labelFont,
+                                    const juce::Font& valueFont)
 {
     juce::AttributedString text;
     if (label.isNotEmpty ())

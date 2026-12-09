@@ -100,7 +100,8 @@ private:
         juce::String text;
         /// For a block: why there is no list. For a resource: why it has no data, if it does not.
         juce::String status;
-        bool warn { false };
+        /// How much the status says went wrong, which decides its colour.
+        StatusLevel level { StatusLevel::none };
         /// For a resource: we have a subscription to it, or had one until recording was paused.
         bool subscribed { false };
         /// For a resource: its subscription was ended for a pause in recording, to start again after it.
@@ -149,6 +150,9 @@ private:
         bool subscribeUsable { false };
         /// Where the subscription stands, or empty.
         juce::String subscribeStatus;
+        /// How much the Set and subscription statuses say went wrong.
+        StatusLevel setLevel { StatusLevel::none };
+        StatusLevel subscribeLevel { StatusLevel::none };
         /// It needs a resId: the Add field is shown.
         bool showsAddResId { false };
         bool operator== (const Detail&) const = default;
@@ -231,4 +235,8 @@ private:
     juce::TextButton addButton { "Add" };
     /// The Set's state, what is wrong with the text, or why the resource cannot be edited.
     juce::Label editStatusLabel;
+    /// How much what editStatusLabel shows says went wrong, which decides its colour.
+    StatusLevel editStatusLevel { StatusLevel::none };
+    /// Give editStatusLabel the colour of editStatusLevel.
+    void colourEditStatus ();
 };

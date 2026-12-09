@@ -71,7 +71,7 @@ void ProfilesView::update (std::optional<DeviceInfo> info, bool theCanSend)
 
             const auto status = block.profileStatus (now);
             section.status    = deviceInfoText::profileStatusText (status);
-            section.warn      = status == FeatureStatus::noReply || status == FeatureStatus::discoveryNoReply;
+            section.level     = deviceInfoText::featureStatusLevel (status);
             for (auto& profile : block.profiles ())
             {
                 Row row;
@@ -82,6 +82,7 @@ void ProfilesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 row.enabled     = profile.enabled.get ();
                 row.switchLabel = deviceInfoText::profileSwitchLabel (profile, now);
                 row.note        = deviceInfoText::profileSwitchNote (profile, now);
+                row.noteLevel   = deviceInfoText::profileSwitchNoteLevel (profile, now);
                 row.switchUsable = canSend && profile.canRequestSwitch (now);
                 section.rows.push_back (std::move (row));
             }
@@ -89,7 +90,7 @@ void ProfilesView::update (std::optional<DeviceInfo> info, bool theCanSend)
             if (!section.rows.empty ())
             {
                 section.status.clear ();
-                section.warn = false;
+                section.level = StatusLevel::none;
             }
             else if (status == FeatureStatus::data)
                 section.status = "No profiles";
@@ -155,7 +156,7 @@ void ProfilesView::paint (juce::Graphics& g)
         if (section.status.isNotEmpty ())
         {
             g.setFont (valueFont);
-            g.setColour (section.warn ? palette.midi1Value.get () : palette.secondaryText.get ());
+            g.setColour (palette.statusColour (section.level, palette.secondaryText.get ()));
             g.drawText (section.status, kMargin + titleWidth, y, getWidth () - titleWidth - 2 * kMargin, kRowHeight,
                         juce::Justification::centredLeft, true);
         }
@@ -198,7 +199,7 @@ void ProfilesView::paint (juce::Graphics& g)
                     hits.push_back ({ button, row });
                 if (row.note.isNotEmpty ())
                 {
-                    g.setColour (palette.midi1Value.get ());
+                    g.setColour (palette.statusColour (row.noteLevel, palette.warningText.get ()));
                     g.drawText (row.note, x + kSwitchWidth, rowY, kNoteWidth - 6, kRowHeight, juce::Justification::centredLeft, true);
                 }
             }

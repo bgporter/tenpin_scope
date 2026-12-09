@@ -90,6 +90,100 @@ public:
                   expect (!palette.hasattr ("accent"));
               });
 
+        test ("warnings and errors have their own colours, Default's for each appearance",
+              [this] ()
+              {
+                  Palette palette;
+                  palette.show (PaletteSpec::builtInDefault (), Appearance::dark);
+                  expect (colour (palette.warningText) == juce::Colour (0xFFFFB000));
+                  expect (colour (palette.errorText) == juce::Colour (0xFFEF4444));
+
+                  palette.show (PaletteSpec::builtInDefault (), Appearance::light);
+                  expect (colour (palette.warningText) == juce::Colour (0xFF92400E));
+                  expect (colour (palette.errorText) == juce::Colour (0xFFB91C1C));
+
+                  // MIDI 1 rows no longer carry the warning colour with them
+                  palette.show ({ "Red", set ({ { "midi1Value", "#ff0000" } }), std::nullopt }, Appearance::dark);
+                  expect (colour (palette.midi1Value) == juce::Colour (0xFFFF0000));
+                  expect (colour (palette.warningText) == juce::Colour (0xFFFFB000));
+              });
+
+        test ("a palette that still sets a colour no longer in Palette loads, and a reference to it still works",
+              [this] ()
+              {
+                  const auto xml = juce::parseXML (
+                      R"(<Palette name="Old"><Dark resizeHandleActive="#00ff00" umpBackground="#123456" )"
+                      R"(warningText="umpBackground"/></Palette>)");
+                  expect (xml != nullptr);
+                  const auto spec = PaletteSpec::fromXml (*xml);
+                  expect (spec.has_value ());
+                  Palette palette;
+                  palette.show (*spec, Appearance::dark);
+                  expect (colour (palette.warningText) == juce::Colour (0xFF123456));
+                  // everything else is as Default has it
+                  expect (colour (palette.deepBackground) == juce::Colour (0xFF0F0F0F));
+              });
+
+        test ("a label a palette leaves out is its value blended toward the background; a written label is used",
+              [this] ()
+              {
+                  Palette palette;
+                  palette.show ({ "Red", set ({ { "midi2Value", "#ff0000" } }), std::nullopt }, Appearance::dark);
+                  const auto derived = colour (palette.midi2Label);
+                  const auto expected =
+                      juce::Colour (0xFFFF0000).interpolatedWith (juce::Colour (0xFF0F0F0F), Palette::labelBlend);
+                  expect (derived == expected);
+                  expect (derived.getRed () > derived.getGreen () && derived.getRed () < 0x80, "a dark red");
+                  // a kind the palette leaves alone keeps Default's pair
+                  expect (colour (palette.midi1Label) == juce::Colour (0xFF78350F));
+
+                  palette.show ({ "Red", set ({ { "midi2Value", "#ff0000" }, { "midi2Label", "#00ff00" } }),
+                                  std::nullopt },
+                                Appearance::dark);
+                  expect (colour (palette.midi2Label) == juce::Colour (0xFF00FF00));
+
+                  // the value may be a reference, and the background the palette's own
+                  palette.show ({ "Refs", set ({ { "accent", "#ffffff" }, { "sysex8Value", "accent" },
+                                                 { "deepBackground", "#000000" } }),
+                                  std::nullopt },
+                                Appearance::dark);
+                  expect (colour (palette.sysex8Label) ==
+                          juce::Colours::white.interpolatedWith (juce::Colours::black, Palette::labelBlend));
+              });
+
+        test ("Default's written dark labels sit close to the blend of their values",
+              [this] ()
+              {
+                  Palette palette;
+                  palette.show (PaletteSpec::builtInDefault (), Appearance::dark);
+                  const auto bg = colour (palette.deepBackground);
+                  for (const auto& [label, value] : std::initializer_list<std::pair<const char*, const char*>> {
+                           { "midi2Label", "midi2Value" }, { "peLabel", "peValue" }, { "sysex8Label", "sysex8Value" } })
+                  {
+                      const juce::Colour written = palette.getattr (label, PaletteColor {});
+                      const auto blended =
+                          juce::Colour (palette.getattr (value, PaletteColor {})).interpolatedWith (bg, Palette::labelBlend);
+                      const auto distance = std::abs (written.getRed () - blended.getRed ()) +
+                                            std::abs (written.getGreen () - blended.getGreen ()) +
+                                            std::abs (written.getBlue () - blended.getBlue ());
+                      expect (distance < 60, juce::String (label) + " is " + juce::String (distance) + " away");
+                  }
+              });
+
+        test ("endpoints take their protocol's hue in Default",
+              [this] ()
+              {
+                  Palette palette;
+                  for (auto shown : { Appearance::dark, Appearance::light })
+                  {
+                      palette.show (PaletteSpec::builtInDefault (), shown);
+                      expect (colour (palette.endpointBidirData) == colour (palette.midi2Value));
+                      expect (colour (palette.endpointRxData) == colour (palette.midi1Value));
+                      expect (colour (palette.endpointTxData) == colour (palette.midi1Value));
+                      expect (colour (palette.endpointRxBackground) == colour (palette.endpointTxBackground));
+                  }
+              });
+
         test ("a raised background moves a tenth of the way away from the background it sits on",
               [this] ()
               {

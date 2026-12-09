@@ -72,6 +72,10 @@ private:
     juce::ImageButton infoButton;
     juce::Image infoImg;
     juce::Colour bgColor;
+    /// The colour the endpoint's name and icons are drawn in; the info button is lit with it.
+    juce::Colour dataColour;
+    /// The detail panel is showing this endpoint: the info button is lit.
+    bool infoShowing { false };
     bool seenRx { false };
     bool seenTx { false };
 };

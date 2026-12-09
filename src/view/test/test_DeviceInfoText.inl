@@ -232,6 +232,9 @@ public:
                   expectEquals (propertiesStatusText (FeatureStatus::waiting), juce::String ("Waiting for a reply..."));
                   expectEquals (propertiesStatusText (FeatureStatus::noReply), juce::String ("No reply"));
                   expectEquals (propertiesStatusText (FeatureStatus::data), juce::String ());
+                  expect (featureStatusLevel (FeatureStatus::noReply) == StatusLevel::warning);
+                  expect (featureStatusLevel (FeatureStatus::discoveryNoReply) == StatusLevel::warning);
+                  expect (featureStatusLevel (FeatureStatus::notSupported) == StatusLevel::none);
               });
 
         test ("a resource says what it is waiting for, or what went wrong, beside its name",
@@ -243,12 +246,16 @@ public:
                   r.awaiting  = true;
                   r.queryTime = 1.0;
                   expectEquals (resourceStatusText (r, 2.0), juce::String ("Waiting..."));
+                  expect (resourceStatusLevel (r, 2.0) == StatusLevel::none);
                   expectEquals (resourceStatusText (r, 100.0), juce::String ("No reply"));
+                  expect (resourceStatusLevel (r, 100.0) == StatusLevel::warning, "no reply warns");
                   r.hasReply = true;
                   r.status   = 404;
                   expectEquals (resourceStatusText (r, 2.0), juce::String ("Status 404"));
+                  expect (resourceStatusLevel (r, 2.0) == StatusLevel::error, "an error reply is an error");
                   r.status = 200;
                   expectEquals (resourceStatusText (r, 2.0), juce::String ());
+                  expect (resourceStatusLevel (r, 2.0) == StatusLevel::none);
               });
 
         test ("a resource that needs a resId says so beside its name until it has some, then counts them",
@@ -280,9 +287,9 @@ public:
                   expectEquals (resourceRowText (p01), juce::String ("p01  Warm Pad"));
                   expectEquals (resourceRowText (odd), juce::String ("Odd One"));
                   expectEquals (resourceStatusText (p01, 1.0), juce::String ("Not read yet"));
-                  expect (!resourceStatusWarns (p01, 1.0));
+                  expect (resourceStatusLevel (p01, 1.0) == StatusLevel::none);
                   expectEquals (resourceStatusText (odd, 1.0), juce::String ("Not a valid resId (a-z, 0-9, _)"));
-                  expect (resourceStatusWarns (odd, 1.0));
+                  expect (resourceStatusLevel (odd, 1.0) == StatusLevel::error, "an invalid resId is an error");
                   odd.hasReply = true;
                   odd.status   = 404;
                   expectEquals (resourceStatusText (odd, 1.0), juce::String ("Not a valid resId (a-z, 0-9, _); Status 404"),
@@ -293,7 +300,7 @@ public:
                   p01.hasReply = true;
                   p01.status   = 404;
                   expectEquals (resourceStatusText (p01, 2.0), juce::String ("Status 404"));
-                  expect (resourceStatusWarns (p01, 2.0));
+                  expect (resourceStatusLevel (p01, 2.0) == StatusLevel::error);
                   expectEquals (editUnavailableText (p01), juce::String (), "a resId can be edited");
               });
 
@@ -475,7 +482,7 @@ public:
                   r.awaiting  = false;
                   r.pageError = "Status 500: Busy";
                   expectEquals (resourceStatusText (r, 2.5), juce::String ("Read more failed: Status 500: Busy"));
-                  expect (resourceStatusWarns (r, 2.5));
+                  expect (resourceStatusLevel (r, 2.5) == StatusLevel::error, "a failed page is an error");
               });
 
         test ("while a list is partly read, a full Set is not offered, and one that takes only full Sets cannot be edited",

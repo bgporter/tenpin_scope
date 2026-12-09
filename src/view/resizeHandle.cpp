@@ -37,9 +37,14 @@ ResizeHandle::ResizeHandle (cello::Value<int>& rcValue_, cello::Value<int>& pcVa
 
 void ResizeHandle::paint (juce::Graphics& g)
 {
+    auto* laf = _10PinLookAndFeel::getFrom (*this);
+    if (laf == nullptr)
+        return;
+    const auto& palette = laf->getPalette ();
+
     if (isHovered || isBeingDragged)
     {
-        g.fillAll (juce::Colours::blue);
+        g.fillAll (palette.highlightedFill.get ());
         return;
     }
 
@@ -51,11 +56,6 @@ void ResizeHandle::paint (juce::Graphics& g)
         case LinePosition::right:  lineX = getWidth () - 1;  break;
     }
 
-    auto* laf = _10PinLookAndFeel::getFrom (*this);
-    if (laf == nullptr)
-        return;
-
-    const auto& palette = laf->getPalette ();
     const float totalH  = static_cast<float> (getHeight ());
     const float splitY  = static_cast<float> (headerHeight);
 
@@ -63,12 +63,12 @@ void ResizeHandle::paint (juce::Graphics& g)
     {
         g.setColour (palette.deepBackground.get ());
         g.drawVerticalLine (lineX, 0.f, splitY);
-        g.setColour (palette.outline.get ());
+        g.setColour (palette.divider.get ());
         g.drawVerticalLine (lineX, splitY, totalH);
     }
     else
     {
-        g.setColour (palette.outline.get ());
+        g.setColour (palette.divider.get ());
         g.drawVerticalLine (lineX, 0.f, totalH);
     }
 }
