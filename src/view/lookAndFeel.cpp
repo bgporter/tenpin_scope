@@ -24,16 +24,66 @@
 
 #include "lookAndFeel.h"
 
-_10PinLookAndFeel::_10PinLookAndFeel (const AppContext& appContext)
+_10PinLookAndFeel::_10PinLookAndFeel (const AppContext& appContext, juce::File palettesFolder)
 : persistentContext { appContext }
-, palette { persistentContext }
+, library { std::move (palettesFolder) }
 {
-    // initialize the built-in colors from the palette
-    updateFromPalette ();
-    palette.onPropertyChange ([this] (const juce::Identifier& /*id*/) { updateFromPalette (); });
+    showChosenPalette ();
+    juce::Desktop::getInstance ().addDarkModeSettingListener (this);
 
     // for now, fonts are hardcoded.
     updateFonts ();
+}
+
+_10PinLookAndFeel::~_10PinLookAndFeel ()
+{
+    juce::Desktop::getInstance ().removeDarkModeSettingListener (this);
+}
+
+const Palette& _10PinLookAndFeel::paletteFor (juce::Component& component)
+{
+    if (const auto* laf = getFrom (component))
+        return laf->getPalette ();
+    static const Palette defaultPalette;
+    return defaultPalette;
+}
+
+void _10PinLookAndFeel::choosePalette (const juce::String& name)
+{
+    persistentContext.paletteName = name;
+    showChosenPalette ();
+}
+
+void _10PinLookAndFeel::chooseAppearance (Appearance appearance)
+{
+    persistentContext.appearance = appearance;
+    showChosenPalette ();
+}
+
+void _10PinLookAndFeel::darkModeSettingChanged ()
+{
+    if (getAppearance () == Appearance::matchSystem)
+        showChosenPalette ();
+}
+
+void _10PinLookAndFeel::showChosenPalette ()
+{
+    const juce::String chosen = persistentContext.paletteName.get ();
+    auto spec                 = library.find (chosen);
+    if (!spec)
+    {
+        WARN_ ("Palette '" + chosen + "' not found; showing Default");
+        spec = PaletteSpec::builtInDefault ();
+    }
+    shownPaletteName = spec->name;
+    palette.show (*spec, shownAppearance (getAppearance (), juce::Desktop::getInstance ().isDarkModeActive ()));
+    updateFromPalette ();
+
+    // every window redraws, and each component picks up the colours it keeps
+    auto& desktop = juce::Desktop::getInstance ();
+    for (int i = 0; i < desktop.getNumComponents (); ++i)
+        if (auto* window = desktop.getComponent (i))
+            window->sendLookAndFeelChange ();
 }
 
 void _10PinLookAndFeel::updateFromPalette ()
@@ -78,6 +128,11 @@ juce::Font _10PinLookAndFeel::getLabelFont () const
 {
     juce::FontOptions options (labelTypeface);
     return juce::Font (options.withHeight (persistentContext.eventViewContext.textHeight));
+}
+
+juce::Font _10PinLookAndFeel::getMonospaceFont () const
+{
+    return juce::Font (juce::FontOptions { "Fira Code", 15.f, juce::Font::FontStyleFlags::plain });
 }
 
 juce::Font _10PinLookAndFeel::getValueFont () const

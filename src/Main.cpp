@@ -94,7 +94,7 @@ public:
         LogWriter::setLogLevel (pc.logLevel);
 #endif
 
-        lookAndFeel = std::make_unique<_10PinLookAndFeel> (*appContext);
+        lookAndFeel = std::make_unique<_10PinLookAndFeel> (*appContext, getBaseDataPath ().getChildFile ("Palettes"));
         juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get ());
 
         midiController = std::make_unique<MidiController> (getApplicationName (), *appContext);

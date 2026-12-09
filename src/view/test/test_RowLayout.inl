@@ -43,7 +43,7 @@ public:
             [this] ()
             {
                 context     = std::make_unique<AppContext> (juce::File ());
-                lookAndFeel = std::make_unique<_10PinLookAndFeel> (*context);
+                lookAndFeel = std::make_unique<_10PinLookAndFeel> (*context, juce::File {});
                 // EventView's values take their fonts from the default look and feel, as in the app
                 juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get ());
             });

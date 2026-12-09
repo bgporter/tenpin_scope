@@ -98,6 +98,7 @@ set (SOURCES_CONTROLLER
 
 set (SOURCES_MODEL
     src/model/appContext.h
+    src/model/appearance.h
     src/model/commands.h
     src/model/detailChoice.h
     src/model/detailChoice.cpp
@@ -261,6 +262,10 @@ set(SOURCES_VIEW
     src/view/labeledValue.cpp
     src/view/palette.h
     src/view/palette.cpp
+    src/view/paletteSpec.h
+    src/view/paletteSpec.cpp
+    src/view/paletteLibrary.h
+    src/view/paletteLibrary.cpp
     src/view/resizeHandle.h
     src/view/resizeHandle.cpp
     src/view/headerView.h
@@ -325,6 +330,11 @@ juce_add_binary_data(ImageData NAMESPACE ImageData HEADER_NAME ImageData.h
         ${IMAGE_FILES}
     )
 
+juce_add_binary_data(PaletteData NAMESPACE PaletteData HEADER_NAME PaletteData.h
+    SOURCES
+        assets/palettes/Default.palette
+    )
+
 target_include_directories(${TargetName} PUBLIC 
     ${CMAKE_CURRENT_SOURCE_DIR}/modules/
     ${CMAKE_CURRENT_SOURCE_DIR}/src/
@@ -339,6 +349,7 @@ target_link_libraries(${TargetName}
     PRIVATE
         FontData
         ImageData
+        PaletteData
         juce::juce_gui_extra
         juce::juce_audio_basics
         juce::juce_audio_devices

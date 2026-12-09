@@ -107,6 +107,9 @@ private:
             viewport = findParentComponentOfClass<juce::Viewport> ();
     }
 
+    /// A row keeps the colours it was shown in, so a new palette or appearance builds the rows again.
+    void lookAndFeelChanged () override { rebuildSoon (); }
+
     /**
      * @brief Determine if the new event should be displayed.
      */

@@ -24,7 +24,7 @@
 
 #include "headerView.h"
 
-#include "palette.h"
+#include "lookAndFeel.h"
 #include <ImageData.h>
 
 
@@ -33,21 +33,6 @@ HeaderView::HeaderView (AppContext& context)
 , persistentContext { appContext }
 , runtimeContext { appContext }
 {
-    Palette palette { persistentContext };
-    const juce::Colour iconColor = palette.defaultText.get ();
-    // 0xF3F3F3 is the fill color baked into all SVGs in assets/images
-    const auto svgFillColor = juce::Colour (0xFFF3F3F3);
-
-    const auto iconImage = renderSvgWithColor (
-        ImageData::filter_list_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
-        ImageData::filter_list_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize,
-        svgFillColor, iconColor, kHeight);
-
-    filterButton.setImages (
-        false, true, true,
-        iconImage, 0.7f, juce::Colours::transparentBlack,
-        iconImage, 1.0f, juce::Colours::transparentBlack,
-        iconImage, 1.0f, iconColor.withAlpha (0.2f));
     filterButton.setClickingTogglesState (true);
     filterButton.setButtonText ("filter");
     filterButton.onClick = [this] ()
@@ -57,50 +42,20 @@ HeaderView::HeaderView (AppContext& context)
     };
     addAndMakeVisible (filterButton);
 
-    const auto clearIconImage = renderSvgWithColor (
-        ImageData::delete_sweep_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
-        ImageData::delete_sweep_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize,
-        svgFillColor, iconColor, kHeight);
-
-    clearButton.setImages (
-        false, true, true,
-        clearIconImage, 0.7f, juce::Colours::transparentBlack,
-        clearIconImage, 1.0f, juce::Colours::transparentBlack,
-        clearIconImage, 1.0f, iconColor.withAlpha (0.2f));
     clearButton.setButtonText ("clear");
     clearButton.onClick = [this] () { ++runtimeContext.clearEvents; };
     addAndMakeVisible (clearButton);
 
-    const juce::Image pauseImg = renderSvgWithColor (
-        ImageData::pause_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
-        ImageData::pause_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
-        svgFillColor, iconColor, kHeight);
-    const juce::Image playImg = renderSvgWithColor (
-        ImageData::play_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
-        ImageData::play_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
-        svgFillColor, iconColor, kHeight);
-
-    auto setPauseButtonImage = [this, pauseImg, playImg, iconColor] ()
-    {
-        const auto& img = pauseButton.getToggleState () ? playImg : pauseImg;
-        pauseButton.setImages (
-            false, true, true,
-            img, 0.7f, juce::Colours::transparentBlack,
-            img, 1.0f, juce::Colours::transparentBlack,
-            img, 1.0f, iconColor.withAlpha (0.2f));
-    };
-    setPauseButtonImage ();
     pauseButton.setClickingTogglesState (true);
     pauseButton.setButtonText ("pause");
-    pauseButton.onClick = [this, setPauseButtonImage] ()
+    pauseButton.onClick = [this] ()
     {
         runtimeContext.midiProperties.pause = pauseButton.getToggleState ();
-        setPauseButtonImage ();
+        applyPauseButtonImage ();
     };
     addAndMakeVisible (pauseButton);
 
     filterStatusLabel.setJustificationType (juce::Justification::centredRight);
-    filterStatusLabel.setColour (juce::Label::textColourId, iconColor);
     addChildComponent (filterStatusLabel);
 
     auto onFilterStatusChange = [this] (const juce::Identifier&) { updateFilterStatus (); };
@@ -108,6 +63,56 @@ HeaderView::HeaderView (AppContext& context)
     runtimeContext.shownRecords.onPropertyChange (onFilterStatusChange);
     runtimeContext.totalRecords.onPropertyChange (onFilterStatusChange);
     updateFilterStatus ();
+    lookAndFeelChanged ();
+}
+
+void HeaderView::lookAndFeelChanged ()
+{
+    iconColor = _10PinLookAndFeel::paletteFor (*this).defaultText.get ();
+    // 0xF3F3F3 is the fill color baked into all SVGs in assets/images
+    const auto svgFillColor = juce::Colour (0xFFF3F3F3);
+
+    const auto iconImage = renderSvgWithColor (
+        ImageData::filter_list_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
+        ImageData::filter_list_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize,
+        svgFillColor, iconColor, kHeight);
+    filterButton.setImages (
+        false, true, true,
+        iconImage, 0.7f, juce::Colours::transparentBlack,
+        iconImage, 1.0f, juce::Colours::transparentBlack,
+        iconImage, 1.0f, iconColor.withAlpha (0.2f));
+
+    const auto clearIconImage = renderSvgWithColor (
+        ImageData::delete_sweep_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
+        ImageData::delete_sweep_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize,
+        svgFillColor, iconColor, kHeight);
+    clearButton.setImages (
+        false, true, true,
+        clearIconImage, 0.7f, juce::Colours::transparentBlack,
+        clearIconImage, 1.0f, juce::Colours::transparentBlack,
+        clearIconImage, 1.0f, iconColor.withAlpha (0.2f));
+
+    pauseImg = renderSvgWithColor (
+        ImageData::pause_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+        ImageData::pause_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
+        svgFillColor, iconColor, kHeight);
+    playImg = renderSvgWithColor (
+        ImageData::play_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+        ImageData::play_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
+        svgFillColor, iconColor, kHeight);
+    applyPauseButtonImage ();
+
+    filterStatusLabel.setColour (juce::Label::textColourId, iconColor);
+}
+
+void HeaderView::applyPauseButtonImage ()
+{
+    const auto& img = pauseButton.getToggleState () ? playImg : pauseImg;
+    pauseButton.setImages (
+        false, true, true,
+        img, 0.7f, juce::Colours::transparentBlack,
+        img, 1.0f, juce::Colours::transparentBlack,
+        img, 1.0f, iconColor.withAlpha (0.2f));
 }
 
 void HeaderView::updateFilterStatus ()
@@ -135,7 +140,7 @@ void HeaderView::dismissSettings ()
 
 void HeaderView::paint (juce::Graphics& g)
 {
-    Palette palette { PersistentContext { appContext } };
+    const auto& palette = _10PinLookAndFeel::paletteFor (*this);
     g.fillAll (palette.windowBackground.get ());
 
     // a narrowed filter is easy to forget, so its button stands out while one is active.

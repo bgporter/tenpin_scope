@@ -24,6 +24,25 @@
 
 #include "palette.h"
 
+Palette::Palette ()
+: cello::Object { type.toString (), nullptr }
+{
+    show (PaletteSpec::builtInDefault (), Appearance::dark);
+}
+
+void Palette::show (const PaletteSpec& spec, Appearance shown)
+{
+    juce::ValueTree tree { *this };
+    // drop colours only the previous palette defined, so no reference finds a stale one
+    tree.removeAllProperties (nullptr);
+    // Default fills in for the set that shows: a palette with only a dark set is dark in both appearances
+    const auto set = spec.setShownIn (shown);
+    for (const auto* colours : { PaletteSpec::builtInDefault ().setFor (set), spec.setFor (set) })
+        if (colours != nullptr)
+            for (const auto& colour : *colours)
+                tree.setProperty (colour.name, colour.value, nullptr);
+}
+
 #if RUN_UNIT_TESTS
 #include "test/test_Palette.inl"
 #endif

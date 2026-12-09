@@ -121,7 +121,7 @@ void PropertiesView::applyColours ()
         label->setColour (juce::Label::textColourId, palette.secondaryText.get ());
     }
     list.setColour (juce::ListBox::backgroundColourId, palette.surfaceMid.get ());
-    viewer.setFont (palette.monospaceFont.get ().withHeight (13.0f));
+    viewer.setFont (laf->getMonospaceFont ().withHeight (13.0f));
     viewer.setColour (juce::TextEditor::backgroundColourId, palette.deepBackground.get ());
     viewer.setColour (juce::TextEditor::textColourId, palette.defaultText.get ());
     viewer.setColour (juce::TextEditor::highlightColourId, palette.highlightedFill.get ());

@@ -42,12 +42,16 @@ public:
 
     void paint (juce::Graphics& g) override;
     void resized () override;
+    /// Draws the icons and the status text in the palette's text colour.
+    void lookAndFeelChanged () override;
 
     static constexpr int kHeight { 32 };
 
 private:
     /// Shows the record count while a filter is narrowing the view, and hides it otherwise.
     void updateFilterStatus ();
+    /// Shows the pause icon, or the play icon while paused.
+    void applyPauseButtonImage ();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HeaderView)
     AppContext appContext;
@@ -58,4 +62,8 @@ private:
     juce::ImageButton filterButton;
     /// "showing N of M records" while any filter is narrowing the view.
     juce::Label filterStatusLabel;
+    /// The palette's text colour, which the icons are drawn in.
+    juce::Colour iconColor;
+    juce::Image pauseImg;
+    juce::Image playImg;
 };

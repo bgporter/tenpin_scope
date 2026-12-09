@@ -29,7 +29,7 @@
 #include <ImageData.h>
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
-#include "palette.h"
+#include "lookAndFeel.h"
 #include "rowLayout.h"
 
 namespace
@@ -92,7 +92,7 @@ int EventView::iconReserve () const
 
 void EventView::paint (juce::Graphics& g)
 {
-    Palette palette { PersistentContext { appContext } };
+    const auto& palette = _10PinLookAndFeel::paletteFor (*this);
     g.fillAll (bgColor.isTransparent () ? palette.umpBackground.get () : bgColor);
 
     RuntimeContext rc { appContext };
@@ -178,7 +178,7 @@ void EventView::reset ()
 
 namespace
 {
-std::pair<juce::Colour, juce::Colour> coloursFor (RowStyle style, Palette& pal)
+std::pair<juce::Colour, juce::Colour> coloursFor (RowStyle style, const Palette& pal)
 {
     switch (style)
     {
@@ -200,7 +200,7 @@ std::pair<juce::Colour, juce::Colour> coloursFor (RowStyle style, Palette& pal)
 
 void EventView::show (const Row& row)
 {
-    Palette pal { PersistentContext { appContext } };
+    const auto& pal = _10PinLookAndFeel::paletteFor (*this);
     const auto [label, value] = coloursFor (row.style, pal);
     juce::Colour background   = pal.umpBackground.get ();
     if (row.message)

@@ -25,7 +25,7 @@
 #include "dataViewHeader.h"
 #include "rowLayout.h"
 
-#include "palette.h"
+#include "lookAndFeel.h"
 
 DataViewHeader::DataViewHeader (AppContext& context)
 : appContext { context }
@@ -56,7 +56,7 @@ DataViewHeader::DataViewHeader (AppContext& context)
 
 void DataViewHeader::paint (juce::Graphics& g)
 {
-    Palette palette { PersistentContext { appContext } };
+    const auto& palette = _10PinLookAndFeel::paletteFor (*this);
     g.fillAll (palette.windowBackground.get ());
 
     g.setColour (palette.defaultText.get ());

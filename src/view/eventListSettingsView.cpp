@@ -128,7 +128,7 @@ void EventListSettingsView::setupMaskSelector (MaskSelector& selector, const juc
 void EventListSettingsView::paint (juce::Graphics& g)
 {
     const auto* lnf    = _10PinLookAndFeel::getFrom (*this);
-    const auto palette = lnf->getPalette ();
+    const auto& palette = lnf->getPalette ();
 
     g.fillAll (palette.defaultFill.get ());
 }

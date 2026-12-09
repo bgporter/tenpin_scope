@@ -28,6 +28,7 @@
 
 #include "utility/paletteColor.h"
 #include "utility/variantConverters.h"
+#include "paletteSpec.h"
 
 #ifdef COLOR_M
 #undef COLOR_M
@@ -38,15 +39,16 @@
  *       members; this macro streamlines it.
  *
  * @param name The name of the property to define.
- * @param init The initial value of the property, as a string parseable by the PaletteColor class
  */
 // clang-format off
-#define COLOR_M(name, init) \
-    MAKE_VALUE_MEMBER_GET(PaletteColor, name, PaletteColor{init}, checkReference)
+#define COLOR_M(name) \
+    MAKE_VALUE_MEMBER_GET(PaletteColor, name, PaletteColor{}, checkReference)
 // clang-format on
 
 /**
- * @brief Define and manage the color palette for the application.
+ * @brief The colours the app is drawn in: one palette (a PaletteSpec) shown in one appearance, with the built-in
+ * Default's colour for that appearance wherever the palette leaves one out. Plain app state, never saved: the prefs
+ * file holds only the palette's name and the appearance.
  *
  * Uses the PaletteColor class to define colors as strings in any of these formats:
  * - #RGB (implied alpha = max)
@@ -81,86 +83,71 @@ class Palette : public cello::Object
 public:
     static const inline juce::Identifier type { "Palette" };
 
-    Palette (const cello::Object& parentOrSelf)
-    : cello::Object { type.toString (), parentOrSelf }
-    {
-    }
+    /// The built-in Default palette's dark set.
+    Palette ();
 
-    MAKE_VALUE_MEMBER (juce::String, name, "default (light)");
-    MAKE_VALUE_MEMBER (juce::Font, monospaceFont,
-                       juce::Font (juce::FontOptions { "Fira Code", 15.f, juce::Font::FontStyleFlags::plain }));
+    /**
+     * @brief Show one palette in one appearance (light or dark): every colour comes from the palette's set for it,
+     * or from the built-in Default's set for it where the palette leaves the colour out. A palette that defines only
+     * one set shows it, filled in from Default's set for the same appearance as it, in both.
+     */
+    void show (const PaletteSpec& spec, Appearance shown);
+
+    // Every colour a palette names. Their values come from the palette shown: see assets/palettes/Default.palette.
 
     // colors from the juce ColourScheme struct:
-    COLOR_M (windowBackground, "#404040");
-    COLOR_M (widgetBackground, "#fff");
-    COLOR_M (menuBackground, "#fff");
-    COLOR_M (outline, "#404040");
-    COLOR_M (defaultText, "#dae2fe");
-    COLOR_M (secondaryText, "0x94a3b8");
-    COLOR_M (defaultFill, "#a9a9a9");
-    COLOR_M (highlightedText, "#fff");
-    COLOR_M (highlightedFill, "#42a2c8");
-    COLOR_M (menuText, "#000");
-    COLOR_M (surfaceMid, "#0b1426");
-    COLOR_M (surfaceHigh, "#1a2332");
-    COLOR_M (divider, "outline");
-    COLOR_M (deepBackground, "#0f0f0f");
-    COLOR_M (umpBackground, "deepBackground");
+    COLOR_M (windowBackground);
+    COLOR_M (widgetBackground);
+    COLOR_M (menuBackground);
+    COLOR_M (outline);
+    COLOR_M (defaultText);
+    COLOR_M (secondaryText);
+    COLOR_M (defaultFill);
+    COLOR_M (highlightedText);
+    COLOR_M (highlightedFill);
+    COLOR_M (menuText);
 
-    // MIDI 2.0 (UMP) — Emerald 400 / Emerald 800
-    COLOR_M (midi2Label, "#065F46");
-    COLOR_M (midi2Value, "#4EDE91");
+    // surfaces
+    COLOR_M (surfaceMid);
+    COLOR_M (surfaceHigh);
+    COLOR_M (divider);
+    COLOR_M (deepBackground);
+    COLOR_M (umpBackground);
 
-    // MIDI 1.0 (Legacy) — Amber 500 / Amber 900
-    COLOR_M (midi1Label, "#78350F");
-    COLOR_M (midi1Value, "#FFB000");
+    // event list rows: one label and one value colour per kind of record
+    COLOR_M (midi2Label);
+    COLOR_M (midi2Value);
+    COLOR_M (midi1Label);
+    COLOR_M (midi1Value);
+    COLOR_M (utilityLabel);
+    COLOR_M (utilityValue);
+    COLOR_M (systemCommonLabel);
+    COLOR_M (systemCommonValue);
+    COLOR_M (sysex7Label);
+    COLOR_M (sysex7Value);
+    COLOR_M (sysex8Label);
+    COLOR_M (sysex8Value);
+    COLOR_M (flexDataLabel);
+    COLOR_M (flexDataValue);
+    COLOR_M (streamLabel);
+    COLOR_M (streamValue);
+    COLOR_M (midiCiLabel);
+    COLOR_M (midiCiValue);
+    COLOR_M (peLabel);
+    COLOR_M (peValue);
+    COLOR_M (undefinedLabel);
+    COLOR_M (undefinedValue);
 
-    // Utility — Slate 400 / Slate 700
-    COLOR_M (utilityLabel, "#334155");
-    COLOR_M (utilityValue, "#94A3B8");
+    // endpoint status: background and data colours per connection type
+    COLOR_M (endpointRxBackground);
+    COLOR_M (endpointRxData);
+    COLOR_M (endpointTxBackground);
+    COLOR_M (endpointTxData);
+    COLOR_M (endpointBidirBackground);
+    COLOR_M (endpointBidirData);
 
-    // System/Common — Rose 500 / Rose 900
-    COLOR_M (systemCommonLabel, "#881337");
-    COLOR_M (systemCommonValue, "#F43F5E");
-
-    // 7-bit SysEx — Purple 500 / Purple 900
-    COLOR_M (sysex7Label, "#581C87");
-    COLOR_M (sysex7Value, "#A855F7");
-
-    // 8-bit SysEx — Blue 500 / Blue 900
-    COLOR_M (sysex8Label, "#1E3A8A");
-    COLOR_M (sysex8Value, "#3B82F6");
-
-    // Flex Data — Cyan 500 / Cyan 900
-    COLOR_M (flexDataLabel, "#164E63");
-    COLOR_M (flexDataValue, "#06B6D4");
-
-    // Stream Data — Yellow 500 / Yellow 900
-    COLOR_M (streamLabel, "#713F12");
-    COLOR_M (streamValue, "#EAB308");
-
-    // MIDI-CI — Teal 900 / Teal 500
-    COLOR_M (midiCiLabel, "#134E4A");
-    COLOR_M (midiCiValue, "#14B8A6");
-
-    // Property Exchange messages (joined from MIDI-CI chunks) — Orange 900 / Orange 500
-    COLOR_M (peLabel, "#7C2D12");
-    COLOR_M (peValue, "#F97316");
-
-    // Undefined/Error — Red 500 / Red 900
-    COLOR_M (undefinedLabel, "#7F1D1D");
-    COLOR_M (undefinedValue, "#EF4444");
-
-    // Endpoint status — background and data colors per connection type
-    COLOR_M (endpointRxBackground,    "#064E3B");  // Receive-only (MIDI 1 IN)
-    COLOR_M (endpointRxData,          "#10B981");
-    COLOR_M (endpointTxBackground,    "#451A03");  // Transmit-only (MIDI 1 OUT)
-    COLOR_M (endpointTxData,          "#F59E0B");
-    COLOR_M (endpointBidirBackground, "#172554");  // Bidirectional (MIDI 2.0)
-    COLOR_M (endpointBidirData,       "#3B82F6");
-
-    // Resize handle active (hover/drag)
-    COLOR_M (resizeHandleActive, "outline");
+    // resize handle active (hover/drag)
+    COLOR_M (resizeHandleActive);
 
 private:
 };

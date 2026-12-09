@@ -27,6 +27,7 @@
 #include <JuceHeader.h>
 
 #include "utility/logger.h"
+#include "model/appearance.h"
 #include "model/displayFormat.h"
 
 struct EventViewContext : public cello::Object
@@ -109,6 +110,10 @@ public:
     PersistentContext (const juce::File& file)
     : cello::Object { type.toString (), file }
     {
+        // prefs files once held every palette colour; colours now come only from the built-in data and palette files
+        juce::ValueTree tree { *this };
+        if (const auto oldColours = tree.getChildWithName (oldPaletteType); oldColours.isValid ())
+            tree.removeChild (oldColours, nullptr);
     }
 
     juce::Result save (const juce::File& file)
@@ -147,9 +152,20 @@ public:
     /// The endpoint selected in the sidebar, by its endpoint ID string; empty for none.
     MAKE_VALUE_MEMBER (juce::String, selectedEndpointId, {});
     ///@}
+    /// @name Colours: which palette, by its name, and which of its sets shows. Never the colours themselves.
+    ///@{
+    /// Kept when no palette by this name can be found, so that palette comes back when its file does. "Default" is
+    /// PaletteSpec::defaultName, which lives in view/.
+    MAKE_VALUE_MEMBER (juce::String, paletteName, "Default");
+    MAKE_VALUE_MEMBER (Appearance, appearance, Appearance::matchSystem);
+    ///@}
     MAKE_VALUE_MEMBER (LogWriter::Level, logLevel, LogWriter::Level::info);
     /// @brief True when we're in the middle of a drag operation, to prevent saving prefs mid-drag.
     MAKE_VALUE_MEMBER (bool, dragging, false);
 
     EventViewContext eventViewContext { *this };
+
+private:
+    /// The child that held every palette colour before palettes moved out of the prefs file.
+    static const inline juce::Identifier oldPaletteType { "Palette" };
 };
