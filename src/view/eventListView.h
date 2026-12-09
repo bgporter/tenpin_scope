@@ -107,8 +107,14 @@ private:
             viewport = findParentComponentOfClass<juce::Viewport> ();
     }
 
-    /// A row keeps the colours it was shown in, so a new palette or appearance builds the rows again.
-    void lookAndFeelChanged () override { rebuildSoon (); }
+    /// A row keeps the colours it was shown in, so a new palette or appearance shows the rows on screen again.
+    void lookAndFeelChanged () override { restyleVisibleViews (); }
+
+    /**
+     * @brief Show each row on screen again, in place, in the current colours. Colours don't change a row's height,
+     * so no row is measured: this costs the rows on screen, where forceRebuild () costs every row captured.
+     */
+    void restyleVisibleViews ();
 
     /**
      * @brief Determine if the new event should be displayed.

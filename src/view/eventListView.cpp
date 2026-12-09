@@ -392,6 +392,29 @@ void EventListView::forceRebuild ()
     }
 }
 
+void EventListView::restyleVisibleViews ()
+{
+    const int first = visibleEventRange.getStart ();
+    if (visibleEventViews.empty () || first + static_cast<int> (visibleEventViews.size ()) > numRows ())
+    {
+        // nothing on screen, or rows that are no longer there: the rebuild sorts it out
+        if (!visibleEventViews.empty ())
+            rebuildSoon ();
+        return;
+    }
+
+    for (size_t i = 0; i < visibleEventViews.size (); ++i)
+    {
+        auto& eventView       = visibleEventViews[i];
+        const auto position   = eventView->getPosition ();
+        removeChildComponent (eventView.get ());
+        eventViewPool.returnEventView (std::move (eventView));
+        eventView = createEventView (first + static_cast<int> (i), getWidth ());
+        eventView->setTopLeftPosition (position);
+        addAndMakeVisible (eventView.get ());
+    }
+}
+
 void EventListView::refreshVisibleViews ()
 {
     for (auto& eventView : visibleEventViews)
