@@ -29,6 +29,7 @@
 #include <JuceHeader.h>
 
 #include "endpointInfoView.h"
+#include "panelCloseButton.h"
 #include "profilesView.h"
 #include "propertiesView.h"
 #include "model/appContext.h"
@@ -101,6 +102,7 @@ private:
     juce::TextButton profilesTab { "Profiles" };
     juce::TextButton propertiesTab { "Properties" };
     juce::TextButton refreshButton { "Refresh" };
+    PanelCloseButton closeButton;
     EndpointInfoView infoView;
     ProfilesView profilesView;
     PropertiesView propertiesView;

@@ -26,6 +26,7 @@
 
 #include <JuceHeader.h>
 
+#include "panelCloseButton.h"
 #include "recordRenderer.h"
 #include "model/appContext.h"
 #include "model/persistentContext.h"
@@ -66,6 +67,7 @@ private:
     std::shared_ptr<scope::Capture> capture;
     RecordRenderer renderer;
     juce::Label titleLabel;
+    PanelCloseButton closeButton;
     juce::TextEditor viewer;
     /// The record whose text the viewer has; 0 for none.
     uint64_t shown { 0 };

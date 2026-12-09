@@ -35,15 +35,18 @@ RecordPanel::RecordPanel (AppContext& theAppContext)
 , persistentContext { appContext }
 , capture { appContext.capture }
 , renderer { *capture }
+, closeButton { appContext }
 {
     titleLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (titleLabel);
+    addAndMakeVisible (closeButton);
 
     viewer.setMultiLine (true, true);
     viewer.setReadOnly (true);
     viewer.setCaretVisible (false);
     viewer.setScrollbarsShown (true);
     viewer.setPopupMenuEnabled (true);
+    viewer.setIndents (6, 4);
     addAndMakeVisible (viewer);
 
     runtimeContext.detailRecord.onPropertyChange ([this] (const juce::Identifier&) { renderSoon (); });
@@ -70,7 +73,8 @@ void RecordPanel::lookAndFeelChanged ()
     const auto& palette = laf->getPalette ();
     titleLabel.setFont (laf->getLabelFont ());
     titleLabel.setColour (juce::Label::textColourId, palette.defaultText.get ());
-    viewer.setFont (palette.monospaceFont.get ().withHeight (13.0f));
+    // the font and size the event list's values are drawn in
+    viewer.setFont (laf->getValueFont ());
     viewer.setColour (juce::TextEditor::backgroundColourId, palette.deepBackground.get ());
     viewer.setColour (juce::TextEditor::textColourId, palette.defaultText.get ());
     viewer.setColour (juce::TextEditor::highlightColourId, palette.highlightedFill.get ());
@@ -94,7 +98,11 @@ void RecordPanel::paint (juce::Graphics& g)
 void RecordPanel::resized ()
 {
     auto bounds = getLocalBounds ();
-    titleLabel.setBounds (bounds.removeFromTop (DevicePanel::kHeaderHeight).reduced (6, 2));
+    auto header = bounds.removeFromTop (DevicePanel::kHeaderHeight).reduced (6, 2);
+    closeButton.setBounds (header.removeFromRight (PanelCloseButton::kSize).withSizeKeepingCentre (
+        PanelCloseButton::kSize, PanelCloseButton::kSize));
+    header.removeFromRight (6);
+    titleLabel.setBounds (header);
     viewer.setBounds (bounds);
 }
 
