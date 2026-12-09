@@ -29,6 +29,7 @@
 #include "eventListViewCiHandler.h"
 #include "lookAndFeel.h"
 #include "palette.h"
+#include "model/detailChoice.h"
 #include "model/filterToggles.h"
 #include "utility/logger.h"
 
@@ -60,6 +61,11 @@ EventListView::EventListView (AppContext& theAppContext)
             else
                 rebuildSoon ();
         });
+
+    // the detail panel showing or hiding a record lights or dims that row's icon
+    runtimeContext.detailRecord.onPropertyChange ([this] (const juce::Identifier&) { updateDetailHighlights (); });
+    runtimeContext.detailShowsRecord.onPropertyChange ([this] (const juce::Identifier&) { updateDetailHighlights (); });
+    persistentContext.detailPanelVisible.onPropertyChange ([this] (const juce::Identifier&) { updateDetailHighlights (); });
 
     // A filter setting re-applies the filter (MidiController::refilter), which resets the filtered view and
     // rebuilds this list through rowsReset (). Any other event view setting only changes how rows look.
@@ -106,15 +112,29 @@ void EventListView::clear ()
 
 std::unique_ptr<EventView> EventListView::createEventView (int row, int width)
 {
-    return createEventView (renderRow (row), width);
+    return createEventView (row, renderRow (row), width);
 }
 
-std::unique_ptr<EventView> EventListView::createEventView (const Row& row, int width)
+std::unique_ptr<EventView> EventListView::createEventView (int row, const Row& rendered, int width)
 {
     auto eventView { eventViewPool.getEventView () };
-    eventView->show (row);
+    eventView->show (rendered);
+    if (rendered.expandable)
+    {
+        const auto sequence = sequenceOf (row);
+        eventView->onExpand = [this, sequence] { DetailChoice { appContext }.toggleRecord (sequence); };
+        eventView->setDetailShown (DetailChoice { appContext }.showsRecord (sequence));
+    }
     eventView->sizeToWidth (width);
     return eventView;
+}
+
+void EventListView::updateDetailHighlights ()
+{
+    const DetailChoice choice { appContext };
+    for (size_t i = 0; i < visibleEventViews.size (); ++i)
+        visibleEventViews[i]->setDetailShown (
+            choice.showsRecord (sequenceOf (visibleEventRange.getStart () + static_cast<int> (i))));
 }
 
 RowMeasure EventListView::rowMeasure ()
@@ -126,7 +146,7 @@ RowMeasure EventListView::rowMeasure ()
 
 Row EventListView::renderRow (int row)
 {
-    return renderer.render (capture->view.sequence (static_cast<size_t> (row)), renderSettings);
+    return renderer.render (sequenceOf (row), renderSettings);
 }
 
 int EventListView::measureRow (int row, int width, const RowMeasure& measure, const rowLayout::Columns& columns)
@@ -172,7 +192,7 @@ void EventListView::addRow (int index)
     // visibleAreaChanged directly here rather than waiting for the async
     // scrollBarMoved notification -- without this, many events accumulate in
     // the deque between message-loop cycles before a single batch trim fires.
-    displayEvent (createEventView (row, getWidth ()), index, InsertionPoint::bottom);
+    displayEvent (createEventView (index, row, getWidth ()), index, InsertionPoint::bottom);
     scrollToBottom ();
     visibleAreaChanged (viewport->getViewArea ());
 }

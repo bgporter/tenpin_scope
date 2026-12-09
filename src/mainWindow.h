@@ -79,6 +79,8 @@ public:
     void resized () override;
 
 private:
+    /// The text editor with the keyboard focus, if it has text selected; what Edit > Copy copies from.
+    static juce::TextEditor* focusedEditorSelection ();
     void createFileMenu (PopupMenu& menu);
     void createEditMenu (PopupMenu& menu);
     void createViewMenu (PopupMenu& menu);

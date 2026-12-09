@@ -99,6 +99,8 @@ set (SOURCES_CONTROLLER
 set (SOURCES_MODEL
     src/model/appContext.h
     src/model/commands.h
+    src/model/detailChoice.h
+    src/model/detailChoice.cpp
     src/model/deviceInfo.h
     src/model/deviceInfo.cpp
     src/model/endpointPairing.h
@@ -215,8 +217,12 @@ set(SOURCES_VIEW
     src/view/dataViewHeader.cpp
     src/view/deviceInfoText.h
     src/view/deviceInfoText.cpp
+    src/view/detailPanel.h
+    src/view/detailPanel.cpp
     src/view/devicePanel.h
     src/view/devicePanel.cpp
+    src/view/recordPanel.h
+    src/view/recordPanel.cpp
     src/view/endpointInfoView.h
     src/view/endpointInfoView.cpp
     src/view/profilesView.h

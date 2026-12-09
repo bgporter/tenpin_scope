@@ -140,7 +140,12 @@ private:
     void hideEvent (InsertionPoint insertionPoint);
 
     std::unique_ptr<EventView> createEventView (int row, int width);
-    std::unique_ptr<EventView> createEventView (const Row& row, int width);
+    /// An EventView showing \c rendered, the Row for row \c row; an expandable one's icon asks for its record.
+    std::unique_ptr<EventView> createEventView (int row, const Row& rendered, int width);
+    /// The sequence number of a row of the filtered view.
+    uint64_t sequenceOf (int row) const { return capture->view.sequence (static_cast<size_t> (row)); }
+    /// Highlights the icon of the visible row whose record is in the detail panel, and no other.
+    void updateDetailHighlights ();
     class EventViewPool
     {
     public:

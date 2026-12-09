@@ -24,6 +24,7 @@
 
 #include "endpointView.h"
 #include "lookAndFeel.h"
+#include "model/detailChoice.h"
 #include <ImageData.h>
 
 EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
@@ -56,7 +57,8 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
             updateInfoButton ();
             repaint ();
         });
-    persistentContext.devicePanelVisible.onPropertyChange ([this] (const juce::Identifier&) { updateInfoButton (); });
+    persistentContext.detailPanelVisible.onPropertyChange ([this] (const juce::Identifier&) { updateInfoButton (); });
+    runtimeContext.detailShowsRecord.onPropertyChange ([this] (const juce::Identifier&) { updateInfoButton (); });
 
     rxTitleLabel.setText ("Rx:", juce::dontSendNotification);
     txTitleLabel.setText ("Tx:", juce::dontSendNotification);
@@ -123,15 +125,10 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     infoButton.setTooltip ("Show what this endpoint reports about itself");
     infoButton.onClick = [this] ()
     {
-        const bool showingThis = persistentContext.devicePanelVisible.get ()
-                                 && runtimeContext.selectedEndpoint.get () == endpointProperties.endpointIndex.get ();
-        if (showingThis)
-        {
-            persistentContext.devicePanelVisible = false;
-            return;
-        }
-        select ();
-        persistentContext.devicePanelVisible = true;
+        DetailChoice choice { appContext };
+        if (!choice.showsDevice (endpointProperties.endpointIndex.get ()))
+            select ();
+        choice.toggleDevice (endpointProperties.endpointIndex.get ());
     };
     addAndMakeVisible (infoButton);
 
@@ -271,8 +268,7 @@ void EndpointView::applyHideButtonImage ()
 
 void EndpointView::updateInfoButton ()
 {
-    const bool showing = persistentContext.devicePanelVisible.get ()
-                         && runtimeContext.selectedEndpoint.get () == endpointProperties.endpointIndex.get ();
+    const bool showing = DetailChoice { appContext }.showsDevice (endpointProperties.endpointIndex.get ());
     // lit while the panel is showing this endpoint
     const auto lit = showing ? juce::Colours::white.withAlpha (0.25f) : juce::Colours::transparentBlack;
     infoButton.setImages (

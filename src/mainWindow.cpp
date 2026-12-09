@@ -25,6 +25,7 @@
 #include "mainWindow.h"
 #include "MainComponent.h"
 #include "model/commands.h"
+#include "model/detailChoice.h"
 #include "model/persistentContext.h"
 #include <juce_core/juce_core.h>
 
@@ -147,6 +148,12 @@ void MainWindow::menuItemSelected (int menuItemID, int topLevelMenuIndex)
     juce::ignoreUnused (topLevelMenuIndex);
 }
 
+juce::TextEditor* MainWindow::focusedEditorSelection ()
+{
+    auto* editor = dynamic_cast<juce::TextEditor*> (juce::Component::getCurrentlyFocusedComponent ());
+    return editor != nullptr && !editor->getHighlightedRegion ().isEmpty () ? editor : nullptr;
+}
+
 ApplicationCommandTarget* MainWindow::getNextCommandTarget ()
 {
     return findFirstTargetParentComponent ();
@@ -154,7 +161,8 @@ ApplicationCommandTarget* MainWindow::getNextCommandTarget ()
 
 void MainWindow::getAllCommands (juce::Array<juce::CommandID>& commands)
 {
-    commands.addArray ({ AppCommands::incTextHeight, AppCommands::decTextHeight, AppCommands::toggleDevicePanel });
+    commands.addArray (
+        { AppCommands::incTextHeight, AppCommands::decTextHeight, AppCommands::toggleDetailPanel, AppCommands::copy });
 }
 
 void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result)
@@ -174,10 +182,15 @@ void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCom
             result.setActive (textHeight > 8.f);
             result.addDefaultKeypress ('-', juce::ModifierKeys::commandModifier);
             break;
-        case AppCommands::toggleDevicePanel:
-            result.setInfo ("Device Panel", "Show or hide the device panel", "View", 0);
-            result.setTicked (pc.devicePanelVisible.get ());
+        case AppCommands::toggleDetailPanel:
+            result.setInfo ("Detail Panel", "Show or hide the detail panel", "View", 0);
+            result.setTicked (pc.detailPanelVisible.get ());
             result.addDefaultKeypress ('i', juce::ModifierKeys::commandModifier);
+            break;
+        case AppCommands::copy:
+            result.setInfo ("Copy", "Copy the selected text", "Edit", 0);
+            result.setActive (focusedEditorSelection () != nullptr);
+            result.addDefaultKeypress ('c', juce::ModifierKeys::commandModifier);
             break;
         default:
             break;
@@ -197,8 +210,12 @@ bool MainWindow::perform (const juce::ApplicationCommandTarget::InvocationInfo& 
         case AppCommands::decTextHeight:
             pc.eventViewContext.textHeight = current - 1.f;
             return true;
-        case AppCommands::toggleDevicePanel:
-            pc.devicePanelVisible = !pc.devicePanelVisible.get ();
+        case AppCommands::toggleDetailPanel:
+            DetailChoice { appContext }.toggleVisible ();
+            return true;
+        case AppCommands::copy:
+            if (auto* editor = focusedEditorSelection ())
+                editor->copyToClipboard ();
             return true;
         default:
             return false;
@@ -207,14 +224,17 @@ bool MainWindow::perform (const juce::ApplicationCommandTarget::InvocationInfo& 
 
 void MainWindow::createFileMenu (juce::PopupMenu& menu) {}
 
-void MainWindow::createEditMenu (juce::PopupMenu& menu) {}
+void MainWindow::createEditMenu (juce::PopupMenu& menu)
+{
+    menu.addCommandItem (cmdManager, AppCommands::copy);
+}
 
 void MainWindow::createViewMenu (juce::PopupMenu& menu)
 {
     menu.addCommandItem (cmdManager, AppCommands::incTextHeight);
     menu.addCommandItem (cmdManager, AppCommands::decTextHeight);
     menu.addSeparator ();
-    menu.addCommandItem (cmdManager, AppCommands::toggleDevicePanel);
+    menu.addCommandItem (cmdManager, AppCommands::toggleDetailPanel);
 }
 
 void MainWindow::createOptionsMenu (juce::PopupMenu& menu) {}

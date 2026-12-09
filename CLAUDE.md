@@ -35,7 +35,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   `SyntheticDeviceSource` (a `SyntheticDevice`, a made-up MIDI 2.0 device that answers Profile Configuration and
   Property Exchange); only the Debug build adds the scripted and Synthetic Device endpoints, `EventFilter`
 - `src/view/` — UI; `EventListView` does virtual scrolling with a pooled set of `EventView`s; `rowLayout.h` places a Row's
-  fields and measures its height without an `EventView`, so only visible rows get one
+  fields and measures its height without an `EventView`, so only visible rows get one; `DetailPanel` under the list
+  shows a device (`DevicePanel`) or one record in full (`RecordPanel`), as chosen through `model/detailChoice.h`
 
 ## No AI attribution
 

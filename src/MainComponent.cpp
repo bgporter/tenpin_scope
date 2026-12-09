@@ -13,14 +13,14 @@ MainComponent::MainComponent (AppContext& theAppContext)
 , dataViewHeader { theAppContext }
 , dataView { theAppContext }
 , deviceView { theAppContext }
-, devicePanel { theAppContext }
+, detailPanel { theAppContext }
 , settingsView { theAppContext }
 , sidebarResizer { runtimeContext.sidebarWidth, persistentContext.sidebarWidth, persistentContext.dragging,
                    ResizeHandle::LinePosition::right }
 , col1Resizer { runtimeContext.col1Width, persistentContext.eventViewContext.col1Width, persistentContext.dragging }
 , col2Resizer { runtimeContext.col2Width, persistentContext.eventViewContext.col2Width, persistentContext.dragging }
 , col3Resizer { runtimeContext.col3Width, persistentContext.eventViewContext.col3Width, persistentContext.dragging }
-, panelDivider { runtimeContext.devicePanelHeight, persistentContext.devicePanelHeight, persistentContext.dragging }
+, panelDivider { runtimeContext.detailPanelHeight, persistentContext.detailPanelHeight, persistentContext.dragging }
 {
     // Seed runtime context and register listener before setSize so the first
     // resized() call uses the persisted sidebar width, not the default.
@@ -69,15 +69,15 @@ MainComponent::MainComponent (AppContext& theAppContext)
     addAndMakeVisible (col1Resizer);
     addAndMakeVisible (col2Resizer);
     addAndMakeVisible (col3Resizer);
-    addChildComponent (devicePanel);
+    addChildComponent (detailPanel);
     addChildComponent (panelDivider);
     addAndMakeVisible (settingsViewport);
 
-    runtimeContext.devicePanelHeight = persistentContext.devicePanelHeight.get ();
-    runtimeContext.devicePanelHeight.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
-    persistentContext.devicePanelVisible.onPropertyChange ([this] (const juce::Identifier&) { updateDevicePanelVisibility (); });
-    panelDivider.onDragStart = [this] { return maxDevicePanelHeight (); };
-    updateDevicePanelVisibility ();
+    runtimeContext.detailPanelHeight = persistentContext.detailPanelHeight.get ();
+    runtimeContext.detailPanelHeight.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
+    persistentContext.detailPanelVisible.onPropertyChange ([this] (const juce::Identifier&) { updateDetailPanelVisibility (); });
+    panelDivider.onDragStart = [this] { return maxDetailPanelHeight (); };
+    updateDetailPanelVisibility ();
 
     runtimeContext.col1Width.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
     runtimeContext.col2Width.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
@@ -93,15 +93,15 @@ MainComponent::MainComponent (AppContext& theAppContext)
 
 void MainComponent::paint (juce::Graphics&) {}
 
-void MainComponent::updateDevicePanelVisibility ()
+void MainComponent::updateDetailPanelVisibility ()
 {
-    const bool show = persistentContext.devicePanelVisible.get ();
-    devicePanel.setVisible (show);
+    const bool show = persistentContext.detailPanelVisible.get ();
+    detailPanel.setVisible (show);
     panelDivider.setVisible (show);
     resized ();
 }
 
-int MainComponent::maxDevicePanelHeight () const
+int MainComponent::maxDetailPanelHeight () const
 {
     // leave the event list its header's worth of room, at least
     constexpr int minEventListHeight = 80;
@@ -140,10 +140,10 @@ void MainComponent::resized ()
     headerView.setBounds (bounds.removeFromTop (HeaderView::kHeight));
     dataViewHeader.setBounds (bounds.removeFromTop (DataViewHeader::kHeaderHeight));
     deviceView.setBounds (bounds.removeFromLeft (runtimeContext.sidebarWidth));
-    if (devicePanel.isVisible ())
+    if (detailPanel.isVisible ())
     {
-        const int panelHeight = juce::jlimit (60, maxDevicePanelHeight (), runtimeContext.devicePanelHeight.get ());
-        devicePanel.setBounds (bounds.removeFromBottom (panelHeight));
+        const int panelHeight = juce::jlimit (60, maxDetailPanelHeight (), runtimeContext.detailPanelHeight.get ());
+        detailPanel.setBounds (bounds.removeFromBottom (panelHeight));
         panelDivider.setBounds (bounds.removeFromBottom (PanelDivider::kThickness));
     }
     dataView.setBounds (bounds);
