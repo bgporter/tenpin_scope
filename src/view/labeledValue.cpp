@@ -38,8 +38,7 @@ LabeledValue::LabeledValue (AppContext& /* ctx */, juce::StringRef label, juce::
 {
     auto& lnf = dynamic_cast<_10PinLookAndFeel&> (getLookAndFeel ());
     text      = valueText::singleLineLayout (valueText::labeledText (
-        juce::String (label), labelColor, juce::String (value), valueColor, lnf.getPalette ().secondaryText.get (),
-        lnf.getLabelFont (), lnf.getValueFont ()));
+        juce::String (label), labelColor, juce::String (value), valueColor, lnf.getLabelFont (), lnf.getValueFont ()));
 }
 
 void LabeledValue::paint (juce::Graphics& g)
