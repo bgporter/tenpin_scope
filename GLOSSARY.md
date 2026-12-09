@@ -134,7 +134,8 @@ _Avoid_: ID value, code
 
 **Data**:
 A field that lists payload bytes: sysex and Mixed Data Set data, MIDI-CI extra and detail bytes, a Property
-Exchange body preview. Written in the Data format setting (hex or decimal), up to the most bytes a row shows.
+Exchange body preview. Written in the Data format setting (hex or decimal), up to the most bytes a row shows; in the
+detail panel, in full.
 _Avoid_: dump, raw (that is a packet's words)
 
 **Number**:

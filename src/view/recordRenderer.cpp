@@ -117,7 +117,7 @@ void RowBuilder::addWords (const juce::String& label, const juce::String& value)
 }
 
 void RowBuilder::addData (const juce::String& label, std::span<const uint8_t> bytes, const fmt::Settings& settings,
-                          bool wrap)
+                          Wrap wrap)
 {
     if (full ())
     {
@@ -144,7 +144,7 @@ void RowBuilder::addData (const juce::String& label, std::span<const uint8_t> by
     if (bytes.size () > static_cast<size_t> (std::max (0, settings.maxDataBytes)))
         markExpandable ();
     const auto text = fmt::data (bytes, settings);
-    if (wrap)
+    if (wrap == Wrap::words)
         addWords (label, text);
     else
         addValue (label, text);
