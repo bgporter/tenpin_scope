@@ -25,7 +25,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <functional>
+#include <optional>
 #include <vector>
 
 #include "captureLog.h"
@@ -68,6 +70,15 @@ public:
 
     size_t size () const { return rows.size (); }
     uint64_t sequence (size_t row) const { return rows[row]; }
+    /// The row that shows the record with this sequence number, or none if the filter hides it or it is not in
+    /// the log.
+    std::optional<size_t> rowOf (uint64_t sequence) const
+    {
+        const auto it = std::lower_bound (rows.begin (), rows.end (), sequence);
+        if (it == rows.end () || *it != sequence)
+            return std::nullopt;
+        return static_cast<size_t> (it - rows.begin ());
+    }
 
     void addListener (Listener* l) { listeners.push_back (l); }
     void removeListener (Listener* l) { std::erase (listeners, l); }

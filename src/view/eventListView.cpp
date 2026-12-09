@@ -63,9 +63,15 @@ EventListView::EventListView (AppContext& theAppContext)
         });
 
     // the detail panel showing or hiding a record lights or dims that row's icon
-    runtimeContext.detailRecord.onPropertyChange ([this] (const juce::Identifier&) { updateDetailHighlights (); });
-    runtimeContext.detailShowsRecord.onPropertyChange ([this] (const juce::Identifier&) { updateDetailHighlights (); });
-    persistentContext.detailPanelVisible.onPropertyChange ([this] (const juce::Identifier&) { updateDetailHighlights (); });
+    // and brings that row into view
+    const auto detailChanged = [this] (const juce::Identifier&)
+    {
+        updateDetailHighlights ();
+        revealDetailRecordSoon ();
+    };
+    runtimeContext.detailRecord.onPropertyChange (detailChanged);
+    runtimeContext.detailShowsRecord.onPropertyChange (detailChanged);
+    persistentContext.detailPanelVisible.onPropertyChange (detailChanged);
 
     // A filter setting re-applies the filter (MidiController::refilter), which resets the filtered view and
     // rebuilds this list through rowsReset (). Any other event view setting only changes how rows look.
@@ -86,6 +92,7 @@ EventListView::~EventListView ()
 
 void EventListView::rowsAppended (size_t firstRow, size_t count)
 {
+    lastAppendMs = juce::Time::getMillisecondCounter ();
     for (auto row = firstRow; row < firstRow + count; ++row)
         addRow (static_cast<int> (row));
 }
@@ -128,6 +135,37 @@ std::unique_ptr<EventView> EventListView::createEventView (int row, const Row& r
     }
     eventView->sizeToWidth (width);
     return eventView;
+}
+
+void EventListView::revealDetailRecordSoon ()
+{
+    // after MainComponent has made room for the panel, whichever order the listeners run in
+    juce::MessageManager::callAsync (
+        [safe = juce::Component::SafePointer<EventListView> (this)]
+        {
+            if (safe != nullptr)
+                safe->revealDetailRecord ();
+        });
+}
+
+void EventListView::revealDetailRecord ()
+{
+    if (viewport == nullptr || !runtimeContext.detailShowsRecord.get ())
+        return;
+    const auto sequence = static_cast<uint64_t> (runtimeContext.detailRecord.get ());
+    if (!DetailChoice { appContext }.showsRecord (sequence))
+        return;
+    if (lastAppendMs != 0 && juce::Time::getMillisecondCounter () - lastAppendMs < streamingMs)
+        return;
+
+    const auto row = capture->view.rowOf (sequence);
+    if (!row || *row >= eventPositions.size ())
+        return;
+    const auto next   = *row + 1;
+    const int bottom  = next < eventPositions.size () ? eventPositions[next] : getHeight ();
+    // the viewport keeps the position within the list
+    viewport->setViewPosition (0, juce::jmax (0, bottom - viewport->getMaximumVisibleHeight ()));
+    visibleAreaChanged (viewport->getViewArea ());
 }
 
 void EventListView::updateDetailHighlights ()
