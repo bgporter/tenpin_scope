@@ -59,6 +59,9 @@ public:
     /// The Row for the record at \c sequence, which must be in the capture log.
     Row render (uint64_t sequence, const RenderSettings& settings) const;
 
+    /// The record at \c sequence, which must be in the capture log, written out in full for the detail panel.
+    juce::String fullText (uint64_t sequence, const RenderSettings& settings) const;
+
     /// What the handlers write into while rendering; passed to them through the dispatcher's context pointer.
     struct Target
     {

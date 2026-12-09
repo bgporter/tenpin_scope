@@ -75,7 +75,7 @@ Handler::Result EventListViewMsgHandler::preDispatch (const scope::Message& m)
 
 void EventListViewMsgHandler::addData (std::span<const uint8_t> bytes)
 {
-    row->addWords ("data", fmt::data (bytes, settings->format));
+    row->addData ("data", bytes, settings->format);
 }
 
 Handler::Result EventListViewMsgHandler::onSysex7Message (const scope::Sysex7Message& m)

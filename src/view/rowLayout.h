@@ -91,6 +91,12 @@ int padding (float naturalTextHeight);
 /// The height of one line of a row whose text is this high.
 int lineHeight (float naturalTextHeight);
 
+/// The size of the square icon at the end of an expandable row's first line, whose text is this high.
+int iconSize (float naturalTextHeight);
+
+/// The room an expandable row's first line keeps for its icon: the icon and the padding before it.
+int iconReserve (float naturalTextHeight);
+
 /// One value's natural width, or lineBreak.
 using ValueWidth = std::optional<int>;
 inline constexpr ValueWidth lineBreak {};
@@ -115,12 +121,15 @@ struct Placement
  * @param valueWidths each value's natural width or line break, in order.
  * @param width the row's width.
  * @param columns saved or fitted widths.
+ * @param firstLineReserve room kept at the right-hand end of the first line (an expandable row's icon).
  * @return one Placement per value, line breaks included.
  */
-std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding);
+std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding,
+                              int firstLineReserve = 0);
 
 /// How many lines a row's values take, as place () lays them out.
-int lineCount (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding);
+int lineCount (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding,
+               int firstLineReserve = 0);
 } // namespace rowLayout
 
 /**

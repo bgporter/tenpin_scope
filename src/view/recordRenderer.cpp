@@ -28,6 +28,7 @@
 #include "eventListViewHandler.h"
 #include "eventListViewMsgHandler.h"
 #include "midi/capture/capture.h"
+#include "midi/ci/peDisplay.h"
 #include "midi/handler/dispatcher.h"
 #include "midi/message/messageName.h"
 #include "midi/ump/packetName.h"
@@ -82,8 +83,19 @@ juce::String Row::text (const juce::String& label) const
     return {};
 }
 
+juce::String cutNote (const juce::String& shown, const juce::String& whole)
+{
+    return juce::String::fromUTF8 ("\u2026 (showing the first ") + shown + " of " + whole + ")";
+}
+
 void RowBuilder::addWords (const juce::String& label, const juce::String& value)
 {
+    if (full ())
+    {
+        addValue (label, value);
+        return;
+    }
+
     auto words      = value;
     juce::String tail;
     if (const auto paren = value.indexOf ("("); paren >= 0)
@@ -104,13 +116,56 @@ void RowBuilder::addWords (const juce::String& label, const juce::String& value)
         row.lines.back ().push_back ({ i == 0 ? label : juce::String (), pieces[i] });
 }
 
+void RowBuilder::addData (const juce::String& label, std::span<const uint8_t> bytes, const fmt::Settings& settings,
+                          bool wrap)
+{
+    if (full ())
+    {
+        // as many whole bytes as fit in the longest value written in full
+        size_t shown = 0;
+        size_t chars = 0;
+        for (; shown < bytes.size (); ++shown)
+        {
+            const auto b     = bytes[shown];
+            const auto width = (settings.data == DataFormat::Decimal ? (b >= 100 ? 3u : b >= 10 ? 2u : 1u) : 2u)
+                               + (shown > 0 ? 1u : 0u);
+            if (chars + width > scope::kPeViewMaxChars)
+                break;
+            chars += width;
+        }
+        auto all         = settings;
+        all.maxDataBytes = static_cast<int> (shown);
+        addCutValue (label, fmt::data (bytes.first (shown), all),
+                     shown < bytes.size () ? cutNote (juce::String (static_cast<juce::int64> (shown)) + " bytes",
+                                                      juce::String (static_cast<juce::int64> (bytes.size ())) + " bytes")
+                                           : juce::String ());
+        return;
+    }
+    if (bytes.size () > static_cast<size_t> (std::max (0, settings.maxDataBytes)))
+        markExpandable ();
+    const auto text = fmt::data (bytes, settings);
+    if (wrap)
+        addWords (label, text);
+    else
+        addValue (label, text);
+}
+
 void RowBuilder::addValue (const juce::String& label, const juce::String& value)
 {
     // An empty label and value is the old line-break marker: keep honouring it.
     if (label.isEmpty () && value.isEmpty ())
         addLine ();
+    else if (full () && static_cast<size_t> (value.length ()) > scope::kPeViewMaxChars)
+        addCutValue (label, value.substring (0, static_cast<int> (scope::kPeViewMaxChars)),
+                     cutNote (juce::String (static_cast<juce::int64> (scope::kPeViewMaxChars)) + " characters",
+                              juce::String (value.length ()) + " characters"));
     else
         row.lines.back ().push_back ({ label, value });
+}
+
+void RowBuilder::addCutValue (const juce::String& label, const juce::String& value, const juce::String& note)
+{
+    row.lines.back ().push_back ({ label, note.isEmpty () ? value : value + "\n" + note });
 }
 
 juce::String rawWords (const scope::Packet& packet)
@@ -166,7 +221,7 @@ RecordRenderer::~RecordRenderer () = default;
 Row RecordRenderer::render (uint64_t sequence, const RenderSettings& settings) const
 {
     Row row;
-    RowBuilder builder { row };
+    RowBuilder builder { row, settings.full };
     Target target { builder, settings };
 
     if (dispatcher->dispatch (capture.log, sequence, &target) != Handler::Result::ok)
@@ -174,10 +229,45 @@ Row RecordRenderer::render (uint64_t sequence, const RenderSettings& settings) c
     return row;
 }
 
+namespace
+{
+/// A Row written in full as text: a heading, then one field per line.
+juce::String textOf (const Row& row)
+{
+    juce::StringArray out;
+    out.add (juce::StringArray { row.time, row.endpoint, row.name }.joinIntoString ("  ").trim ());
+    for (const auto& line : row.lines)
+    {
+        for (const auto& field : line)
+        {
+            const auto value = field.value.trimEnd ();
+            if (field.label.isEmpty ())
+                out.add (value);
+            else if (value.isEmpty ())
+                out.add (field.label);
+            else if (value.containsChar ('\n'))
+                out.add (field.label + ":\n" + value);
+            else
+                // a numbered entry's label ("1.") reads as its own separator
+                out.add (field.label + (field.label.endsWith (".") ? " " : ": ") + value);
+        }
+    }
+    out.removeEmptyStrings (false);
+    return out.joinIntoString ("\n");
+}
+} // namespace
+
+juce::String RecordRenderer::fullText (uint64_t sequence, const RenderSettings& settings) const
+{
+    auto inFull = settings;
+    inFull.full = true;
+    return textOf (render (sequence, inFull));
+}
+
 Row RecordRenderer::fallback (uint64_t sequence, const RenderSettings& settings) const
 {
     Row row;
-    RowBuilder builder { row };
+    RowBuilder builder { row, settings.full };
     builder.markFallback ();
 
     if (capture.log.kind (sequence) == scope::RecordKind::packet)
@@ -199,7 +289,7 @@ Row RecordRenderer::fallback (uint64_t sequence, const RenderSettings& settings)
     builder.setEvent (scope::messageName (message));
     if (message.incomplete)
         builder.addValue ("", "(incomplete)");
-    builder.addWords ("data", fmt::data (message.payload, settings.format));
+    builder.addData ("data", message.payload, settings.format);
     return row;
 }
 

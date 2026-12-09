@@ -24,6 +24,8 @@
 
 #include "view/peFields.h"
 
+#include "midi/ci/peDisplay.h"
+
 namespace
 {
 juce::String textOf (std::span<const uint8_t> bytes)
@@ -68,12 +70,29 @@ template <typename T> void addAddress (RowBuilder& row, const T& m)
     row.addValue ("request ID", fmt::number (m.requestId ()));
 }
 
-/// One field per top-level header property, on its own line; nothing for an empty header.
+/// What PE data shows when written in full: as scope::peDataView lays it out, with a note if it had to stop.
+void addDataView (RowBuilder& row, const juce::String& label, const scope::PeDataView& view)
+{
+    row.addCutValue (label, view.text.trimEnd (),
+                     view.truncated ? cutNote (juce::String (view.text.length ()) + " characters",
+                                               juce::String (static_cast<juce::int64> (view.decodedSize)) + " bytes")
+                                    : juce::String ());
+}
+
+/// One field per top-level header property, on its own line; nothing for an empty header. Written in full, the
+/// header pretty-printed.
 void addHeader (RowBuilder& row, std::span<const uint8_t> headerData)
 {
     if (headerData.empty ())
         return;
+    // the header is JSON written on one line, or something that should have been
+    row.markExpandable ();
     row.addLine ();
+    if (row.full ())
+    {
+        addDataView (row, "header", scope::peDataView ({ headerData.begin (), headerData.end () }, {}));
+        return;
+    }
     const auto header = juce::JSON::parse (textOf (headerData));
     if (auto* obj = header.getDynamicObject ())
     {
@@ -102,8 +121,25 @@ void addBody (RowBuilder& row, const scope::PeMessage& m, const fmt::Settings& s
         return;
     }
 
+    if (row.full ())
+    {
+        // JSON pretty-printed, other text as it is, anything else as a hex dump of the decoded bytes
+        auto label = juce::String ("data");
+        if (!m.isJson ())
+        {
+            row.addValue ("data", m.mediaType () + ", " + fmt::number (static_cast<int> (decoded.bytes.size ())) + " bytes");
+            row.addLine ();
+            label = {};
+        }
+        else if (m.body ().isVoid ())
+            label = "data (not JSON)";
+        addDataView (row, label, scope::peDataView (m));
+        return;
+    }
+
     if (m.isJson ())
     {
+        row.markExpandable ();
         const auto body = m.body ();
         if (body.isVoid ())
             addWrappable (row, "data", cutToLine (textOf (decoded.bytes), decoded.bytes.size ()) + " (not JSON)");
@@ -117,7 +153,7 @@ void addBody (RowBuilder& row, const scope::PeMessage& m, const fmt::Settings& s
     auto preview               = settings;
     preview.maxDataBytes       = previewBytes;
     row.addValue ("data", m.mediaType () + ", " + fmt::number (static_cast<int> (decoded.bytes.size ())) + " bytes");
-    row.addWords ("", fmt::data (decoded.bytes, preview));
+    row.addData ("", decoded.bytes, preview);
 }
 
 /// How many chunks a joined message came in, and whether it ended cleanly: "3 chunks — incomplete".
@@ -164,7 +200,7 @@ void renderPeChunk (RowBuilder& row, const scope::CiPeData& chunk, const fmt::Se
     {
         row.addLine ();
         row.addValue ("bytes", fmt::number (static_cast<int> (data.size ())));
-        row.addWords ("data", fmt::data (data, settings));
+        row.addData ("data", data, settings);
     }
 }
 } // namespace peFields

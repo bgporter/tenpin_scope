@@ -53,6 +53,12 @@ public:
 
     void sizeToWidth (int width) { setSize (width, getContentHeight (width)); }
 
+    /// Called when an expandable row's icon is clicked: it asks the detail panel for the row's record.
+    std::function<void ()> onExpand;
+
+    /// Highlights an expandable row's icon while its record is in the detail panel.
+    void setDetailShown (bool shown);
+
     /**
      * @brief Re-run layout and repaint without changing bounds. Called during
      * column drag to reposition child components against updated column widths
@@ -93,11 +99,20 @@ private:
     /** @brief Compute the pixel height of one row from the timestamp label's natural height. */
     int getLineHeight () const;
 
+    /// The room the first line keeps for the icon: none unless the row is expandable.
+    int iconReserve () const;
+    /// Shows the outlined icon, or the filled one while the record is in the detail panel.
+    void updateIcon ();
+
     AppContext appContext;
     std::unique_ptr<LabeledValue> timeValue;
     std::unique_ptr<LabeledValue> endpointValue;
     std::unique_ptr<LabeledValue> eventValue;
     std::vector<std::unique_ptr<LabeledValue>> dataValues;
+    /// The expandable row's icon; hidden on other rows.
+    juce::ImageButton expandButton;
+    bool expandable { false };
+    bool detailShown { false };
 
     // colors
     juce::Colour bgColor;
