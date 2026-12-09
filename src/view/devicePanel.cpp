@@ -87,7 +87,7 @@ void DevicePanel::lookAndFeelChanged ()
 {
     if (auto* laf = _10PinLookAndFeel::getFrom (*this))
     {
-        titleLabel.setFont (laf->getLabelFont ().boldened ());
+        titleLabel.setFont (laf->getLabelFont ());
         statusLabel.setFont (laf->getValueFont ());
         titleLabel.setColour (juce::Label::textColourId, laf->getPalette ().defaultText.get ());
         statusLabel.setColour (juce::Label::textColourId, laf->getPalette ().secondaryText.get ());
