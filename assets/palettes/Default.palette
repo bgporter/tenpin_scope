@@ -2,8 +2,10 @@
 
 <!--
   The built-in Default palette. A colour is #RGB, #RRGGBB, #RRGGBBAA, a colour name, or the name of another colour
-  in the same set. Category colours come from the Tailwind scales named beside them: in the dark set a label is the
-  800/900 step and a value the 400/500 step; in the light set a label is the 500/600 step and a value the 700/800.
+  in the same set. Category colours come from the Tailwind scales: in the dark set a label is the 800/900 step and a
+  value the 400/500 step; in the light set a label is the 500/600 step and a value the 700/800. A palette that gives a
+  kind's value and leaves its label out gets the value blended toward deepBackground as its label. Endpoints take
+  their protocol's hue: MIDI 2 emerald, MIDI 1 (input and output alike) amber.
 -->
 <Palette name="Default">
   <Dark
@@ -21,7 +23,8 @@
     surfaceHigh="#1a2332"
     divider="outline"
     deepBackground="#0f0f0f"
-    umpBackground="deepBackground"
+    warningText="#FFB000"
+    errorText="#EF4444"
     midi2Label="#065F46"
     midi2Value="#4EDE91"
     midi1Label="#78350F"
@@ -44,13 +47,12 @@
     peValue="#F97316"
     undefinedLabel="#7F1D1D"
     undefinedValue="#EF4444"
-    endpointRxBackground="#064E3B"
-    endpointRxData="#10B981"
+    endpointRxBackground="#451A03"
+    endpointRxData="midi1Value"
     endpointTxBackground="#451A03"
-    endpointTxData="#F59E0B"
-    endpointBidirBackground="#172554"
-    endpointBidirData="#3B82F6"
-    resizeHandleActive="outline"
+    endpointTxData="midi1Value"
+    endpointBidirBackground="#022C22"
+    endpointBidirData="midi2Value"
   />
   <Light
     windowBackground="#e2e8f0"
@@ -67,7 +69,8 @@
     surfaceHigh="#e2e8f0"
     divider="outline"
     deepBackground="#ffffff"
-    umpBackground="deepBackground"
+    warningText="#92400E"
+    errorText="#B91C1C"
     midi2Label="#10B981"
     midi2Value="#047857"
     midi1Label="#D97706"
@@ -90,12 +93,11 @@
     peValue="#C2410C"
     undefinedLabel="#EF4444"
     undefinedValue="#B91C1C"
-    endpointRxBackground="#D1FAE5"
-    endpointRxData="#047857"
+    endpointRxBackground="#FEF3C7"
+    endpointRxData="midi1Value"
     endpointTxBackground="#FEF3C7"
-    endpointTxData="#B45309"
-    endpointBidirBackground="#DBEAFE"
-    endpointBidirData="#1D4ED8"
-    resizeHandleActive="#94a3b8"
+    endpointTxData="midi1Value"
+    endpointBidirBackground="#D1FAE5"
+    endpointBidirData="midi2Value"
   />
 </Palette>

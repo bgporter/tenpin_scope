@@ -29,6 +29,7 @@
 #include <JuceHeader.h>
 
 #include "model/deviceInfo.h"
+#include "statusLevel.h"
 
 /// How a DeviceInfo reads in the Endpoint tab.
 namespace deviceInfoText
@@ -93,8 +94,18 @@ juce::String invalidResIdText ();
 juce::String resIdCountText (ResourceInfo& resource);
 /// A resource's ResourceList schema, pretty-printed under a "Schema:" line; empty if it has none.
 juce::String resourceSchemaText (ResourceInfo& resource);
-/// True when resourceStatusText says something went wrong (no reply, an error status, an invalid resId).
-bool resourceStatusWarns (ResourceInfo& resource, double now = DeviceInfo::now ());
+/// How much resourceStatusText says went wrong: a warning for no reply; an error for an error status, a later page
+/// that failed or an invalid resId; none otherwise.
+StatusLevel resourceStatusLevel (ResourceInfo& resource, double now = DeviceInfo::now ());
+/// A warning when a block's Profiles or Properties status is that it did not answer; none otherwise.
+StatusLevel featureStatusLevel (FeatureStatus status);
+/// How much profileSwitchNote says went wrong: an error when the device rejected the switch, a warning when it did
+/// not answer or the request was not sent; none when there is no note.
+StatusLevel profileSwitchNoteLevel (ProfileInfo& profile, double now = DeviceInfo::now ());
+/// An error for "Set failed", a warning for no reply to a Set; none otherwise.
+StatusLevel setStatusLevel (ResourceInfo& resource, double now = DeviceInfo::now ());
+/// An error for "Subscribe failed" (or "Unsubscribe failed"), a warning for no reply; none otherwise.
+StatusLevel subscribeStatusLevel (ResourceInfo& resource, double now = DeviceInfo::now ());
 /// A resource's name in the list: its name, with how many resIds it has if it needs one ("X-Program  (16)"); a
 /// resId reads as itself and its link's title ("p01  Warm Pad").
 juce::String resourceRowText (ResourceInfo& resource);

@@ -127,7 +127,7 @@ int RowMeasure::height (const Row& row, int width, const rowLayout::Columns& col
     using namespace rowLayout;
     // EventView's line height comes from its time value's text
     const auto layoutOf      = [this] (const juce::String& label, const juce::String& value)
-    { return valueText::singleLineLayout (valueText::labeledText (label, {}, value, {}, labelFont, valueFont)); };
+    { return valueText::singleLineLayout (valueText::labeledText (label, {}, value, {}, {}, labelFont, valueFont)); };
     const auto naturalHeight = layoutOf ({}, row.time).getHeight ();
 
     // EventView shows a line break before every line but the first

@@ -37,16 +37,17 @@ PanelDivider::PanelDivider (cello::Value<int>& theRuntimeHeight, cello::Value<in
 
 void PanelDivider::paint (juce::Graphics& g)
 {
+    auto* laf = _10PinLookAndFeel::getFrom (*this);
+    if (laf == nullptr)
+        return;
+    const auto& palette = laf->getPalette ();
     if (isHovered || isBeingDragged)
     {
-        g.fillAll (juce::Colours::blue);
+        g.fillAll (palette.highlightedFill.get ());
         return;
     }
-    if (auto* laf = _10PinLookAndFeel::getFrom (*this))
-    {
-        g.setColour (laf->getPalette ().outline.get ());
-        g.drawHorizontalLine (getHeight () / 2, 0.0f, static_cast<float> (getWidth ()));
-    }
+    g.setColour (palette.divider.get ());
+    g.drawHorizontalLine (getHeight () / 2, 0.0f, static_cast<float> (getWidth ()));
 }
 
 void PanelDivider::mouseDown (const juce::MouseEvent&)

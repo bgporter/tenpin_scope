@@ -31,9 +31,10 @@
  */
 namespace valueText
 {
-/// The text of one labelled value: "label: value", label and value in their own fonts and colours.
+/// The text of one labelled value: "label: value", label and value in their own fonts and colours, and the colon
+/// between them in \p colonColour whatever the label's colour.
 juce::AttributedString labeledText (const juce::String& label, juce::Colour labelColour, const juce::String& value,
-                                    juce::Colour valueColour, const juce::Font& labelFont,
+                                    juce::Colour valueColour, juce::Colour colonColour, const juce::Font& labelFont,
                                     const juce::Font& valueFont);
 
 /// Lays out labelled text on one unbroken line.

@@ -29,6 +29,7 @@
 #include "utility/paletteColor.h"
 #include "utility/variantConverters.h"
 #include "paletteSpec.h"
+#include "statusLevel.h"
 
 #ifdef COLOR_M
 #undef COLOR_M
@@ -93,9 +94,16 @@ public:
      */
     void show (const PaletteSpec& spec, Appearance shown);
 
+    /**
+     * @brief How far a kind's label colour sits from its value colour toward deepBackground, when a palette gives
+     * the value and leaves the label out: close to where Default's dark set writes its labels.
+     */
+    static constexpr float labelBlend { 0.6f };
+
     // Every colour a palette names. Their values come from the palette shown: see assets/palettes/Default.palette.
 
-    // colors from the juce ColourScheme struct:
+    // JUCE's ColourScheme, for its own widgets. `outline` is JUCE's widget outline only: lines the app draws itself
+    // use `divider`.
     COLOR_M (windowBackground);
     COLOR_M (widgetBackground);
     COLOR_M (menuBackground);
@@ -107,14 +115,19 @@ public:
     COLOR_M (highlightedFill);
     COLOR_M (menuText);
 
-    // surfaces
+    // surfaces, and every line the app draws itself (grid lines, rules, dividers, borders)
     COLOR_M (surfaceMid);
     COLOR_M (surfaceHigh);
     COLOR_M (divider);
+    /// The event list's background, under every row; a message row is raised () from it.
     COLOR_M (deepBackground);
-    COLOR_M (umpBackground);
 
-    // event list rows: one label and one value colour per kind of record
+    // status text: a device that did not answer, and one that answered with a failure
+    COLOR_M (warningText);
+    COLOR_M (errorText);
+
+    // event list rows: one label and one value colour per kind of record. A label the shown palette leaves out,
+    // where it gives the value, is the value blended labelBlend of the way toward deepBackground.
     COLOR_M (midi2Label);
     COLOR_M (midi2Value);
     COLOR_M (midi1Label);
@@ -138,7 +151,8 @@ public:
     COLOR_M (undefinedLabel);
     COLOR_M (undefinedValue);
 
-    // endpoint status: background and data colours per connection type
+    // sidebar endpoints: background and data colours for a MIDI 2 endpoint (bidirectional) and a MIDI 1 input (Rx)
+    // and output (Tx)
     COLOR_M (endpointRxBackground);
     COLOR_M (endpointRxData);
     COLOR_M (endpointTxBackground);
@@ -146,10 +160,14 @@ public:
     COLOR_M (endpointBidirBackground);
     COLOR_M (endpointBidirData);
 
-    // resize handle active (hover/drag)
-    COLOR_M (resizeHandleActive);
+    /// The colour of a status line at this level: \p otherwise when nothing is wrong.
+    juce::Colour statusColour (StatusLevel level, juce::Colour otherwise) const;
 
 private:
+    /// Give each kind of record the \p written set gives a value colour and no label colour its derived label.
+    void deriveLabels (const juce::NamedValueSet* written);
+    /// A colour by name, following a reference to another colour in the palette.
+    juce::Colour resolve (const juce::Identifier& name) const;
 };
 
 /**

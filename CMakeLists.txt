@@ -218,6 +218,7 @@ set(SOURCES_VIEW
     src/view/dataViewHeader.cpp
     src/view/deviceInfoText.h
     src/view/deviceInfoText.cpp
+    src/view/statusLevel.h
     src/view/detailPanel.h
     src/view/detailPanel.cpp
     src/view/devicePanel.h

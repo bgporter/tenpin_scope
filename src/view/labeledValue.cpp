@@ -31,8 +31,6 @@ namespace
 {
 // Hardcoded defaults — will be replaced with AppContext/PersistentContext lookups.
 constexpr float kFontSize       = 13.0f;
-const juce::Colour kValueColour { 0xFFEE1111 };   // near-black
-const juce::Colour kOutlineColour { 0xFFCCCCCC }; // light grey, for debugging layout
 } // namespace
 
 LabeledValue::LabeledValue (AppContext& /* ctx */, juce::StringRef label, juce::Colour labelColor,
@@ -40,12 +38,11 @@ LabeledValue::LabeledValue (AppContext& /* ctx */, juce::StringRef label, juce::
 {
     auto& lnf = dynamic_cast<_10PinLookAndFeel&> (getLookAndFeel ());
     text      = valueText::singleLineLayout (valueText::labeledText (
-        juce::String (label), labelColor, juce::String (value), valueColor, lnf.getLabelFont (), lnf.getValueFont ()));
+        juce::String (label), labelColor, juce::String (value), valueColor, lnf.getPalette ().secondaryText.get (),
+        lnf.getLabelFont (), lnf.getValueFont ()));
 }
 
 void LabeledValue::paint (juce::Graphics& g)
 {
     text.draw (g, getLocalBounds ().toFloat ());
-    // g.setColour (kOutlineColour);
-    // g.drawRect (getLocalBounds (), 1);
 }

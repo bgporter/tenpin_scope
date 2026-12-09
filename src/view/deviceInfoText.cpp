@@ -312,14 +312,65 @@ juce::String resourceSchemaText (ResourceInfo& resource)
     return schema.isEmpty () ? juce::String () : "Schema:\n" + juce::JSON::toString (juce::JSON::parse (schema));
 }
 
-bool resourceStatusWarns (ResourceInfo& resource, double now)
+StatusLevel resourceStatusLevel (ResourceInfo& resource, double now)
 {
     if (resource.resId.get ().isNotEmpty () && !isValidResId (resource.resId.get ()))
-        return true;
+        return StatusLevel::error;
     const auto state = resource.state (now);
     if (state == ResourceStatus::data && resource.pageError.get ().isNotEmpty () && !resource.awaiting.get ())
-        return true;
-    return !resource.needsResId () && (state == ResourceStatus::noReply || state == ResourceStatus::error);
+        return StatusLevel::error;
+    if (resource.needsResId ())
+        return StatusLevel::none;
+    if (state == ResourceStatus::error)
+        return StatusLevel::error;
+    return state == ResourceStatus::noReply ? StatusLevel::warning : StatusLevel::none;
+}
+
+StatusLevel featureStatusLevel (FeatureStatus status)
+{
+    return status == FeatureStatus::noReply || status == FeatureStatus::discoveryNoReply ? StatusLevel::warning
+                                                                                         : StatusLevel::none;
+}
+
+namespace
+{
+StatusLevel switchStatusLevel (SwitchStatus status)
+{
+    switch (status)
+    {
+        case SwitchStatus::rejected: return StatusLevel::error;
+        case SwitchStatus::noReply: return StatusLevel::warning;
+        case SwitchStatus::pending:
+        case SwitchStatus::waiting:
+        case SwitchStatus::idle: break;
+    }
+    return StatusLevel::none;
+}
+} // namespace
+
+StatusLevel profileSwitchNoteLevel (ProfileInfo& profile, double now)
+{
+    return switchStatusLevel (profile.switchStatus (now));
+}
+
+StatusLevel setStatusLevel (ResourceInfo& resource, double now)
+{
+    switch (resource.setStatus (now))
+    {
+        case SetStatus::rejected: return StatusLevel::error;
+        case SetStatus::noReply: return StatusLevel::warning;
+        case SetStatus::idle:
+        case SetStatus::pending:
+        case SetStatus::waiting:
+        case SetStatus::ok: break;
+    }
+    return StatusLevel::none;
+}
+
+StatusLevel subscribeStatusLevel (ResourceInfo& resource, double now)
+{
+    auto sub = resource.subscription ();
+    return sub ? switchStatusLevel (sub->status (now)) : StatusLevel::none;
 }
 
 juce::String resourceRowText (ResourceInfo& resource)

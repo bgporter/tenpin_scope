@@ -57,7 +57,7 @@ void DataView::paint (juce::Graphics& g)
     g.fillAll (palette.deepBackground.get ());
 
     const auto columns = rowLayout::Columns::drawn (runtimeContext, getWidth (), getLookAndFeel ());
-    g.setColour (palette.outline.get ());
+    g.setColour (palette.divider.get ());
     g.drawVerticalLine (columns.timeDividerX (), 0.f, static_cast<float> (getHeight ()));
     g.drawVerticalLine (columns.endpointDividerX (), 0.f, static_cast<float> (getHeight ()));
     g.drawVerticalLine (columns.eventDividerX (), 0.f, static_cast<float> (getHeight ()));

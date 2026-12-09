@@ -208,7 +208,8 @@ void EndpointView::updateColors ()
         data = data.withAlpha (0.5f);
     }
 
-    bgColor = bg;
+    bgColor    = bg;
+    dataColour = data;
     nameLabel.setColour (juce::Label::textColourId, data);
     rxTitleLabel.setColour (juce::Label::textColourId, data);
     rxValueLabel.setColour (juce::Label::textColourId, data);
@@ -271,13 +272,16 @@ void EndpointView::applyHideButtonImage ()
 void EndpointView::updateInfoButton ()
 {
     const bool showing = DetailChoice { appContext }.showsDevice (endpointProperties.endpointIndex.get ());
-    // lit while the panel is showing this endpoint
-    const auto lit = showing ? juce::Colours::white.withAlpha (0.25f) : juce::Colours::transparentBlack;
     infoButton.setImages (
         false, true, true,
-        infoImg, showing ? 1.0f : 0.7f, lit,
-        infoImg, 1.0f, lit,
-        infoImg, 1.0f, lit);
+        infoImg, showing ? 1.0f : 0.7f, juce::Colours::transparentBlack,
+        infoImg, 1.0f, juce::Colours::transparentBlack,
+        infoImg, 1.0f, juce::Colours::transparentBlack);
+    if (showing != infoShowing)
+    {
+        infoShowing = showing;
+        repaint ();
+    }
 }
 
 void EndpointView::select ()
@@ -294,6 +298,14 @@ void EndpointView::mouseDown (const juce::MouseEvent&)
 void EndpointView::paint (juce::Graphics& g)
 {
     g.fillAll (bgColor);
+
+    // lit while the panel is showing this endpoint: a pad of the endpoint's own colour behind the info button, which
+    // shows on a pale background as well as a dark one
+    if (infoShowing && infoButton.isVisible ())
+    {
+        g.setColour (dataColour.withAlpha (0.25f));
+        g.fillRoundedRectangle (infoButton.getBounds ().toFloat ().expanded (2.0f), 4.0f);
+    }
 
     if (auto* laf = _10PinLookAndFeel::getFrom (*this))
     {

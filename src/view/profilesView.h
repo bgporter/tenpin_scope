@@ -70,6 +70,8 @@ private:
         bool enabled { false };
         juce::String switchLabel;
         juce::String note;
+        /// How much the note says went wrong: an error when the switch was rejected, a warning otherwise.
+        StatusLevel noteLevel { StatusLevel::none };
         bool switchUsable { false };
         bool operator== (const Row&) const = default;
     };
@@ -80,8 +82,8 @@ private:
         juce::String title;
         /// Why there are no profiles to list, or empty.
         juce::String status;
-        /// True when the status is worth a warning colour.
-        bool warn { false };
+        /// How much the status says went wrong, which decides its colour.
+        StatusLevel level { StatusLevel::none };
         std::vector<Row> rows;
         bool operator== (const Section&) const = default;
     };
