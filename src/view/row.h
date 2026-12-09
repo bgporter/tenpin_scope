@@ -115,12 +115,12 @@ public:
     /// \c full: the record is being written in full (RenderSettings::full), not as a row.
     explicit RowBuilder (Row& theRow, bool full = false)
     : row { theRow }
-    , fullText { full }
+    , inFull { full }
     {
     }
 
     /// True when the record is being written in full, so nothing is cut short (see RenderSettings::full).
-    bool full () const { return fullText; }
+    bool full () const { return inFull; }
 
     void setTime (const juce::String& value) { row.time = value; }
     void setEndpoint (const juce::String& value) { row.endpoint = value; }
@@ -140,11 +140,18 @@ public:
     /// Appends a value already cut to its length, then \c note on a line of its own when there is one: what
     /// addValue () does with a long value written in full.
     void addCutValue (const juce::String& label, const juce::String& value, const juce::String& note);
-    /// Appends a byte list in the Data format, as addWords () does, or as one value when \c wrap is false. A list
+    /// How addData () lays out a byte list: split into words that can wrap, or as one value.
+    enum class Wrap
+    {
+        words,
+        whole
+    };
+
+    /// Appends a byte list in the Data format, split into words as addWords () does, or as one value. A list
     /// cut at maxDataBytes makes the row expandable. Written in full, the list ignores maxDataBytes and stops only
     /// at scope::kPeViewMaxChars characters, with a note.
     void addData (const juce::String& label, std::span<const uint8_t> bytes, const fmt::Settings& settings,
-                  bool wrap = true);
+                  Wrap wrap = Wrap::words);
     /// Starts a new line.
     void addLine () { row.lines.emplace_back (); }
     /// Marks the row as a fallback: the app has no specific display for this record.
@@ -157,7 +164,7 @@ public:
 
 private:
     Row& row;
-    bool fullText;
+    bool inFull;
 };
 
 /// The note after a value written in full that had to stop: "(showing the first <shown> of <whole>)".

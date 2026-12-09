@@ -106,6 +106,12 @@ void addHeader (RowBuilder& row, std::span<const uint8_t> headerData)
     }
 }
 
+/// What a non-JSON body is and how big: "image/png, 1200 bytes".
+void addMediaSummary (RowBuilder& row, const scope::PeMessage& m, size_t decodedSize)
+{
+    row.addValue ("data", m.mediaType () + ", " + fmt::number (static_cast<int> (decodedSize)) + " bytes");
+}
+
 /// The body with its encoding undone: compact JSON cut to a line, or a summary of non-JSON or undecodable data.
 void addBody (RowBuilder& row, const scope::PeMessage& m, const fmt::Settings& settings)
 {
@@ -127,7 +133,7 @@ void addBody (RowBuilder& row, const scope::PeMessage& m, const fmt::Settings& s
         auto label = juce::String ("data");
         if (!m.isJson ())
         {
-            row.addValue ("data", m.mediaType () + ", " + fmt::number (static_cast<int> (decoded.bytes.size ())) + " bytes");
+            addMediaSummary (row, m, decoded.bytes.size ());
             row.addLine ();
             label = {};
         }
@@ -152,7 +158,7 @@ void addBody (RowBuilder& row, const scope::PeMessage& m, const fmt::Settings& s
     constexpr int previewBytes = 16;
     auto preview               = settings;
     preview.maxDataBytes       = previewBytes;
-    row.addValue ("data", m.mediaType () + ", " + fmt::number (static_cast<int> (decoded.bytes.size ())) + " bytes");
+    addMediaSummary (row, m, decoded.bytes.size ());
     row.addData ("", decoded.bytes, preview);
 }
 
