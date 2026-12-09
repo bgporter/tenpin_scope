@@ -28,8 +28,7 @@ namespace valueText
 {
 
 juce::AttributedString labeledText (const juce::String& label, juce::Colour labelColour, const juce::String& value,
-                                    juce::Colour valueColour, juce::Colour colonColour, const juce::Font& labelFont,
-                                    const juce::Font& valueFont)
+                                    juce::Colour valueColour, const juce::Font& labelFont, const juce::Font& valueFont)
 {
     juce::AttributedString text;
     if (label.isNotEmpty ())
@@ -37,7 +36,7 @@ juce::AttributedString labeledText (const juce::String& label, juce::Colour labe
         text.append (label, labelFont, labelColour);
         // a label alone gets no colon
         if (value.isNotEmpty ())
-            text.append (": ", labelFont, colonColour);
+            text.append (": ", labelFont, labelColour);
     }
     if (value.isNotEmpty ())
         text.append (value, valueFont, valueColour);
