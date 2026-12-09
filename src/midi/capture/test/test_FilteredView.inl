@@ -47,6 +47,21 @@ public:
                   view.removeListener (&r);
               });
 
+        test ("a shown record's row is found by its sequence number; a hidden one has none",
+              [&] ()
+              {
+                  CaptureLog log;
+                  FilteredView view { log };
+                  view.setFilter ([] (const CaptureLog&, uint64_t seq) { return seq % 2 == 1; });
+                  for (int i = 0; i < 6; ++i)
+                      log.append (note (i));
+                  view.update ();
+                  for (size_t row = 0; row < view.size (); ++row)
+                      expect (view.rowOf (view.sequence (row)) == row);
+                  expect (!view.rowOf (view.sequence (0) + 1).has_value ());
+                  expect (!view.rowOf (log.endSequence ()).has_value ());
+              });
+
         test ("the filter picks which records are rows",
               [&] ()
               {

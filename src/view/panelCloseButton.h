@@ -43,6 +43,7 @@ public:
     {
         setTooltip ("Hide the detail panel");
         onClick = [this] { DetailChoice { appContext }.hide (); };
+        lookAndFeelChanged ();
     }
 
     void lookAndFeelChanged () override

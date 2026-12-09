@@ -146,6 +146,15 @@ private:
     uint64_t sequenceOf (int row) const { return capture->view.sequence (static_cast<size_t> (row)); }
     /// Highlights the icon of the visible row whose record is in the detail panel, and no other.
     void updateDetailHighlights ();
+    /// Once the panel has taken its room, scrolls the record in the detail panel to the bottom of the list, just
+    /// above the panel. Not while records are streaming in, when the list would scroll away from it again.
+    void revealDetailRecordSoon ();
+    void revealDetailRecord ();
+
+    /// How long after the last record arrived the list counts as streaming.
+    static constexpr juce::uint32 streamingMs { 1000 };
+    /// When the last rows were appended, by juce::Time::getMillisecondCounter (); 0 for never.
+    juce::uint32 lastAppendMs { 0 };
     class EventViewPool
     {
     public:
