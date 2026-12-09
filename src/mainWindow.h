@@ -29,6 +29,7 @@
 #include "model/appContext.h"
 
 class MainComponent;
+class _10PinLookAndFeel;
 
 //==============================================================================
 /*
@@ -84,6 +85,10 @@ private:
     void createFileMenu (PopupMenu& menu);
     void createEditMenu (PopupMenu& menu);
     void createViewMenu (PopupMenu& menu);
+    /// View > Palette: the palettes there are, and the palettes folder.
+    juce::PopupMenu createPaletteMenu (_10PinLookAndFeel& laf);
+    /// View > Appearance: Match System, Light, Dark.
+    juce::PopupMenu createAppearanceMenu (_10PinLookAndFeel& laf);
     void createOptionsMenu (PopupMenu& menu);
     void createHelpMenu (PopupMenu& menu);
 

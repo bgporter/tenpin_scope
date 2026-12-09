@@ -25,7 +25,7 @@
 #include "dataView.h"
 #include "rowLayout.h"
 
-#include "palette.h"
+#include "lookAndFeel.h"
 
 DataView::DataView (AppContext& theAppContext)
 : appContext { theAppContext }
@@ -53,7 +53,7 @@ DataView::~DataView ()
 
 void DataView::paint (juce::Graphics& g)
 {
-    Palette palette { PersistentContext { appContext } };
+    const auto& palette = _10PinLookAndFeel::paletteFor (*this);
     g.fillAll (palette.deepBackground.get ());
 
     const auto columns = rowLayout::Columns::drawn (runtimeContext, getWidth (), getLookAndFeel ());

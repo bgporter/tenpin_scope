@@ -25,7 +25,7 @@
 #include "deviceView.h"
 
 #include "model/midiEndpointProperties.h"
-#include "palette.h"
+#include "lookAndFeel.h"
 
 ///===========================================================================
 
@@ -45,7 +45,7 @@ DeviceView::DeviceView (AppContext& theAppContext)
 
 void DeviceView::paint (juce::Graphics& g)
 {
-    Palette palette { PersistentContext { appContext } };
+    const auto& palette = _10PinLookAndFeel::paletteFor (*this);
     g.fillAll (palette.windowBackground.get ());
 }
 

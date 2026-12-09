@@ -158,6 +158,8 @@ void EndpointView::lookAndFeelChanged ()
         rxValueLabel.setFont (laf->getValueFont ());
         txValueLabel.setFont (laf->getValueFont ());
     }
+    // the colours and the icons drawn in them come from the palette
+    updateColors ();
 }
 
 void EndpointView::updateColors ()

@@ -36,7 +36,10 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   Property Exchange); only the Debug build adds the scripted and Synthetic Device endpoints, `EventFilter`
 - `src/view/` — UI; `EventListView` does virtual scrolling with a pooled set of `EventView`s; `rowLayout.h` places a Row's
   fields and measures its height without an `EventView`, so only visible rows get one; `DetailPanel` under the list
-  shows a device (`DevicePanel`) or one record in full (`RecordPanel`), as chosen through `model/detailChoice.h`
+  shows a device (`DevicePanel`) or one record in full (`RecordPanel`), as chosen through `model/detailChoice.h`;
+  colours come from `_10PinLookAndFeel`'s `Palette` (`paletteFor (component)`): one `PaletteSpec` (the built-in
+  `assets/palettes/Default.palette`, or a `*.palette` file found by `PaletteLibrary`) shown in one `Appearance`. A view
+  that keeps a colour picks up the new one in `lookAndFeelChanged ()`
 
 ## No AI attribution
 

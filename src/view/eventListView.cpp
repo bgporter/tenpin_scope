@@ -28,7 +28,6 @@
 
 #include "eventListViewCiHandler.h"
 #include "lookAndFeel.h"
-#include "palette.h"
 #include "model/detailChoice.h"
 #include "model/filterToggles.h"
 #include "utility/logger.h"
@@ -402,7 +401,7 @@ void EventListView::refreshVisibleViews ()
 
 void EventListView::paint (juce::Graphics& g)
 {
-    Palette palette { PersistentContext { appContext } };
+    const auto& palette = _10PinLookAndFeel::paletteFor (*this);
     g.fillAll (palette.deepBackground.get ());
 
     auto bounds = getLocalBounds ();

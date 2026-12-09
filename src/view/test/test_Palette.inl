@@ -1,5 +1,4 @@
 
-
 #include <juce_core/juce_core.h>
 
 class Test_Palette : public TestSuite
@@ -15,8 +14,7 @@ public:
         test ("color cascade",
               [this] ()
               {
-                  cello::Object root { "root", nullptr };
-                  Palette palette { root };
+                  Palette palette;
                   palette.menuText = PaletteColor ("defaultText");
                   expect (static_cast<juce::Colour> (palette.menuText.get ()) ==
                           static_cast<juce::Colour> (palette.defaultText.get ()));
@@ -26,10 +24,83 @@ public:
                   expect (static_cast<juce::Colour> (palette.highlightedText.get ()) !=
                           static_cast<juce::Colour> (palette.defaultText.get ()));
               });
+
+        test ("Default shows its own set in each appearance",
+              [this] ()
+              {
+                  Palette palette;
+                  palette.show (PaletteSpec::builtInDefault (), Appearance::dark);
+                  expect (colour (palette.midi2Value) == juce::Colour (0xFF4EDE91));
+                  // a reference to another colour in the set
+                  expect (colour (palette.divider) == juce::Colour (0xFF404040));
+
+                  palette.show (PaletteSpec::builtInDefault (), Appearance::light);
+                  expect (colour (palette.midi2Value) == juce::Colour (0xFF047857));
+                  expect (colour (palette.divider) == juce::Colour (0xFFCBD5E1));
+              });
+
+        test ("a colour a palette leaves out is Default's for the same appearance",
+              [this] ()
+              {
+                  const PaletteSpec ocean { "Ocean", set ({ { "midi2Value", "#ff0000" } }),
+                                            set ({ { "midi2Value", "#00ff00" } }) };
+                  Palette palette;
+                  palette.show (ocean, Appearance::dark);
+                  expect (colour (palette.midi2Value) == juce::Colour (0xFFFF0000));
+                  expect (colour (palette.windowBackground) == juce::Colour (0xFF404040));
+
+                  palette.show (ocean, Appearance::light);
+                  expect (colour (palette.midi2Value) == juce::Colour (0xFF00FF00));
+                  expect (colour (palette.windowBackground) == juce::Colour (0xFFE2E8F0));
+              });
+
+        test ("a palette with only one set uses it in both appearances",
+              [this] ()
+              {
+                  const PaletteSpec red { "Red", set ({ { "midi2Value", "#ff0000" } }), std::nullopt };
+                  Palette palette;
+                  for (auto shown : { Appearance::dark, Appearance::light })
+                  {
+                      palette.show (red, shown);
+                      expect (colour (palette.midi2Value) == juce::Colour (0xFFFF0000));
+                      // everything else is Default's dark colour, in both
+                      expect (colour (palette.windowBackground) == juce::Colour (0xFF404040));
+                  }
+              });
+
+        test ("a reference names a colour as the chosen palette sets it",
+              [this] ()
+              {
+                  const PaletteSpec spec { "Refs", set ({ { "outline", "#123456" }, { "accent", "#ff8800" },
+                                                          { "midi1Value", "accent" } }),
+                                           std::nullopt };
+                  Palette palette;
+                  palette.show (spec, Appearance::dark);
+                  // Default's divider is "outline", which this palette sets
+                  expect (colour (palette.divider) == juce::Colour (0xFF123456));
+                  expect (colour (palette.midi1Value) == juce::Colour (0xFFFF8800));
+              });
+
+        test ("showing another palette forgets the last one's extra colours",
+              [this] ()
+              {
+                  Palette palette;
+                  palette.show ({ "Refs", set ({ { "accent", "#ff8800" } }), std::nullopt }, Appearance::dark);
+                  palette.show (PaletteSpec::builtInDefault (), Appearance::dark);
+                  expect (!palette.hasattr ("accent"));
+              });
     }
 
 private:
-    // !!! test class member vars here...
+    static juce::Colour colour (const cello::Value<PaletteColor>& value) { return value.get (); }
+
+    static juce::NamedValueSet set (std::initializer_list<std::pair<const char*, const char*>> colours)
+    {
+        juce::NamedValueSet result;
+        for (const auto& [name, text] : colours)
+            result.set (name, juce::String (text));
+        return result;
+    }
 };
 
 static Test_Palette testPalette;

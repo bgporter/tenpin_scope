@@ -152,3 +152,13 @@ _Avoid_: value (every field has one), level
 A field whose numbers mean names: a note, a controller, an enum, a MIDI-CI device ID. Written `Name (n)`, with the
 number as the specification writes it; one the app doesn't know reads `Reserved (n)`.
 _Avoid_: label (that is a field's caption), enum field
+
+**Palette**:
+A named set of colours for the whole app, holding a light set and a dark set; colours only, never fonts. One that
+defines only one set uses it in both. Choosing a palette and choosing light or dark are separate settings.
+_Avoid_: theme, colour scheme (that is the JUCE look-and-feel's subset)
+
+**Appearance**:
+Whether the app shows the palette's light set or its dark set: Light, Dark, or Match System, which follows the
+operating system's own setting as it changes.
+_Avoid_: mode, theme, dark mode (as a setting name)

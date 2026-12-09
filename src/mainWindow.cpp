@@ -27,6 +27,7 @@
 #include "model/commands.h"
 #include "model/detailChoice.h"
 #include "model/persistentContext.h"
+#include "view/lookAndFeel.h"
 #include <juce_core/juce_core.h>
 
 namespace
@@ -235,6 +236,51 @@ void MainWindow::createViewMenu (juce::PopupMenu& menu)
     menu.addCommandItem (cmdManager, AppCommands::decTextHeight);
     menu.addSeparator ();
     menu.addCommandItem (cmdManager, AppCommands::toggleDetailPanel);
+
+    auto* laf = _10PinLookAndFeel::getFrom (*this);
+    if (laf == nullptr)
+        return;
+    menu.addSeparator ();
+    menu.addSubMenu (TRANS ("Palette"), createPaletteMenu (*laf));
+    menu.addSubMenu (TRANS ("Appearance"), createAppearanceMenu (*laf));
+}
+
+juce::PopupMenu MainWindow::createPaletteMenu (_10PinLookAndFeel& laf)
+{
+    // built each time the View menu opens, so a palette file added since shows
+    juce::PopupMenu menu;
+    const auto& shown = laf.getShownPaletteName ();
+    const auto addPalette = [&] (const juce::String& name)
+    { menu.addItem (name, true, name == shown, [&laf, name] { laf.choosePalette (name); }); };
+
+    addPalette (PaletteSpec::defaultName);
+    menu.addSeparator ();
+    for (const auto& entry : laf.getPaletteLibrary ().scan ())
+        addPalette (entry.name);
+    menu.addSeparator ();
+    menu.addItem (TRANS ("Show Palettes Folder"), [&laf] { laf.getPaletteLibrary ().revealFolder (); });
+    menu.addItem (TRANS ("Save Default Palette as File..."),
+                  [&laf]
+                  {
+                      const auto& library = laf.getPaletteLibrary ();
+                      if (const auto saved = library.saveDefaultCopy (); saved.failed ())
+                      {
+                          WARN_ ("Couldn't save the Default palette: " + saved.getErrorMessage ());
+                          juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                                                                  TRANS ("Save Default Palette as File"),
+                                                                  saved.getErrorMessage ());
+                      }
+                  });
+    return menu;
+}
+
+juce::PopupMenu MainWindow::createAppearanceMenu (_10PinLookAndFeel& laf)
+{
+    juce::PopupMenu menu;
+    for (auto appearance : { Appearance::matchSystem, Appearance::light, Appearance::dark })
+        menu.addItem (getAppearanceName (appearance), true, laf.getAppearance () == appearance,
+                      [&laf, appearance] { laf.chooseAppearance (appearance); });
+    return menu;
 }
 
 void MainWindow::createOptionsMenu (juce::PopupMenu& menu) {}
