@@ -121,6 +121,10 @@ void PropertiesView::applyColours ()
     }
     colourEditStatus ();
     resIdEditor.setTextToShowWhenEmpty ("Add resId", palette.secondaryText.get ());
+    // it sits on widgetBackground, as the combo boxes and buttons do, so its text is theirs
+    resIdEditor.applyColourToAllText (palette.menuText.get ());
+    // selected text as everywhere else: highlightedText on highlightedFill
+    resIdEditor.setColour (juce::TextEditor::highlightColourId, palette.highlightedFill.get ());
     list.setColour (juce::ListBox::backgroundColourId, palette.surfaceMid.get ());
     viewer.setColour (juce::TextEditor::backgroundColourId, palette.deepBackground.get ());
     viewer.setColour (juce::TextEditor::textColourId, palette.defaultText.get ());
@@ -557,7 +561,7 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
         {
             if (isSelected (row))
             {
-                g.setColour (juce::Colour (palette.highlightedFill.get ()).withAlpha (0.35f));
+                g.setColour (selectedRow (palette.surfaceMid.get (), palette.highlightedFill.get ()));
                 g.fillRect (0, 0, width, height);
             }
             // names leave room for the triangle; a resId's is indented under its resource's

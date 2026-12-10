@@ -24,11 +24,14 @@
 
 #include "lookAndFeel.h"
 
+#include "paletteContrast.h"
+
 _10PinLookAndFeel::_10PinLookAndFeel (const AppContext& appContext, juce::File palettesFolder)
 : persistentContext { appContext }
 , library { std::move (palettesFolder) }
 {
     showChosenPalette ();
+    warnAboutContrast ();
     juce::Desktop::getInstance ().addDarkModeSettingListener (this);
 
     // for now, fonts are hardcoded.
@@ -52,6 +55,7 @@ void _10PinLookAndFeel::choosePalette (const juce::String& name)
 {
     persistentContext.paletteName = name;
     showChosenPalette ();
+    warnAboutContrast ();
 }
 
 void _10PinLookAndFeel::chooseAppearance (Appearance appearance)
@@ -64,6 +68,13 @@ void _10PinLookAndFeel::darkModeSettingChanged ()
 {
     if (getAppearance () == Appearance::matchSystem)
         showChosenPalette ();
+}
+
+void _10PinLookAndFeel::warnAboutContrast () const
+{
+    if (const auto spec = library.find (shownPaletteName))
+        for (const auto& warning : paletteContrast::warningsFor (*spec))
+            WARN_ (warning);
 }
 
 void _10PinLookAndFeel::showChosenPalette ()

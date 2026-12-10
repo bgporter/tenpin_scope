@@ -27,6 +27,7 @@
 #include <JuceHeader.h>
 
 #include <optional>
+#include <vector>
 
 #include "model/appearance.h"
 
@@ -43,8 +44,10 @@
  */
 struct PaletteSpec
 {
-    /// The name of the one built-in palette, which no file may take.
+    /// The name of the built-in Default palette, which no file may take.
     static const inline juce::String defaultName { "Default" };
+    /// The name of the built-in High Contrast palette, which no file may take.
+    static const inline juce::String highContrastName { "High Contrast" };
 
     juce::String name;
     std::optional<juce::NamedValueSet> dark;
@@ -68,4 +71,12 @@ struct PaletteSpec
 
     /// The built-in Default palette, from the app's binary data.
     static const PaletteSpec& builtInDefault ();
+    /// The built-in High Contrast palette, from the app's binary data: every text colour at least 7:1 on what it is
+    /// drawn on.
+    static const PaletteSpec& builtInHighContrast ();
+
+    /// Every built-in palette, in the order the palette menu lists them: Default first.
+    static const std::vector<const PaletteSpec*>& builtIns ();
+    /// The built-in palette with this name; nullptr if no built-in palette has it.
+    static const PaletteSpec* builtIn (const juce::String& name);
 };

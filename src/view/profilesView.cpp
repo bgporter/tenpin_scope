@@ -190,8 +190,13 @@ void ProfilesView::paint (juce::Graphics& g)
                 for (const auto w : kColumnWidths)
                     x += w;
                 const juce::Rectangle<int> button { x, rowY + 1, kSwitchWidth - 8, kRowHeight - 2 };
-                g.setColour (row.switchUsable ? palette.highlightedFill.get () : palette.divider.get ());
-                g.drawRoundedRectangle (button.toFloat (), 3.0f, 1.0f);
+                // only a switch that can be pressed is drawn as a button, so that isn't told by colour alone
+                // (until the switches are real buttons: #68)
+                if (row.switchUsable)
+                {
+                    g.setColour (palette.highlightedFill.get ());
+                    g.drawRoundedRectangle (button.toFloat (), 3.0f, 1.0f);
+                }
                 g.setFont (valueFont);
                 g.setColour (row.switchUsable ? palette.defaultText.get () : palette.secondaryText.get ());
                 g.drawText (row.switchLabel, button, juce::Justification::centred, true);

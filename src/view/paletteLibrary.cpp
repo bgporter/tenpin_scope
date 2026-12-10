@@ -50,9 +50,10 @@ std::vector<PaletteLibrary::Entry> PaletteLibrary::scan () const
             WARN_ ("Palette file " + file.getFullPathName () + " left out: it isn't a <Palette> with a name");
             continue;
         }
-        if (spec->name == PaletteSpec::defaultName)
+        if (PaletteSpec::builtIn (spec->name) != nullptr)
         {
-            WARN_ ("Palette file " + file.getFullPathName () + " left out: Default is the built-in palette's name");
+            WARN_ ("Palette file " + file.getFullPathName () + " left out: " + spec->name
+                   + " is a built-in palette's name");
             continue;
         }
         const auto sameName = std::find_if (found.begin (), found.end (),
@@ -70,8 +71,8 @@ std::vector<PaletteLibrary::Entry> PaletteLibrary::scan () const
 
 std::optional<PaletteSpec> PaletteLibrary::find (const juce::String& name) const
 {
-    if (name == PaletteSpec::defaultName)
-        return PaletteSpec::builtInDefault ();
+    if (const auto* builtIn = PaletteSpec::builtIn (name))
+        return *builtIn;
     for (const auto& entry : scan ())
         if (entry.name == name)
             return PaletteSpec::fromFile (entry.file);

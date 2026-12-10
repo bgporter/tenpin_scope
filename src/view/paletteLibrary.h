@@ -32,9 +32,9 @@
 #include "paletteSpec.h"
 
 /**
- * @brief Where palettes come from: the built-in Default, and the `*.palette` files in the Palettes folder of the
- * app's data directory. Nothing is kept between calls: each reads the folder again, so a file added or changed while
- * the app runs shows the next time it is asked for.
+ * @brief Where palettes come from: the built-in Default and High Contrast, and the `*.palette` files in the Palettes
+ * folder of the app's data directory. Nothing is kept between calls: each reads the folder again, so a file added or
+ * changed while the app runs shows the next time it is asked for.
  */
 class PaletteLibrary
 {
@@ -51,13 +51,13 @@ public:
     };
 
     /**
-     * @brief The palettes in the folder, in the order of their file names. A file that can't be read, one named
-     * Default, and one whose name an earlier file (by file name) already has are each left out with a warning in
-     * the log.
+     * @brief The palettes in the folder, in the order of their file names. A file that can't be read, one named as a
+     * built-in palette is, and one whose name an earlier file (by file name) already has are each left out with a
+     * warning in the log.
      */
     std::vector<Entry> scan () const;
 
-    /// The palette with this name: the built-in Default, or one read again from its file; none if it isn't there.
+    /// The palette with this name: a built-in one, or one read again from its file; none if it isn't there.
     std::optional<PaletteSpec> find (const juce::String& name) const;
 
     /**
