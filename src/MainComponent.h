@@ -13,6 +13,7 @@
 #include "view/dataView.h"
 #include "view/dataViewHeader.h"
 #include "view/detailPanel.h"
+#include "view/focusRing.h"
 #include "view/deviceView.h"
 #include "view/eventListSettingsView.h"
 #include "view/headerView.h"
@@ -34,6 +35,21 @@ public:
     //==============================================================================
     void paint (juce::Graphics&) override;
     void resized () override;
+    /// The parts of the window the area shortcuts move the keyboard focus to.
+    enum class Area
+    {
+        sidebar,
+        eventList,
+        detailPanel,
+    };
+    /// What the shortcut for \c area gives the focus to: the first endpoint (the toolbar's first control when
+    /// there are none), the event list, the detail panel's first control. None for a hidden detail panel.
+    juce::Component* focusTarget (Area area);
+    /// Moves the keyboard focus to \c area, and shows the focus outline there; false when it has no target.
+    bool focusArea (Area area);
+
+    /// Escape closes the settings panel.
+    bool keyPressed (const juce::KeyPress& key) override;
     /// Only holds the areas: a screen reader finds them, each named, directly in the window.
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
     {
@@ -69,5 +85,7 @@ private:
     ResizeHandle col2Resizer;
     ResizeHandle col3Resizer;
     PanelDivider panelDivider;
+    /// Made last, so it is drawn over everything else.
+    std::unique_ptr<FocusRing> focusRing;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainComponent)
 };

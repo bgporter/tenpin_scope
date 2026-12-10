@@ -116,7 +116,45 @@ const std::vector<DrawnPair>& drawnPairs ()
     return pairs;
 }
 
+const std::vector<FocusBackground>& focusBackgrounds ()
+{
+    // the outline is drawn just inside the focused control, so on its face or on what shows through it
+    static const std::vector<FocusBackground> backgrounds {
+        { "windowBackground", COLOUR_OF (windowBackground) },
+        { "widgetBackground", COLOUR_OF (widgetBackground) },
+        { "highlightedFill", COLOUR_OF (highlightedFill) },
+        { "surfaceMid", COLOUR_OF (surfaceMid) },
+        { "surfaceHigh", COLOUR_OF (surfaceHigh) },
+        { "deepBackground", COLOUR_OF (deepBackground) },
+        { "raised deepBackground", [] (const Palette& p) { return raised (p.deepBackground.get ()); } },
+        { "endpointRxBackground", COLOUR_OF (endpointRxBackground) },
+        { "endpointTxBackground", COLOUR_OF (endpointTxBackground) },
+        { "endpointBidirBackground", COLOUR_OF (endpointBidirBackground) },
+    };
+    return backgrounds;
+}
+
 #undef COLOUR_OF
+
+juce::Colour focusHairline (juce::Colour outline)
+{
+    return ratio (outline, juce::Colours::black) >= ratio (outline, juce::Colours::white) ? juce::Colours::black
+                                                                                          : juce::Colours::white;
+}
+
+juce::StringArray focusShortfalls (const Palette& shown)
+{
+    const juce::Colour outline = shown.focusOutline.get ();
+    const auto hairline        = focusHairline (outline);
+    juce::StringArray found;
+    for (const auto& background : focusBackgrounds ())
+    {
+        const auto colour = background.in (shown);
+        if (std::max (ratio (outline, colour), ratio (hairline, colour)) < nonTextRatio)
+            found.add (background.name);
+    }
+    return found;
+}
 
 std::vector<Shortfall> shortfalls (const Palette& shown, double minimum)
 {

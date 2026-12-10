@@ -174,11 +174,28 @@ void ProfilesView::updateSwitches ()
     {
         for (const auto& row : section.rows)
         {
-            auto& button = *switches[index++];
+            auto& button = *switches[index];
             button.setButtonText (row.switchLabel);
+            // a focused switch that can't be used for now would pass the focus to the next usable one, another
+            // profile's: this view holds it instead, until the switch can be used again
+            if (!row.switchUsable && button.isEnabled () && button.hasKeyboardFocus (false))
+            {
+                heldFor = index;
+                setWantsKeyboardFocus (true);
+            }
             button.setEnabled (row.switchUsable);
+            ++index;
         }
     }
+    if (heldFor && *heldFor < switches.size () && switches[*heldFor]->isEnabled () && hasKeyboardFocus (false))
+        switches[*heldFor]->grabKeyboardFocus ();
+}
+
+void ProfilesView::focusLost (FocusChangeType)
+{
+    // given back to the switch, or gone elsewhere: no longer a stop of its own
+    heldFor.reset ();
+    setWantsKeyboardFocus (false);
 }
 
 const ProfilesView::Row* ProfilesView::rowAt (size_t index) const

@@ -184,6 +184,29 @@ public:
                   }
               });
 
+        test ("Default has its own focus outline in each appearance",
+              [this] ()
+              {
+                  Palette palette;
+                  palette.show (PaletteSpec::builtInDefault (), Appearance::dark);
+                  expect (colour (palette.focusOutline) == juce::Colour (0xFFC4B5FD));
+                  palette.show (PaletteSpec::builtInDefault (), Appearance::light);
+                  expect (colour (palette.focusOutline) == juce::Colour (0xFF5B21B6));
+              });
+
+        test ("a palette that leaves out the focus outline draws it in its own text colour",
+              [this] ()
+              {
+                  const PaletteSpec plain { "Plain", set ({ { "defaultText", "#123456" } }), std::nullopt };
+                  Palette palette;
+                  palette.show (plain, Appearance::dark);
+                  expect (colour (palette.focusOutline) == juce::Colour (0xFF123456));
+
+                  const PaletteSpec own { "Own", set ({ { "focusOutline", "#ff00aa" } }), std::nullopt };
+                  palette.show (own, Appearance::dark);
+                  expect (colour (palette.focusOutline) == juce::Colour (0xFFFF00AA));
+              });
+
         test ("a raised background moves a tenth of the way away from the background it sits on",
               [this] ()
               {

@@ -225,6 +225,8 @@ set(SOURCES_VIEW
     src/view/accessibleItem.cpp
     src/view/dataView.h
     src/view/dataView.cpp
+    src/view/focusRing.h
+    src/view/focusRing.cpp
     src/view/dataViewHeader.h
     src/view/dataViewHeader.cpp
     src/view/deviceInfoText.h

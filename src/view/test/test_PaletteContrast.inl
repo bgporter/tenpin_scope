@@ -68,6 +68,37 @@ public:
                           expect (false, juce::String (setName) + ": " + shortfall);
                   }
               });
+
+        test ("the focus outline's hairline is black on a light outline and white on a dark one",
+              [this] ()
+              {
+                  expect (paletteContrast::focusHairline (juce::Colours::white) == juce::Colours::black);
+                  expect (paletteContrast::focusHairline (juce::Colour (0xFFC4B5FD)) == juce::Colours::black);
+                  expect (paletteContrast::focusHairline (juce::Colour (0xFF5B21B6)) == juce::Colours::white);
+              });
+
+        test ("the focus outline stands out on every background it is drawn on, in Default and High Contrast",
+              [this] ()
+              {
+                  for (const auto* spec : PaletteSpec::builtIns ())
+                      for (auto shown : { Appearance::light, Appearance::dark })
+                      {
+                          Palette palette;
+                          palette.show (*spec, shown);
+                          for (const auto& name : paletteContrast::focusShortfalls (palette))
+                              expect (false, spec->name + (shown == Appearance::light ? " light: " : " dark: ") + name);
+                      }
+              });
+
+        test ("an outline that neither it nor its hairline stands out on falls short on that background",
+              [this] ()
+              {
+                  Palette palette;
+                  // a mid grey gets a black hairline; on a dark grey, neither reaches 3:1
+                  palette.focusOutline = PaletteColor { "#767676" };
+                  palette.surfaceMid   = PaletteColor { "#303030" };
+                  expect (paletteContrast::focusShortfalls (palette).contains ("surfaceMid"));
+              });
     }
 
 private:

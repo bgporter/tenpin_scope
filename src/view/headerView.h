@@ -38,6 +38,10 @@ public:
     std::function<void (bool)> onSettingsToggled;
 
     void dismissSettings ();
+    /// Whether the settings panel is open, or opening.
+    bool settingsOpen () const { return filterButton.getToggleState (); }
+    /// Gives the keyboard focus to the button that opens the settings panel.
+    void focusSettingsButton () { filterButton.grabKeyboardFocus (); }
     void sidebarWidthChanged ();
 
     void paint (juce::Graphics& g) override;

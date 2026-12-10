@@ -39,6 +39,8 @@ public:
     void lookAndFeelChanged () override;
     /// Clicking an endpoint selects it; the detail panel shows the selected endpoint's device.
     void mouseDown (const juce::MouseEvent& e) override;
+    /// Space or Return selects it, as a click does.
+    bool keyPressed (const juce::KeyPress& key) override;
     /// A screen reader finds the endpoint as a selectable item named for it, with its counts as its description;
     /// pressing it selects it, as a click does.
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override;

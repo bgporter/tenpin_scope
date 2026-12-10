@@ -11,5 +11,8 @@ enum CommandID
     zoomIn,
     zoomOut,
     actualSize,
+    focusSidebar,
+    focusEventList,
+    focusDetailPanel,
 };
 } // namespace AppCommands
