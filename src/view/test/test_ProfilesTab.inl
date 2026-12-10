@@ -167,6 +167,23 @@ public:
                   expect (entry.switchUsable);
               });
 
+        test ("a switch describes itself with its note, or with why nothing can be sent, which comes first",
+              [&] ()
+              {
+                  Fixture d;
+                  auto p = d.profile (3, true);
+                  expect (profilesSnapshot (d.info, SendReason::canSend, now).sections[0].profiles[0].switchDescription
+                              .isEmpty (),
+                          "nothing to say beyond its label");
+                  p.requestSwitch (false, 1.0);
+                  p.switchRequest ().sent (1.0);
+                  p.switchRequest ().failed ("Busy");
+                  expectEquals (profilesSnapshot (d.info, SendReason::canSend, now).sections[0].profiles[0].switchDescription,
+                                juce::String ("Rejected: Busy"));
+                  expectEquals (profilesSnapshot (d.info, SendReason::paused, now).sections[0].profiles[0].switchDescription,
+                                juce::String ("Recording is paused, so nothing can be sent to the device."));
+              });
+
         test ("a snapshot writes nothing",
               [&] ()
               {
