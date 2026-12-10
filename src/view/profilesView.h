@@ -29,6 +29,7 @@
 
 #include <JuceHeader.h>
 
+#include "accessibleItem.h"
 #include "deviceInfoText.h"
 #include "model/deviceInfo.h"
 
@@ -40,11 +41,14 @@
  *
  * Shows a snapshot of a DeviceInfo, taken by update (); the owner calls it when the DeviceInfo may have changed,
  * and then layoutForWidth.
+ *
+ * A screen reader finds each section title and profile as an AccessibleItem; a profile whose switch can be used is
+ * a button that asks to switch it, as a click on the switch does.
  */
 class ProfilesView : public juce::Component
 {
 public:
-    ProfilesView () = default;
+    ProfilesView ();
 
     /// Takes a fresh snapshot of this DeviceInfo (none: shows nothing) and repaints if it changed. \c canSend is
     /// whether the switches can be used: the endpoint can send and recording is not paused.
@@ -88,6 +92,11 @@ private:
         bool operator== (const Section&) const = default;
     };
 
+    /// Asks to switch this row's profile, as a click on its switch does.
+    void requestSwitch (const Row& row);
+    /// Makes the accessible items again, for what is shown at the current width.
+    void rebuildItems ();
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ProfilesView)
     /// Where a usable switch was drawn, for the click.
     struct Hit
@@ -103,4 +112,5 @@ private:
     bool canSend { true };
     /// What is shown when there are no function blocks to make sections of.
     juce::String emptyMessage;
+    AccessibleItems items { *this };
 };

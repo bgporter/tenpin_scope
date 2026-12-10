@@ -112,7 +112,9 @@ private:
         juce::Label label;
     };
 
-    void setupMaskSelector (MaskSelector& selector, const juce::String& name, cello::Value<int>& mask);
+    /// \c name labels the selector ("Groups"); \c itemName names one of its buttons to a screen reader ("group").
+    void setupMaskSelector (MaskSelector& selector, const juce::String& name, const juce::String& itemName,
+                            cello::Value<int>& mask);
 
     /**
      * @brief Connect the button to the cello::Value in the context.

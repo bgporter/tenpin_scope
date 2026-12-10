@@ -35,6 +35,8 @@ DeviceView::DeviceView (AppContext& theAppContext)
 , persistentContext { appContext }
 , midiProperties { runtimeContext }
 {
+    // the sidebar, as a screen reader names it
+    setTitle ("Endpoints");
     rebuild ();
 
     // set up the callbacks....

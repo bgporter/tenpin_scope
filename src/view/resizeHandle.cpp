@@ -33,6 +33,8 @@ ResizeHandle::ResizeHandle (cello::Value<int>& rcValue_, cello::Value<int>& pcVa
 , dragging { dragging_ }
 , linePosition { linePosition_ }
 {
+    // a mouse-only drag handle, drawn as a line: nothing for a screen reader
+    setAccessible (false);
 }
 
 void ResizeHandle::paint (juce::Graphics& g)

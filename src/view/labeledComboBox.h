@@ -43,6 +43,11 @@ public:
 
     void resized () override;
     void lookAndFeelChanged () override;
+    /// The pair is no more than its combo box to a screen reader.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+    {
+        return createIgnoredAccessibilityHandler (*this);
+    }
 
     juce::ComboBox comboBox;
 

@@ -47,6 +47,7 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
         auto* tab = tabs[i];
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (1);
+        tab->setTitle (tab->getButtonText () + " tab");
         tab->onClick = [this, i]
         {
             persistentContext.devicePanelTab = static_cast<int> (i);

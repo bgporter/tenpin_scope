@@ -33,6 +33,8 @@ PanelDivider::PanelDivider (cello::Value<int>& theRuntimeHeight, cello::Value<in
 , dragging { theDragging }
 {
     setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+    // a mouse-only drag handle, drawn as a line: nothing for a screen reader
+    setAccessible (false);
 }
 
 void PanelDivider::paint (juce::Graphics& g)

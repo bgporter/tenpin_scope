@@ -55,6 +55,11 @@ public:
     void resized () override;
     void visibilityChanged () override;
     void lookAndFeelChanged () override;
+    /// A screen reader finds what is in it directly in the DetailPanel, which names the area.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+    {
+        return createIgnoredAccessibilityHandler (*this);
+    }
 
     static constexpr int kHeaderHeight { 28 };
 
@@ -106,7 +111,7 @@ private:
     EndpointInfoView infoView;
     ProfilesView profilesView;
     PropertiesView propertiesView;
-    juce::Viewport viewport;
+    PassThrough<juce::Viewport> viewport;
     /// Hears every change to the DeviceInfo being shown, and has the panel rebuild once after the burst.
     TreeChangeWatcher infoWatcher { [this] { triggerAsyncUpdate (); } };
 };

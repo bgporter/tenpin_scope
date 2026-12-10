@@ -26,6 +26,7 @@
 
 #include <JuceHeader.h>
 
+#include "accessibleItem.h"
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 
@@ -47,6 +48,11 @@ public:
     ZoomHost (AppContext& appContext, std::unique_ptr<juce::Component> content, int minContentWidth);
 
     void resized () override;
+    /// Only holds the content: a screen reader finds the content's parts directly in the window.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+    {
+        return createIgnoredAccessibilityHandler (*this);
+    }
 
 private:
     PersistentContext persistentContext;
@@ -56,7 +62,7 @@ private:
      * Scrolls only sideways, and only for a sideways wheel or trackpad move: keys and vertical wheel moves the
      * content doesn't use would otherwise move the whole window sideways. Never takes the keyboard focus.
      */
-    class SidewaysViewport final : public juce::Viewport
+    class SidewaysViewport final : public PassThrough<juce::Viewport>
     {
     public:
         SidewaysViewport ();
@@ -65,7 +71,7 @@ private:
     };
 
     /// What the viewport scrolls: `content` at its zoomed size.
-    juce::Component zoomedArea;
+    PassThrough<juce::Component> zoomedArea;
     SidewaysViewport viewport;
     /// Shows every tooltip in the app, scaled to the zoom of the component under the mouse.
     juce::TooltipWindow tooltips;

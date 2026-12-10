@@ -39,6 +39,9 @@ public:
     void lookAndFeelChanged () override;
     /// Clicking an endpoint selects it; the detail panel shows the selected endpoint's device.
     void mouseDown (const juce::MouseEvent& e) override;
+    /// A screen reader finds the endpoint as a selectable item named for it, with its counts as its description;
+    /// pressing it selects it, as a click does.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override;
 
 private:
     void updateColors ();
@@ -48,6 +51,9 @@ private:
     void updateInfoButton ();
     /// Makes this the selected endpoint.
     void select ();
+    bool isSelected () const;
+    /// Names the buttons for this endpoint.
+    void updateButtonTitles ();
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EndpointView)
     AppContext appContext;
     RuntimeContext runtimeContext;

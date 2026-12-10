@@ -48,9 +48,13 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     addAndMakeVisible (txTitleLabel);
     addAndMakeVisible (txValueLabel);
 
-    // clicks on the labels select the endpoint, like clicks on the rest of the row
+    // clicks on the labels select the endpoint, like clicks on the rest of the row; a screen reader has what they
+    // say from the endpoint itself
     for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel })
+    {
         label->setInterceptsMouseClicks (false, false);
+        label->setAccessible (false);
+    }
     runtimeContext.selectedEndpoint.onPropertyChange (
         [this] (const juce::Identifier&)
         {
@@ -68,6 +72,7 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
         [this] (const juce::Identifier&)
         {
             nameLabel.setText (endpointProperties.name.get (), juce::dontSendNotification);
+            updateButtonTitles ();
             repaint ();
         });
 
@@ -131,6 +136,7 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
         choice.toggleDevice (endpointProperties.endpointIndex.get ());
     };
     addAndMakeVisible (infoButton);
+    updateButtonTitles ();
 
     updateColors ();
 
@@ -290,9 +296,61 @@ void EndpointView::select ()
     persistentContext.selectedEndpointId = endpointProperties.endpointIdString.get ();
 }
 
+bool EndpointView::isSelected () const
+{
+    return runtimeContext.selectedEndpoint.get () == endpointProperties.endpointIndex.get ();
+}
+
+void EndpointView::updateButtonTitles ()
+{
+    // the buttons are icons (or a letter): their titles say what they do, and for which endpoint
+    const auto name = endpointProperties.name.get ();
+    pauseButton.setTitle ("Pause " + name);
+    hideButton.setTitle ("Hide " + name + " in the event list");
+    infoButton.setTitle ("Show " + name + " in the detail panel");
+    playButton.setTitle ("Play test script");
+    restartButton.setTitle ("Restart " + name);
+}
+
 void EndpointView::mouseDown (const juce::MouseEvent&)
 {
     select ();
+}
+
+std::unique_ptr<juce::AccessibilityHandler> EndpointView::createAccessibilityHandler ()
+{
+    class Handler final : public juce::AccessibilityHandler
+    {
+    public:
+        Handler (EndpointView& theView, juce::AccessibilityActions actions)
+        : juce::AccessibilityHandler (theView, juce::AccessibilityRole::listItem, std::move (actions))
+        , view { theView }
+        {
+        }
+
+        juce::String getTitle () const override { return view.endpointProperties.name.get (); }
+
+        juce::String getDescription () const override
+        {
+            return "Received " + juce::String (view.endpointProperties.rxCount.get ()) + ", sent "
+                   + juce::String (view.endpointProperties.txCount.get ());
+        }
+
+        juce::AccessibleState getCurrentState () const override
+        {
+            auto state = juce::AccessibilityHandler::getCurrentState ().withSelectable ();
+            return view.isSelected () ? state.withSelected () : state;
+        }
+
+    private:
+        EndpointView& view;
+    };
+
+    // a screen reader selects a row by its toggle, or presses it: either selects it, as a click does
+    auto selectIt = [this] { select (); };
+    return std::make_unique<Handler> (*this, juce::AccessibilityActions ()
+                                                 .addAction (juce::AccessibilityActionType::press, selectIt)
+                                                 .addAction (juce::AccessibilityActionType::toggle, selectIt));
 }
 
 void EndpointView::paint (juce::Graphics& g)
@@ -309,7 +367,7 @@ void EndpointView::paint (juce::Graphics& g)
 
     if (auto* laf = _10PinLookAndFeel::getFrom (*this))
     {
-        if (runtimeContext.selectedEndpoint.get () == endpointProperties.endpointIndex.get ())
+        if (isSelected ())
         {
             g.setColour (laf->getPalette ().highlightedFill.get ());
             g.fillRect (getLocalBounds ().removeFromLeft (4));

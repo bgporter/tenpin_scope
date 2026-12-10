@@ -162,6 +162,9 @@ constexpr int depthOf (Toggle toggle)
 /// The property that saves a toggle in EventViewContext.
 const juce::Identifier& identifierOf (Toggle toggle);
 
+/// What a screen reader calls a toggle's button: "Show " and its label.
+juce::String titleOf (Toggle toggle);
+
 namespace toggle_detail
 {
 /// True if \p ancestor is \p toggle's parent, or its parent's parent...

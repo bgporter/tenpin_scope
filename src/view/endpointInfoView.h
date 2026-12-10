@@ -29,6 +29,7 @@
 
 #include <JuceHeader.h>
 
+#include "accessibleItem.h"
 #include "deviceInfoText.h"
 #include "model/deviceInfo.h"
 
@@ -36,11 +37,12 @@
  * @brief The Endpoint tab: the endpoint's fields, then a table with a row for each of its function blocks.
  *
  * Shows a snapshot of a DeviceInfo, taken by update (); the owner calls it when the DeviceInfo may have changed.
+ * A screen reader finds each field and each function block's row as an AccessibleItem.
  */
 class EndpointInfoView : public juce::Component
 {
 public:
-    EndpointInfoView () = default;
+    EndpointInfoView () { setTitle ("Endpoint info"); }
 
     /// Takes a fresh snapshot of this DeviceInfo (none: shows nothing) and repaints if it changed. The owner then
     /// calls layoutForWidth, since the height depends on what is shown. A MIDI 1.0 device has no endpoint fields
@@ -57,8 +59,11 @@ public:
 private:
     int fieldColumns (int width) const;
     int tableWidth () const;
+    /// Makes the accessible items again, for what is shown at the current width.
+    void rebuildItems ();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EndpointInfoView)
     std::vector<deviceInfoText::Field> fields;
     std::vector<std::vector<juce::String>> rows;
+    AccessibleItems items { *this };
 };
