@@ -52,17 +52,6 @@ public:
                   expect (false, "defaultText on windowBackground not listed");
               });
 
-        test ("warnings name the palette, the set and the pair, for each set the palette defines",
-              [this] ()
-              {
-                  const PaletteSpec murky { "Murky", set ({ { "defaultText", "#404040" } }), std::nullopt };
-                  const auto warnings = paletteContrast::warningsFor (murky).joinIntoString ("\n");
-                  expect (warnings.contains ("Murky"));
-                  expect (warnings.contains ("dark set"));
-                  expect (warnings.contains ("defaultText on windowBackground"));
-                  expect (!warnings.contains ("light set"));
-              });
-
         test ("every drawn pair in both of High Contrast's sets is at least 7:1",
               [this] ()
               {
@@ -87,14 +76,6 @@ private:
         juce::StringArray result;
         for (const auto& shortfall : shortfalls)
             result.add (shortfall.pair.text + " on " + shortfall.pair.background);
-        return result;
-    }
-
-    static juce::NamedValueSet set (std::initializer_list<std::pair<const char*, const char*>> colours)
-    {
-        juce::NamedValueSet result;
-        for (const auto& [name, value] : colours)
-            result.set (name, value);
         return result;
     }
 };

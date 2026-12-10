@@ -87,12 +87,6 @@ public:
 private:
     /// Show the chosen palette in the appearance shown now, and redraw every window.
     void showChosenPalette ();
-    /**
-     * @brief Log a warning for each pair of colours in the chosen palette whose text is hard to read (see
-     * paletteContrast::warningsFor ()). Done when a palette is chosen, not on each change of appearance; the palette
-     * is shown all the same.
-     */
-    void warnAboutContrast () const;
     void darkModeSettingChanged () override;
 
     PersistentContext persistentContext;

@@ -131,24 +131,6 @@ std::vector<Shortfall> shortfalls (const Palette& shown, double minimum)
     }
     return found;
 }
-
-juce::StringArray warningsFor (const PaletteSpec& spec)
-{
-    juce::StringArray warnings;
-    const std::pair<Appearance, const char*> sets[] { { Appearance::light, "light" }, { Appearance::dark, "dark" } };
-    for (const auto& [set, setName] : sets)
-    {
-        if (!(set == Appearance::light ? spec.light : spec.dark))
-            continue;
-        Palette shown;
-        shown.show (spec, set);
-        for (const auto& shortfall : shortfalls (shown, minimumRatio))
-            warnings.add ("Palette '" + spec.name + "', " + setName + " set: " + shortfall.pair.text + " on "
-                          + shortfall.pair.background + " is " + juce::String (shortfall.ratio, 2) + ":1, below "
-                          + juce::String (minimumRatio, 1) + ":1");
-    }
-    return warnings;
-}
 } // namespace paletteContrast
 
 #if RUN_UNIT_TESTS
