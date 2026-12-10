@@ -113,6 +113,7 @@ void ProfilesView::update (std::optional<DeviceInfo> info, bool theCanSend)
     }
     sections     = std::move (newSections);
     emptyMessage = newEmpty;
+    updateSwitches ();
     rebuildItems ();
     repaint ();
 }
@@ -138,6 +139,49 @@ int ProfilesView::layoutForWidth (int width)
     return height;
 }
 
+void ProfilesView::updateSwitches ()
+{
+    size_t count = 0;
+    for (const auto& section : sections)
+        count += section.rows.size ();
+    while (switches.size () > count)
+        switches.pop_back ();
+    while (switches.size () < count)
+    {
+        auto button       = std::make_unique<juce::TextButton> ();
+        const auto index = switches.size ();
+        // looks up the row when clicked, so the button stays the same while its row changes
+        button->onClick = [this, index]
+        {
+            if (const auto* row = rowAt (index))
+                requestSwitch (*row);
+        };
+        addAndMakeVisible (*button);
+        switches.push_back (std::move (button));
+    }
+    size_t index = 0;
+    for (const auto& section : sections)
+    {
+        for (const auto& row : section.rows)
+        {
+            auto& button = *switches[index++];
+            button.setButtonText (row.switchLabel);
+            button.setEnabled (row.switchUsable);
+        }
+    }
+}
+
+const ProfilesView::Row* ProfilesView::rowAt (size_t index) const
+{
+    for (const auto& section : sections)
+    {
+        if (index < section.rows.size ())
+            return &section.rows[index];
+        index -= section.rows.size ();
+    }
+    return nullptr;
+}
+
 void ProfilesView::rebuildItems ()
 {
     // where layoutForWidth and paint put each line
@@ -149,6 +193,10 @@ void ProfilesView::rebuildItems ()
         items.add (line (), juce::AccessibilityRole::staticText, emptyMessage);
 
     const auto columns = deviceInfoText::profileColumns ();
+    int switchX        = kMargin + kIndent;
+    for (const auto w : kColumnWidths)
+        switchX += w;
+    size_t switchIndex = 0;
     for (const auto& section : sections)
     {
         items.add (line (), juce::AccessibilityRole::staticText,
@@ -162,13 +210,12 @@ void ProfilesView::rebuildItems ()
         y += kRowHeight; // the column titles, which each row says for itself
         for (const auto& row : section.rows)
         {
-            juce::StringArray parts { deviceInfoText::spokenRow (columns, row.cells), row.switchLabel, row.note };
+            // the switch speaks for itself; it sits a pixel below its row, so a screen reader reads it next
+            juce::StringArray parts { deviceInfoText::spokenRow (columns, row.cells), row.note };
             parts.removeEmptyStrings ();
-            const auto title = parts.joinIntoString (", ");
-            if (row.switchUsable)
-                items.add (line (), juce::AccessibilityRole::button, title, {}, [this, row] { requestSwitch (row); });
-            else
-                items.add (line (), juce::AccessibilityRole::staticText, title);
+            items.add (line (), juce::AccessibilityRole::staticText, parts.joinIntoString (", "));
+            if (switchIndex < switches.size ())
+                switches[switchIndex++]->setBounds (switchX, y + 1, kSwitchWidth - 8, kRowHeight - 2);
             y += kRowHeight;
         }
         y += kGap;
@@ -184,7 +231,6 @@ void ProfilesView::paint (juce::Graphics& g)
     const auto labelFont = laf->getLabelFont ();
     const auto valueFont = laf->getValueFont ();
 
-    hits.clear ();
     int y = kMargin;
     if (sections.empty () && !emptyMessage.isEmpty ())
     {
@@ -232,45 +278,19 @@ void ProfilesView::paint (juce::Graphics& g)
                 const int rowY = y;
                 drawRow (row.cells, palette.defaultText.get (), valueFont);
 
-                // the switch, after the table's columns, and what the last try said
+                // after the table's columns, the switch (a child button), then what the last try said
                 int x = kMargin + kIndent;
                 for (const auto w : kColumnWidths)
                     x += w;
-                const juce::Rectangle<int> button { x, rowY + 1, kSwitchWidth - 8, kRowHeight - 2 };
-                // only a switch that can be pressed is drawn as a button, so that isn't told by colour alone
-                // (until the switches are real buttons: #68)
-                if (row.switchUsable)
-                {
-                    g.setColour (palette.highlightedFill.get ());
-                    g.drawRoundedRectangle (button.toFloat (), 3.0f, 1.0f);
-                }
-                g.setFont (valueFont);
-                g.setColour (row.switchUsable ? palette.defaultText.get () : palette.secondaryText.get ());
-                g.drawText (row.switchLabel, button, juce::Justification::centred, true);
-                if (row.switchUsable)
-                    hits.push_back ({ button, row });
                 if (row.note.isNotEmpty ())
                 {
+                    g.setFont (valueFont);
                     g.setColour (palette.statusColour (row.noteLevel, palette.warningText.get ()));
                     g.drawText (row.note, x + kSwitchWidth, rowY, kNoteWidth - 6, kRowHeight, juce::Justification::centredLeft, true);
                 }
             }
         }
         y += kGap;
-    }
-}
-
-void ProfilesView::mouseUp (const juce::MouseEvent& event)
-{
-    if (!lastInfo || event.mouseWasDraggedSinceMouseDown ())
-        return;
-    for (const auto& hit : hits)
-    {
-        if (hit.area.contains (event.getPosition ()))
-        {
-            requestSwitch (hit.row);
-            return;
-        }
     }
 }
 
@@ -296,3 +316,8 @@ void ProfilesView::requestSwitch (const Row& row)
         }
     }
 }
+
+#if RUN_UNIT_TESTS
+#include "model/midiEndpointProperties.h"
+#include "test/test_ProfilesView.inl"
+#endif

@@ -27,6 +27,7 @@
 
 #include "lookAndFeel.h"
 #include "midi/ci/peSet.h"
+#include <ImageData.h>
 
 namespace
 {
@@ -128,6 +129,14 @@ void PropertiesView::applyColours ()
         label->setColour (juce::Label::textColourId, palette.secondaryText.get ());
     }
     colourEditStatus ();
+    // drawn at twice the size they are shown, so they stay sharp on a high-density display
+    const auto svgFillColour = juce::Colour (0xFFF3F3F3);
+    disclosureOpen   = renderSvgWithColor (ImageData::disclosure_open_F3F3F3_svg, ImageData::disclosure_open_F3F3F3_svgSize,
+                                           svgFillColour, palette.secondaryText.get (), 16);
+    disclosureClosed = renderSvgWithColor (ImageData::disclosure_closed_F3F3F3_svg,
+                                           ImageData::disclosure_closed_F3F3F3_svgSize, svgFillColour,
+                                           palette.secondaryText.get (), 16);
+    list.repaint ();
     resIdEditor.setTextToShowWhenEmpty ("Add resId", palette.secondaryText.get ());
     // it sits on widgetBackground, as the combo boxes and buttons do, so its text is theirs
     resIdEditor.applyColourToAllText (palette.menuText.get ());
@@ -586,13 +595,7 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
                 const auto box = juce::Rectangle<float> (2.0f * kMargin, 0.0f, static_cast<float> (kDisclosureWidth),
                                                          static_cast<float> (height))
                                      .withSizeKeepingCentre (8.0f, 8.0f);
-                juce::Path triangle;
-                if (row.expanded)
-                    triangle.addTriangle (box.getTopLeft (), box.getTopRight (), { box.getCentreX (), box.getBottom () });
-                else
-                    triangle.addTriangle (box.getTopLeft (), box.getBottomLeft (), { box.getRight (), box.getCentreY () });
-                g.setColour (palette.secondaryText.get ());
-                g.fillPath (triangle);
+                g.drawImage (row.expanded ? disclosureOpen : disclosureClosed, box);
             }
             if (row.subscribed || row.suspended)
             {
