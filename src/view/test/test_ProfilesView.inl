@@ -108,6 +108,22 @@ public:
                       expect (b->getDescription ().isEmpty ());
               });
 
+        test ("a rejected switch tells a screen reader why, after its label",
+              [&] ()
+              {
+                  auto profile = props->deviceInfo.functionBlock (0).profile ({ 0x7E, 0, 1, 2, 3 }, 0);
+                  profile.requestSwitch (false, DeviceInfo::now ());
+                  profile.switchRequest ().sent (DeviceInfo::now ());
+                  profile.switchRequest ().failed ("Busy");
+                  view->update (props->deviceInfo, SendReason::canSend);
+                  view->layoutForWidth (800);
+                  const auto buttons = childrenOf<juce::TextButton> (*view);
+                  if (buttons.empty ())
+                      return;
+                  expectEquals (buttons[0]->getButtonText (), juce::String ("Retry"));
+                  expectEquals (buttons[0]->getDescription (), juce::String ("Rejected: Busy"));
+              });
+
         test ("a screen reader finds one button per profile, each just after its row",
               [&] ()
               {

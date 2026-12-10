@@ -129,9 +129,9 @@ void ProfilesView::updateSwitches ()
         {
             auto& button = *switches[index];
             button.setButtonText (profile.switchLabel);
-            // why it can't be pressed, when that is because nothing can be sent; otherwise its note says
-            button.setTooltip (profile.disabledReason);
-            button.setDescription (profile.disabledReason);
+            // what it adds to its label: why it can't be pressed, or what its last request came to
+            button.setTooltip (profile.switchDescription);
+            button.setDescription (profile.switchDescription);
             // a focused switch that can't be used for now would pass the focus to the next usable one, another
             // profile's: this view holds it instead, until the switch can be used again
             if (!profile.switchUsable && button.isEnabled () && button.hasKeyboardFocus (false))

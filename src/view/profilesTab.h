@@ -55,6 +55,9 @@ struct ProfilesSnapshot
         bool switchUsable { false };
         /// Why the switch is disabled when it is because nothing can be sent to the device; empty otherwise.
         juce::String disabledReason;
+        /// What the switch says of itself after its label, to a screen reader and as its tooltip: why nothing can be
+        /// sent, or else its note, so pressing "Retry" says what went wrong; empty when there is nothing to add.
+        juce::String switchDescription;
         bool operator== (const Profile&) const = default;
     };
 

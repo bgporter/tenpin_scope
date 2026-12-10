@@ -37,8 +37,9 @@
 /**
  * @brief The Profiles tab: a section for each function block, with its profiles, or why it has none to show.
  *
- * Each profile has a juce::TextButton that asks to switch it on or off, disabled while it can't be used; disabled
- * because nothing can be sent to the device, it says why in its tooltip and accessible description. A click only asks
+ * Each profile has a juce::TextButton that asks to switch it on or off, disabled while it can't be used. Its tooltip
+ * and accessible description say why nothing can be sent to the device, if that is why, or else what its last request
+ * came to ("Rejected: ..."). A click only asks
  * (requestProfileSwitch): the state shown changes when the device reports it, and a rejection or no reply is shown
  * beside the button.
  *

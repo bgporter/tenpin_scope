@@ -55,6 +55,7 @@ ProfilesSnapshot profilesSnapshot (DeviceInfo& info, SendReason sendReason, doub
             entry.note           = requestStatus::profileSwitch (profile, now);
             entry.switchUsable   = canSend && profile.canRequestSwitch (now);
             entry.disabledReason = sendReasonText (sendReason);
+            entry.switchDescription = entry.disabledReason.isNotEmpty () ? entry.disabledReason : entry.note.text;
             section.profiles.push_back (std::move (entry));
         }
         // profiles are the answer when there are some, even if the block has not answered everything
