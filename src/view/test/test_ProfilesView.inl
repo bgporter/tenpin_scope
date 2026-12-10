@@ -71,7 +71,7 @@ public:
         test ("each profile's switch is a button with its label, enabled when it can be used",
               [&] ()
               {
-                  view->update (props->deviceInfo, true);
+                  view->update (props->deviceInfo, SendReason::canSend);
                   view->layoutForWidth (800);
                   const auto buttons = childrenOf<juce::TextButton> (*view);
                   expectEquals ((int) buttons.size (), 2);
@@ -86,15 +86,32 @@ public:
                       expect (!b->getBounds ().isEmpty ());
                   }
 
-                  view->update (props->deviceInfo, false);
+                  view->update (props->deviceInfo, SendReason::paused);
                   for (auto* b : childrenOf<juce::TextButton> (*view))
                       expect (!b->isEnabled ());
+              });
+
+        test ("a switch disabled because nothing can be sent says why to a screen reader and in its tooltip",
+              [&] ()
+              {
+                  view->update (props->deviceInfo, SendReason::offline);
+                  view->layoutForWidth (800);
+                  for (auto* b : childrenOf<juce::TextButton> (*view))
+                  {
+                      expect (!b->isEnabled ());
+                      expectEquals (b->getDescription (),
+                                    juce::String ("The device is offline, so nothing can be sent to it."));
+                      expectEquals (b->getTooltip (), b->getDescription ());
+                  }
+                  view->update (props->deviceInfo, SendReason::canSend);
+                  for (auto* b : childrenOf<juce::TextButton> (*view))
+                      expect (b->getDescription ().isEmpty ());
               });
 
         test ("a screen reader finds one button per profile, each just after its row",
               [&] ()
               {
-                  view->update (props->deviceInfo, true);
+                  view->update (props->deviceInfo, SendReason::canSend);
                   view->layoutForWidth (800);
                   int buttons = 0;
                   bool lastWasRow = false;
@@ -119,7 +136,7 @@ public:
         test ("clicking a switch only asks for the change",
               [&] ()
               {
-                  view->update (props->deviceInfo, true);
+                  view->update (props->deviceInfo, SendReason::canSend);
                   view->layoutForWidth (800);
                   auto before = childrenOf<juce::TextButton> (*view);
                   expectEquals ((int) before.size (), 2);

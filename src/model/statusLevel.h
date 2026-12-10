@@ -43,6 +43,7 @@ struct StatusLine
 {
     juce::String text;
     StatusLevel level { StatusLevel::none };
+    bool operator== (const StatusLine&) const = default;
 };
 
 /// One thing about a device that can go wrong, as its status line says it now (see DeviceInfo::statuses).

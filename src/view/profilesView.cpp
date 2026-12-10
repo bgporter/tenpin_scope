@@ -24,6 +24,7 @@
 
 #include "profilesView.h"
 
+#include "deviceInfoText.h"
 #include "lookAndFeel.h"
 
 namespace
@@ -60,69 +61,20 @@ ProfilesView::ProfilesView ()
     setTitle ("Profiles");
 }
 
-void ProfilesView::update (std::optional<DeviceInfo> info, bool theCanSend)
+void ProfilesView::update (std::optional<DeviceInfo> info, SendReason theSendReason)
 {
     lastInfo.reset ();
     if (info)
         lastInfo.emplace (*info);
-    const bool sendChanged = theCanSend != canSend;
-    canSend                = theCanSend;
-    std::vector<Section> newSections;
-    juce::String newEmpty;
+    sendReason = theSendReason;
+    ProfilesSnapshot snap;
     if (info)
-    {
-        const auto now = DeviceInfo::now ();
-        for (auto& block : info->functionBlocks ())
-        {
-            // a block only known by name has no groups and nothing to say yet
-            if (!block.hasInfo.get ())
-                continue;
-            Section section;
-            section.title = block.ciAssumed.get () ? juce::String ("MIDI 1.0 device")
-                                                   : "Function block " + juce::String (block.number.get ());
-            if (block.name.get ().isNotEmpty ())
-                section.title += ": " + block.name.get ();
+        snap = profilesSnapshot (*info, sendReason, DeviceInfo::now ());
 
-            const auto status = block.profileStatus (now);
-            section.status    = deviceInfoText::profileStatusText (status);
-            section.level     = deviceInfoText::featureStatusLevel (status);
-            for (auto& profile : block.profiles ())
-            {
-                Row row;
-                row.cells       = deviceInfoText::profileRow (profile);
-                row.block       = block.number.get ();
-                row.profileId   = profile.profileId.get ();
-                row.address     = profile.address.get ();
-                row.enabled     = profile.enabled.get ();
-                row.switchLabel = deviceInfoText::profileSwitchLabel (profile, now);
-                const auto note = requestStatus::profileSwitch (profile, now);
-                row.note        = note.text;
-                row.noteLevel   = note.level;
-                row.switchUsable = canSend && profile.canRequestSwitch (now);
-                section.rows.push_back (std::move (row));
-            }
-            // profiles are the answer when there are some, even if the block has not answered everything
-            if (!section.rows.empty ())
-            {
-                section.status.clear ();
-                section.level = StatusLevel::none;
-            }
-            else if (status == FeatureStatus::data)
-                section.status = "No profiles";
-            newSections.push_back (std::move (section));
-        }
-        if (newSections.empty ())
-            newEmpty = "No function blocks reported yet.";
-    }
-
-    if (newSections == sections && newEmpty == emptyMessage)
-    {
-        if (sendChanged)
-            repaint ();
+    if (snap.sections == sections && snap.emptyMessage == emptyMessage)
         return;
-    }
-    sections     = std::move (newSections);
-    emptyMessage = newEmpty;
+    sections     = std::move (snap.sections);
+    emptyMessage = snap.emptyMessage;
     updateSwitches ();
     rebuildItems ();
     repaint ();
@@ -136,8 +88,8 @@ int ProfilesView::layoutForWidth (int width)
     for (const auto& section : sections)
     {
         height += kRowHeight; // the title, with the status beside it
-        if (!section.rows.empty ())
-            height += static_cast<int> (section.rows.size () + 1) * kRowHeight;
+        if (!section.profiles.empty ())
+            height += static_cast<int> (section.profiles.size () + 1) * kRowHeight;
         height += kGap;
     }
     height += kMargin;
@@ -153,19 +105,19 @@ void ProfilesView::updateSwitches ()
 {
     size_t count = 0;
     for (const auto& section : sections)
-        count += section.rows.size ();
+        count += section.profiles.size ();
     while (switches.size () > count)
         switches.pop_back ();
     while (switches.size () < count)
     {
         auto button       = std::make_unique<juce::TextButton> ();
         const auto index = switches.size ();
-        // looks up the row when clicked, so the button stays the same while its row changes
+        // looks up the profile when clicked, so the button stays the same while its profile changes
         button->onClick = [this, index]
         {
-            // a copy: asking rebuilds the rows
-            if (const auto* row = rowAt (index))
-                requestSwitch (Row { *row });
+            // a copy: asking rebuilds the sections
+            if (const auto* profile = profileAt (index))
+                requestSwitch (Profile { *profile });
         };
         addAndMakeVisible (*button);
         switches.push_back (std::move (button));
@@ -173,18 +125,21 @@ void ProfilesView::updateSwitches ()
     size_t index = 0;
     for (const auto& section : sections)
     {
-        for (const auto& row : section.rows)
+        for (const auto& profile : section.profiles)
         {
             auto& button = *switches[index];
-            button.setButtonText (row.switchLabel);
+            button.setButtonText (profile.switchLabel);
+            // why it can't be pressed, when that is because nothing can be sent; otherwise its note says
+            button.setTooltip (profile.disabledReason);
+            button.setDescription (profile.disabledReason);
             // a focused switch that can't be used for now would pass the focus to the next usable one, another
             // profile's: this view holds it instead, until the switch can be used again
-            if (!row.switchUsable && button.isEnabled () && button.hasKeyboardFocus (false))
+            if (!profile.switchUsable && button.isEnabled () && button.hasKeyboardFocus (false))
             {
                 heldSwitch = index;
                 setWantsKeyboardFocus (true);
             }
-            button.setEnabled (row.switchUsable);
+            button.setEnabled (profile.switchUsable);
             ++index;
         }
     }
@@ -199,13 +154,13 @@ void ProfilesView::focusLost (FocusChangeType)
     setWantsKeyboardFocus (false);
 }
 
-const ProfilesView::Row* ProfilesView::rowAt (size_t index) const
+const ProfilesView::Profile* ProfilesView::profileAt (size_t index) const
 {
     for (const auto& section : sections)
     {
-        if (index < section.rows.size ())
-            return &section.rows[index];
-        index -= section.rows.size ();
+        if (index < section.profiles.size ())
+            return &section.profiles[index];
+        index -= section.profiles.size ();
     }
     return nullptr;
 }
@@ -226,18 +181,18 @@ void ProfilesView::rebuildItems ()
     for (const auto& section : sections)
     {
         items.add (line (), juce::AccessibilityRole::staticText,
-                   section.status.isEmpty () ? section.title : section.title + ", " + section.status);
+                   section.status.text.isEmpty () ? section.title : section.title + ", " + section.status.text);
         y += kRowHeight;
-        if (section.rows.empty ())
+        if (section.profiles.empty ())
         {
             y += kGap;
             continue;
         }
         y += kRowHeight; // the column titles, which each row says for itself
-        for (const auto& row : section.rows)
+        for (const auto& profile : section.profiles)
         {
             // the switch speaks for itself; it sits a pixel below its row, so a screen reader reads it next
-            juce::StringArray parts { deviceInfoText::spokenRow (columns, row.cells), row.note };
+            juce::StringArray parts { deviceInfoText::spokenRow (columns, profile.cells), profile.note.text };
             parts.removeEmptyStrings ();
             items.add (line (), juce::AccessibilityRole::staticText, parts.joinIntoString (", "));
             if (switchIndex < switches.size ())
@@ -272,16 +227,16 @@ void ProfilesView::paint (juce::Graphics& g)
         g.setColour (palette.defaultText.get ());
         const int titleWidth = juce::GlyphArrangement::getStringWidthInt (labelFont, section.title) + 12;
         g.drawText (section.title, kMargin, y, titleWidth, kRowHeight, juce::Justification::centredLeft);
-        if (section.status.isNotEmpty ())
+        if (section.status.text.isNotEmpty ())
         {
             g.setFont (valueFont);
-            g.setColour (palette.statusColour (section.level, palette.secondaryText.get ()));
-            g.drawText (section.status, kMargin + titleWidth, y, getWidth () - titleWidth - 2 * kMargin, kRowHeight,
+            g.setColour (palette.statusColour (section.status.level, palette.secondaryText.get ()));
+            g.drawText (section.status.text, kMargin + titleWidth, y, getWidth () - titleWidth - 2 * kMargin, kRowHeight,
                         juce::Justification::centredLeft, true);
         }
         y += kRowHeight;
 
-        if (!section.rows.empty ())
+        if (!section.profiles.empty ())
         {
             auto drawRow = [&] (const std::vector<juce::String>& cells, juce::Colour colour, const juce::Font& font)
             {
@@ -299,18 +254,18 @@ void ProfilesView::paint (juce::Graphics& g)
             g.setColour (palette.divider.get ());
             g.drawHorizontalLine (y - 1, static_cast<float> (kMargin + kIndent),
                                   static_cast<float> (kMargin + tableWidth ()));
-            for (const auto& row : section.rows)
+            for (const auto& profile : section.profiles)
             {
                 const int rowY = y;
-                drawRow (row.cells, palette.defaultText.get (), valueFont);
+                drawRow (profile.cells, palette.defaultText.get (), valueFont);
 
                 // after the table's columns, the switch (a child button), then what the last try said
                 const int x = switchColumnX ();
-                if (row.note.isNotEmpty ())
+                if (profile.note.text.isNotEmpty ())
                 {
                     g.setFont (valueFont);
-                    g.setColour (palette.statusColour (row.noteLevel, palette.warningText.get ()));
-                    g.drawText (row.note, x + kSwitchWidth, rowY, kNoteWidth - 6, kRowHeight, juce::Justification::centredLeft, true);
+                    g.setColour (palette.statusColour (profile.note.level, palette.warningText.get ()));
+                    g.drawText (profile.note.text, x + kSwitchWidth, rowY, kNoteWidth - 6, kRowHeight, juce::Justification::centredLeft, true);
                 }
             }
         }
@@ -318,27 +273,12 @@ void ProfilesView::paint (juce::Graphics& g)
     }
 }
 
-void ProfilesView::requestSwitch (const Row& row)
+void ProfilesView::requestSwitch (const Profile& profile)
 {
-    if (!lastInfo || !canSend)
-        return;
-    // only asks: the profile's state changes when the device reports it
-    auto block = lastInfo->findFunctionBlock (row.block);
-    if (!block)
-        return;
-    for (auto& profile : block->profiles ())
-    {
-        if (profile.profileId.get () == row.profileId && profile.address.get () == row.address)
-        {
-            // a screen reader's press may come after the switch stopped being usable
-            const auto now = DeviceInfo::now ();
-            if (!profile.canRequestSwitch (now))
-                return;
-            profile.requestSwitch (!profile.enabled.get (), now);
-            update (lastInfo, canSend);
-            return;
-        }
-    }
+    if (lastInfo
+        && requestProfileSwitch (*lastInfo, profile.block, profile.profileId, profile.address, sendReason,
+                                 DeviceInfo::now ()))
+        update (lastInfo, sendReason);
 }
 
 #if RUN_UNIT_TESTS
