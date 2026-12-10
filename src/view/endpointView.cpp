@@ -128,6 +128,8 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
 
     infoButton.setButtonText ("info");
     infoButton.setTooltip ("Show what this endpoint reports about itself");
+    // on while the detail panel shows this endpoint, so a screen reader says so as well as the pad behind it
+    infoButton.setToggleable (true);
     infoButton.onClick = [this] ()
     {
         DetailChoice choice { appContext };
@@ -283,6 +285,7 @@ void EndpointView::updateInfoButton ()
         infoImg, showing ? 1.0f : 0.7f, juce::Colours::transparentBlack,
         infoImg, 1.0f, juce::Colours::transparentBlack,
         infoImg, 1.0f, juce::Colours::transparentBlack);
+    infoButton.setToggleState (showing, juce::dontSendNotification);
     if (showing != infoShowing)
     {
         infoShowing = showing;

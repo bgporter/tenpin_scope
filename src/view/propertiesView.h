@@ -224,6 +224,9 @@ private:
     juce::Label capabilitiesLabel;
     juce::Label summaryLabel;
     juce::TextEditor viewer;
+    /// The open and closed triangles of a resource with resIds, in the palette's colour.
+    juce::Image disclosureOpen;
+    juce::Image disclosureClosed;
 
     bool canSend { true };
     std::optional<Edit> editing;

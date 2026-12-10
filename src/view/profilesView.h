@@ -24,6 +24,7 @@
 
 #pragma once
 
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -36,14 +37,14 @@
 /**
  * @brief The Profiles tab: a section for each function block, with its profiles, or why it has none to show.
  *
- * Each profile has a button that asks to switch it on or off. A click only asks (ProfileInfo::requestSwitch): the
+ * Each profile has a juce::TextButton that asks to switch it on or off, disabled while it can't be used. A click only asks (ProfileInfo::requestSwitch): the
  * state shown changes when the device reports it, and a rejection or no reply is shown beside the button.
  *
  * Shows a snapshot of a DeviceInfo, taken by update (); the owner calls it when the DeviceInfo may have changed,
  * and then layoutForWidth.
  *
- * A screen reader finds each section title and profile as an AccessibleItem; a profile whose switch can be used is
- * a button that asks to switch it, as a click on the switch does.
+ * A screen reader finds each section title and profile row as text (an AccessibleItem), and each profile's switch,
+ * just after its row, as the button it is.
  */
 class ProfilesView : public juce::Component
 {
@@ -58,7 +59,6 @@ public:
     int layoutForWidth (int width);
 
     void paint (juce::Graphics& g) override;
-    void mouseUp (const juce::MouseEvent& event) override;
 
     static constexpr int kRowHeight { 20 };
 
@@ -94,19 +94,19 @@ private:
 
     /// Asks to switch this row's profile, as a click on its switch does.
     void requestSwitch (const Row& row);
-    /// Makes the accessible items again, for what is shown at the current width.
+    /// Makes the accessible items again, and places the switches, for what is shown at the current width.
     void rebuildItems ();
+    /// Gives each profile row a switch, saying what its row's switch says; one row's button is kept while the rows
+    /// change, so a click that changes its own row is safe.
+    void updateSwitches ();
+    /// The row of the profile with this index, counting through all the sections; nullptr when there is none.
+    const Row* rowAt (size_t index) const;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ProfilesView)
-    /// Where a usable switch was drawn, for the click.
-    struct Hit
-    {
-        juce::Rectangle<int> area;
-        Row row;
-    };
 
     std::vector<Section> sections;
-    std::vector<Hit> hits;
+    /// One per profile row, in the order of the rows.
+    std::vector<std::unique_ptr<juce::TextButton>> switches;
     /// The DeviceInfo the snapshot came from (a copy shares its data), to ask for a switch in.
     std::optional<DeviceInfo> lastInfo;
     bool canSend { true };
