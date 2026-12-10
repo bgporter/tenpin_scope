@@ -24,6 +24,8 @@
 
 #include "announcer.h"
 
+#include "model/device.h"
+
 #include <algorithm>
 
 namespace announcement
@@ -134,6 +136,43 @@ void Announcer::tick (double now)
         speaker (queued.joinIntoString (". "), queuedPriority);
         queued.clear ();
     }
+}
+
+AnnouncedEndpoint::AnnouncedEndpoint (Announcer& theAnnouncer, MidiProperties& theMidiProperties,
+                                      const MidiEndpointProperties& theProperties)
+: announcer { theAnnouncer }
+, midiProperties { theMidiProperties }
+, properties { theProperties }
+, deviceInfoTree { properties.deviceInfo }
+, wasPaused { properties.pause.get () }
+{
+    properties.pause.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            const bool paused = properties.pause.get ();
+            if (paused != wasPaused)
+                announcer.say (properties.name.get () + (paused ? " paused" : " resumed"), Announcer::Priority::low);
+            wasPaused = paused;
+        });
+    deviceInfoTree.addListener (this);
+}
+
+AnnouncedEndpoint::~AnnouncedEndpoint ()
+{
+    deviceInfoTree.removeListener (this);
+}
+
+void AnnouncedEndpoint::checkStatuses (double now)
+{
+    if (!statusesChanged)
+        return;
+    statusesChanged = false;
+    // the output port of a pair has a DeviceInfo nothing uses; the device is the input's, under the device's title
+    const int index   = properties.endpointIndex.get ();
+    const auto device = deviceFor (midiProperties, index);
+    if (!device || device->infoEndpoint != index)
+        return;
+    announcer.deviceStatus (index, device->title, properties.deviceInfo.statuses (now));
 }
 
 #if RUN_UNIT_TESTS

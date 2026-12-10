@@ -52,11 +52,12 @@ Result pair (const std::vector<Summary>& endpoints, int endpointIndex)
         }
     }
 
+    // more than one other port by this name: which goes with which can't be told
+    if (sameDirection + oppositeDirection > 1)
+        return { DeviceKind::midi1Ambiguous, -1 };
     if (oppositeDirection == 0)
-        return {};
-    if (oppositeDirection > 1 || sameDirection > 0)
-        return { Result::Kind::ambiguous, -1 };
-    return { Result::Kind::paired, partner };
+        return { DeviceKind::midi1Unpaired, -1 };
+    return { DeviceKind::midi1Paired, partner };
 }
 
 } // namespace endpointPairing

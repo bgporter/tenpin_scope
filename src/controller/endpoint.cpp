@@ -50,20 +50,7 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
     // Packets still waiting when the capture is cleared belong to the old capture: drop them.
     runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&) { source->clear (); });
 
-    // The views ask for the device's info through these: once per connection, or again on request.
-    properties.ensureDeviceInfo.onPropertyChange (
-        [this] (const juce::Identifier&)
-        {
-            infoWanted = true;
-            if (!infoTarget ().queried.get ())
-                queryDeviceInfo ();
-        });
-    properties.refreshDeviceInfo.onPropertyChange (
-        [this] (const juce::Identifier&)
-        {
-            infoWanted = true;
-            queryDeviceInfo ();
-        });
+    pairingChanged ();
     wasPaused = isPaused ();
     properties.pause.onPropertyChange ([this] (const juce::Identifier&) { pauseChanged (); });
     midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { pauseChanged (); });
@@ -72,7 +59,7 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
 void Endpoint::pauseChanged ()
 {
     const bool paused = isPaused ();
-    if (paused != wasPaused && !isInputHalfOfPair ())
+    if (paused != wasPaused && asked)
     {
         // what the device sends while paused is dropped unheard: its subscriptions are ended for the pause, and
         // started again (and their resources read again) after it
@@ -83,7 +70,7 @@ void Endpoint::pauseChanged ()
             makeInitiator ().endSubscriptions (true);
         }
         else
-            infoTarget ().resumeSubscriptions (DeviceInfo::now ());
+            asked->resumeSubscriptions (DeviceInfo::now ());
     }
     wasPaused = paused;
     // recording that was paused can be unpaused with nothing else to say the device needs asking
@@ -92,7 +79,7 @@ void Endpoint::pauseChanged ()
 
 void Endpoint::endSubscriptions ()
 {
-    if (isInputHalfOfPair ())
+    if (!asked)
         return;
     const juce::ScopedValueSetter<bool> letEndsThrough { endingSubscriptions, true };
     makeInitiator ().endSubscriptions (false);
@@ -100,14 +87,42 @@ void Endpoint::endSubscriptions ()
 
 CiInitiator Endpoint::makeInitiator ()
 {
-    return { infoTarget (), appMuid (), [this] (const scope::Message& m) { return send (m); },
+    jassert (asked);
+    return { *asked, appMuid (), [this] (const scope::Message& m) { return send (m); },
              [this] (const scope::PeMessage& m, int maxChunkBytes) { return send (m, maxChunkBytes); },
-             [this] { return !isPaused (); } };
+             [this] { return canSend (); } };
+}
+
+void Endpoint::pairingChanged ()
+{
+    const auto found = device ();
+    if (!found || found->askingEndpoint != endpointIndex || !found->info)
+    {
+        asked.reset ();
+        return;
+    }
+    askedKind = found->kind;
+    // still the same device: its handlers are in place
+    if (asked && juce::ValueTree (*asked) == juce::ValueTree (*found->info))
+        return;
+    asked.emplace (*found->info);
+    // a view wants the device's info: asked once per connection
+    asked->wanted.onPropertyChange ([this] (const juce::Identifier&) { askAgainIfWanted (); });
+    // Refresh: asked again now
+    asked->refresh.onPropertyChange ([this] (const juce::Identifier&) { queryDeviceInfo (); });
+    // the device may have been wanted before this endpoint could ask it
+    askAgainIfWanted ();
+}
+
+bool Endpoint::canSend ()
+{
+    const auto found = device ();
+    return asked && found && found->askingEndpoint == endpointIndex && found->canSend ();
 }
 
 void Endpoint::askAgainIfWanted ()
 {
-    if (!infoWanted || isPaused () || isInputHalfOfPair () || infoTarget ().queried.get ())
+    if (!asked || !asked->wanted.get () || asked->queried.get () || !canSend ())
         return;
     queryDeviceInfo ();
 }
@@ -147,44 +162,15 @@ void Endpoint::processPackets ()
     deviceInfoUpdater.update (capture->log);
     updateCi ();
     // a request nothing answers turns into a timed-out one in the model, which tells whoever is showing it
-    infoTarget ().recordTimeouts ();
-}
-
-std::optional<MidiEndpointProperties> Endpoint::partner ()
-{
-    const int index = properties.pairedEndpoint.get ();
-    if (index < 0)
-        return std::nullopt;
-    for (const auto& tree : midiProperties.endpoints)
-    {
-        MidiEndpointProperties other { tree };
-        if (other.endpointIndex.get () == index)
-            return other;
-    }
-    return std::nullopt;
-}
-
-bool Endpoint::isInputHalfOfPair () const
-{
-    // the same test as for a half in the first place: a source and no destination
-    return properties.pairedEndpoint.get () >= 0 && properties.endpointId.get ().get (juce::ump::IOKind::src).isNotEmpty ();
-}
-
-DeviceInfo Endpoint::infoTarget ()
-{
-    if (properties.pairedEndpoint.get () >= 0 && !isInputHalfOfPair ())
-        if (auto other = partner ())
-            return other->deviceInfo;
-    return properties.deviceInfo;
+    if (asked)
+        asked->recordTimeouts ();
 }
 
 void Endpoint::updateCi ()
 {
-    // the input half cannot send: the output half asks, and records what the input half hears
-    if (isInputHalfOfPair ())
-        return;
-    // most ticks have nothing to ask: the panel has not asked for this device's info
-    if (!infoTarget ().queried.get ())
+    // only the endpoint that asks sends; for a pair it is the output, and the input records what it hears.
+    // Most ticks have nothing to ask: the panel has not asked for this device's info
+    if (!asked || !asked->queried.get ())
         return;
     makeInitiator ().update ();
 }
@@ -192,16 +178,13 @@ void Endpoint::updateCi ()
 bool Endpoint::queryDeviceInfo ()
 {
     // the replies would be dropped while recording is paused, and the info would never fill in
-    if (properties.isSynthetic || isPaused () || isInputHalfOfPair ())
+    if (!canSend ())
         return false;
 
-    if (properties.pairedEndpoint.get () >= 0)
+    if (askedKind == DeviceKind::midi1Paired)
     {
         // MIDI 1.0: no Stream messages. Make up the one block it has, for MIDI-CI to be tried on.
-        auto other = partner ();
-        if (!other)
-            return false;
-        auto& info = other->deviceInfo;
+        auto& info = *asked;
         info.forgetWhatWeKnow ();
         auto block       = info.functionBlock (0);
         block.hasInfo    = true;
@@ -221,8 +204,8 @@ bool Endpoint::queryDeviceInfo ()
     if (!send (inquiries))
         return false;
     // start from nothing: a block that has gone away, or a changed name, must not survive the new answer
-    properties.deviceInfo.forgetWhatWeKnow ();
-    properties.deviceInfo.markQueried ();
+    asked->forgetWhatWeKnow ();
+    asked->markQueried ();
     return true;
 }
 

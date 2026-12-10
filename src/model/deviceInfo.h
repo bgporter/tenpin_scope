@@ -868,6 +868,12 @@ public:
     /// When the inquiries went out, in seconds on juce::Time::getMillisecondCounterHiRes () * 0.001.
     MAKE_VALUE_MEMBER (double, queryTime, 0.0);
 
+    /// True once a view wants this device's info: the endpoint that asks sends the inquiries if they have not gone out
+    /// on this connection, now and after a reconnect or an unpause. State, set and never counted.
+    MAKE_VALUE_MEMBER (bool, wanted, false);
+    /// Increment to have the device asked again now (Refresh). A command: only the change means anything.
+    MAKE_VALUE_MEMBER (int, refresh, 0);
+
     /// How many of the requests we are waiting on have passed kDeviceInfoNoReplySeconds, as of the last
     /// recordTimeouts (). Changing it is what tells a listener that something has just timed out.
     MAKE_VALUE_MEMBER (int, timedOut, 0);

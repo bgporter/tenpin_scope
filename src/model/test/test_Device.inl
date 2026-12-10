@@ -1,0 +1,215 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+
+#include <juce_core/juce_core.h>
+
+class Test_Device : public TestSuite
+{
+public:
+    Test_Device ()
+    : TestSuite ("Device", "model")
+    {
+    }
+
+    /// An endpoint list, with endpoints added as MidiController would store them.
+    struct Rig
+    {
+        cello::Object root { "Root", nullptr };
+        MidiProperties midi { root };
+        std::vector<std::unique_ptr<MidiEndpointProperties>> all;
+
+        MidiEndpointProperties& add (int index, juce::ump::EndpointId id, const juce::String& name, DeviceKind kind,
+                                     int partner = -1)
+        {
+            auto props             = std::make_unique<MidiEndpointProperties> (id);
+            props->endpointIndex   = index;
+            props->name            = name;
+            props->deviceKind      = static_cast<int> (kind);
+            props->partnerEndpoint = partner;
+            props->isInputAlive    = id.get (juce::ump::IOKind::src).isNotEmpty () || id == juce::ump::EndpointId {};
+            props->isOutputAlive   = id.get (juce::ump::IOKind::dst).isNotEmpty () || id == juce::ump::EndpointId {};
+            midi.endpoints.append (props.get ());
+            all.push_back (std::move (props));
+            return *all.back ();
+        }
+
+        static juce::ump::EndpointId input (const juce::String& id)
+        {
+            return juce::ump::EndpointId::make (juce::ump::IOKind::src, id);
+        }
+        static juce::ump::EndpointId output (const juce::String& id)
+        {
+            return juce::ump::EndpointId::make (juce::ump::IOKind::dst, id);
+        }
+    };
+
+    static bool sameTree (const std::optional<DeviceInfo>& a, const DeviceInfo& b)
+    {
+        return a.has_value () && juce::ValueTree (*a) == juce::ValueTree (b);
+    }
+
+    void runTest () override
+    {
+        test ("a UMP endpoint is a device on its own: its own info, it asks, titled by its name",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& synth = rig.add (3, juce::ump::EndpointId::makeSrcDst ("s", "d"), "Synth", DeviceKind::ump);
+                  const auto device = deviceFor (rig.midi, 3);
+                  expect (device.has_value ());
+                  if (!device)
+                      return;
+                  expect (device->kind == DeviceKind::ump);
+                  expect (sameTree (device->info, synth.deviceInfo));
+                  expectEquals (device->infoEndpoint, 3);
+                  expectEquals (device->askingEndpoint, 3);
+                  expectEquals (device->title, juce::String ("Synth"));
+                  expect (device->sendReason == SendReason::canSend);
+                  expect (device->canSend ());
+              });
+
+        test ("an unknown endpoint is no device",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.add (3, juce::ump::EndpointId::makeSrcDst ("s", "d"), "Synth", DeviceKind::ump);
+                  expect (!deviceFor (rig.midi, 7).has_value ());
+              });
+
+        test ("a MIDI 1.0 pair, from either port: the input keeps the info, the output asks",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& in = rig.add (1, Rig::input ("i"), "Orba", DeviceKind::midi1Paired, 2);
+                  rig.add (2, Rig::output ("o"), "Orba", DeviceKind::midi1Paired, 1);
+                  for (int index : { 1, 2 })
+                  {
+                      const auto device = deviceFor (rig.midi, index);
+                      expect (device.has_value ());
+                      if (!device)
+                          return;
+                      expect (device->kind == DeviceKind::midi1Paired);
+                      expect (sameTree (device->info, in.deviceInfo));
+                      expectEquals (device->infoEndpoint, 1);
+                      expectEquals (device->askingEndpoint, 2);
+                      expectEquals (device->title, juce::String ("Orba (MIDI 1.0)"));
+                      expect (device->sendReason == SendReason::canSend);
+                  }
+              });
+
+        test ("an ambiguous MIDI 1.0 port has no info, nothing asks, and it can't be asked",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.add (1, Rig::input ("i"), "Orba", DeviceKind::midi1Ambiguous);
+                  const auto device = deviceFor (rig.midi, 1);
+                  expect (device->kind == DeviceKind::midi1Ambiguous);
+                  expect (!device->info.has_value ());
+                  expectEquals (device->infoEndpoint, -1);
+                  expectEquals (device->askingEndpoint, -1);
+                  expectEquals (device->title, juce::String ("Orba (MIDI 1.0)"));
+                  expect (device->sendReason == SendReason::cantBeAsked);
+              });
+
+        test ("a lone MIDI 1.0 port can't be asked, and says which port was found",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.add (1, Rig::input ("i"), "Orba", DeviceKind::midi1Unpaired);
+                  rig.add (2, Rig::output ("o"), "Keys", DeviceKind::midi1Unpaired);
+                  const auto loneIn  = deviceFor (rig.midi, 1);
+                  const auto loneOut = deviceFor (rig.midi, 2);
+                  expect (loneIn->kind == DeviceKind::midi1Unpaired);
+                  expect (!loneIn->info.has_value ());
+                  expectEquals (loneIn->askingEndpoint, -1);
+                  expect (loneIn->sendReason == SendReason::cantBeAsked);
+                  expect (loneIn->foundInput);
+                  expect (!loneOut->foundInput);
+                  expectEquals (loneOut->title, juce::String ("Keys (MIDI 1.0)"));
+              });
+
+        test ("a pair missing its partner is treated as ambiguous",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.add (1, Rig::input ("i"), "Orba", DeviceKind::midi1Paired, 9);
+                  const auto device = deviceFor (rig.midi, 1);
+                  expect (device->kind == DeviceKind::midi1Ambiguous);
+                  expect (device->sendReason == SendReason::cantBeAsked);
+              });
+
+        test ("the scripted endpoint shows its info but can't be asked",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& script       = rig.add (0, {}, "Synthetic Input", DeviceKind::ump);
+                  script.isSynthetic = true;
+                  const auto device  = deviceFor (rig.midi, 0);
+                  expect (sameTree (device->info, script.deviceInfo));
+                  expectEquals (device->askingEndpoint, -1);
+                  expect (device->sendReason == SendReason::cantBeAsked);
+              });
+
+        test ("can send: not under a global pause, a pause on the asking port, or a dead output",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& in  = rig.add (1, Rig::input ("i"), "Orba", DeviceKind::midi1Paired, 2);
+                  auto& out = rig.add (2, Rig::output ("o"), "Orba", DeviceKind::midi1Paired, 1);
+                  const auto reason = [&] { return deviceFor (rig.midi, 1)->sendReason; };
+                  expect (reason () == SendReason::canSend);
+
+                  rig.midi.pause = true;
+                  expect (reason () == SendReason::paused, "global pause");
+                  rig.midi.pause = false;
+
+                  out.pause = true;
+                  expect (reason () == SendReason::paused, "the asking port's pause");
+                  out.pause = false;
+                  in.pause  = true;
+                  expect (reason () == SendReason::canSend, "the input port's pause does not stop sending");
+                  in.pause = false;
+
+                  out.isOutputAlive = false;
+                  expect (reason () == SendReason::offline);
+                  rig.midi.pause = true;
+                  expect (reason () == SendReason::offline, "offline says more than paused");
+              });
+
+        test ("each reason has one wording; being able to send has none",
+              [&] ()
+              {
+                  expect (sendReasonText (SendReason::canSend).isEmpty ());
+                  expectEquals (sendReasonText (SendReason::paused),
+                                juce::String ("Recording is paused, so nothing can be sent to the device."));
+                  expectEquals (sendReasonText (SendReason::offline),
+                                juce::String ("The device is offline, so nothing can be sent to it."));
+                  expectEquals (sendReasonText (SendReason::cantBeAsked),
+                                juce::String ("This device can't be asked, so nothing can be sent to it."));
+              });
+    }
+};
+
+static Test_Device test_Device;

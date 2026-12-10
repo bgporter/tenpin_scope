@@ -29,9 +29,25 @@
 #include <JuceHeader.h>
 
 /**
+ * @brief What sort of device (see the glossary) an endpoint is part of.
+ */
+enum class DeviceKind
+{
+    /// A UMP Endpoint: one endpoint that both sends and receives, and is a device on its own.
+    ump,
+    /// One port of a MIDI 1.0 In/Out Pair: the device is the two ports together.
+    midi1Paired,
+    /// A MIDI 1.0 port that shares its name with more than one other port, so the pairs cannot be told apart. It is
+    /// a device of its own, which can't be asked.
+    midi1Ambiguous,
+    /// A MIDI 1.0 port with no partner: a device of its own, which can't be asked.
+    midi1Unpaired
+};
+
+/**
  * @brief MIDI 1.0 devices show up as two endpoints with the same name, one that only receives from the device
- * (a source) and one that only sends to it (a destination). This pairs them by name so the device panel can show
- * one device.
+ * (a source) and one that only sends to it (a destination). This pairs them by name, so the two can be one device.
+ * Only MidiController calls it; everything else reads what it stored (see deviceFor).
  */
 namespace endpointPairing
 {
@@ -44,27 +60,18 @@ struct Summary
     bool hasSource { false };
     bool hasDestination { false };
 
-    /// One direction only: either half of a MIDI 1.0 device.
+    /// One direction only: a MIDI 1.0 port.
     bool isHalf () const { return hasSource != hasDestination; }
 };
 
 struct Result
 {
-    enum class Kind
-    {
-        /// Not one of the two halves of a device (a MIDI 2.0 endpoint, or a half with no partner).
-        single,
-        /// One of a pair: the partner is the other half.
-        paired,
-        /// More than one half shares the name, so the pairs cannot be told apart.
-        ambiguous
-    };
-    Kind kind { Kind::single };
-    /// The other half's endpoint index when paired, otherwise -1.
+    DeviceKind kind { DeviceKind::ump };
+    /// The other port's endpoint index when paired, otherwise -1.
     int partner { -1 };
 };
 
-/// How the endpoint with this index pairs with the others in the list.
+/// How the endpoint with this index pairs with the others in the list. An unknown index is UMP.
 Result pair (const std::vector<Summary>& endpoints, int endpointIndex);
 
 } // namespace endpointPairing

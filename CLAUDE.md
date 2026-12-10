@@ -27,6 +27,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   `Ingest`, `FilteredView`), `handler/` (`PacketHandler` / `MessageHandler` / `CiHandler` virtual-hook bases;
   `Dispatcher` routes a log record to them; `handlerResult.h` is what a hook returns)
 - `src/model/` — cello app state: contexts, settings, endpoint properties; `deviceInfo.h` (what a device told us);
+  `device.h` (`deviceFor`: the device an endpoint means, from the pairing only `MidiController` stores: its kind,
+  DeviceInfo, the endpoint that asks it, and why it can't be sent to, worded once in `sendReasonText`);
   `request.h` is the one lifecycle of every request the app makes to a device (`Request`, a child tree of what it is
   about; see `docs/adr/0005-one-request-lifecycle.md`), and `PeRequests` in `deviceInfo.h` the per-block record of
   Property Exchange requests (request IDs, in-flight count, reply matching); `requestStatus.h` words each request's

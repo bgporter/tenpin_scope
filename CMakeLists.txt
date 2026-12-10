@@ -104,6 +104,8 @@ set (SOURCES_MODEL
     src/model/commands.h
     src/model/detailChoice.h
     src/model/detailChoice.cpp
+    src/model/device.h
+    src/model/device.cpp
     src/model/deviceInfo.h
     src/model/deviceInfo.cpp
     src/model/request.h

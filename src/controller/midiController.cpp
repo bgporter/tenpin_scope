@@ -24,6 +24,7 @@
 
 #include "midiController.h"
 
+#include "model/device.h"
 #include "model/endpointPairing.h"
 
 #include "deviceSource.h"
@@ -182,7 +183,7 @@ Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, co
     auto endpoint = std::make_unique<Endpoint> (std::move (source), identity, midiProperties, appContext, clock,
                                                 [this] { processPackets (); });
     watchHide (endpoint->getMidiEndpointProperties (), endpoint->getEndpointIndex ());
-    announcedEndpoints.push_back (std::make_unique<AnnouncedEndpoint> (announcer, endpoint->getMidiEndpointProperties ()));
+    announcedEndpoints.push_back (std::make_unique<AnnouncedEndpoint> (announcer, midiProperties, endpoint->getMidiEndpointProperties ()));
     recordedEndpoints.push_back (std::move (endpoint));
     return *recordedEndpoints.back ();
 }
@@ -219,17 +220,22 @@ void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
     // connect () runs for every known device whenever the list changes: only one that was not there is news
     if (announcing && !wasAlive && properties.isAlive.get ())
         announcer.say (properties.name.get () + " connected", Announcer::Priority::low);
+    // the name may have changed, and a port may have just appeared: pair before asking which device this is
+    updatePairings ();
     // what the device told us before may no longer hold, and it has not been asked on this connection
     properties.deviceInfo.markReconnected ();
-    // the two halves of a MIDI 1.0 device share one DeviceInfo, which is kept on the input half
-    if (const auto partnerIndex = properties.pairedEndpoint.get (); partnerIndex >= 0)
-        for (auto& other : recordedEndpoints)
-            if (other->getEndpointIndex () == partnerIndex)
-            {
-                other->getMidiEndpointProperties ().deviceInfo.markReconnected ();
-                other->deviceReconnected ();
-            }
-    endpoint.deviceReconnected ();
+    if (auto device = deviceFor (midiProperties, endpoint.getEndpointIndex ()))
+    {
+        // the two ports of a MIDI 1.0 device share one DeviceInfo, kept on the input
+        if (device->info && device->infoEndpoint != endpoint.getEndpointIndex ())
+            device->info->markReconnected ();
+        if (device->canBeAsked ())
+            withEndpoint (device->askingEndpoint, [] (Endpoint& asker)
+                          {
+                              asker.deviceReconnected ();
+                              return true;
+                          });
+    }
 
     INFO_ ({
         {   "msg",                       "Connected endpoint"},
@@ -238,8 +244,6 @@ void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
         { "input",  connection.inputAlive ? "alive" : "dead"},
         {"output", connection.outputAlive ? "alive" : "dead"}
     });
-    // the name may have changed, and a half may have just appeared
-    updatePairings ();
 }
 
 void MidiController::updatePairings ()
@@ -256,9 +260,13 @@ void MidiController::updatePairings ()
     for (auto& endpoint : recordedEndpoints)
     {
         const auto result = endpointPairing::pair (summaries, endpoint->getEndpointIndex ());
-        endpoint->getMidiEndpointProperties ().pairedEndpoint =
-            result.kind == endpointPairing::Result::Kind::paired ? result.partner : -1;
+        auto& properties  = endpoint->getMidiEndpointProperties ();
+        properties.deviceKind      = static_cast<int> (result.kind);
+        properties.partnerEndpoint = result.partner;
     }
+    // every endpoint's pairing is stored before any looks up its device
+    for (auto& endpoint : recordedEndpoints)
+        endpoint->pairingChanged ();
 }
 
 void MidiController::addScriptEndpoint ()
@@ -365,37 +373,6 @@ void MidiController::rowsAppended (size_t firstRow, size_t count)
         ++perEndpoint[capture->log.endpointIndex (capture->view.sequence (row))];
     for (const auto& [index, rows] : perEndpoint)
         announcer.countRows (index, juce::String (std::string (capture->endpointName (index))), rows);
-}
-
-MidiController::AnnouncedEndpoint::AnnouncedEndpoint (Announcer& theAnnouncer, const MidiEndpointProperties& theProperties)
-: announcer { theAnnouncer }
-, properties { theProperties }
-, deviceInfoTree { properties.deviceInfo }
-, wasPaused { properties.pause.get () }
-{
-    properties.pause.onPropertyChange (
-        [this] (const juce::Identifier&)
-        {
-            const bool paused = properties.pause.get ();
-            if (paused != wasPaused)
-                announcer.say (properties.name.get () + (paused ? " paused" : " resumed"), Announcer::Priority::low);
-            wasPaused = paused;
-        });
-    deviceInfoTree.addListener (this);
-}
-
-MidiController::AnnouncedEndpoint::~AnnouncedEndpoint ()
-{
-    deviceInfoTree.removeListener (this);
-}
-
-void MidiController::AnnouncedEndpoint::checkStatuses (double now)
-{
-    if (!statusesChanged)
-        return;
-    statusesChanged = false;
-    announcer.deviceStatus (properties.endpointIndex.get (), properties.name.get (),
-                            properties.deviceInfo.statuses (now));
 }
 
 void MidiController::watchHide (MidiEndpointProperties& properties, int endpointIndex)

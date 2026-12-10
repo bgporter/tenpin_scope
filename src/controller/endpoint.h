@@ -34,6 +34,7 @@
 #include "controller/sendPath.h"
 #include "controller/trafficSource.h"
 #include "model/appContext.h"
+#include "model/device.h"
 #include "model/midiEndpointProperties.h"
 #include "model/midiProperties.h"
 #include "model/runtimeContext.h"
@@ -91,11 +92,11 @@ public:
      *
      * Whatever the DeviceInfo held before is forgotten once the inquiries are out.
      *
-     * A MIDI 1.0 device has no Stream messages to ask for. The output half of a pair makes up one function block on
-     * the input half's DeviceInfo instead, so that MIDI-CI Discovery is tried on it.
+     * A MIDI 1.0 device has no Stream messages to ask for. The output port of a pair makes up one function block on
+     * the input port's DeviceInfo instead, so that MIDI-CI Discovery is tried on it.
      *
-     * @return false if the inquiries did not go out, while recording is paused (the replies would be dropped), or
-     * for the synthetic endpoint, which nothing answers.
+     * @return false if the inquiries did not go out: this endpoint is not the one that asks its device (see
+     * deviceFor), or the device can't be sent to now (recording paused, the output gone).
      */
     bool queryDeviceInfo ();
     /// Sends "end" for each of our subscriptions to the device and forgets them, without waiting for replies: for
@@ -103,10 +104,14 @@ public:
     void endSubscriptions ();
     /// Called when the device has connected again and its info needs asking for again (if anything wanted it).
     void deviceReconnected () { askAgainIfWanted (); }
-
-    /// The DeviceInfo this endpoint's inquiries are answered in: its own, except for the output half of a MIDI 1.0
-    /// pair, whose answers come in on the input half.
-    DeviceInfo infoTarget ();
+    /**
+     * @brief Called once MidiController has stored the endpoints' pairing (and by the constructor): finds again which
+     * device this endpoint asks, if any, and listens on that device's DeviceInfo for a view wanting its info (\c
+     * wanted) or asking again (\c refresh).
+     */
+    void pairingChanged ();
+    /// True if this endpoint is the one that sends to its device (see deviceFor).
+    bool asks () const { return asked.has_value (); }
 
     /// Copies this endpoint's record counts from the capture into its properties.
     void updateCounts ();
@@ -119,10 +124,10 @@ public:
     bool send (const scope::PeMessage& message, int maxChunkBytes) { return sendPath.send (message, maxChunkBytes); }
 
 private:
-    /// The properties of the other half of this endpoint's MIDI 1.0 pair, if it has one.
-    std::optional<MidiEndpointProperties> partner ();
-    /// True for the input-only half of a MIDI 1.0 pair, which cannot send.
-    bool isInputHalfOfPair () const;
+    /// The device this endpoint is part of, as the lookup finds it now.
+    std::optional<Device> device () { return deviceFor (midiProperties, endpointIndex); }
+    /// True if this endpoint asks its device and the device can be sent to now.
+    bool canSend ();
     /// Sends the inquiries again if something wanted this device's info and it has not been asked on this connection
     /// (a reconnect, or recording unpaused since).
     void askAgainIfWanted ();
@@ -148,8 +153,11 @@ private:
     DeviceInfoUpdater deviceInfoUpdater;
     /// True while processPackets () is running, so a send made from inside it does not process packets again.
     bool processing { false };
-    /// True once a view has asked for this device's info, so a reconnect or an unpause asks again.
-    bool infoWanted { false };
+    /// Its own wrapper on the DeviceInfo of the device this endpoint asks, whose handlers hear a view ask; none if
+    /// this endpoint does not ask (the input port of a pair, a port that can't be asked, the script).
+    std::optional<DeviceInfo> asked;
+    /// The kind of the device asked: a MIDI 1.0 pair has no Stream inquiries.
+    DeviceKind askedKind { DeviceKind::ump };
     /// Whether recording was paused when last looked at, to tell a pause from an unpause.
     bool wasPaused { false };
     /// True while the subscriptions' ends go out as recording pauses or the app quits: they pass the send path's pause.

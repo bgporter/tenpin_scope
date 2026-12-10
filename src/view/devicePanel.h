@@ -33,6 +33,7 @@
 #include "profilesView.h"
 #include "propertiesView.h"
 #include "model/appContext.h"
+#include "model/device.h"
 #include "model/midiEndpointProperties.h"
 #include "model/persistentContext.h"
 #include "model/treeChangeWatcher.h"
@@ -41,9 +42,10 @@
 /**
  * @brief The detail panel showing a device: what is known about the endpoint selected in the sidebar.
  *
- * It only reads the endpoint's DeviceInfo, and rebuilds when that changes (there is no timer). What it asks of the
- * endpoint is to send its inquiries: when the panel is showing and an endpoint is selected, and again when Refresh
- * is pressed. The endpoint asks again by itself after a reconnect or an unpause.
+ * It shows the device the selected endpoint means (see deviceFor), reads only its DeviceInfo, and rebuilds when that
+ * changes (there is no timer). It asks for the device's info through the DeviceInfo, never through an endpoint: it
+ * wants it while the panel is showing, and asks again when Refresh is pressed. The endpoint that asks does so again by
+ * itself after a reconnect or an unpause.
  */
 class DevicePanel : public juce::Component,
                     private juce::AsyncUpdater
@@ -64,43 +66,27 @@ public:
     static constexpr int kHeaderHeight { 28 };
 
 private:
-    /// What the selected endpoint is, as far as the panel is concerned.
-    enum class Kind
-    {
-        /// Nothing is selected.
-        none,
-        /// A UMP endpoint, which answers Stream inquiries.
-        ump,
-        /// One half of a MIDI 1.0 device, paired with its other half.
-        midi1Paired,
-        /// One half of a MIDI 1.0 device whose name is shared with other endpoints, so it has no partner.
-        midi1Ambiguous
-    };
-
     /// Runs once after a burst of changes to the DeviceInfo shown (or to a pause flag) has finished.
     void handleAsyncUpdate () override;
-    /// Finds the selected endpoint's properties, and what kind of endpoint it is.
+    /// Finds the device the selected endpoint means, and listens for what changes it or whether it can be sent to.
     void findSelection ();
     /// Refreshes everything shown from the selected endpoint.
     void update ();
-    /// Asks the selected endpoint to send its inquiries, if the panel is showing and it has not been asked.
+    /// Wants the device's info, if the panel is showing.
     void ensureQueried ();
     void layoutBody ();
     /// Shows the tab the saved setting says.
     void showTab ();
-    /// The properties that hold the DeviceInfo to show, and the ones to ask to send the inquiries; null for none.
-    MidiEndpointProperties* infoHolder ();
-    MidiEndpointProperties* asker ();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DevicePanel)
     AppContext appContext;
     RuntimeContext runtimeContext;
     PersistentContext persistentContext;
+    /// The selected endpoint's properties, whose pairing decides the device, and the device it means; none for none.
     std::optional<MidiEndpointProperties> selected;
-    Kind kind { Kind::none };
-    /// For a MIDI 1.0 pair: the half that hears the device, which keeps the DeviceInfo, and the half that sends.
-    std::optional<MidiEndpointProperties> inputHalf;
-    std::optional<MidiEndpointProperties> outputHalf;
+    std::optional<Device> device;
+    /// The endpoint that asks the device: its pause and output decide whether the device can be sent to.
+    std::optional<MidiEndpointProperties> asker;
     juce::Label titleLabel;
     juce::Label statusLabel;
     juce::TextButton endpointTab { "Endpoint" };

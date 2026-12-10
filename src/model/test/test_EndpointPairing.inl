@@ -33,7 +33,7 @@ public:
     }
 
     using Summary = endpointPairing::Summary;
-    using Kind    = endpointPairing::Result::Kind;
+    using Kind    = DeviceKind;
 
     void runTest () override
     {
@@ -47,32 +47,43 @@ public:
                   const std::vector<Summary> all { orbaIn, midi2, orbaOut };
                   const auto fromIn  = endpointPairing::pair (all, 1);
                   const auto fromOut = endpointPairing::pair (all, 2);
-                  expect (fromIn.kind == Kind::paired);
+                  expect (fromIn.kind == Kind::midi1Paired);
                   expectEquals (fromIn.partner, 2);
-                  expect (fromOut.kind == Kind::paired);
+                  expect (fromOut.kind == Kind::midi1Paired);
                   expectEquals (fromOut.partner, 1);
               });
 
-        test ("a bidirectional endpoint is a single, and so is an unknown index",
+        test ("a bidirectional endpoint is UMP, and so is an unknown index",
               [&] ()
               {
                   const std::vector<Summary> all { orbaIn, midi2, orbaOut };
-                  expect (endpointPairing::pair (all, 3).kind == Kind::single);
-                  expect (endpointPairing::pair (all, 99).kind == Kind::single);
+                  expect (endpointPairing::pair (all, 3).kind == Kind::ump);
+                  expect (endpointPairing::pair (all, 99).kind == Kind::ump);
               });
 
-        test ("a half with no partner is a single",
+        test ("a lone input or a lone output is an unpaired MIDI 1.0 half, not UMP",
               [&] ()
               {
-                  const std::vector<Summary> all { orbaIn, midi2 };
-                  expect (endpointPairing::pair (all, 1).kind == Kind::single);
+                  const auto loneIn = endpointPairing::pair ({ orbaIn, midi2 }, 1);
+                  expect (loneIn.kind == Kind::midi1Unpaired);
+                  expectEquals (loneIn.partner, -1);
+                  expect (endpointPairing::pair ({ orbaOut, midi2 }, 2).kind == Kind::midi1Unpaired);
               });
 
         test ("halves with different names do not pair",
               [&] ()
               {
                   const std::vector<Summary> all { orbaIn, Summary { 4, "Other", false, true } };
-                  expect (endpointPairing::pair (all, 1).kind == Kind::single);
+                  expect (endpointPairing::pair (all, 1).kind == Kind::midi1Unpaired);
+                  expect (endpointPairing::pair (all, 4).kind == Kind::midi1Unpaired);
+              });
+
+        test ("three ports sharing a name are ambiguous, from each of them",
+              [&] ()
+              {
+                  const std::vector<Summary> all { orbaIn, orbaOut, Summary { 5, "Orba", true, false } };
+                  for (int i : { 1, 2, 5 })
+                      expect (endpointPairing::pair (all, i).kind == Kind::midi1Ambiguous);
               });
 
         test ("two devices with the same name are ambiguous, and nothing is paired",
@@ -83,7 +94,7 @@ public:
                   for (int i : { 1, 2, 5, 6 })
                   {
                       const auto result = endpointPairing::pair (all, i);
-                      expect (result.kind == Kind::ambiguous);
+                      expect (result.kind == Kind::midi1Ambiguous);
                       expectEquals (result.partner, -1);
                   }
               });

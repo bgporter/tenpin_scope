@@ -179,6 +179,37 @@ public:
                   expectEquals (heard.front ().text, juce::String ("A: No reply. B: No reply"));
               });
 
+        test ("a MIDI 1.0 pair's status is said once, under the device's title, not for each port",
+              [&] ()
+              {
+                  auto announcer = makeAnnouncer ();
+                  cello::Object root { "Root", nullptr };
+                  MidiProperties midi { root };
+                  MidiEndpointProperties in { juce::ump::EndpointId::make (juce::ump::IOKind::src, "i") };
+                  MidiEndpointProperties out { juce::ump::EndpointId::make (juce::ump::IOKind::dst, "o") };
+                  in.endpointIndex  = 1;
+                  out.endpointIndex = 2;
+                  for (auto* port : { &in, &out })
+                  {
+                      port->name       = "Orba";
+                      port->deviceKind = static_cast<int> (DeviceKind::midi1Paired);
+                      midi.endpoints.append (port);
+                  }
+                  in.partnerEndpoint  = 2;
+                  out.partnerEndpoint = 1;
+                  // both ports' DeviceInfos say the same; only the input's is the device's
+                  in.deviceInfo.markQueried (100.0);
+                  out.deviceInfo.markQueried (100.0);
+
+                  AnnouncedEndpoint inWatch { *announcer, midi, in };
+                  AnnouncedEndpoint outWatch { *announcer, midi, out };
+                  inWatch.checkStatuses (110.0);
+                  outWatch.checkStatuses (110.0);
+                  announcer->tick (110.0);
+                  expectEquals (static_cast<int> (heard.size ()), 1);
+                  expectEquals (heard.front ().text, juce::String ("Orba (MIDI 1.0): Endpoint discovery, no reply"));
+              });
+
         test ("with the summary off, as it starts, new rows are never spoken",
               [&] ()
               {
