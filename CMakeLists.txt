@@ -271,6 +271,8 @@ set(SOURCES_VIEW
     src/view/paletteSpec.cpp
     src/view/paletteLibrary.h
     src/view/paletteLibrary.cpp
+    src/view/paletteContrast.h
+    src/view/paletteContrast.cpp
     src/view/resizeHandle.h
     src/view/resizeHandle.cpp
     src/view/headerView.h
@@ -338,6 +340,7 @@ juce_add_binary_data(ImageData NAMESPACE ImageData HEADER_NAME ImageData.h
 juce_add_binary_data(PaletteData NAMESPACE PaletteData HEADER_NAME PaletteData.h
     SOURCES
         assets/palettes/Default.palette
+        assets/palettes/HighContrast.palette
     )
 
 target_include_directories(${TargetName} PUBLIC 

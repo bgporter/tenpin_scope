@@ -53,6 +53,8 @@ public:
     EventListSettingsView (AppContext& theAppContext);
     void paint (juce::Graphics& g) override;
     void resized () override;
+    void lookAndFeelChanged () override;
+    void parentHierarchyChanged () override { lookAndFeelChanged (); }
 
     /**
      * @brief Tells the panel how wide the area it is shown over is. It picks one or two columns and resizes itself

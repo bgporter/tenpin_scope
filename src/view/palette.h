@@ -181,6 +181,12 @@ inline juce::Colour raised (juce::Colour background)
     return background.getPerceivedBrightness () > 0.5f ? background.darker (step) : background.brighter (step);
 }
 
+/// A list row's background while it is selected: \p highlight laid see-through over the list's own \p background.
+inline juce::Colour selectedRow (juce::Colour background, juce::Colour highlight)
+{
+    return background.overlaidWith (highlight.withAlpha (0.35f));
+}
+
 inline juce::Image renderSvgWithColor (const void* data, int dataSize,
                                         juce::Colour originalColor, juce::Colour newColor, int size)
 {

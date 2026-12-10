@@ -143,6 +143,14 @@ constexpr int indent     = 16;
 constexpr int sectionGap = 8;
 } // namespace
 
+void EventListSettingsView::lookAndFeelChanged ()
+{
+    // the panel is defaultFill, as are the toggles' text and the combo boxes' labels: menuText reads on it
+    if (const auto* lnf = _10PinLookAndFeel::getFrom (*this))
+        for (auto* label : { &messageFiltersLabel, &groupSelector.label, &channelSelector.label })
+            label->setColour (juce::Label::textColourId, lnf->getPalette ().menuText.get ());
+}
+
 void EventListSettingsView::resized ()
 {
     layout (true);

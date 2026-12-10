@@ -62,6 +62,17 @@ public:
                   expect (found.has_value () && found->dark == PaletteSpec::builtInDefault ().dark);
               });
 
+        test ("High Contrast is built in too, and no file can take its name",
+              [this] ()
+              {
+                  write ("a.palette", R"(<Palette name="High Contrast"><Dark midi2Value="#333"/></Palette>)");
+                  PaletteLibrary library { folder };
+                  expect (library.scan ().empty ());
+                  const auto found = library.find ("High Contrast");
+                  expect (found.has_value () && found->dark == PaletteSpec::builtInHighContrast ().dark
+                          && found->light == PaletteSpec::builtInHighContrast ().light);
+              });
+
         test ("a file is read again each time it is found",
               [this] ()
               {

@@ -286,7 +286,8 @@ juce::PopupMenu MainWindow::createPaletteMenu (_10PinLookAndFeel& laf)
     const auto addPalette = [&] (const juce::String& name)
     { menu.addItem (name, true, name == shown, [&laf, name] { laf.choosePalette (name); }); };
 
-    addPalette (PaletteSpec::defaultName);
+    for (const auto* builtIn : PaletteSpec::builtIns ())
+        addPalette (builtIn->name);
     menu.addSeparator ();
     for (const auto& entry : laf.getPaletteLibrary ().scan ())
         addPalette (entry.name);

@@ -91,18 +91,44 @@ std::unique_ptr<juce::XmlElement> PaletteSpec::toXml () const
     return xml;
 }
 
+namespace
+{
+/// A built-in palette from the app's binary data, which always reads: it is part of the app.
+PaletteSpec readBuiltIn (const char* data, int size, const juce::String& name)
+{
+    const auto xml = juce::parseXML (juce::String::fromUTF8 (data, size));
+    auto read      = xml != nullptr ? PaletteSpec::fromXml (*xml) : std::nullopt;
+    jassert (read.has_value () && read->name == name && read->dark && read->light);
+    return read.value_or (PaletteSpec { name, juce::NamedValueSet {}, juce::NamedValueSet {} });
+}
+} // namespace
+
 const PaletteSpec& PaletteSpec::builtInDefault ()
 {
-    static const PaletteSpec spec = []
-    {
-        const auto xml = juce::parseXML (juce::String::fromUTF8 (PaletteData::Default_palette,
-                                                                 PaletteData::Default_paletteSize));
-        auto read = xml != nullptr ? fromXml (*xml) : std::nullopt;
-        // the built-in data is part of the app: it always reads
-        jassert (read.has_value () && read->name == defaultName && read->dark && read->light);
-        return read.value_or (PaletteSpec { defaultName, juce::NamedValueSet {}, juce::NamedValueSet {} });
-    }();
+    static const PaletteSpec spec =
+        readBuiltIn (PaletteData::Default_palette, PaletteData::Default_paletteSize, defaultName);
     return spec;
+}
+
+const PaletteSpec& PaletteSpec::builtInHighContrast ()
+{
+    static const PaletteSpec spec =
+        readBuiltIn (PaletteData::HighContrast_palette, PaletteData::HighContrast_paletteSize, highContrastName);
+    return spec;
+}
+
+const std::vector<const PaletteSpec*>& PaletteSpec::builtIns ()
+{
+    static const std::vector<const PaletteSpec*> all { &builtInDefault (), &builtInHighContrast () };
+    return all;
+}
+
+const PaletteSpec* PaletteSpec::builtIn (const juce::String& name)
+{
+    for (const auto* spec : builtIns ())
+        if (spec->name == name)
+            return spec;
+    return nullptr;
 }
 
 #if RUN_UNIT_TESTS
