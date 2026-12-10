@@ -59,8 +59,10 @@ EventView::EventView (AppContext& theAppContext)
 : appContext { theAppContext }
 {
     expandButton.setTooltip ("Show this record in full in the detail panel");
-    // the row is one stop for a screen reader; showing it in the detail panel from the keyboard is to come
+    // the row is one stop for a screen reader; Enter or Space on the selected row does what this icon does
     expandButton.setAccessible (false);
+    // a click on a row gives the list the keyboard focus: Enter there is for the selected row, not this icon
+    expandButton.setWantsKeyboardFocus (false);
     expandButton.onClick = [this]
     {
         if (onExpand)

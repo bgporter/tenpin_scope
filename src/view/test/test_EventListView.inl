@@ -131,6 +131,66 @@ public:
                   expectEquals (list->getHeight (), heightAt (narrow));
               });
 
+        test ("a row selected away from the bottom holds the list as rows arrive; End selects the newest and follows",
+              [&] ()
+              {
+                  scrollTo (list->getHeight ());
+                  // up selects the last row on screen, the last row: the list still follows
+                  expect (list->handleKey (juce::KeyPress (juce::KeyPress::upKey)));
+                  addRows (3);
+                  expect (isAtBottom (), "the last row selected: still following");
+
+                  list->handleKey (juce::KeyPress (juce::KeyPress::upKey));
+                  const int held = viewport->getViewPositionY ();
+                  addRows (10);
+                  expectEquals (viewport->getViewPositionY (), held, "a row above the last holds the list");
+                  expect (!isAtBottom ());
+
+                  list->handleKey (juce::KeyPress (juce::KeyPress::endKey));
+                  expect (isAtBottom ());
+                  addRows (10);
+                  expect (isAtBottom (), "following again");
+              });
+
+        test ("the last row selected stays on its record when new rows come while the list is scrolled away",
+              [&] ()
+              {
+                  scrollTo (list->getHeight ());
+                  list->handleKey (juce::KeyPress (juce::KeyPress::endKey));
+                  const auto selected = context->capture->view.sequence (context->capture->view.size () - 1);
+                  scrollTo (0);
+                  addRows (10);
+                  list->handleKey (juce::KeyPress (juce::KeyPress::returnKey));
+                  expect (DetailChoice { *context }.showsRecord (selected));
+                  list->handleKey (juce::KeyPress (juce::KeyPress::returnKey));
+              });
+
+        test ("Esc leaves no row selected, and the list follows new rows again",
+              [&] ()
+              {
+                  scrollTo (list->getHeight ());
+                  list->handleKey (juce::KeyPress (juce::KeyPress::upKey));
+                  list->handleKey (juce::KeyPress (juce::KeyPress::upKey));
+                  addRows (10);
+                  expect (!isAtBottom ());
+                  expect (list->handleKey (juce::KeyPress (juce::KeyPress::escapeKey)));
+                  addRows (10);
+                  expect (isAtBottom ());
+                  expect (!list->handleKey (juce::KeyPress (juce::KeyPress::escapeKey)), "nothing to clear");
+              });
+
+        test ("Enter shows the selected row's record in the detail panel, whatever the row; Enter again hides it",
+              [&] ()
+              {
+                  scrollTo (list->getHeight ());
+                  list->handleKey (juce::KeyPress (juce::KeyPress::upKey));
+                  const auto shown = context->capture->view.sequence (context->capture->view.size () - 1);
+                  expect (list->handleKey (juce::KeyPress (juce::KeyPress::returnKey)));
+                  expect (DetailChoice { *context }.showsRecord (shown), "a note on, which is not expandable");
+                  list->handleKey (juce::KeyPress (juce::KeyPress::spaceKey));
+                  expect (!DetailChoice { *context }.showsRecord (shown));
+              });
+
         test ("a list showing the last row stays at the bottom as the window shrinks",
               [&] ()
               {
