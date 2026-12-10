@@ -7,6 +7,7 @@
 #include "midi/ump/channelVoice1.h"
 #include "midi/ump/channelVoice2.h"
 #include "midi/ump/sysex7.h"
+#include "controller/syntheticScript.h"
 
 class Test_RecordRenderer : public TestSuite
 {
@@ -549,6 +550,28 @@ public:
                   expect (!two.has ("resource"));
                   expect (!two.has ("header"));
                   expectEquals (two.valuesOf ("chunk")[0], juce::String ("2 of 2"));
+              });
+
+        test ("every record of the scripted test traffic has a specific row, not the raw fallback",
+              [&] ()
+              {
+                  Capture capture;
+                  const int endpoint = capture.addEndpoint ("Script");
+                  for (const auto& event : syntheticScript ())
+                  {
+                      auto packet          = event.packet;
+                      packet.endpointIndex = endpoint;
+                      capture.ingest.receive (packet);
+                  }
+
+                  const RecordRenderer renderer { capture };
+                  for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
+                  {
+                      const bool isPacket = capture.log.kind (seq) == RecordKind::packet;
+                      const auto row      = renderer.render (seq, RenderSettings {});
+                      expect (!row.fallback,
+                              juce::String (isPacket ? "packet " : "message ") + juce::String (seq) + ": " + row.name);
+                  }
               });
     }
 };

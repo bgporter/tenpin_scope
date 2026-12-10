@@ -25,7 +25,6 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/capture/capture.h"
-#include "view/recordRenderer.h"
 
 class Test_SyntheticScript : public TestSuite
 {
@@ -37,12 +36,11 @@ public:
 
     void runTest () override
     {
-        test ("every scripted packet is recorded, and every record has a specific row",
+        test ("every scripted packet is recorded, and some are assembled into messages",
               [&] ()
               {
                   const auto script = syntheticScript ();
                   expect (!script.empty ());
-
                   scope::Capture capture;
                   const int endpoint = capture.addEndpoint ("Script");
                   for (const auto& event : script)
@@ -54,15 +52,8 @@ public:
 
                   int packets  = 0;
                   int messages = 0;
-                  const RecordRenderer renderer { capture };
                   for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
-                  {
-                      const bool isPacket = capture.log.kind (seq) == scope::RecordKind::packet;
-                      ++(isPacket ? packets : messages);
-                      const auto row = renderer.render (seq, RenderSettings {});
-                      expect (!row.fallback,
-                              juce::String (isPacket ? "packet " : "message ") + juce::String (seq) + ": " + row.name);
-                  }
+                      ++(capture.log.kind (seq) == scope::RecordKind::packet ? packets : messages);
                   expectEquals (packets, static_cast<int> (script.size ()));
                   // sysex, Mixed Data Sets, text and MIDI-CI are assembled into messages too
                   expect (messages > 0);
