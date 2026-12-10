@@ -128,6 +128,11 @@ The one row in the event list the keyboard stands on: arrow keys move it, and it
 Selecting a row doesn't show it in the detail panel; asking for it does. There is at most one, and it can be none.
 _Avoid_: current row, focused row, highlighted row
 
+**Following**:
+Whether the event list scrolls to show new rows as they arrive: following (at the bottom), held (at the bottom, but
+a selected row other than the last keeps the list where it is), or scrolled away (the user has scrolled up).
+_Avoid_: auto-scroll, tailing, sticky bottom
+
 **Detail panel**:
 The panel under the event list that shows more about one thing than a row or the sidebar can: either a device
 (its endpoint info, profiles and properties) or one record in full, as text. It shows one at a time: whatever was asked
