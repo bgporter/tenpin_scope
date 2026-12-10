@@ -74,6 +74,9 @@ struct EventViewContext : public cello::Object
     MAKE_VALUE_MEMBER (int, groupMask, 0xFFFF);
     /// Channels shown, one bit per zero-based channel. Records without a channel always pass.
     MAKE_VALUE_MEMBER (int, channelMask, 0xFFFF);
+
+    /// Tell a screen reader, at most every 5 s, how many new rows the filtered view has from each endpoint.
+    MAKE_VALUE_MEMBER (bool, announceTraffic, false);
 };
 
 /**

@@ -167,6 +167,8 @@ private:
     // buttons & controls:
     juce::ToggleButton showParsedDataButton;
     juce::ToggleButton showRawDataButton;
+    /// Turns on the screen reader's summary of new rows.
+    juce::ToggleButton announceTrafficButton;
 
     LabeledComboBox octaveTypeComboBox { "Octave type" };
     LabeledComboBox valueFormatTypeComboBox { "Value format" };

@@ -47,6 +47,10 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     setTitle ("Display and filter settings");
     setupButton (showParsedDataButton, "Show parsed event data", eventViewContext.umpShowParsedData.getId ());
     setupButton (showRawDataButton, "Show raw UMP data", eventViewContext.umpShowRawData.getId ());
+    setupButton (announceTrafficButton, "Screen reader: summarise new events every 5 s",
+                 eventViewContext.announceTraffic.getId ());
+    announceTrafficButton.setTooltip ("With a screen reader on, say how many new events each endpoint added to the "
+                                      "list, at most every 5 seconds. Filtered-out events are not counted.");
 
     setupCombobox (octaveTypeComboBox, eventViewContext.octaveType.getId (), octaveTypeOptions, OctaveType::Yamaha);
     setupCombobox (valueFormatTypeComboBox, eventViewContext.valueFormatType.getId (), valueFormatTypeOptions,
@@ -192,6 +196,8 @@ int EventListSettingsView::layout (bool apply)
     place (dataFormatComboBox, bounds.removeFromTop (comboH));
     bounds.removeFromTop (gap);
     place (precisionDigitsComboBox, bounds.removeFromTop (comboH));
+    bounds.removeFromTop (gap);
+    place (announceTrafficButton, bounds.removeFromTop (buttonH));
 
     // Filters section
     bounds.removeFromTop (sectionGap);

@@ -94,7 +94,9 @@ set (SOURCES_CONTROLLER
     src/controller/ciInitiator.h
     src/controller/ciInitiator.cpp
     src/controller/deviceInfoUpdater.h
-    src/controller/deviceInfoUpdater.cpp)
+    src/controller/deviceInfoUpdater.cpp
+    src/controller/announcer.h
+    src/controller/announcer.cpp)
 
 set (SOURCES_MODEL
     src/model/appContext.h

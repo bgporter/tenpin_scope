@@ -27,6 +27,7 @@
 #include <JuceHeader.h>
 
 #include "eventFilter.h"
+#include "controller/announcer.h"
 #include "controller/endpoint.h"
 #include "controller/pendingPackets.h"
 #include "midi/message/message.h"
@@ -39,7 +40,8 @@
 class DeviceSource;
 
 class MidiController : public juce::ump::EndpointsListener,
-                       public juce::Timer
+                       public juce::Timer,
+                       private scope::FilteredView::Listener
 {
 public:
     MidiController (juce::StringRef sessionName, AppContext& appContext);
@@ -110,8 +112,49 @@ private:
     /// Keeps the filter's hidden endpoints in step with this endpoint's hide flag.
     void watchHide (MidiEndpointProperties& properties, int endpointIndex);
 
+    /// Counts the new rows of the filtered view for the traffic summary.
+    void rowsAppended (size_t firstRow, size_t count) override;
+    /// A rebuilt view has no new rows to speak of.
+    void rowsReset () override {}
+
+    /**
+     * @brief What the announcer follows about one endpoint: its pause, and whether its device's statuses changed
+     * since they were last looked at.
+     *
+     * A plain ValueTree::Listener on the DeviceInfo hears changes anywhere beneath it. A cello wildcard handler hears
+     * only the DeviceInfo's own properties, and most errors are written on its blocks' resources and profiles.
+     */
+    class AnnouncedEndpoint : private juce::ValueTree::Listener
+    {
+    public:
+        AnnouncedEndpoint (Announcer& announcer, const MidiEndpointProperties& properties);
+        ~AnnouncedEndpoint () override;
+        /// Tells the announcer the device's statuses, if anything in its DeviceInfo has changed since last time.
+        void checkStatuses (double now);
+
+    private:
+        void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override { statusesChanged = true; }
+        void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override { statusesChanged = true; }
+        void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override { statusesChanged = true; }
+
+        Announcer& announcer;
+        /// Its own wrapper, so its handlers do not replace the Endpoint's.
+        MidiEndpointProperties properties;
+        juce::ValueTree deviceInfoTree;
+        bool wasPaused { false };
+        bool statusesChanged { true };
+    };
+
 
     AppContext appContext;
+    /// Speaks to a screen reader; outlives the endpoints, whose changes it is told about.
+    Announcer announcer;
+    /// False while the constructor adds the endpoints there already are, which are not news.
+    bool announcing { false };
+    /// How often, in seconds, the device statuses are looked at: a status is news to a listener, not to a tick.
+    static constexpr double statusCheckInterval { 0.5 };
+    /// When the device statuses were last looked at, on DeviceInfo::now ().
+    double statusesCheckedAt { 0.0 };
     PersistentContext persistentContext;
     RuntimeContext runtimeContext;
     MidiProperties midiProperties;
@@ -124,4 +167,6 @@ private:
     juce::ump::Session session;
     /// Every endpoint the app records: the devices, and in Debug builds the synthetic one.
     std::vector<std::unique_ptr<Endpoint>> recordedEndpoints;
+    /// One for each of recordedEndpoints, in the same order.
+    std::vector<std::unique_ptr<AnnouncedEndpoint>> announcedEndpoints;
 };

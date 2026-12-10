@@ -93,6 +93,8 @@ public:
     bool contains (uint64_t seq) const { return seq >= firstSeq && seq < endSequence (); }
 
     RecordKind kind (uint64_t seq) const { return at (seq).kind; }
+    /// The index of the endpoint the record at \c seq came from or went to.
+    int endpointIndex (uint64_t seq) const { return at (seq).endpointIndex; }
     /// The packet at \c seq, which must be a packet record.
     Packet packet (uint64_t seq) const;
     /// The message at \c seq, which must be a message record. Its payload views the log's payload store.
