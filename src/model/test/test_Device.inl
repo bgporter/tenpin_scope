@@ -150,13 +150,14 @@ public:
                   expectEquals (loneOut->title, juce::String ("Keys (MIDI 1.0)"));
               });
 
-        test ("a pair missing its partner is treated as ambiguous",
+        test ("a pair missing its partner is a port with no partner",
               [&] ()
               {
                   Rig rig;
                   rig.add (1, Rig::input ("i"), "Orba", DeviceKind::midi1Paired, 9);
                   const auto device = deviceFor (rig.midi, 1);
-                  expect (device->kind == DeviceKind::midi1Ambiguous);
+                  expect (device->kind == DeviceKind::midi1Unpaired);
+                  expect (device->foundInput);
                   expect (device->sendReason == SendReason::cantBeAsked);
               });
 

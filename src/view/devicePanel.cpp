@@ -282,7 +282,7 @@ void DevicePanel::update ()
     infoView.update (info, device && device->kind == DeviceKind::ump);
     // a switch, a Set or a subscription sends a message
     profilesView.update (info, canSend);
-    propertiesView.update (info, canSend);
+    propertiesView.update (info, device ? device->sendReason : SendReason::cantBeAsked);
     layoutBody ();
 }
 

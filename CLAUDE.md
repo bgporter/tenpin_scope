@@ -47,6 +47,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   selected row, held by record and found in the filtered view (keys move it; it decides whether the list follows new
   rows); `DetailPanel` under the list
   shows a device (`DevicePanel`) or one record in full (`RecordPanel`), as chosen through `model/detailChoice.h`;
+  `PropertiesTab` is the Properties tab without widgets (selection, edit, `sync` / `snapshot` / commands), which
+  `PropertiesView` only draws;
   colours come from `_10PinLookAndFeel`'s `Palette` (`paletteFor (component)`): one `PaletteSpec` (the built-in
   `assets/palettes/Default.palette`, or a `*.palette` file found by `PaletteLibrary`) shown in one `Appearance`. A view
   that keeps a colour picks up the new one in `lookAndFeelChanged ()`

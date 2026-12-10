@@ -1207,6 +1207,53 @@ public:
                   expect (!fresh.isExpanded (), "a reconnect clears everything");
               });
 
+        test ("a wanted resId is wanted again when its row is back after a ResourceList rebuild, and forgotten with its resource",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = programs (props);
+                  r.addLinkedResId ("p01", "Warm Pad");
+                  r.addLinkedResId ("p02", "Bass");
+                  r.findResId ("p02")->want ();
+
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto again = programs (props);
+                  props.deviceInfo.restoreResIds (props.deviceInfo.functionBlock (0));
+                  expect (!again.findResId ("p02").has_value (), "no row until the device links it again");
+                  again.addLinkedResId ("p01", "Warm Pad");
+                  again.addLinkedResId ("p02", "Bass");
+                  expect (again.findResId ("p02")->wanted.get (), "wanted again once it is back");
+                  expect (!again.findResId ("p01")->wanted.get ());
+
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  props.deviceInfo.functionBlock (0).resource ("X-Program");
+                  props.deviceInfo.restoreResIds (props.deviceInfo.functionBlock (0));
+                  props.deviceInfo.forgetWhatWeKnow ();
+                  auto back = programs (props);
+                  props.deviceInfo.restoreResIds (props.deviceInfo.functionBlock (0));
+                  back.addLinkedResId ("p02", "Bass");
+                  expect (!back.findResId ("p02")->wanted.get (), "forgotten once its resource no longer needed a resId");
+              });
+
+        test ("a resource answers what Sets it takes: none, full, or partial too, and in which encodings",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = props.deviceInfo.functionBlock (0).resource ("X-Thing");
+                  expect (!r.isSettable ());
+                  expect (!r.canSetPartial ());
+                  r.canSet = "full";
+                  expect (r.isSettable ());
+                  expect (!r.canSetPartial ());
+                  r.canSet = "partial";
+                  expect (r.isSettable ());
+                  expect (r.canSetPartial ());
+
+                  r.encodings = juce::StringArray { "ASCII", "zlib+Mcoded7", "Base64", "Mcoded7", "Mcoded7" };
+                  expectEquals (r.setEncodings ().joinIntoString (","), juce::String ("zlib+Mcoded7,Mcoded7"),
+                                "the ones the app can send, besides ASCII, once each");
+              });
+
         test ("a resource that needs a resId gets nothing read; a resId is read only once it is wanted",
               [&] ()
               {
