@@ -106,10 +106,11 @@ std::unique_ptr<juce::AccessibilityHandler> EventView::createAccessibilityHandle
                     if (auto* tableInterface = table->getTableInterface ())
                         tableInterface->showCell (*handler);
     };
-    auto onSelect = [this]
+    // a screen reader moving the table's selection turns the old row off and the new one on, each by its toggle
+    auto onToggle = [this]
     {
-        if (onScreenReaderSelect)
-            onScreenReaderSelect ();
+        if (onScreenReaderToggle)
+            onScreenReaderToggle ();
     };
 
     /// A row stays in the list when it is just out of view, as juce::ListBox's rows do, so that a screen reader
@@ -138,7 +139,7 @@ std::unique_ptr<juce::AccessibilityHandler> EventView::createAccessibilityHandle
         *this,
         juce::AccessibilityActions ()
             .addAction (juce::AccessibilityActionType::focus, std::move (onFocus))
-            .addAction (juce::AccessibilityActionType::toggle, std::move (onSelect)),
+            .addAction (juce::AccessibilityActionType::toggle, std::move (onToggle)),
         juce::AccessibilityHandler::Interfaces { std::make_unique<Cell> (*this) });
 }
 
@@ -256,6 +257,7 @@ void EventView::reset ()
     dataValues.clear ();
     onExpand    = nullptr;
     onScreenReaderSelect = nullptr;
+    onScreenReaderToggle = nullptr;
     record.reset ();
     selected    = false;
     sequence    = 0;

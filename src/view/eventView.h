@@ -61,8 +61,10 @@ public:
 
     /// The sequence number of the record the row shows; none while the view is in the pool.
     std::optional<uint64_t> record;
-    /// Called when a screen reader moves onto the row or selects it: the row becomes the selected row.
+    /// Called when a screen reader moves onto the row: the row becomes the selected row.
     std::function<void ()> onScreenReaderSelect;
+    /// Called when a screen reader turns the row's selection on or off.
+    std::function<void ()> onScreenReaderToggle;
     /// Draws the row as the selected row (see GLOSSARY.md), and tells assistive technology it is selected.
     void setSelected (bool shouldBeSelected);
 

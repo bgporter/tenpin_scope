@@ -165,6 +165,11 @@ private:
      * at the selected row.
      */
     void select (uint64_t sequence);
+    /// Selects the row showing this record, brought into view, and gives it the screen reader's focus.
+    void moveScreenReaderTo (uint64_t sequence);
+    /// Selects the row showing this record (see moveScreenReaderTo ()), or leaves no row selected if it is the
+    /// selected row.
+    void toggleSelection (uint64_t sequence);
     /// With no row selected, selects the last row wholly in view: where a screen reader arriving at the list starts.
     void selectForScreenReader ();
     /// The selected row's record; none when no row is selected.

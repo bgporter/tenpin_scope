@@ -148,6 +148,7 @@ std::unique_ptr<EventView> EventListView::createEventView (int row, const Row& r
     eventView->record = record;
     eventView->setSelected (selectedRecord == record);
     eventView->onScreenReaderSelect = [this, record] { select (record); };
+    eventView->onScreenReaderToggle = [this, record] { toggleSelection (record); };
     if (rendered.expandable)
     {
         const auto sequence = sequenceOf (row);
@@ -375,6 +376,10 @@ bool EventListView::showsLastRow (const juce::Rectangle<int>& area) const
 
 void EventListView::select (uint64_t sequence)
 {
+    // however a screen reader gets to a row, it brings it into view; first, so that the screen reader, told of the
+    // new selection, finds the row where it now is
+    if (const auto row = capture->view.rowOf (sequence))
+        showRow (static_cast<int> (*row));
     if (selectedRecord == sequence)
         return;
     selectedRecord = sequence;
@@ -382,6 +387,29 @@ void EventListView::select (uint64_t sequence)
         eventView->setSelected (eventView->record == sequence);
     if (auto* list = viewport != nullptr ? viewport->getAccessibilityHandler () : nullptr)
         list->notifyAccessibilityEvent (juce::AccessibilityEvent::rowSelectionChanged);
+}
+
+void EventListView::moveScreenReaderTo (uint64_t sequence)
+{
+    select (sequence);
+    // VoiceOver moves through a table by its selection, not its focus: focusing the row tells the list a screen
+    // reader is reading there, so that it holds its place (see screenReaderHoldsPlace ())
+    if (const auto row = capture->view.rowOf (sequence))
+        if (auto* view = viewForRow (static_cast<int> (*row)))
+            if (auto* handler = view->getAccessibilityHandler ())
+                handler->grabFocus ();
+}
+
+void EventListView::toggleSelection (uint64_t sequence)
+{
+    if (selectedRecord != sequence)
+    {
+        moveScreenReaderTo (sequence);
+        return;
+    }
+    selectedRecord.reset ();
+    for (auto& eventView : visibleEventViews)
+        eventView->setSelected (false);
 }
 
 void EventListView::selectForScreenReader ()
@@ -442,6 +470,9 @@ void EventListView::showRow (int row)
     else
         return;
     visibleAreaChanged (viewport->getViewArea ());
+    // at once, not soon: the screen reader is about to draw its outline round the row that moved
+    if (auto* list = viewport->getAccessibilityHandler ())
+        list->notifyAccessibilityEvent (juce::AccessibilityEvent::structureChanged);
 }
 
 void EventListView::structureChangedSoon ()
