@@ -95,6 +95,11 @@ from a given offset, with the total the device has. A list read this way is **pa
 what has been read is kept and shown, and more is read only when asked for.
 _Avoid_: chunk (that is a piece of one message), batch
 
+**No reply**:
+What a request the app sent to a device reads as once it has waited three seconds without an answer. It is not
+final: if the answer comes later, while no newer request holds its request ID, it is taken as the answer.
+_Avoid_: timeout, failed (a failure is an answer)
+
 ## Display
 
 **Row**:
