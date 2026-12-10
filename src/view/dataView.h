@@ -54,7 +54,7 @@ private:
     AppContext appContext;
     PersistentContext persistentContext;
     RuntimeContext runtimeContext;
-    juce::Viewport viewport;
+    EventListViewport viewport { eventListView };
     EventListView eventListView;
     bool wasAtBottomBeforeAdd { false };
 };

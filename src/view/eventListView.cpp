@@ -42,8 +42,6 @@ EventListView::EventListView (AppContext& theAppContext)
 , eventViewPool { appContext }
 {
     capture->view.addListener (this);
-    // a screen reader finds the rows as this list's children, as it does a juce::ListBox's
-    setFocusContainerType (juce::Component::FocusContainerType::focusContainer);
 
     // Seed runtime context with persisted values so initial layout is correct.
     runtimeContext.col1Width = persistentContext.eventViewContext.col1Width.get ();
@@ -353,7 +351,7 @@ bool EventListView::showsLastRow (const juce::Rectangle<int>& area) const
 
 bool EventListView::screenReaderHoldsPlace ()
 {
-    auto* list = getAccessibilityHandler ();
+    auto* list = viewport != nullptr ? viewport->getAccessibilityHandler () : nullptr;
     if (list == nullptr || !list->hasFocus (true))
         return false;
     // the new row isn't added yet: the last row is the one before it
@@ -409,12 +407,12 @@ void EventListView::structureChangedSoon ()
             if (safe == nullptr)
                 return;
             safe->structureChangePending = false;
-            if (auto* handler = safe->getAccessibilityHandler ())
+            if (auto* handler = safe->viewport != nullptr ? safe->viewport->getAccessibilityHandler () : nullptr)
                 handler->notifyAccessibilityEvent (juce::AccessibilityEvent::structureChanged);
         });
 }
 
-std::unique_ptr<juce::AccessibilityHandler> EventListView::createAccessibilityHandler ()
+std::unique_ptr<juce::AccessibilityHandler> EventListView::createListAccessibilityHandler (juce::Component& listComponent)
 {
     class Table final : public juce::AccessibilityTableInterface
     {
@@ -454,7 +452,7 @@ std::unique_ptr<juce::AccessibilityHandler> EventListView::createAccessibilityHa
     };
 
     return std::make_unique<juce::AccessibilityHandler> (
-        *this, juce::AccessibilityRole::list, juce::AccessibilityActions {},
+        listComponent, juce::AccessibilityRole::list, juce::AccessibilityActions {},
         juce::AccessibilityHandler::Interfaces { std::make_unique<Table> (*this) });
 }
 
