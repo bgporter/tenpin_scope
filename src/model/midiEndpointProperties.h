@@ -27,6 +27,7 @@
 #include <JuceHeader.h>
 
 #include "model/deviceInfo.h"
+#include "model/endpointPairing.h"
 #include "utility/variantConverters.h"
 
 namespace
@@ -97,16 +98,13 @@ public:
     MAKE_VALUE_MEMBER (int, rxCount, 0);
     MAKE_VALUE_MEMBER (int, txCount, 0);
 
-    /// The endpoint index of the other half of this MIDI 1.0 device (see endpointPairing), or -1 if it is not one of
-    /// a pair. The MIDI-CI answers to what the output half sends come in on the input half, which keeps the
-    /// DeviceInfo for both.
-    MAKE_VALUE_MEMBER (int, pairedEndpoint, -1);
+    /// What sort of device this endpoint is part of (a DeviceKind), as MidiController paired it (see
+    /// endpointPairing). Read it through deviceFor, which also knows which endpoint keeps the info and which asks.
+    MAKE_VALUE_MEMBER (int, deviceKind, static_cast<int> (DeviceKind::ump));
+    /// The endpoint index of the other port of this MIDI 1.0 In/Out Pair, or -1 if it is not one of a pair.
+    MAKE_VALUE_MEMBER (int, partnerEndpoint, -1);
 
-    /// Increment to ask the endpoint to send its info inquiries, unless they have already gone out on this connection.
-    MAKE_VALUE_MEMBER (int, ensureDeviceInfo, 0);
-    /// Increment to ask the endpoint to send its info inquiries again.
-    MAKE_VALUE_MEMBER (int, refreshDeviceInfo, 0);
-
-    /// What the endpoint has told us about itself and its function blocks. Runtime state.
+    /// What the endpoint has told us about itself and its function blocks; for a MIDI 1.0 pair, only the input's is
+    /// used (see deviceFor). Runtime state.
     DeviceInfo deviceInfo { *this };
 };

@@ -32,6 +32,8 @@
 #include <JuceHeader.h>
 
 #include "model/deviceInfo.h"
+#include "model/midiEndpointProperties.h"
+#include "model/midiProperties.h"
 #include "model/statusLevel.h"
 
 /// What the app says to a screen reader: the wording of each announcement.
@@ -119,4 +121,35 @@ private:
     std::map<int, announcement::EndpointCount> counts;
     /// When the first rows of the next summary were counted (seen at a tick); none while there are none.
     std::optional<double> countingSince;
+};
+
+/**
+ * @brief What the announcer follows about one endpoint: its pause, and, if its DeviceInfo is its device's (see
+ * deviceFor; for a MIDI 1.0 pair, the input's), whether the device's statuses changed since they were last looked
+ * at. So each device is announced once, under its title.
+ *
+ * A plain ValueTree::Listener on the DeviceInfo hears changes anywhere beneath it. A cello wildcard handler hears
+ * only the DeviceInfo's own properties, and most errors are written on its blocks' resources and profiles.
+ */
+class AnnouncedEndpoint : private juce::ValueTree::Listener
+{
+public:
+    AnnouncedEndpoint (Announcer& announcer, MidiProperties& midiProperties, const MidiEndpointProperties& properties);
+    ~AnnouncedEndpoint () override;
+    /// Tells the announcer the device's statuses, if this endpoint keeps its device's info and anything in it has
+    /// changed since last time.
+    void checkStatuses (double now);
+
+private:
+    void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override { statusesChanged = true; }
+    void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override { statusesChanged = true; }
+    void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override { statusesChanged = true; }
+
+    Announcer& announcer;
+    MidiProperties& midiProperties;
+    /// Its own wrapper, so its handlers do not replace the Endpoint's.
+    MidiEndpointProperties properties;
+    juce::ValueTree deviceInfoTree;
+    bool wasPaused { false };
+    bool statusesChanged { true };
 };

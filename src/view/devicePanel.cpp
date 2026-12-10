@@ -26,7 +26,6 @@
 
 #include "deviceInfoText.h"
 #include "lookAndFeel.h"
-#include "model/endpointPairing.h"
 
 DevicePanel::DevicePanel (AppContext& theAppContext)
 : appContext { theAppContext }
@@ -59,8 +58,8 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
     refreshButton.setTooltip ("Ask the device about itself again");
     refreshButton.onClick = [this]
     {
-        if (auto* who = asker ())
-            ++who->refreshDeviceInfo;
+        if (device && device->info)
+            ++device->info->refresh;
     };
     addAndMakeVisible (refreshButton);
 
@@ -175,47 +174,31 @@ void DevicePanel::findSelection ()
 {
     const int index = runtimeContext.selectedEndpoint.get ();
     selected.reset ();
-    inputHalf.reset ();
-    outputHalf.reset ();
-    kind = Kind::none;
-
-    std::vector<endpointPairing::Summary> summaries;
-    std::vector<MidiEndpointProperties> all;
-    for (const auto& tree : runtimeContext.midiProperties.endpoints)
-    {
-        MidiEndpointProperties props { tree };
-        const auto id = props.endpointId.get ();
-        summaries.push_back ({ props.endpointIndex.get (), props.name.get (),
-                               id.get (juce::ump::IOKind::src).isNotEmpty (),
-                               id.get (juce::ump::IOKind::dst).isNotEmpty () });
-        all.push_back (props);
-        if (props.endpointIndex.get () == index)
-            selected.emplace (props);
-    }
-    if (!selected)
+    asker.reset ();
+    device.reset ();
+    // a Device holds a DeviceInfo, which can be copied but not assigned
+    if (auto found = deviceFor (runtimeContext.midiProperties, index))
+        device.emplace (*found);
+    else
         return;
 
-    const auto pairing = endpointPairing::pair (summaries, index);
-    switch (pairing.kind)
+    const auto rebuild = [this] (const juce::Identifier&) { triggerAsyncUpdate (); };
+    for (const auto& tree : runtimeContext.midiProperties.endpoints)
     {
-        case endpointPairing::Result::Kind::single: kind = Kind::ump; break;
-        case endpointPairing::Result::Kind::ambiguous: kind = Kind::midi1Ambiguous; break;
-        case endpointPairing::Result::Kind::paired:
+        const int at = tree.getProperty (MidiEndpointProperties::endpointIndexId, -1);
+        if (at == index)
         {
-            kind = Kind::midi1Paired;
-            for (const auto& props : all)
-            {
-                if (props.endpointIndex.get () != index && props.endpointIndex.get () != pairing.partner)
-                    continue;
-                if (props.endpointId.get ().get (juce::ump::IOKind::src).isNotEmpty ())
-                    inputHalf.emplace (props);
-                else
-                    outputHalf.emplace (props);
-            }
-            // a pair needs both halves
-            if (!inputHalf || !outputHalf)
-                kind = Kind::midi1Ambiguous;
-            break;
+            selected.emplace (tree);
+            // a partner appearing or going changes which device this is
+            selected->deviceKind.onPropertyChange (rebuild);
+            selected->partnerEndpoint.onPropertyChange (rebuild);
+        }
+        if (at == device->askingEndpoint)
+        {
+            asker.emplace (tree);
+            // whether the device can be sent to
+            asker->pause.onPropertyChange (rebuild);
+            asker->isOutputAlive.onPropertyChange (rebuild);
         }
     }
 }
@@ -250,38 +233,40 @@ void DevicePanel::update ()
     juce::String status;
     std::optional<DeviceInfo> info;
 
-    switch (kind)
+    if (!device)
+        status = "Select an endpoint in the sidebar to see what it reports about itself.";
+    else
     {
-        case Kind::none:
-            status = "Select an endpoint in the sidebar to see what it reports about itself.";
-            break;
-        case Kind::ump:
-            title = selected->name.get ();
-            info.emplace (selected->deviceInfo);
-            status = deviceInfoText::statusText (info->status ());
-            break;
-        case Kind::midi1Paired:
-            title = selected->name.get () + " (MIDI 1.0)";
-            info.emplace (inputHalf->deviceInfo);
-            status = midi1Status (*info);
-            break;
-        case Kind::midi1Ambiguous:
-            title  = selected->name.get () + " (MIDI 1.0)";
-            status = "MIDI 1.0 devices have no UMP endpoint discovery, so there is no endpoint info to show. Several "
-                     "MIDI 1.0 endpoints are named \"" + selected->name.get ()
-                     + "\", so this one's other half cannot be told apart from theirs, and MIDI-CI is not tried.";
-            break;
+        title = device->title;
+        if (device->info)
+            info.emplace (*device->info);
+        const auto name = selected ? selected->name.get () : device->title;
+        switch (device->kind)
+        {
+            case DeviceKind::ump: status = deviceInfoText::statusText (info->status ()); break;
+            case DeviceKind::midi1Paired: status = midi1Status (*info); break;
+            case DeviceKind::midi1Ambiguous:
+                status = "MIDI 1.0 devices have no UMP endpoint discovery, so there is no endpoint info to show. "
+                         "Several MIDI 1.0 endpoints are named \"" + name
+                         + "\", so this one's other half cannot be told apart from theirs, and MIDI-CI is not tried.";
+                break;
+            case DeviceKind::midi1Unpaired:
+                status = "MIDI 1.0 devices have no UMP endpoint discovery, so there is no endpoint info to show. Only "
+                         + juce::String (device->foundInput ? "the input" : "the output") + " of \"" + name
+                         + "\" was found, not its " + (device->foundInput ? "output" : "input")
+                         + ", so MIDI-CI is not tried.";
+                break;
+        }
+        // a device that could be asked but can't be sent to now says why, which also explains the disabled controls
+        if (device->canBeAsked () && !device->canSend ())
+        {
+            const auto why = sendReasonText (device->sendReason);
+            status = info->status () == DeviceInfo::Status::notQueried ? why : status + "  " + why;
+        }
     }
 
-    // from here on, a change to what is shown (or to the pause flag that decides what can be asked) rebuilds
+    // from here on, a change to what is shown rebuilds
     infoWatcher.watch (info ? juce::ValueTree { *info } : juce::ValueTree {});
-    if (auto* who = asker ())
-        who->pause.onPropertyChange ([this] (const juce::Identifier&) { triggerAsyncUpdate (); });
-
-    // nothing can be asked while recording is paused, since the replies would be dropped
-    if (info && info->status () == DeviceInfo::Status::notQueried && asker () != nullptr
-        && (runtimeContext.midiProperties.pause.get () || asker ()->pause.get ()))
-        status = "Recording is paused, so the device can't be asked yet.";
 
     if (titleLabel.getText () != title)
         titleLabel.setText (title, juce::dontSendNotification);
@@ -292,38 +277,17 @@ void DevicePanel::update ()
         statusLabel.setVisible (showStatus);
         resized ();
     }
-    refreshButton.setEnabled (asker () != nullptr);
-    infoView.update (info, kind == Kind::ump);
-    // a switch sends a message, which needs an endpoint that can send and recording not paused
-    const bool canSend = asker () != nullptr && !runtimeContext.midiProperties.pause.get () && !asker ()->pause.get ();
+    const bool canSend = device && device->canSend ();
+    refreshButton.setEnabled (canSend);
+    infoView.update (info, device && device->kind == DeviceKind::ump);
+    // a switch, a Set or a subscription sends a message
     profilesView.update (info, canSend);
     propertiesView.update (info, canSend);
     layoutBody ();
 }
 
-MidiEndpointProperties* DevicePanel::infoHolder ()
-{
-    if (kind == Kind::ump)
-        return &*selected;
-    if (kind == Kind::midi1Paired)
-        return &*inputHalf;
-    return nullptr;
-}
-
-MidiEndpointProperties* DevicePanel::asker ()
-{
-    if (kind == Kind::ump)
-        return &*selected;
-    if (kind == Kind::midi1Paired)
-        return &*outputHalf;
-    return nullptr;
-}
-
 void DevicePanel::ensureQueried ()
 {
-    if (!isVisible () || infoHolder () == nullptr)
-        return;
-    if (infoHolder ()->deviceInfo.queried.get ())
-        return;
-    ++asker ()->ensureDeviceInfo;
+    if (isVisible () && device && device->info)
+        device->info->wanted = true;
 }

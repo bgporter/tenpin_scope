@@ -88,6 +88,8 @@ public:
             source    = fake.get ();
             endpoint  = std::make_unique<Endpoint> (std::move (fake), Endpoint::Identity { {}, "Fake" }, midiProperties,
                                                     context, clock, nullptr);
+            // a device that is there: it can be sent to
+            endpoint->getMidiEndpointProperties ().isOutputAlive = true;
         }
 
         scope::CaptureLog& log () { return context.capture->log; }
@@ -120,8 +122,17 @@ public:
                 std::move (out),
                 Endpoint::Identity { juce::ump::EndpointId::make (juce::ump::IOKind::dst, "out"), "Orba" },
                 midiProperties, context, clock, nullptr);
-            input->getMidiEndpointProperties ().pairedEndpoint  = output->getEndpointIndex ();
-            output->getMidiEndpointProperties ().pairedEndpoint = input->getEndpointIndex ();
+            // stored as MidiController stores a pairing, then told
+            auto& inProps            = input->getMidiEndpointProperties ();
+            auto& outProps           = output->getMidiEndpointProperties ();
+            inProps.isInputAlive     = true;
+            outProps.isOutputAlive   = true;
+            inProps.deviceKind       = static_cast<int> (DeviceKind::midi1Paired);
+            outProps.deviceKind      = static_cast<int> (DeviceKind::midi1Paired);
+            inProps.partnerEndpoint  = output->getEndpointIndex ();
+            outProps.partnerEndpoint = input->getEndpointIndex ();
+            input->pairingChanged ();
+            output->pairingChanged ();
         }
     };
 
@@ -480,6 +491,7 @@ public:
                   Endpoint endpoint { std::make_unique<SyntheticDeviceSource> ([&] { return deviceTime; }),
                                       Endpoint::Identity { {}, "Synthetic Device" }, midiProperties, context, clock,
                                       nullptr };
+                  endpoint.getMidiEndpointProperties ().isOutputAlive = true;
                   auto info       = endpoint.getMidiEndpointProperties ().deviceInfo;
                   const auto tick = [&] (int times)
                   {
@@ -531,6 +543,7 @@ public:
                   Endpoint endpoint { std::make_unique<SyntheticDeviceSource> ([&] { return deviceTime; }),
                                       Endpoint::Identity { {}, "Synthetic Device" }, midiProperties, context, clock,
                                       nullptr };
+                  endpoint.getMidiEndpointProperties ().isOutputAlive = true;
                   auto info       = endpoint.getMidiEndpointProperties ().deviceInfo;
                   const auto tick = [&] (int times)
                   {
@@ -591,6 +604,7 @@ public:
                   Endpoint endpoint { std::make_unique<SyntheticDeviceSource> ([&] { return deviceTime; }),
                                       Endpoint::Identity { {}, "Synthetic Device" }, midiProperties, context, clock,
                                       nullptr };
+                  endpoint.getMidiEndpointProperties ().isOutputAlive = true;
                   auto info       = endpoint.getMidiEndpointProperties ().deviceInfo;
                   const auto tick = [&] (int times)
                   {
@@ -658,6 +672,7 @@ public:
                   Endpoint endpoint { std::make_unique<SyntheticDeviceSource> ([&] { return deviceTime; }),
                                       Endpoint::Identity { {}, "Synthetic Device" }, midiProperties, context, clock,
                                       nullptr };
+                  endpoint.getMidiEndpointProperties ().isOutputAlive = true;
                   auto info       = endpoint.getMidiEndpointProperties ().deviceInfo;
                   const auto tick = [&] (int times)
                   {
@@ -724,7 +739,8 @@ public:
               {
                   PairRig rig;
                   auto& inInfo = rig.input->getMidiEndpointProperties ().deviceInfo;
-                  expect (rig.output->infoTarget ().queried.get () == inInfo.queried.get ());
+                  expect (rig.output->asks ());
+                  expect (!rig.input->asks ());
 
                   expect (!rig.input->queryDeviceInfo ()); // the input half cannot send
                   expect (rig.output->queryDeviceInfo ());
@@ -765,36 +781,62 @@ public:
                   expect (inInfo.status () == DeviceInfo::Status::data);
               });
 
-        test ("ensureDeviceInfo on the output half of a pair asks once",
+        test ("wanting a MIDI 1.0 pair's info asks it once, through the output, without saying which port sends",
               [&] ()
               {
                   PairRig rig;
-                  auto& outProps = rig.output->getMidiEndpointProperties ();
-                  ++outProps.ensureDeviceInfo;
+                  // what a view holds: the device's DeviceInfo, here the input's
+                  DeviceInfo info { rig.input->getMidiEndpointProperties ().deviceInfo };
+                  info.wanted = true;
+                  expect (info.queried.get ());
                   rig.output->processPackets ();
                   const auto sent = rig.outSource->sent.size ();
                   expect (sent > 0);
-                  ++outProps.ensureDeviceInfo;
+                  info.wanted = false;
+                  info.wanted = true;
                   rig.output->processPackets ();
-                  expectEquals ((int) rig.outSource->sent.size (), (int) sent);
+                  expectEquals ((int) rig.outSource->sent.size (), (int) sent, "already asked on this connection");
+                  expectEquals ((int) rig.inSource->sent.size (), 0, "the input never sends");
               });
 
-        test ("ensureDeviceInfo asks once per connection; refreshDeviceInfo asks again",
+        test ("wanting a device's info asks once per connection; refresh asks again",
               [&] ()
               {
                   Rig rig;
-                  auto& props = rig.endpoint->getMidiEndpointProperties ();
-                  ++props.ensureDeviceInfo;
+                  DeviceInfo info { rig.endpoint->getMidiEndpointProperties ().deviceInfo };
+                  info.wanted = true;
                   expectEquals ((int) rig.source->sent.size (), 2);
-                  ++props.ensureDeviceInfo;
+                  info.wanted = false;
+                  info.wanted = true;
                   expectEquals ((int) rig.source->sent.size (), 2);
 
-                  ++props.refreshDeviceInfo;
+                  ++info.refresh;
                   expectEquals ((int) rig.source->sent.size (), 4);
 
-                  props.deviceInfo.markReconnected ();
-                  ++props.ensureDeviceInfo;
-                  expectEquals ((int) rig.source->sent.size (), 6);
+                  info.markReconnected ();
+                  rig.endpoint->deviceReconnected ();
+                  expectEquals ((int) rig.source->sent.size (), 6, "wanted, so asked again after a reconnect");
+              });
+
+        test ("a device wanted while paused is asked when recording resumes",
+              [&] ()
+              {
+                  Rig rig;
+                  DeviceInfo info { rig.endpoint->getMidiEndpointProperties ().deviceInfo };
+                  rig.midiProperties.pause = true;
+                  info.wanted              = true;
+                  expectEquals ((int) rig.source->sent.size (), 0);
+                  rig.midiProperties.pause = false;
+                  expectEquals ((int) rig.source->sent.size (), 2);
+              });
+
+        test ("nothing is sent to a device whose output has gone",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.endpoint->getMidiEndpointProperties ().isOutputAlive = false;
+                  expect (!rig.endpoint->queryDeviceInfo ());
+                  expectEquals ((int) rig.source->sent.size (), 0);
               });
 
         test ("received Stream replies fill in the endpoint's DeviceInfo",

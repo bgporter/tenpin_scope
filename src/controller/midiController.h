@@ -117,35 +117,6 @@ private:
     /// A rebuilt view has no new rows to speak of.
     void rowsReset () override {}
 
-    /**
-     * @brief What the announcer follows about one endpoint: its pause, and whether its device's statuses changed
-     * since they were last looked at.
-     *
-     * A plain ValueTree::Listener on the DeviceInfo hears changes anywhere beneath it. A cello wildcard handler hears
-     * only the DeviceInfo's own properties, and most errors are written on its blocks' resources and profiles.
-     */
-    class AnnouncedEndpoint : private juce::ValueTree::Listener
-    {
-    public:
-        AnnouncedEndpoint (Announcer& announcer, const MidiEndpointProperties& properties);
-        ~AnnouncedEndpoint () override;
-        /// Tells the announcer the device's statuses, if anything in its DeviceInfo has changed since last time.
-        void checkStatuses (double now);
-
-    private:
-        void valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier&) override { statusesChanged = true; }
-        void valueTreeChildAdded (juce::ValueTree&, juce::ValueTree&) override { statusesChanged = true; }
-        void valueTreeChildRemoved (juce::ValueTree&, juce::ValueTree&, int) override { statusesChanged = true; }
-
-        Announcer& announcer;
-        /// Its own wrapper, so its handlers do not replace the Endpoint's.
-        MidiEndpointProperties properties;
-        juce::ValueTree deviceInfoTree;
-        bool wasPaused { false };
-        bool statusesChanged { true };
-    };
-
-
     AppContext appContext;
     /// Speaks to a screen reader; outlives the endpoints, whose changes it is told about.
     Announcer announcer;
