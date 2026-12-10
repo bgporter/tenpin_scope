@@ -32,10 +32,9 @@
 
 #include "midi/ci/ciMessage.h"
 #include "midi/ci/profile.h"
+#include "request.h"
+#include "statusLevel.h"
 #include "utility/variantConverters.h"
-
-/// How long an inquiry may go unanswered before the panel says "no reply", in seconds.
-constexpr double kDeviceInfoNoReplySeconds = 3.0;
 
 /// A PE reply's status for people: "Status 404", or "Status 404: No such resource" when it gave a message.
 juce::String peStatusText (int status, const juce::String& message);
@@ -118,11 +117,15 @@ public:
     static constexpr int addressGroup         = scope::CiDeviceId::group;
     static constexpr int addressFunctionBlock = scope::CiDeviceId::functionBlock;
 
+    /// The kind of its request to switch on or off.
+    static const inline juce::Identifier switchKind { "switch" };
+
     ProfileInfo (const scope::ProfileId& id, int theAddress)
     : cello::Object { type.toString (), nullptr }
     {
         profileId = toString (id);
         address   = theAddress;
+        switchRequest ();
     }
 
     ProfileInfo (const juce::ValueTree& valueTree)
@@ -145,17 +148,11 @@ public:
 
     /// @name Switching on and off
     /// The user asks through requestSwitch (); the CiInitiator sends it; the enabled state above changes only when
-    /// the device reports it.
+    /// the device reports it. The request's on () is what it asked for.
     ///@{
-    /// 0 for none, 1 for on, 2 for off: asked for and not sent yet (switchTime is when it was asked).
-    MAKE_VALUE_MEMBER (int, switchRequest, 0);
-    /// True from the moment the Set Profile message goes out until the device reports the change or rejects it.
-    MAKE_VALUE_MEMBER (bool, switchAwaiting, false);
-    /// What the message asked for: true for on.
-    MAKE_VALUE_MEMBER (bool, switchTarget, false);
-    MAKE_VALUE_MEMBER (double, switchTime, 0.0);
-    /// Why the device rejected the request, or empty.
-    MAKE_VALUE_MEMBER (juce::String, switchRejection, "");
+    Request switchRequest () { return Request::of (*this, switchKind, false); }
+    /// Takes this switch request (a copy of one from a profile this one replaces) as its own.
+    void keepSwitch (const juce::ValueTree& request);
     ///@}
 
     /// Where the last request stands, given the current time.
@@ -197,7 +194,11 @@ public:
         muid     = theMuid;
         resource = theResource;
         resId    = theResId;
+        subscribeRequest ();
     }
+
+    /// The kind of its start or end request.
+    static const inline juce::Identifier subscribeKind { "subscribe" };
 
     SubscriptionInfo (const juce::ValueTree& valueTree)
     : cello::Object { type.toString (), valueTree }
@@ -236,17 +237,10 @@ public:
 
     /// @name Starting and ending
     ///@{
-    /// 0 for none, 1 for start, 2 for end: asked for and not sent yet (time is when it was asked).
-    MAKE_VALUE_MEMBER (int, asked, 0);
-    /// True from the moment the message goes out until its reply arrives or it times out.
-    MAKE_VALUE_MEMBER (bool, awaiting, false);
-    /// What the last request was: true for start.
-    MAKE_VALUE_MEMBER (bool, starting, false);
-    MAKE_VALUE_MEMBER (double, time, 0.0);
-    MAKE_VALUE_MEMBER (int, requestId, -1);
-    MAKE_VALUE_MEMBER (bool, noReply, false);
-    /// Why the device refused the last request, or empty.
-    MAKE_VALUE_MEMBER (juce::String, rejection, "");
+    /// The last start or end: its on () is true for a start.
+    Request subscribeRequest () { return Request::of (*this, subscribeKind, true); }
+    /// True if the last request was a start.
+    bool isStart () { return subscribeRequest ().on (); }
     ///@}
 
     /// Where the last start or end stands, given the current time.
@@ -271,8 +265,6 @@ public:
     void lose (int newMuid);
     /// Its resource is gone or no longer subscribable: asks for an end, after which it is forgotten.
     void endAndForget (double at);
-    /// Ends the wait if it has gone kDeviceInfoNoReplySeconds without a reply.
-    void releaseIfTimedOut (double at);
 };
 
 /// A reply to one of the device's Subscription messages, waiting for the CiInitiator to send it.
@@ -357,6 +349,7 @@ enum class SetStatus
 };
 
 class FunctionBlockInfo;
+class PeRequests;
 
 /**
  * @brief What we keep about one listed resource across a Refresh (DeviceInfo::forgetWhatWeKnow), until a reconnect:
@@ -407,10 +400,16 @@ class ResourceInfo : public cello::Object
 public:
     static const inline juce::Identifier type { "ResourceInfo" };
 
+    /// The kinds of its requests.
+    static const inline juce::Identifier getKind { "get" };
+    static const inline juce::Identifier setKind { "set" };
+
     ResourceInfo (const juce::String& theResource)
     : cello::Object { type.toString (), nullptr }
     {
         resource = theResource;
+        getRequest ();
+        setRequest ();
     }
 
     ResourceInfo (const juce::ValueTree& valueTree)
@@ -495,36 +494,21 @@ public:
     /// they act on with these (see FunctionBlockInfo::resources ()).
     ///@{
     static bool wantsRead (const juce::ValueTree& tree);
-    /// A Get or a Set of ours is out and not answered or given up.
-    static bool hasRequestOut (const juce::ValueTree& tree);
     /// A Set is asked for and not sent yet.
     static bool hasSetToSend (const juce::ValueTree& tree);
-    /// A request is out or waiting to go, so it can time out (releaseIfTimedOut () has something to do).
-    static bool canTimeOut (const juce::ValueTree& tree);
-    /// state () or setStatus () may read as no reply: a request can time out, or one already has.
-    static bool mayReadNoReply (const juce::ValueTree& tree);
     ///@}
     /// The function block it is in, if it is in one.
     std::optional<FunctionBlockInfo> block ();
 
     /// @name Our Get Property Data
     ///@{
-    MAKE_VALUE_MEMBER (bool, queried, false);
-    /// True from the moment we send the inquiry until its reply arrives.
-    MAKE_VALUE_MEMBER (bool, awaiting, false);
-    /// The request ID the inquiry went out with; its reply is matched to this resource by it.
-    MAKE_VALUE_MEMBER (int, requestId, -1);
-    MAKE_VALUE_MEMBER (double, queryTime, 0.0);
-    /// Nothing came back in time: the wait is over and the request ID is free (see releaseTimedOut).
-    MAKE_VALUE_MEMBER (bool, noReply, false);
-    ///@}
-
+    /// Our last Get: never asked (or queued) means it is to be read.
+    Request getRequest () { return Request::of (*this, getKind, true); }
     /// Records that our Get went out now with this request ID, and the part of the list it asked for (pageToRead ()).
     void ask (double at, int theRequestId);
-    /// Ends the wait if it has gone kDeviceInfoNoReplySeconds without a reply (see FunctionBlockInfo::releaseTimedOut).
-    void releaseIfTimedOut (double at);
     /// Asks for it to be read again (it changed): a list read in pages is read to the extent it was, in one Get.
     void readAgain ();
+    ///@}
 
     /// @name Reading a list in pages
     /// A resource the ResourceList marks canPaginate is read a page at a time: the first page by itself, each next
@@ -558,6 +542,8 @@ public:
     bool canReadMore ();
     /// Asks for the next page; false (and nothing changes) if canReadMore () is not true.
     bool requestReadMore ();
+    /// Why the last page after the first did not arrive (pageError, or no reply to its Get), or empty.
+    juce::String readMoreError (double at);
     /// Records a page of \c count entries from the device, with its totalCount if it gave one: the first page (offset
     /// 0) replaces what was read, a later one adds to it.
     void recordPage (int count, std::optional<int> total);
@@ -573,7 +559,7 @@ public:
     /// True if our last Get asked for a page after the first.
     bool askedForLaterPage () { return askedOffset.get () > 0; }
     /// True while a page after the first is on its way: what was read before it is still shown.
-    bool isReadingMore () { return awaiting.get () && askedForLaterPage (); }
+    bool isReadingMore () { return getRequest ().isOut () && askedForLaterPage (); }
 
     /// @name The reply
     ///@{
@@ -605,23 +591,13 @@ public:
     /// The user asks through requestSet (); the CiInitiator sends it; the device's answer is recorded by the
     /// DeviceInfoUpdater. The stored value changes only when the device is read again.
     ///@{
-    /// True from requestSet () until the Set goes out (setTime is when it was asked).
-    MAKE_VALUE_MEMBER (bool, setPending, false);
+    Request setRequest () { return Request::of (*this, setKind, true); }
     /// The property data as the user typed it.
     MAKE_VALUE_MEMBER (juce::String, setBody, "");
     /// A partial Set: the data is an object of JSON Pointer to value, and the header says "setPartial".
     MAKE_VALUE_MEMBER (bool, setPartial, false);
     /// The encoding to send the data in: "ASCII", "Mcoded7" or "zlib+Mcoded7".
     MAKE_VALUE_MEMBER (juce::String, setEncoding, "ASCII");
-    MAKE_VALUE_MEMBER (double, setTime, 0.0);
-    /// True from the moment the Set goes out until its reply arrives or it times out.
-    MAKE_VALUE_MEMBER (bool, setAwaiting, false);
-    MAKE_VALUE_MEMBER (int, setRequestId, -1);
-    MAKE_VALUE_MEMBER (bool, setNoReply, false);
-    /// The device answered 200, and the value it now has has not been read yet.
-    MAKE_VALUE_MEMBER (bool, setOk, false);
-    /// Why the Set failed, or empty.
-    MAKE_VALUE_MEMBER (juce::String, setRejection, "");
     ///@}
 
     SetStatus setStatus (double at);
@@ -635,6 +611,8 @@ public:
     void setAnswered (int status, const juce::String& message);
     /// Records that the Set failed without a reply that says why (a NAK, a send that did not go out).
     void setFailed (const juce::String& why);
+    /// The value has been read: a Set the device took is done with.
+    void setDone ();
 
     /// @name Subscribing
     ///@{
@@ -678,10 +656,20 @@ public:
         midi1Restricted   = 2
     };
 
+    /// The kinds of its requests.
+    static const inline juce::Identifier discoveryKind { "discovery" };
+    static const inline juce::Identifier profileInquiryKind { "profileInquiry" };
+    static const inline juce::Identifier capabilitiesKind { "peCapabilities" };
+    static const inline juce::Identifier listKind { "resourceList" };
+
     FunctionBlockInfo (int theNumber)
     : cello::Object { type.toString (), nullptr }
     {
         number = theNumber;
+        discoveryRequest ();
+        profileRequest ();
+        capabilitiesRequest ();
+        listRequest ();
     }
 
     FunctionBlockInfo (const juce::ValueTree& valueTree)
@@ -711,12 +699,8 @@ public:
 
     /// @name MIDI-CI Discovery
     ///@{
-    /// True once our Discovery Inquiry has gone out for this block.
-    MAKE_VALUE_MEMBER (bool, ciQueried, false);
-    /// True from the moment we send the inquiry until a reply arrives.
-    MAKE_VALUE_MEMBER (bool, ciAwaiting, false);
-    /// When the inquiry went out, on the same clock as DeviceInfo::queryTime.
-    MAKE_VALUE_MEMBER (double, ciQueryTime, 0.0);
+    /// Our Discovery Inquiry.
+    Request discoveryRequest () { return Request::of (*this, discoveryKind, false); }
     /// True once a Discovery Reply arrived for this block, whoever asked.
     MAKE_VALUE_MEMBER (bool, hasCiReply, false);
     /// The MUID the block answered with.
@@ -731,59 +715,44 @@ public:
 
     /// @name Profile Configuration
     ///@{
-    /// True once our Profile Inquiry has gone out for this block.
-    MAKE_VALUE_MEMBER (bool, profileQueried, false);
-    /// True from the moment we send the inquiry until its reply arrives.
-    MAKE_VALUE_MEMBER (bool, profileAwaiting, false);
-    MAKE_VALUE_MEMBER (double, profileQueryTime, 0.0);
+    /// Our Profile Inquiry.
+    Request profileRequest () { return Request::of (*this, profileInquiryKind, false); }
     /// True once a Profile Inquiry Reply arrived for this block, whoever asked.
     MAKE_VALUE_MEMBER (bool, hasProfileReply, false);
     ///@}
 
     /// @name Property Exchange
     ///@{
-    /// True once our PE Capabilities Inquiry has gone out for this block.
-    MAKE_VALUE_MEMBER (bool, peQueried, false);
-    /// True from the moment we send it until its reply arrives.
-    MAKE_VALUE_MEMBER (bool, peAwaiting, false);
-    MAKE_VALUE_MEMBER (double, peQueryTime, 0.0);
+    /// Our PE Capabilities Inquiry.
+    Request capabilitiesRequest () { return Request::of (*this, capabilitiesKind, false); }
     /// True once a PE Capabilities Reply arrived for this block, whoever asked.
     MAKE_VALUE_MEMBER (bool, hasPeReply, false);
     /// How many requests the block said it can work on at once.
     MAKE_VALUE_MEMBER (int, peSimultaneous, 1);
-    /// True once our Get ResourceList has gone out, and from then until its reply arrives.
-    MAKE_VALUE_MEMBER (bool, listQueried, false);
-    MAKE_VALUE_MEMBER (bool, listAwaiting, false);
-    MAKE_VALUE_MEMBER (int, listRequestId, -1);
-    MAKE_VALUE_MEMBER (double, listQueryTime, 0.0);
+    /// Our Get of the ResourceList.
+    Request listRequest () { return Request::of (*this, listKind, true); }
     /// True once a ResourceList arrived, whoever asked.
     MAKE_VALUE_MEMBER (bool, hasResourceList, false);
     /// What a ResourceList reply that was not a list said, or empty.
     MAKE_VALUE_MEMBER (juce::String, listError, "");
     /// Where the search for the next free request ID starts (0 to 127). Kept here, not in the CiInitiator, which is
-    /// made afresh for each tick.
+    /// made afresh for each tick; only PeRequests changes it.
     MAKE_VALUE_MEMBER (int, nextRequestId, 0);
     ///@}
 
-    /// A request ID (0 to 127) for a new PE request to this block: the next one round from the last that no request
-    /// still waiting for its reply holds (a Get, a Set, a subscription's start or end).
-    int takeRequestId ();
+    /// Every Property Exchange request of ours to this block, as one record.
+    PeRequests peRequests ();
 
     /// Every resource of the block: those it lists, in the order it listed them, each followed by its resIds.
     ///
     /// Each ResourceInfo costs a cello::Value per member to build, so a walk that runs on every tick or every packet
-    /// asks for just the ones it acts on (resourcesToRead (), resourcesToSet (), resourcesWithRequestsOut ()): those
-    /// are picked by reading their trees, and only they are built.
+    /// asks for just the ones it acts on (resourcesToRead (), resourcesToSet ()): those are picked by reading their
+    /// trees, and only they are built.
     std::vector<ResourceInfo> resources ();
     /// Those that want a read now (ResourceInfo::wantsRead ()), in the order of resources ().
     std::vector<ResourceInfo> resourcesToRead ();
     /// Those with a Set asked for and not sent yet, in the order of resources ().
     std::vector<ResourceInfo> resourcesToSet ();
-    /// Those with a Get or a Set of ours out and not answered or given up (even one that has gone so long it reads as
-    /// no reply, until releaseTimedOut () gives it up), in the order of resources ().
-    std::vector<ResourceInfo> resourcesWithRequestsOut ();
-    /// How many of its resources' Gets and Sets read as no reply at this time.
-    int countResourcesTimedOut (double at);
     /// Only the resources the block lists.
     std::vector<ResourceInfo> listedResources ();
     /// The listed resource with this name, or with \c resId, that resId of it.
@@ -793,15 +762,8 @@ public:
     /// Drops the resources whose names are not in \c keep, with their resIds.
     void keepResources (const juce::StringArray& keep);
     void clearResources ();
-    /// How many of our requests (the list's Get, the resources' Gets and Sets, the subscriptions' starts and ends) are
-    /// out and not answered yet, not counting those that have gone so long without a reply that they read as "no
-    /// reply": those must not hold up the rest.
-    int requestsInFlight (double at);
     /// Our subscriptions to this block's resources (those on the DeviceInfo with its MUID).
     std::vector<SubscriptionInfo> subscriptions ();
-    /// Ends the wait of each request that has gone kDeviceInfoNoReplySeconds without a reply: it reads as no reply
-    /// from now on, a reply that comes later is not taken as its answer, and its request ID can be used again.
-    void releaseTimedOut (double at);
     /// Where Property Exchange stands for this block, given the current time.
     FeatureStatus propertiesStatus (double at);
 
@@ -923,12 +885,22 @@ public:
     void forgetWhatWeKnow ();
     /// What the panel should say, given the current time.
     Status status (double at = now ());
-    /// How many requests (the endpoint inquiries, each block's MIDI-CI, profile and property requests, each
-    /// resource Get and each profile switch) read as timed out at this time.
+    /// How many requests (the endpoint inquiries, and every Request in it) read as no reply at this time.
     int countTimedOut (double at = now ());
-    /// Writes countTimedOut () to timedOut if it changed, so listeners hear about a request timing out. Cheap when
-    /// nothing is outstanding, so it is fine to call often.
+    /**
+     * @brief Every status of the device that is a warning or an error at this time, worded as the Endpoint,
+     * Profiles and Properties tabs word them: no reply to endpoint discovery, a block's MIDI-CI Discovery, Profiles
+     * or Property Exchange; a ResourceList error; each resource's read, Set and subscription; each profile's switch.
+     * With more than one function block, each names its block: "Pads, MIDI-CI Discovery, no reply".
+     */
+    std::vector<StatusItem> statuses (double at = now ());
+    /// Gives up every request that has timed out (Request::releaseIfTimedOut), then writes countTimedOut () to
+    /// timedOut if it changed, so listeners hear about a request timing out. Reads only trees, so it is fine to call
+    /// often.
     void recordTimeouts (double at = now ());
+    /// Our Property Exchange requests to the device with this MUID: its block's, if a block answered with it, and
+    /// our subscriptions to it.
+    PeRequests peRequests (int muid);
 
     /// The function block with this number, if we know of it.
     std::optional<FunctionBlockInfo> findFunctionBlock (int number);
@@ -982,4 +954,39 @@ public:
     /// The queued replies, oldest first, taken off the queue.
     std::vector<SubscriptionReply> takeSubscriptionReplies ();
     ///@}
+};
+
+/**
+ * @brief Every Property Exchange request of ours to one function block, as one record: the ResourceList Get, each
+ * resource's (and resId's) Get and Set, and each subscription's start and end. A request is in it if it is a
+ * numbered Request (it goes out with a request ID), so a new kind needs nothing here.
+ *
+ * It hands out request IDs, counts the requests in flight against the block's peSimultaneous, finds the request a
+ * reply answers, and gives up those that time out. It reads trees, and builds a Request only for one it returns or
+ * changes. Discovery inquiries and profile switches take no request ID and are not in it.
+ */
+class PeRequests
+{
+public:
+    /// The block's tree (invalid for none: only the subscriptions), its DeviceInfo's tree and its MUID.
+    PeRequests (juce::ValueTree block, juce::ValueTree info, int muid);
+
+    /// A request ID (0 to 127) for a new request: the next one round from the last handed out that no request out
+    /// holds. One that timed out and was given up holds none.
+    int takeRequestId ();
+    /// How many are out and not answered, not counting those that read as no reply: those must not hold up the rest.
+    int inFlight (double at);
+    /// The request a reply with this request ID answers: one out, or failing that one that timed out (the latest).
+    std::optional<Request> find (int requestId);
+    /// Gives up each that has timed out (Request::releaseIfTimedOut).
+    void releaseTimedOut (double at);
+    /// How many read as no reply at this time.
+    int countTimedOut (double at);
+
+private:
+    void forEach (const std::function<void (const juce::ValueTree&)>& visit);
+
+    juce::ValueTree block;
+    juce::ValueTree info;
+    int muid;
 };

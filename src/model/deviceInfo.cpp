@@ -27,6 +27,8 @@
 #include <algorithm>
 #include <array>
 
+#include "requestStatus.h"
+
 juce::String peStatusText (int status, const juce::String& message)
 {
     return "Status " + juce::String (status) + (message.isEmpty () ? "" : ": " + message);
@@ -52,17 +54,13 @@ void DeviceInfo::markReconnected ()
     // a block may answer differently now (a new MUID, say), so each is asked again once we are
     for (auto& block : functionBlocks ())
     {
-        block.ciQueried  = false;
-        block.ciAwaiting = false;
-        block.hasCiReply = false;
-        block.profileQueried  = false;
-        block.profileAwaiting = false;
+        block.discoveryRequest ().reset ();
+        block.profileRequest ().reset ();
+        block.capabilitiesRequest ().reset ();
+        block.listRequest ().reset ();
+        block.hasCiReply      = false;
         block.hasProfileReply = false;
-        block.peQueried       = false;
-        block.peAwaiting      = false;
         block.hasPeReply      = false;
-        block.listQueried     = false;
-        block.listAwaiting    = false;
         block.hasResourceList = false;
         block.listError       = "";
         block.nextRequestId   = 0;
@@ -110,38 +108,57 @@ void DeviceInfo::gotReply ()
     stale    = false;
 }
 
+namespace
+{
+/// Every Request in the tree, at any depth.
+void forEachRequest (const juce::ValueTree& tree, const std::function<void (const juce::ValueTree&)>& visit)
+{
+    for (const auto& child : tree)
+    {
+        if (child.hasType (Request::type))
+            visit (child);
+        else
+            forEachRequest (child, visit);
+    }
+}
+} // namespace
+
 int DeviceInfo::countTimedOut (double at)
 {
     int count = status (at) == Status::noReply ? 1 : 0;
-    for (auto& block : functionBlocks ())
-    {
-        count += block.ciStatus (at) == CiStatus::noReply ? 1 : 0;
-        count += block.profileStatus (at) == FeatureStatus::noReply ? 1 : 0;
-        count += block.propertiesStatus (at) == FeatureStatus::noReply ? 1 : 0;
-        for (auto& profile : block.profiles ())
-            count += profile.switchStatus (at) == SwitchStatus::noReply ? 1 : 0;
-        count += block.countResourcesTimedOut (at);
-    }
-    for (auto& sub : subscriptions ())
-        count += sub.status (at) == SwitchStatus::noReply ? 1 : 0;
+    forEachRequest (*this, [&] (const juce::ValueTree& r) { count += Request::readsNoReply (r, at) ? 1 : 0; });
     return count;
 }
 
 void DeviceInfo::recordTimeouts (double at)
 {
-    for (auto& block : functionBlocks ())
-        block.releaseTimedOut (at);
-    for (auto& sub : subscriptions ())
-        sub.releaseIfTimedOut (at);
+    // picked from the trees first: releasing changes them
+    std::vector<juce::ValueTree> due;
+    forEachRequest (*this,
+                    [&] (const juce::ValueTree& r)
+                    {
+                        if (Request::canTimeOut (r) && Request::readsNoReply (r, at))
+                            due.push_back (r);
+                    });
+    for (const auto& r : due)
+        Request { r }.releaseIfTimedOut (at);
     const int count = countTimedOut (at);
     if (count != timedOut.get ())
         timedOut = count;
 }
 
+PeRequests DeviceInfo::peRequests (int muid)
+{
+    for (auto& block : functionBlocks ())
+        if (block.hasCiReply.get () && block.ciMuid.get () == muid)
+            return block.peRequests ();
+    return { {}, *this, muid };
+}
+
 DeviceInfo::Status DeviceInfo::status (double at)
 {
     if (awaiting.get ())
-        return at - queryTime.get () > kDeviceInfoNoReplySeconds ? Status::noReply : Status::waiting;
+        return Request::hasTimedOut (queryTime.get (), at) ? Status::noReply : Status::waiting;
     if (stale.get ())
         return Status::stale;
     if (hasEndpointInfo.get () || hasDeviceIdentity.get () || !functionBlocks ().empty ())
@@ -149,15 +166,45 @@ DeviceInfo::Status DeviceInfo::status (double at)
     return Status::notQueried;
 }
 
+namespace
+{
+/// Where a feature stands from our request for it, once the block has said it has the feature.
+FeatureStatus featureStatusOf (Request request, double at)
+{
+    switch (request.status (at))
+    {
+        case RequestStatus::none: return FeatureStatus::notAsked;
+        case RequestStatus::pending:
+        case RequestStatus::waiting: return FeatureStatus::waiting;
+        case RequestStatus::noReply:
+        case RequestStatus::failed: return FeatureStatus::noReply;
+        case RequestStatus::answered: break;
+    }
+    return FeatureStatus::data;
+}
+} // namespace
+
 CiStatus FunctionBlockInfo::ciStatus (double at)
 {
     if (hasCiReply.get ())
         return CiStatus::replied;
     if (!claimsCi ())
         return CiStatus::none;
-    if (!ciQueried.get ())
-        return CiStatus::notAsked;
-    return at - ciQueryTime.get () > kDeviceInfoNoReplySeconds ? CiStatus::noReply : CiStatus::waiting;
+    switch (discoveryRequest ().status (at))
+    {
+        case RequestStatus::none: return CiStatus::notAsked;
+        case RequestStatus::pending:
+        case RequestStatus::waiting: return CiStatus::waiting;
+        case RequestStatus::noReply:
+        case RequestStatus::failed:
+        case RequestStatus::answered: break;
+    }
+    return CiStatus::noReply;
+}
+
+PeRequests FunctionBlockInfo::peRequests ()
+{
+    return { *this, static_cast<juce::ValueTree> (*this).getParent (), ciMuid.get () };
 }
 
 std::vector<ProfileInfo> FunctionBlockInfo::profiles ()
@@ -226,23 +273,37 @@ FeatureStatus FunctionBlockInfo::profileStatus (double at)
         return FeatureStatus::notSupported;
     if (hasProfileReply.get () || !profiles ().empty ())
         return FeatureStatus::data;
-    if (!profileQueried.get ())
-        return FeatureStatus::notAsked;
-    return at - profileQueryTime.get () > kDeviceInfoNoReplySeconds ? FeatureStatus::noReply : FeatureStatus::waiting;
+    return featureStatusOf (profileRequest (), at);
 }
+
+namespace
+{
+/// Where a request to turn something on or off stands; an answer leaves nothing to say.
+SwitchStatus switchStatusOf (Request request, double at)
+{
+    switch (request.status (at))
+    {
+        case RequestStatus::pending: return SwitchStatus::pending;
+        case RequestStatus::waiting: return SwitchStatus::waiting;
+        case RequestStatus::noReply: return SwitchStatus::noReply;
+        case RequestStatus::failed: return SwitchStatus::rejected;
+        case RequestStatus::none:
+        case RequestStatus::answered: break;
+    }
+    return SwitchStatus::idle;
+}
+} // namespace
 
 SwitchStatus ProfileInfo::switchStatus (double at)
 {
-    if (switchRequest.get () != 0)
-    {
-        // a request that nothing sends (the block cannot be asked now) must not hold the switch for good
-        return at - switchTime.get () > kDeviceInfoNoReplySeconds ? SwitchStatus::noReply : SwitchStatus::pending;
-    }
-    if (switchAwaiting.get ())
-        return at - switchTime.get () > kDeviceInfoNoReplySeconds ? SwitchStatus::noReply : SwitchStatus::waiting;
-    if (switchRejection.get ().isNotEmpty ())
-        return SwitchStatus::rejected;
-    return SwitchStatus::idle;
+    return switchStatusOf (switchRequest (), at);
+}
+
+void ProfileInfo::keepSwitch (const juce::ValueTree& request)
+{
+    auto tree = static_cast<juce::ValueTree> (*this);
+    tree.removeChild (switchRequest (), nullptr);
+    tree.appendChild (request, nullptr);
 }
 
 bool ProfileInfo::canRequestSwitch (double at)
@@ -255,11 +316,7 @@ bool ProfileInfo::requestSwitch (bool on, double at)
 {
     if (!canRequestSwitch (at))
         return false;
-    switchRequest   = on ? 1 : 2;
-    switchTarget    = on;
-    switchTime      = at;
-    switchAwaiting  = false;
-    switchRejection = "";
+    switchRequest ().ask (at, on);
     return true;
 }
 
@@ -269,36 +326,23 @@ void ResourceInfo::ask (double at, int theRequestId)
     askedOffset      = range ? range->offset : 0;
     askedLimit       = range ? range->limit : 0;
     readMoreWanted   = false;
-    queried          = true;
-    awaiting         = true;
-    noReply          = false;
-    queryTime        = at;
-    requestId        = theRequestId;
-}
-
-void ResourceInfo::releaseIfTimedOut (double at)
-{
-    if (awaiting.get () && at - queryTime.get () > kDeviceInfoNoReplySeconds)
-    {
-        awaiting = false;
-        noReply  = true;
-        // a later page: what was read before it stays, and says the page did not come
-        if (askedForLaterPage ())
-            pageError = "No reply";
-    }
-    // a Set that went out, or one nothing has sent yet: either way it is given up, not sent late
-    if ((setAwaiting.get () || setPending.get ()) && at - setTime.get () > kDeviceInfoNoReplySeconds)
-    {
-        setAwaiting = false;
-        setPending  = false;
-        setNoReply  = true;
-    }
+    getRequest ().sent (at, theRequestId);
 }
 
 void ResourceInfo::readAgain ()
 {
-    queried        = false;
+    getRequest ().queue ();
     readMoreWanted = false;
+}
+
+juce::String ResourceInfo::readMoreError (double at)
+{
+    if (pageError.get ().isNotEmpty ())
+        return pageError.get ();
+    // a later page that did not come: what was read before it stays
+    if (askedForLaterPage () && getRequest ().status (at) == RequestStatus::noReply)
+        return "No reply";
+    return {};
 }
 
 std::optional<PageRange> ResourceInfo::pageToRead ()
@@ -319,15 +363,16 @@ bool ResourceInfo::isPartlyRead ()
 
 bool ResourceInfo::canReadMore ()
 {
-    return isPartlyRead () && queried.get () && !awaiting.get () && !readMoreWanted.get ();
+    auto get = getRequest ();
+    return isPartlyRead () && get.wentOut () && !get.isOpen () && !readMoreWanted.get ();
 }
 
 bool ResourceInfo::requestReadMore ()
 {
     if (!canReadMore ())
         return false;
+    getRequest ().queue ();
     readMoreWanted = true;
-    queried        = false;
     return true;
 }
 
@@ -381,18 +426,17 @@ void ResourceInfo::readWholeFromNowOn ()
 
 SetStatus ResourceInfo::setStatus (double at)
 {
-    // a request that nothing sends (the block cannot be asked now) must not hold the resource for good
-    if (setPending.get ())
-        return at - setTime.get () > kDeviceInfoNoReplySeconds ? SetStatus::noReply : SetStatus::pending;
-    if (setAwaiting.get ())
-        return at - setTime.get () > kDeviceInfoNoReplySeconds ? SetStatus::noReply : SetStatus::waiting;
-    if (setNoReply.get ())
-        return SetStatus::noReply;
-    if (setRejection.get ().isNotEmpty ())
-        return SetStatus::rejected;
-    if (setOk.get ())
-        return SetStatus::ok;
-    return SetStatus::idle;
+    // a request that nothing sends (the block cannot be asked now) reads as no reply: it must not hold the resource
+    switch (setRequest ().status (at))
+    {
+        case RequestStatus::none: return SetStatus::idle;
+        case RequestStatus::pending: return SetStatus::pending;
+        case RequestStatus::waiting: return SetStatus::waiting;
+        case RequestStatus::noReply: return SetStatus::noReply;
+        case RequestStatus::answered: return SetStatus::ok;
+        case RequestStatus::failed: break;
+    }
+    return SetStatus::rejected;
 }
 
 bool ResourceInfo::canRequestSet (double at)
@@ -405,52 +449,51 @@ bool ResourceInfo::requestSet (const juce::String& body, bool partial, const juc
 {
     if (!canRequestSet (at))
         return false;
-    setPending   = true;
-    setBody      = body;
-    setPartial   = partial;
-    setEncoding  = encoding;
-    setTime      = at;
-    setAwaiting  = false;
-    setNoReply   = false;
-    setOk        = false;
-    setRejection = "";
+    setBody     = body;
+    setPartial  = partial;
+    setEncoding = encoding;
+    setRequest ().ask (at);
     return true;
 }
 
 void ResourceInfo::setSent (double at, int requestId)
 {
-    setPending   = false;
-    setAwaiting  = true;
-    setTime      = at;
-    setRequestId = requestId;
+    setRequest ().sent (at, requestId);
 }
 
 void ResourceInfo::setAnswered (int status, const juce::String& message)
 {
-    setAwaiting = false;
     if (status == 200)
-    {
-        setOk = true;
-        return;
-    }
-    setRejection = peStatusText (status, message);
+        setRequest ().answered ();
+    else
+        setRequest ().failed (peStatusText (status, message));
 }
 
 void ResourceInfo::setFailed (const juce::String& why)
 {
-    setPending   = false;
-    setAwaiting  = false;
-    setRejection = why;
+    setRequest ().failed (why);
+}
+
+void ResourceInfo::setDone ()
+{
+    auto set = setRequest ();
+    if (set.wasAnswered ())
+        set.reset ();
 }
 
 ResourceStatus ResourceInfo::state (double at)
 {
     if (hasReply.get ())
         return status.get () == 200 ? ResourceStatus::data : ResourceStatus::error;
-    if (noReply.get ())
-        return ResourceStatus::noReply;
-    if (awaiting.get ())
-        return at - queryTime.get () > kDeviceInfoNoReplySeconds ? ResourceStatus::noReply : ResourceStatus::waiting;
+    switch (getRequest ().status (at))
+    {
+        case RequestStatus::waiting: return ResourceStatus::waiting;
+        case RequestStatus::noReply: return ResourceStatus::noReply;
+        case RequestStatus::none:
+        case RequestStatus::pending:
+        case RequestStatus::answered:
+        case RequestStatus::failed: break;
+    }
     return ResourceStatus::notAsked;
 }
 
@@ -488,22 +531,6 @@ std::vector<ResourceInfo> FunctionBlockInfo::resourcesToRead ()
 std::vector<ResourceInfo> FunctionBlockInfo::resourcesToSet ()
 {
     return resourcesWhere ([] (const juce::ValueTree& t) { return ResourceInfo::hasSetToSend (t); });
-}
-
-std::vector<ResourceInfo> FunctionBlockInfo::resourcesWithRequestsOut ()
-{
-    return resourcesWhere ([] (const juce::ValueTree& t) { return ResourceInfo::hasRequestOut (t); });
-}
-
-int FunctionBlockInfo::countResourcesTimedOut (double at)
-{
-    int count = 0;
-    for (auto& resource : resourcesWhere ([] (const juce::ValueTree& t) { return ResourceInfo::mayReadNoReply (t); }))
-    {
-        count += resource.state (at) == ResourceStatus::noReply ? 1 : 0;
-        count += resource.setStatus (at) == SetStatus::noReply ? 1 : 0;
-    }
-    return count;
 }
 
 std::vector<ResourceInfo> FunctionBlockInfo::listedResources ()
@@ -567,63 +594,112 @@ std::vector<SubscriptionInfo> FunctionBlockInfo::subscriptions ()
     return list;
 }
 
-int FunctionBlockInfo::requestsInFlight (double at)
+PeRequests::PeRequests (juce::ValueTree theBlock, juce::ValueTree theInfo, int theMuid)
+: block { std::move (theBlock) }
+, info { std::move (theInfo) }
+, muid { theMuid }
 {
-    int count = listAwaiting.get () && at - listQueryTime.get () <= kDeviceInfoNoReplySeconds ? 1 : 0;
-    for (auto& r : resourcesWithRequestsOut ())
-    {
-        // a Get of one that has data (a later page, a read again) is out as much as a first one
-        if (r.awaiting.get () && at - r.queryTime.get () <= kDeviceInfoNoReplySeconds)
-            ++count;
-        if (r.setStatus (at) == SetStatus::waiting)
-            ++count;
-    }
-    for (auto& sub : subscriptions ())
-        if (sub.status (at) == SwitchStatus::waiting)
-            ++count;
-    return count;
 }
 
-int FunctionBlockInfo::takeRequestId ()
+void PeRequests::forEach (const std::function<void (const juce::ValueTree&)>& visit)
+{
+    const auto numbered = [&] (const juce::ValueTree& r)
+    {
+        if (Request::isNumbered (r))
+            visit (r);
+    };
+    if (block.isValid ())
+        forEachRequest (block, numbered);
+    // our subscriptions are kept on the DeviceInfo, not the block, so they outlast a Refresh
+    for (const auto& child : info)
+        if (child.hasType (SubscriptionInfo::type)
+            && static_cast<int> (child.getProperty (SubscriptionInfo::muidId)) == muid)
+            forEachRequest (child, numbered);
+}
+
+int PeRequests::takeRequestId ()
 {
     constexpr int count = 128;
     std::array<bool, count> held {};
-    if (listAwaiting.get () && listRequestId.get () >= 0)
-        held[static_cast<size_t> (listRequestId.get () & 0x7F)] = true;
-    for (auto& r : resourcesWithRequestsOut ())
-    {
-        if (r.awaiting.get () && r.requestId.get () >= 0)
-            held[static_cast<size_t> (r.requestId.get () & 0x7F)] = true;
-        if (r.setAwaiting.get () && r.setRequestId.get () >= 0)
-            held[static_cast<size_t> (r.setRequestId.get () & 0x7F)] = true;
-    }
-    for (auto& sub : subscriptions ())
-        if (sub.awaiting.get () && sub.requestId.get () >= 0)
-            held[static_cast<size_t> (sub.requestId.get () & 0x7F)] = true;
+    forEach (
+        [&] (const juce::ValueTree& r)
+        {
+            if (Request::holdsId (r))
+                held[static_cast<size_t> (Request::requestIdOf (r) & 0x7F)] = true;
+        });
 
-    const int start = nextRequestId.get () & 0x7F;
+    const int start = static_cast<int> (block.getProperty (FunctionBlockInfo::nextRequestIdId, 0)) & 0x7F;
+    int id          = start;
     for (int i = 0; i < count; ++i)
     {
-        const int id = (start + i) % count;
-        if (!held[static_cast<size_t> (id)])
+        if (!held[static_cast<size_t> ((start + i) % count)])
         {
-            nextRequestId = (id + 1) % count;
-            return id;
+            id = (start + i) % count;
+            break;
         }
+        // more requests out than there are IDs: no device takes that many at once
+        jassert (i < count - 1);
     }
-    // more requests out than there are IDs: no device takes that many at once
-    jassertfalse;
-    nextRequestId = (start + 1) % count;
-    return start;
+    block.setProperty (FunctionBlockInfo::nextRequestIdId, (id + 1) % count, nullptr);
+    return id;
 }
 
-void FunctionBlockInfo::releaseTimedOut (double at)
+int PeRequests::inFlight (double at)
 {
-    // the list's status reads from listQueryTime, so it goes on saying "no reply" once the wait is over
-    if (listAwaiting.get () && at - listQueryTime.get () > kDeviceInfoNoReplySeconds)
-        listAwaiting = false;
-    for (auto& r : resourcesWhere ([] (const juce::ValueTree& t) { return ResourceInfo::canTimeOut (t); }))
-        r.releaseIfTimedOut (at);
+    int count = 0;
+    forEach (
+        [&] (const juce::ValueTree& r)
+        {
+            count += Request::holdsId (r) && !Request::hasTimedOut (Request::timeOf (r), at) ? 1 : 0;
+        });
+    return count;
+}
+
+std::optional<Request> PeRequests::find (int requestId)
+{
+    juce::ValueTree out;
+    juce::ValueTree timedOut;
+    // the last time any request went out with this ID, answered or not: a timed-out one is answered only if none
+    // has used its ID since
+    double lastUse = -1.0;
+    forEach (
+        [&] (const juce::ValueTree& r)
+        {
+            if (Request::requestIdOf (r) != requestId || requestId < 0)
+                return;
+            lastUse = std::max (lastUse, Request::timeOf (r));
+            if (!Request::mayBeAnsweredBy (r, requestId))
+                return;
+            if (Request::isOut (r))
+                out = r;
+            else if (!timedOut.isValid () || Request::timeOf (r) > Request::timeOf (timedOut))
+                timedOut = r;
+        });
+    if (out.isValid ())
+        return Request { out };
+    if (timedOut.isValid () && Request::timeOf (timedOut) >= lastUse)
+        return Request { timedOut };
+    return std::nullopt;
+}
+
+void PeRequests::releaseTimedOut (double at)
+{
+    std::vector<juce::ValueTree> due;
+    forEach (
+        [&] (const juce::ValueTree& r)
+        {
+            if (Request::canTimeOut (r) && Request::readsNoReply (r, at))
+                due.push_back (r);
+        });
+    for (const auto& r : due)
+        Request { r }.releaseIfTimedOut (at);
+}
+
+int PeRequests::countTimedOut (double at)
+{
+    int count = 0;
+    forEach ([&] (const juce::ValueTree& r) { count += Request::readsNoReply (r, at) ? 1 : 0; });
+    return count;
 }
 
 FeatureStatus FunctionBlockInfo::propertiesStatus (double at)
@@ -642,14 +718,8 @@ FeatureStatus FunctionBlockInfo::propertiesStatus (double at)
     if (hasResourceList.get () || listError.get ().isNotEmpty ())
         return FeatureStatus::data;
     if (hasPeReply.get ())
-    {
-        if (!listQueried.get ())
-            return FeatureStatus::notAsked;
-        return at - listQueryTime.get () > kDeviceInfoNoReplySeconds ? FeatureStatus::noReply : FeatureStatus::waiting;
-    }
-    if (!peQueried.get ())
-        return FeatureStatus::notAsked;
-    return at - peQueryTime.get () > kDeviceInfoNoReplySeconds ? FeatureStatus::noReply : FeatureStatus::waiting;
+        return featureStatusOf (listRequest (), at);
+    return featureStatusOf (capabilitiesRequest (), at);
 }
 
 std::optional<FunctionBlockInfo> DeviceInfo::findFunctionBlock (int number)
@@ -741,18 +811,21 @@ std::optional<ResourceInfo> ResourceInfo::addLinkedResId (const juce::String& id
     if (!child || child->linked.get ())
         return child;
     // the linked ones come first, in the order found: it goes after the last of them
-    int linkedCount = 0;
-    int index       = -1;
-    auto tree       = static_cast<juce::ValueTree> (*this);
+    // (its requests are children too: only the resIds are counted)
+    int index  = -1;
+    int target = -1;
+    auto tree  = static_cast<juce::ValueTree> (*this);
     for (int i = 0; i < tree.getNumChildren (); ++i)
     {
-        if (tree.getChild (i) == static_cast<juce::ValueTree> (*child))
+        const auto other = tree.getChild (i);
+        if (other == static_cast<juce::ValueTree> (*child))
             index = i;
-        else if (ResourceInfo { tree.getChild (i) }.linked.get ())
-            ++linkedCount;
+        else if (other.hasType (ResourceInfo::type) && target < 0 && !static_cast<bool> (other.getProperty (linkedId)))
+            target = i;
     }
-    if (index != linkedCount)
-        tree.moveChild (index, linkedCount, nullptr);
+    // before the first resId that is not linked; moving it from below that one shifts nothing above it
+    if (target >= 0 && target < index)
+        tree.moveChild (index, target, nullptr);
     child->linked = true;
     if (child->title.get ().isEmpty ())
         child->title = linkTitle;
@@ -826,30 +899,20 @@ bool ResourceInfo::wantsRead (const juce::ValueTree& tree)
 {
     // the list is itself a resource some devices list; it is read by itself, before everything else
     const auto theResId = tree.getProperty (resIdId).toString ();
-    if (flag (tree, queriedId) || !flag (tree, canGetId) || (flag (tree, requireResIdId) && theResId.isEmpty ())
+    if (!flag (tree, canGetId) || (flag (tree, requireResIdId) && theResId.isEmpty ())
         || tree.getProperty (resourceId).toString () == "ResourceList")
+        return false;
+    // never asked, or queued to be read again
+    const auto get = Request::find (tree, getKind);
+    if (get.isValid () && !Request::isNotAsked (get) && !Request::isPending (get))
         return false;
     return theResId.isEmpty () || flag (tree, wantedId);
 }
 
-bool ResourceInfo::hasRequestOut (const juce::ValueTree& tree)
-{
-    return flag (tree, awaitingId) || flag (tree, setAwaitingId);
-}
-
 bool ResourceInfo::hasSetToSend (const juce::ValueTree& tree)
 {
-    return flag (tree, setPendingId);
-}
-
-bool ResourceInfo::canTimeOut (const juce::ValueTree& tree)
-{
-    return hasRequestOut (tree) || hasSetToSend (tree);
-}
-
-bool ResourceInfo::mayReadNoReply (const juce::ValueTree& tree)
-{
-    return canTimeOut (tree) || flag (tree, noReplyId) || flag (tree, setNoReplyId);
+    const auto set = Request::find (tree, setKind);
+    return set.isValid () && Request::isPending (set);
 }
 
 std::optional<ResourceNotes> ResourceInfo::notes (bool add)
@@ -883,16 +946,7 @@ void ResourceInfo::setExpanded (bool expanded)
 
 SwitchStatus SubscriptionInfo::status (double at)
 {
-    // a request that nothing sends (the block cannot be asked now) must not hold the switch for good
-    if (asked.get () != 0)
-        return at - time.get () > kDeviceInfoNoReplySeconds ? SwitchStatus::noReply : SwitchStatus::pending;
-    if (awaiting.get ())
-        return at - time.get () > kDeviceInfoNoReplySeconds ? SwitchStatus::noReply : SwitchStatus::waiting;
-    if (noReply.get ())
-        return SwitchStatus::noReply;
-    if (rejection.get ().isNotEmpty ())
-        return SwitchStatus::rejected;
-    return SwitchStatus::idle;
+    return switchStatusOf (subscribeRequest (), at);
 }
 
 bool SubscriptionInfo::canRequest (double at)
@@ -903,12 +957,7 @@ bool SubscriptionInfo::canRequest (double at)
 
 void SubscriptionInfo::request (bool on, double at)
 {
-    asked         = on ? 1 : 2;
-    starting      = on;
-    time          = at;
-    awaiting      = false;
-    noReply       = false;
-    rejection     = "";
+    subscribeRequest ().ask (at, on);
     endedByDevice = false;
     suspended     = false;
     lost          = false;
@@ -917,42 +966,37 @@ void SubscriptionInfo::request (bool on, double at)
 
 void SubscriptionInfo::sent (double at, int theRequestId)
 {
-    asked     = 0;
-    awaiting  = true;
-    time      = at;
-    requestId = theRequestId;
+    subscribeRequest ().sent (at, theRequestId);
 }
 
 void SubscriptionInfo::answered (int status, const juce::String& message, const juce::String& theSubscribeId)
 {
-    awaiting = false;
-    // a reply that comes after we stopped waiting is still the device's answer
-    noReply = false;
+    auto req = subscribeRequest ();
     if (status != 200)
     {
-        rejection = peStatusText (status, message);
+        req.failed (peStatusText (status, message));
         return;
     }
-    if (!starting.get ())
+    if (!req.on ())
     {
+        req.answered ();
         active = false;
         return;
     }
     // without the name the device gives it, the subscription could never be ended, nor its updates known
     if (theSubscribeId.isEmpty ())
     {
-        rejection = "The device gave no subscribeId";
+        req.failed ("The device gave no subscribeId");
         return;
     }
+    req.answered ();
     active      = true;
     subscribeId = theSubscribeId;
 }
 
 void SubscriptionInfo::failed (const juce::String& why)
 {
-    asked     = 0;
-    awaiting  = false;
-    rejection = why;
+    subscribeRequest ().failed (why);
 }
 
 void SubscriptionInfo::endByDevice ()
@@ -960,51 +1004,34 @@ void SubscriptionInfo::endByDevice ()
     active        = false;
     endedByDevice = true;
     // the device has the last word: a request of ours, sent or not, and how the last one went no longer matter
-    asked     = 0;
-    awaiting  = false;
-    noReply   = false;
-    rejection = "";
+    subscribeRequest ().reset ();
 }
 
 void SubscriptionInfo::suspend ()
 {
     active    = false;
     suspended = true;
-    asked     = 0;
-    awaiting  = false;
+    subscribeRequest ().reset ();
 }
 
 void SubscriptionInfo::lose (int newMuid)
 {
     // a new MUID is a device that started again and knows nothing of it: there is nothing to end
-    const bool wasOn = active.get () || awaiting.get () || asked.get () != 0 || suspended.get ();
+    auto req         = subscribeRequest ();
+    const bool wasOn = active.get () || req.isOpen () || suspended.get ();
     muid          = newMuid;
     active        = false;
-    asked         = 0;
-    awaiting      = false;
     suspended     = false;
     dropWhenEnded = false;
     subscribeId   = "";
     lost          = wasOn;
+    req.reset ();
 }
 
 void SubscriptionInfo::endAndForget (double at)
 {
-    asked         = 2;
-    starting      = false;
-    time          = at;
+    subscribeRequest ().ask (at, false);
     dropWhenEnded = true;
-}
-
-void SubscriptionInfo::releaseIfTimedOut (double at)
-{
-    // one that went out, or one nothing has sent yet: either way it is given up, not sent late
-    if ((awaiting.get () || asked.get () != 0) && at - time.get () > kDeviceInfoNoReplySeconds)
-    {
-        awaiting = false;
-        asked    = 0;
-        noReply  = true;
-    }
 }
 
 std::optional<SubscriptionInfo> ResourceInfo::subscription ()
@@ -1101,7 +1128,7 @@ void DeviceInfo::matchSubscriptions (FunctionBlockInfo block, double at)
             continue;
         }
         // one waiting for the device's answer is left until it comes: the device may have taken it
-        if (sub.awaiting.get () || (resource && resource->canSubscribe.get () && resIdOk))
+        if (sub.subscribeRequest ().isOut () || (resource && resource->canSubscribe.get () && resIdOk))
         {
             keepRow ();
             continue;

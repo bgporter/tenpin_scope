@@ -95,8 +95,9 @@ void ProfilesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 row.address     = profile.address.get ();
                 row.enabled     = profile.enabled.get ();
                 row.switchLabel = deviceInfoText::profileSwitchLabel (profile, now);
-                row.note        = deviceInfoText::profileSwitchNote (profile, now);
-                row.noteLevel   = deviceInfoText::profileSwitchNoteLevel (profile, now);
+                const auto note = requestStatus::profileSwitch (profile, now);
+                row.note        = note.text;
+                row.noteLevel   = note.level;
                 row.switchUsable = canSend && profile.canRequestSwitch (now);
                 section.rows.push_back (std::move (row));
             }

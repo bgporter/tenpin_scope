@@ -267,8 +267,9 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 row.resource   = resource.resource.get ();
                 row.resId      = resource.resId.get ();
                 row.text       = deviceInfoText::resourceRowText (resource);
-                row.status     = deviceInfoText::resourceStatusText (resource, now);
-                row.level      = deviceInfoText::resourceStatusLevel (resource, now);
+                const auto read = requestStatus::read (resource, now);
+                row.status      = read.text;
+                row.level       = read.level;
                 row.subscribed = resource.isSubscribed ();
                 if (auto sub = resource.subscription ())
                     row.suspended = sub->suspended.get ();
@@ -296,8 +297,9 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 newDetail.text          = resource.text.get ();
                 newDetail.settable      = resource.canSet.get () != "none";
                 newDetail.editNote      = deviceInfoText::editUnavailableText (resource);
-                newDetail.setStatus     = deviceInfoText::setStatusText (resource, now);
-                newDetail.setLevel      = deviceInfoText::setStatusLevel (resource, now);
+                const auto set          = requestStatus::set (resource, now);
+                newDetail.setStatus     = set.text;
+                newDetail.setLevel      = set.level;
                 newDetail.setBusy       = !resource.canRequestSet (now);
                 newDetail.setOk         = resource.setStatus (now) == SetStatus::ok;
                 newDetail.canSetPartial = resource.canSet.get () == "partial";
@@ -312,8 +314,9 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
                 newDetail.subscribed      = row.subscribed;
                 newDetail.suspended       = row.suspended;
                 newDetail.subscribeUsable = resource.canSubscribe.get () && canSend && (!sub || sub->canRequest (now));
-                newDetail.subscribeStatus = deviceInfoText::subscribeStatusText (resource, now);
-                newDetail.subscribeLevel  = deviceInfoText::subscribeStatusLevel (resource, now);
+                const auto subscribe      = requestStatus::subscribe (resource, now);
+                newDetail.subscribeStatus = subscribe.text;
+                newDetail.subscribeLevel  = subscribe.level;
             };
             for (auto resource : block.listedResources ())
             {
@@ -448,7 +451,7 @@ void PropertiesView::updateEditControls ()
     else if (detail.showsAddResId)
     {
         const auto typed = resIdEditor.getText ().trim ();
-        status = typed.isNotEmpty () && !isValidResId (typed) ? deviceInfoText::invalidResIdText () + ": it is added anyway"
+        status = typed.isNotEmpty () && !isValidResId (typed) ? requestStatus::invalidResIdText () + ": it is added anyway"
                                                               : juce::String ();
     }
     else if (detail.settable && detail.editNote.isNotEmpty ())

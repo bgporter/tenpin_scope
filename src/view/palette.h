@@ -29,7 +29,7 @@
 #include "utility/paletteColor.h"
 #include "utility/variantConverters.h"
 #include "paletteSpec.h"
-#include "statusLevel.h"
+#include "model/statusLevel.h"
 
 #ifdef COLOR_M
 #undef COLOR_M

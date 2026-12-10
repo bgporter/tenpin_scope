@@ -173,11 +173,6 @@ std::vector<juce::String> functionBlockRow (FunctionBlockInfo& block, double now
              juce::String (block.maxSysex8Streams.get ()), claimed, muid, supports };
 }
 
-juce::String profileIdText (const scope::ProfileId& id)
-{
-    return juce::String::formatted ("%02X %02X %02X %02X %02X", id.byte1, id.byte2, id.byte3, id.byte4, id.byte5);
-}
-
 juce::String profileTargetText (ProfileInfo& profile)
 {
     const int address = profile.address.get ();
@@ -216,7 +211,7 @@ juce::String spokenRow (const std::vector<juce::String>& columns, const std::vec
 
 std::vector<juce::String> profileRow (ProfileInfo& profile)
 {
-    return { profileIdText (profile.id ()), profileTargetText (profile), profile.enabled.get () ? "Enabled" : "Disabled" };
+    return { requestStatus::profileIdText (profile.id ()), profileTargetText (profile), profile.enabled.get () ? "Enabled" : "Disabled" };
 }
 
 juce::String profileSwitchLabel (ProfileInfo& profile, double now)
@@ -230,23 +225,6 @@ juce::String profileSwitchLabel (ProfileInfo& profile, double now)
         case SwitchStatus::idle: break;
     }
     return profile.enabled.get () ? "Turn off" : "Turn on";
-}
-
-juce::String profileSwitchNote (ProfileInfo& profile, double now)
-{
-    switch (profile.switchStatus (now))
-    {
-        case SwitchStatus::noReply:
-            // asked for and never sent, which is not the device's doing
-            if (profile.switchRequest.get () != 0)
-                return "Not sent";
-            return juce::String ("No reply: the device did not report it ") + (profile.switchTarget.get () ? "on" : "off");
-        case SwitchStatus::rejected: return "Rejected: " + profile.switchRejection.get ();
-        case SwitchStatus::pending:
-        case SwitchStatus::waiting:
-        case SwitchStatus::idle: break;
-    }
-    return {};
 }
 
 namespace
@@ -278,38 +256,6 @@ juce::String propertiesStatusText (FeatureStatus status)
     return featureStatusText (status, "Property Exchange not supported");
 }
 
-juce::String resourceStatusText (ResourceInfo& resource, double now)
-{
-    if (resource.needsResId ())
-        return resource.resIds ().empty () ? juce::String ("Needs a resId") : juce::String ();
-    const bool isResId = resource.resId.get ().isNotEmpty ();
-    juce::String state;
-    switch (resource.state (now))
-    {
-        case ResourceStatus::waiting: state = "Waiting..."; break;
-        case ResourceStatus::noReply: state = "No reply"; break;
-        case ResourceStatus::error: state = "Status " + juce::String (resource.status.get ()); break;
-        case ResourceStatus::notAsked: state = isResId ? juce::String ("Not read yet") : juce::String (); break;
-        case ResourceStatus::data:
-            // what was read stays; the page after it is what is in question
-            if (resource.isReadingMore ())
-                state = "Reading more...";
-            else if (resource.pageError.get ().isNotEmpty ())
-                state = "Read more failed: " + resource.pageError.get ();
-            break;
-    }
-    // a resId the device will likely refuse is still asked about: what it said shows beside the warning
-    if (!isResId || isValidResId (resource.resId.get ()))
-        return state;
-    const bool asked = resource.state (now) != ResourceStatus::notAsked;
-    return invalidResIdText () + (asked && state.isNotEmpty () ? "; " + state : juce::String ());
-}
-
-juce::String invalidResIdText ()
-{
-    return "Not a valid resId (a-z, 0-9, _)";
-}
-
 juce::String resIdCountText (ResourceInfo& resource)
 {
     const auto count = static_cast<int> (resource.resIds ().size ());
@@ -324,65 +270,10 @@ juce::String resourceSchemaText (ResourceInfo& resource)
     return schema.isEmpty () ? juce::String () : "Schema:\n" + juce::JSON::toString (juce::JSON::parse (schema));
 }
 
-StatusLevel resourceStatusLevel (ResourceInfo& resource, double now)
-{
-    if (resource.resId.get ().isNotEmpty () && !isValidResId (resource.resId.get ()))
-        return StatusLevel::error;
-    const auto state = resource.state (now);
-    if (state == ResourceStatus::data && resource.pageError.get ().isNotEmpty () && !resource.awaiting.get ())
-        return StatusLevel::error;
-    if (resource.needsResId ())
-        return StatusLevel::none;
-    if (state == ResourceStatus::error)
-        return StatusLevel::error;
-    return state == ResourceStatus::noReply ? StatusLevel::warning : StatusLevel::none;
-}
-
 StatusLevel featureStatusLevel (FeatureStatus status)
 {
     return status == FeatureStatus::noReply || status == FeatureStatus::discoveryNoReply ? StatusLevel::warning
                                                                                          : StatusLevel::none;
-}
-
-namespace
-{
-StatusLevel switchStatusLevel (SwitchStatus status)
-{
-    switch (status)
-    {
-        case SwitchStatus::rejected: return StatusLevel::error;
-        case SwitchStatus::noReply: return StatusLevel::warning;
-        case SwitchStatus::pending:
-        case SwitchStatus::waiting:
-        case SwitchStatus::idle: break;
-    }
-    return StatusLevel::none;
-}
-} // namespace
-
-StatusLevel profileSwitchNoteLevel (ProfileInfo& profile, double now)
-{
-    return switchStatusLevel (profile.switchStatus (now));
-}
-
-StatusLevel setStatusLevel (ResourceInfo& resource, double now)
-{
-    switch (resource.setStatus (now))
-    {
-        case SetStatus::rejected: return StatusLevel::error;
-        case SetStatus::noReply: return StatusLevel::warning;
-        case SetStatus::idle:
-        case SetStatus::pending:
-        case SetStatus::waiting:
-        case SetStatus::ok: break;
-    }
-    return StatusLevel::none;
-}
-
-StatusLevel subscribeStatusLevel (ResourceInfo& resource, double now)
-{
-    auto sub = resource.subscription ();
-    return sub ? switchStatusLevel (sub->status (now)) : StatusLevel::none;
 }
 
 juce::String resourceRowText (ResourceInfo& resource)
@@ -420,45 +311,6 @@ juce::String resourceCapabilitiesText (ResourceInfo& resource)
         parts.add ("Columns");
     parts.removeEmptyStrings ();
     return parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
-}
-
-juce::String setStatusText (ResourceInfo& resource, double now)
-{
-    switch (resource.setStatus (now))
-    {
-        case SetStatus::idle: return {};
-        case SetStatus::pending:
-        case SetStatus::waiting: return "Setting...";
-        case SetStatus::ok: return "Set OK";
-        case SetStatus::noReply: return "Set: no reply";
-        case SetStatus::rejected: return "Set failed: " + resource.setRejection.get ();
-    }
-    return {};
-}
-
-juce::String subscribeStatusText (ResourceInfo& resource, double now)
-{
-    auto sub = resource.subscription ();
-    if (!sub)
-        return {};
-    const juce::String verb = sub->starting.get () ? "Subscribe" : "Unsubscribe";
-    switch (sub->status (now))
-    {
-        case SwitchStatus::pending:
-        case SwitchStatus::waiting: return sub->starting.get () ? "Subscribing..." : "Unsubscribing...";
-        case SwitchStatus::noReply: return verb + ": no reply";
-        case SwitchStatus::rejected: return verb + " failed: " + sub->rejection.get ();
-        case SwitchStatus::idle: break;
-    }
-    if (sub->active.get ())
-        return "Subscribed";
-    if (sub->suspended.get ())
-        return "Suspended";
-    if (sub->lost.get ())
-        return "Lost: device restarted";
-    if (sub->endedByDevice.get ())
-        return "Ended by device";
-    return {};
 }
 
 juce::String editUnavailableText (ResourceInfo& resource)

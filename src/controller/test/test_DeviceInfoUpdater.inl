@@ -65,6 +65,9 @@ public:
     void runTest () override
     {
         using namespace scope;
+        constexpr double late = 1.0 + kDeviceInfoNoReplySeconds + 1.0;
+        /// Our Get of it went out, and it has not been asked to be read again since.
+        const auto isRead = [] (ResourceInfo r) { return r.getRequest ().wentOut (); };
 
         test ("an Endpoint Info notification fills in the endpoint fields",
               [&] ()
@@ -217,13 +220,12 @@ public:
                   rig.receive (FunctionBlockInfoNotification (true, 0, 3, 0, 3, 0, 1, 2, 8));
                   rig.updater.update (rig.log);
                   auto block        = rig.props.deviceInfo.findFunctionBlock (0);
-                  block->ciQueried  = true;
-                  block->ciAwaiting = true;
+                  block->discoveryRequest ().sent (1.0);
                   rig.receiveAll (makeSysex7Packets (
                       MidiGroup { 1 }, CiDiscoveryReply::make (2, 0x0000001, 0x0FFFF00 & 0x0FFFFFF, CiDeviceIdentity {},
                                                                0, 512, 0, 0)));
                   rig.updater.update (rig.log);
-                  expect (!rig.props.deviceInfo.findFunctionBlock (0)->ciAwaiting.get ());
+                  expect (rig.props.deviceInfo.findFunctionBlock (0)->discoveryRequest ().status (1.0) == RequestStatus::answered);
                   expect (rig.props.deviceInfo.findFunctionBlock (0)->hasCiReply.get ());
               });
 
@@ -254,8 +256,7 @@ public:
                   Rig rig;
                   withBlock (rig);
                   auto block         = rig.props.deviceInfo.findFunctionBlock (0);
-                  block->profileQueried  = true;
-                  block->profileAwaiting = true;
+                  block->profileRequest ().sent (1.0);
 
                   const std::array<ProfileId, 1> on { piano };
                   const std::array<ProfileId, 2> off { drums, organ };
@@ -265,7 +266,7 @@ public:
 
                   auto after = rig.props.deviceInfo.findFunctionBlock (0);
                   expect (after->hasProfileReply.get ());
-                  expect (!after->profileAwaiting.get ());
+                  expect (after->profileRequest ().status (1.0) == RequestStatus::answered);
                   const auto profiles = after->profiles ();
                   expectEquals ((int) profiles.size (), 3);
                   expect (profiles[0].id () == piano && profiles[0].enabled.get ());
@@ -431,12 +432,11 @@ public:
               {
                   Rig rig;
                   auto block = peBlock (rig);
-                  block.peQueried  = true;
-                  block.peAwaiting = true;
+                  block.capabilitiesRequest ().sent (1.0);
                   rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiPeCapabilitiesReply::make (2, 0x42, 0x0123456, 4, 1, 0)));
                   rig.updater.update (rig.log);
                   expect (block.hasPeReply.get ());
-                  expect (!block.peAwaiting.get ());
+                  expect (block.capabilitiesRequest ().status (1.0) == RequestStatus::answered);
                   expectEquals (block.peSimultaneous.get (), 4);
               });
 
@@ -455,13 +455,11 @@ public:
               {
                   Rig rig;
                   auto block = peBlock (rig);
-                  block.listQueried   = true;
-                  block.listAwaiting  = true;
-                  block.listRequestId = 5;
+                  block.listRequest ().sent (1.0, 5);
                   expect (getReply (rig, 5, R"({"status":200})",
                                     R"([{"resource":"DeviceInfo"},{"resource":"Notes","canGet":false,"canSet":"full"}])"));
                   expect (block.hasResourceList.get ());
-                  expect (!block.listAwaiting.get ());
+                  expect (block.listRequest ().status (1.0) == RequestStatus::answered);
                   const auto resources = block.resources ();
                   expectEquals ((int) resources.size (), 2);
                   expectEquals (resources[0].resource.get (), juce::String ("DeviceInfo"));
@@ -539,9 +537,7 @@ public:
               {
                   Rig rig;
                   auto block = peBlock (rig);
-                  block.listQueried   = true;
-                  block.listAwaiting  = true;
-                  block.listRequestId = 5;
+                  block.listRequest ().sent (1.0, 5);
                   getReply (rig, 5, R"({"status":403,"message":"Not allowed"})", "");
                   expect (!block.hasResourceList.get ());
                   expectEquals (block.listError.get (), juce::String ("Status 403: Not allowed"));
@@ -555,19 +551,17 @@ public:
                   auto block = peBlock (rig);
                   auto a = block.resource ("A");
                   auto b = block.resource ("B");
-                  a.awaiting = true;
-                  b.awaiting = true;
-                  a.requestId = 10;
-                  b.requestId = 11;
+                  a.ask (1.0, 10);
+                  b.ask (1.0, 11);
 
                   expect (getReply (rig, 11, R"({"status":200,"mutualEncoding":"Mcoded7"})", R"({"x":1})", PeEncoding::mcoded7));
-                  expect (b.hasReply.get () && !b.awaiting.get ());
+                  expect (b.hasReply.get () && !b.getRequest ().isOut ());
                   expectEquals (b.status.get (), 200);
                   expectEquals (b.encoding.get (), juce::String ("Mcoded7"));
                   expectEquals (b.mediaType.get (), juce::String ("application/json"));
                   expect (b.text.get ().contains ("\"x\": 1"), b.text.get ());
                   expectEquals (b.dataSize.get (), 7);
-                  expect (!a.hasReply.get () && a.awaiting.get ());
+                  expect (!a.hasReply.get () && a.getRequest ().isOut ());
                   expect (b.state (1.0) == ResourceStatus::data);
               });
 
@@ -577,8 +571,7 @@ public:
                   Rig rig;
                   auto block = peBlock (rig);
                   auto a = block.resource ("A");
-                  a.awaiting  = true;
-                  a.requestId = 4;
+                  a.ask (1.0, 4);
                   // a JSON string longer than the viewer keeps
                   const std::string body = "\"" + std::string (300 * 1024, 'x') + "\"";
                   expect (getReply (rig, 4, R"({"status":200,"mutualEncoding":"zlib+Mcoded7"})", body, PeEncoding::zlibMcoded7));
@@ -602,8 +595,7 @@ public:
                   Rig rig;
                   auto block = peBlock (rig);
                   auto a = block.resource ("A");
-                  a.awaiting  = true;
-                  a.requestId = 3;
+                  a.ask (1.0, 3);
                   getReply (rig, 3, R"({"status":404,"message":"No such resource"})", "");
                   expect (a.state (1.0) == ResourceStatus::error);
                   expectEquals (a.status.get (), 404);
@@ -615,7 +607,8 @@ public:
         {
             auto block = peBlock (rig);
             auto r     = block.resource ("X-Patch");
-            r.queried  = true;
+            r.ask (0.5, 19);
+            r.getRequest ().answered ();
             r.hasReply = true;
             r.status   = 200;
             r.text     = "old";
@@ -641,7 +634,7 @@ public:
                   auto r = setting (rig);
                   expect (setReply (rig, 20, R"({"status":200})"));
                   expect (r.setStatus (2.0) == SetStatus::ok);
-                  expect (!r.queried.get (), "so the initiator asks for it again");
+                  expect (!isRead (r), "so the initiator asks for it again");
                   expectEquals (r.text.get (), juce::String ("old"));
 
                   // the new value arrives: the Set is done with
@@ -658,8 +651,8 @@ public:
                   auto r = setting (rig);
                   expect (setReply (rig, 20, R"({"status":400,"message":"Bad value"})"));
                   expect (r.setStatus (2.0) == SetStatus::rejected);
-                  expectEquals (r.setRejection.get (), juce::String ("Status 400: Bad value"));
-                  expect (r.queried.get (), "nothing changed, so nothing to read again");
+                  expectEquals (r.setRequest ().failure (), juce::String ("Status 400: Bad value"));
+                  expect (isRead (r), "nothing changed, so nothing to read again");
               });
 
         test ("a Set reply to another initiator, or with another request ID, is not the answer to ours",
@@ -688,7 +681,7 @@ public:
                                                                   0x41, 0, { 20, 0, 0, 0, 0 }, "Read-only now")));
                   rig.updater.update (rig.log);
                   expect (r.setStatus (2.0) == SetStatus::rejected);
-                  expectEquals (r.setRejection.get (), juce::String ("Read-only now"));
+                  expectEquals (r.setRequest ().failure (), juce::String ("Read-only now"));
               });
 
         /// A PE message from the block (group 0, MUID 0x42) of this type: a header and, maybe, data.
@@ -761,7 +754,7 @@ public:
 
                   expect (peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":405,"message":"Busy"})"));
                   expect (r.subscription ()->status (2.0) == SwitchStatus::rejected);
-                  expectEquals (r.subscription ()->rejection.get (), juce::String ("Status 405: Busy"));
+                  expectEquals (r.subscription ()->subscribeRequest ().failure (), juce::String ("Status 405: Busy"));
                   expect (!r.isSubscribed ());
               });
 
@@ -799,7 +792,7 @@ public:
                                                                   0x41, 0, { 30, 0, 0, 0, 0 }, "No more subscriptions")));
                   rig.updater.update (rig.log);
                   expect (r.subscription ()->status (2.0) == SwitchStatus::rejected);
-                  expectEquals (r.subscription ()->rejection.get (), juce::String ("No more subscriptions"));
+                  expectEquals (r.subscription ()->subscribeRequest ().failure (), juce::String ("No more subscriptions"));
               });
 
         test ("a full update replaces the stored data and its text, and is answered 200",
@@ -812,7 +805,7 @@ public:
                   expect (r.text.get ().contains ("multi"), r.text.get ());
                   const auto body = r.body.get ();
                   expectEquals (body.toString (), juce::String (R"({"mode":"multi","volume":3})"));
-                  expect (r.queried.get (), "nothing to read again");
+                  expect (isRead (r), "nothing to read again");
                   const auto reply = onlyReply (rig);
                   if (!reply)
                       return;
@@ -832,7 +825,7 @@ public:
                   expectEquals (value.getProperty ("mode", {}).toString (), juce::String ("single"));
                   expect (r.text.get ().contains ("70"), r.text.get ());
                   expectEquals (r.dataSize.get (), static_cast<int> (r.body.get ().getSize ()));
-                  expect (r.queried.get (), "nothing to read again");
+                  expect (isRead (r), "nothing to read again");
                   const auto reply = onlyReply (rig);
                   expect (reply && reply->status == 200);
               });
@@ -844,7 +837,7 @@ public:
                   auto r = subscribed (rig);
                   expect (peFromBlock (rig, CiType::peSubscriptionInquiry, 50,
                                        R"({"command":"partial","subscribeId":"sub1"})", R"({"/nope":1})"));
-                  expect (!r.queried.get (), "a pointer that leads nowhere");
+                  expect (!isRead (r), "a pointer that leads nowhere");
                   expect (r.text.get ().contains ("single"), "what we had stays until it is read");
                   const auto reply = onlyReply (rig);
                   expect (reply && reply->status == 200);
@@ -853,7 +846,7 @@ public:
                   auto text = subscribed (other, "not JSON");
                   peFromBlock (other, CiType::peSubscriptionInquiry, 50, R"({"command":"partial","subscribeId":"sub1"})",
                                R"({"/a":1})");
-                  expect (!text.queried.get (), "data that is not JSON");
+                  expect (!isRead (text), "data that is not JSON");
               });
 
         test ("notify is answered 200 and the resource is read again",
@@ -862,7 +855,7 @@ public:
                   Rig rig;
                   auto r = subscribed (rig);
                   expect (peFromBlock (rig, CiType::peSubscriptionInquiry, 50, R"({"command":"notify","subscribeId":"sub1"})"));
-                  expect (!r.queried.get ());
+                  expect (!isRead (r));
                   const auto reply = onlyReply (rig);
                   expect (reply && reply->status == 200);
               });
@@ -886,11 +879,10 @@ public:
                   Rig rig;
                   auto r     = subscribed (rig);
                   auto block = *rig.props.deviceInfo.findFunctionBlock (0);
-                  block.listAwaiting  = true;
-                  block.listRequestId = 7;
+                  block.listRequest ().sent (1.0, 7);
                   expect (getReply (rig, 7, R"({"status":200})", R"([{"resource":"DeviceInfo"}])"));
                   auto sub = rig.props.deviceInfo.findSubscription (0x42, "CurrentMode");
-                  expect (sub.has_value () && sub->asked.get () == 2, "an end to send");
+                  expect (sub.has_value () && sub->subscribeRequest ().isPending () && !sub->isStart (), "an end to send");
               });
 
         /// A block whose ResourceList has X-Program (needs a resId, subscribable) and X-ProgramList, the list read
@@ -931,7 +923,7 @@ public:
                   auto block = *programs.block ();
                   expect (block.findResource ("X-Other")->resIds ().empty (), "only a resource that needs a resId gets them");
                   expect (!block.findResource ("X-Missing").has_value ());
-                  expect (!programs.findResId ("p01")->queried.get (), "nothing is read because it was found");
+                  expect (!isRead (*programs.findResId ("p01")), "nothing is read because it was found");
               });
 
         test ("a resId's own reply, and its subscription's updates, land on it alone",
@@ -977,7 +969,7 @@ public:
                   auto again = programList (rig, R"([{"link":[{"resource":"X-Program","resId":"p09"}]}])");
                   expectEquals (idsOf (again), juce::String ("p09,p02,mine"));
                   expect (again.findResId ("p02")->isSubscribed ());
-                  expect (rig.props.deviceInfo.findSubscription (0x42, "X-Program", "p02")->asked.get () == 0,
+                  expect (rig.props.deviceInfo.findSubscription (0x42, "X-Program", "p02")->subscribeRequest ().status (10.0) == RequestStatus::answered,
                           "nothing sent");
               });
 
@@ -1126,7 +1118,7 @@ public:
                   expectEquals (titleSpan (list), juce::String ("T1..T50 (50)"), "no entry twice");
                   expect (list.readWhole.get ());
                   expect (!list.isPartlyRead ());
-                  expect (!list.queried.get (), "read again, whole");
+                  expect (!isRead (list), "read again, whole");
                   expect (!list.pageToRead ().has_value ());
               });
 
@@ -1168,15 +1160,16 @@ public:
 
                   peFromBlock (rig, CiType::peSubscriptionInquiry, 50, R"({"command":"partial","subscribeId":"sub1"})",
                                R"({"/3/title":"Changed"})");
-                  expect (list.queried.get (), "within what was read: applied");
+                  expect (isRead (list), "within what was read: applied");
                   expect (list.text.get ().contains ("Changed"));
 
                   peFromBlock (rig, CiType::peSubscriptionInquiry, 51, R"({"command":"partial","subscribeId":"sub1"})",
                                R"({"/70/title":"Later"})");
-                  expect (!list.queried.get (), "past what was read: read again");
+                  expect (!isRead (list), "past what was read: read again");
                   expectEquals (list.pageToRead ()->limit, 50);
 
-                  list.queried = true;
+                  list.ask (2.0, 4);
+                  list.getRequest ().answered ();
                   peFromBlock (rig, CiType::peSubscriptionInquiry, 52, R"({"command":"full","subscribeId":"sub1"})",
                                programEntries (1, 60));
                   expect (!list.isPartlyRead ());
@@ -1197,7 +1190,7 @@ public:
                   list.requestSet (R"({"/0/title":"x"})", true, "ASCII", 2.0);
                   list.setSent (2.0, 20);
                   setReply (rig, 20, R"({"status":200})");
-                  expect (!list.queried.get ());
+                  expect (!isRead (list));
                   expectEquals (list.pageToRead ()->offset, 0);
                   expectEquals (list.pageToRead ()->limit, 100);
 
@@ -1252,10 +1245,9 @@ public:
                   Rig rig;
                   auto block = peBlock (rig);
                   auto a = block.resource ("A");
-                  a.awaiting  = true;
-                  a.requestId = 3;
+                  a.ask (1.0, 3);
                   expect (!getReply (rig, 3, R"({"status":200})", "{}", PeEncoding::ascii, 0x42, appMuid () + 1));
-                  expect (a.awaiting.get () && !a.hasReply.get ());
+                  expect (a.getRequest ().isOut () && !a.hasReply.get ());
               });
 
         test ("a PE reply from another MUID or group is not the block's",
@@ -1264,10 +1256,9 @@ public:
                   Rig rig;
                   auto block = peBlock (rig);
                   auto a = block.resource ("A");
-                  a.awaiting  = true;
-                  a.requestId = 3;
+                  a.ask (1.0, 3);
                   expect (!getReply (rig, 3, R"({"status":200})", "{}", PeEncoding::ascii, 0x99));
-                  expect (a.awaiting.get ());
+                  expect (a.getRequest ().isOut ());
               });
 
         /// A profile the user switched, as the initiator leaves it once the message is out.
@@ -1276,10 +1267,9 @@ public:
             withBlock (rig);
             auto block = rig.props.deviceInfo.findFunctionBlock (0);
             auto p     = block->profile (piano, ProfileInfo::addressFunctionBlock);
-            p.enabled        = !toOn;
-            p.switchAwaiting = true;
-            p.switchTarget   = toOn;
-            p.switchTime     = 1.0;
+            p.enabled = !toOn;
+            p.switchRequest ().ask (1.0, toOn);
+            p.switchRequest ().sent (1.0);
             return p;
         };
 
@@ -1292,7 +1282,6 @@ public:
                   rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileEnabled::make (2, 0x42, piano, 1)));
                   rig.updater.update (rig.log);
                   expect (p.enabled.get ());
-                  expect (!p.switchAwaiting.get ());
                   expect (p.switchStatus (2.0) == SwitchStatus::idle);
               });
 
@@ -1303,9 +1292,8 @@ public:
                   auto on = switching (rig, true);
                   rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileDisabled::make (2, 0x42, piano, 0)));
                   rig.updater.update (rig.log);
-                  expect (!on.switchAwaiting.get ());
                   expect (on.switchStatus (2.0) == SwitchStatus::rejected);
-                  expectEquals (on.switchRejection.get (), juce::String ("the device kept it off"));
+                  expectEquals (on.switchRequest ().failure (), juce::String ("the device kept it off"));
                   expect (!on.enabled.get ());
 
                   Rig rig2;
@@ -1313,7 +1301,7 @@ public:
                   rig2.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileEnabled::make (2, 0x42, piano, 0)));
                   rig2.updater.update (rig2.log);
                   expect (off.switchStatus (2.0) == SwitchStatus::rejected);
-                  expectEquals (off.switchRejection.get (), juce::String ("the device kept it on"));
+                  expectEquals (off.switchRequest ().failure (), juce::String ("the device kept it on"));
                   expect (off.enabled.get ());
               });
 
@@ -1324,7 +1312,7 @@ public:
                   auto p = switching (rig, true);
                   rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileDisabled::make (2, 0x42, piano, 1, 3)));
                   rig.updater.update (rig.log);
-                  expect (p.switchAwaiting.get ());
+                  expect (p.switchStatus (2.0) == SwitchStatus::waiting);
               });
 
         test ("a NAK to Set Profile On to us is recorded on the profile that waits for it, with its text",
@@ -1335,9 +1323,8 @@ public:
                   rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
                                                      CiNak::make (2, 0x42, appMuid (), CiType::profileSetOn, 0x13, 0, {}, "Not now")));
                   rig.updater.update (rig.log);
-                  expect (!p.switchAwaiting.get ());
                   expect (p.switchStatus (2.0) == SwitchStatus::rejected);
-                  expectEquals (p.switchRejection.get (), juce::String ("Not now"));
+                  expectEquals (p.switchRequest ().failure (), juce::String ("Not now"));
                   expect (!p.enabled.get ());
               });
 
@@ -1347,9 +1334,8 @@ public:
                   Rig rig;
                   auto first  = switching (rig, true);
                   auto second = rig.props.deviceInfo.findFunctionBlock (0)->profile (drums, ProfileInfo::addressFunctionBlock);
-                  second.switchAwaiting = true;
-                  second.switchTarget   = true;
-                  second.switchTime     = 2.0; // first waited since 1.0
+                  second.switchRequest ().ask (2.0, true);
+                  second.switchRequest ().sent (2.0); // first waited since 1.0
                   rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
                                                      CiNak::make (2, 0x42, appMuid (), CiType::profileSetOn, 0x13, 0, {}, "No")));
                   rig.updater.update (rig.log);
@@ -1367,13 +1353,13 @@ public:
                   rig.updater.update (rig.log);
                   auto kept = rig.props.deviceInfo.findFunctionBlock (0)->profiles ();
                   expectEquals ((int) kept.size (), 1);
-                  expect (kept[0].switchAwaiting.get ()); // still off: still waiting for the report
+                  expect (kept[0].switchStatus (2.0) == SwitchStatus::waiting); // still off: still waiting for the report
 
                   const std::array<ProfileId, 1> on { piano };
                   rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileInquiryReply::make (2, 0x42, 0x7F, on, {})));
                   rig.updater.update (rig.log);
                   kept = rig.props.deviceInfo.findFunctionBlock (0)->profiles ();
-                  expect (kept[0].enabled.get () && !kept[0].switchAwaiting.get ());
+                  expect (kept[0].enabled.get () && kept[0].switchStatus (2.0) == SwitchStatus::idle);
               });
 
         test ("a NAK with no text says its status, and one to another message or another initiator is not ours",
@@ -1386,12 +1372,168 @@ public:
                   rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
                                                      CiNak::make (2, 0x42, appMuid () + 1, CiType::profileSetOn, 0x13, 0, {}, "x")));
                   rig.updater.update (rig.log);
-                  expect (p.switchAwaiting.get ());
+                  expect (p.switchStatus (2.0) == SwitchStatus::waiting);
 
                   rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
                                                      CiNak::make (2, 0x42, appMuid (), CiType::profileSetOn, 0x13, 0, {}, "")));
                   rig.updater.update (rig.log);
-                  expectEquals (p.switchRejection.get (), juce::String ("Status 19"));
+                  expectEquals (p.switchRequest ().failure (), juce::String ("Status 19"));
+              });
+
+        test ("a NAK goes to a switch still waiting ahead of an older one that timed out",
+              [&] ()
+              {
+                  Rig rig;
+                  auto first  = switching (rig, true);
+                  auto second = rig.props.deviceInfo.findFunctionBlock (0)->profile (drums, ProfileInfo::addressFunctionBlock);
+                  rig.props.deviceInfo.recordTimeouts (late);
+                  second.switchRequest ().ask (late, true);
+                  second.switchRequest ().sent (late);
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
+                                                     CiNak::make (2, 0x42, appMuid (), CiType::profileSetOn, 0x13, 0, {}, "No")));
+                  rig.updater.update (rig.log);
+                  expect (second.switchStatus (late) == SwitchStatus::rejected);
+                  expect (first.switchStatus (late) == SwitchStatus::noReply);
+              });
+
+        test ("a Profile Inquiry Reply that rebuilds the profiles keeps every switch's request as it was",
+              [&] ()
+              {
+                  Rig rig;
+                  auto p        = switching (rig, true);
+                  auto refused  = rig.props.deviceInfo.findFunctionBlock (0)->profile (drums, ProfileInfo::addressFunctionBlock);
+                  refused.switchRequest ().ask (1.5, true);
+                  refused.switchRequest ().sent (1.5);
+                  refused.switchRequest ().failed ("Busy");
+                  auto unsent = rig.props.deviceInfo.findFunctionBlock (0)->profile (organ, ProfileInfo::addressFunctionBlock);
+                  unsent.requestSwitch (false, 1.8);
+
+                  const std::array<ProfileId, 1> on { organ };
+                  const std::array<ProfileId, 2> off { piano, drums };
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileInquiryReply::make (2, 0x42, 0x7F, on, off)));
+                  rig.updater.update (rig.log);
+
+                  auto block = *rig.props.deviceInfo.findFunctionBlock (0);
+                  auto piano2 = block.profile (piano, ProfileInfo::addressFunctionBlock);
+                  expect (piano2.switchStatus (2.0) == SwitchStatus::waiting);
+                  expectEquals (piano2.switchRequest ().time (), 1.0);
+                  expect (piano2.switchRequest ().on ());
+                  auto drums2 = block.profile (drums, ProfileInfo::addressFunctionBlock);
+                  expect (drums2.switchStatus (2.0) == SwitchStatus::rejected);
+                  expectEquals (drums2.switchRequest ().failure (), juce::String ("Busy"));
+                  auto organ2 = block.profile (organ, ProfileInfo::addressFunctionBlock);
+                  expect (organ2.switchStatus (2.0) == SwitchStatus::pending);
+                  expect (!organ2.switchRequest ().on ());
+                  expectEquals ((int) block.profiles ().size (), 3);
+              });
+
+        test ("a profile switch that read as no reply is answered by a report that comes afterwards",
+              [&] ()
+              {
+                  Rig rig;
+                  auto p = switching (rig, true);
+                  rig.props.deviceInfo.recordTimeouts (late);
+                  expect (p.switchStatus (late) == SwitchStatus::noReply);
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 }, CiProfileEnabled::make (2, 0x42, piano, 1)));
+                  rig.updater.update (rig.log);
+                  expect (p.enabled.get ());
+                  expect (p.switchStatus (late) == SwitchStatus::idle);
+              });
+
+        test ("a Discovery Inquiry that read as no reply is answered by a reply that comes afterwards",
+              [&] ()
+              {
+                  Rig rig;
+                  withBlock (rig);
+                  auto block = *rig.props.deviceInfo.findFunctionBlock (0);
+                  block.discoveryRequest ().sent (1.0);
+                  rig.props.deviceInfo.recordTimeouts (late);
+                  expect (block.ciStatus (late) == CiStatus::noReply);
+                  rig.receiveAll (makeSysex7Packets (MidiGroup { 1 },
+                                                     CiDiscoveryReply::make (2, 0x42, appMuid (), CiDeviceIdentity {}, 0, 512)));
+                  rig.updater.update (rig.log);
+                  expect (block.ciStatus (late) == CiStatus::replied);
+                  expect (block.discoveryRequest ().status (late) == RequestStatus::answered);
+              });
+
+        test ("a ResourceList Get that read as no reply is answered by a reply that comes afterwards",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block       = peBlock (rig);
+                  block.hasPeReply = true;
+                  block.listRequest ().sent (1.0, 5);
+                  rig.props.deviceInfo.recordTimeouts (late);
+                  expect (block.propertiesStatus (late) == FeatureStatus::noReply);
+                  expect (getReply (rig, 5, R"({"status":403})", ""), "matched by its request ID: an error has no shape");
+                  expect (block.propertiesStatus (late) == FeatureStatus::data);
+                  expect (block.listRequest ().status (late) == RequestStatus::answered);
+              });
+
+        test ("a Get that read as no reply is answered by a reply that comes afterwards",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  auto a     = block.resource ("A");
+                  a.ask (1.0, 3);
+                  rig.props.deviceInfo.recordTimeouts (late);
+                  expect (a.state (late) == ResourceStatus::noReply);
+                  expect (getReply (rig, 3, R"({"status":200})", R"({"x":1})"));
+                  expect (a.state (late) == ResourceStatus::data);
+              });
+
+        test ("a Set that read as no reply is answered by a reply that comes afterwards",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = setting (rig);
+                  rig.props.deviceInfo.recordTimeouts (late);
+                  expect (r.setStatus (late) == SetStatus::noReply);
+                  expect (setReply (rig, 20, R"({"status":200})"));
+                  expect (r.setStatus (late) == SetStatus::ok);
+              });
+
+        test ("a subscription's end that read as no reply is answered by a reply that comes afterwards",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribed (rig);
+                  r.requestSubscribe (false, 2.0);
+                  r.subscription ()->sent (2.0, 31);
+                  rig.props.deviceInfo.recordTimeouts (2.0 + late);
+                  expect (r.subscription ()->status (2.0 + late) == SwitchStatus::noReply);
+                  expect (peFromBlock (rig, CiType::peSubscriptionReply, 31, R"({"status":200})"));
+                  expect (!r.isSubscribed ());
+                  expect (r.subscription ()->status (2.0 + late) == SwitchStatus::idle);
+              });
+
+        test ("a late reply whose request ID a newer request holds answers the newer one",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  auto a     = block.resource ("A");
+                  auto b     = block.resource ("B");
+                  a.ask (1.0, 3);
+                  rig.props.deviceInfo.recordTimeouts (late);
+                  b.ask (late, 3);
+                  expect (getReply (rig, 3, R"({"status":200})", R"({"x":1})"));
+                  expect (b.state (late) == ResourceStatus::data);
+                  expect (a.state (late) == ResourceStatus::noReply);
+              });
+
+        test ("a late reply to a Get that a newer Get of the same resource replaced matches nothing",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  auto a     = block.resource ("A");
+                  a.ask (1.0, 3);
+                  rig.props.deviceInfo.recordTimeouts (late);
+                  a.ask (late, 4);
+                  expect (!getReply (rig, 3, R"({"status":200})", R"({"x":1})"));
+                  expect (a.state (late) == ResourceStatus::waiting);
               });
 
         test ("a reply clears the stale mark",

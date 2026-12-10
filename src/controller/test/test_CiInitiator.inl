@@ -141,9 +141,8 @@ public:
                   expectEquals ((int) rig.payloads.size (), 2);
 
                   auto block = rig.props.deviceInfo.findFunctionBlock (1);
-                  expect (block->ciQueried.get ());
-                  expect (block->ciAwaiting.get ());
-                  expectEquals (block->ciQueryTime.get (), 7.5);
+                  expect (block->discoveryRequest ().isOut ());
+                  expectEquals (block->discoveryRequest ().time (), 7.5);
                   expect (block->ciStatus (8.0) == CiStatus::waiting);
               });
 
@@ -192,7 +191,7 @@ public:
                   rig.allowed = false;
                   rig.initiator.update (1.0);
                   expectEquals ((int) rig.payloads.size (), 0);
-                  expect (!rig.props.deviceInfo.findFunctionBlock (0)->ciQueried.get ());
+                  expect (!rig.props.deviceInfo.findFunctionBlock (0)->discoveryRequest ().wentOut ());
 
                   rig.allowed = true;
                   rig.initiator.update (2.0);
@@ -231,7 +230,7 @@ public:
         auto answered = [] (FunctionBlockInfo block, int categories, int blockMuid, int format = 2)
         {
             block.hasCiReply   = true;
-            block.ciAwaiting   = false;
+            block.discoveryRequest ().answered ();
             block.ciMuid       = blockMuid;
             block.ciFormat     = format;
             block.ciCategories = categories;
@@ -270,9 +269,8 @@ public:
                   expectEquals (inquiry.messageFormat (), 2);
 
                   auto after = rig.props.deviceInfo.findFunctionBlock (0);
-                  expect (after->profileQueried.get ());
-                  expect (after->profileAwaiting.get ());
-                  expectEquals (after->profileQueryTime.get (), 5.5);
+                  expect (after->profileRequest ().isOut ());
+                  expectEquals (after->profileRequest ().time (), 5.5);
                   expect (after->profileStatus (6.0) == FeatureStatus::waiting);
               });
 
@@ -324,7 +322,7 @@ public:
             rig.props.deviceInfo.markQueried (1.0);
             rig.initiator.update (1.0);
             answered (block, CiCategory::profileConfiguration, blockMuid);
-            block.profileQueried = true;
+            block.profileRequest ().sent (1.0);
             auto profile         = block.profile ({ 0x7E, 1, 2, 3, 4 }, address);
             profile.enabled      = enabled;
             profile.channels     = channels;
@@ -356,8 +354,8 @@ public:
                   expectEquals (rig.groups.back (), 2);
 
                   // sent, and waiting for the device to report it; the profile itself is as it was
-                  expect (profile.switchAwaiting.get () && profile.switchTarget.get ());
-                  expectEquals (profile.switchTime.get (), 5.0);
+                  expect (profile.switchRequest ().isOut () && profile.switchRequest ().on ());
+                  expectEquals (profile.switchRequest ().time (), 5.0);
                   expect (profile.switchStatus (6.0) == SwitchStatus::waiting);
                   expect (!profile.enabled.get ());
               });
@@ -373,7 +371,7 @@ public:
                   expectEquals (CiProfileSetOff { off }.ciType (), CiType::profileSetOff);
                   expectEquals (CiProfileSetOff { off }.deviceId (), (int) ProfileInfo::addressFunctionBlock);
 
-                  profile.switchAwaiting = false;
+                  profile.switchRequest ().answered ();
                   profile.requestSwitch (true, 4.0);
                   rig.initiator.update (5.0);
                   scope::Message on { MessageType::ci, 2, rig.payloads.back () };
@@ -427,7 +425,7 @@ public:
                   rig.initiator.update (2.0);
                   rig.initiator.update (3.0);
                   expectEquals ((int) rig.payloads.size (), 2); // Discovery, Profile Inquiry
-                  expect (!block.peQueried.get ());
+                  expect (!block.capabilitiesRequest ().wentOut ());
               });
 
         test ("a block that supports Property Exchange is sent PE Capabilities, from our MUID to its own, once",
@@ -448,8 +446,8 @@ public:
                   expectEquals (inquiry.ciType (), CiType::peCapabilitiesInquiry);
                   expectEquals (inquiry.sourceMuid (), muid);
                   expectEquals (inquiry.destMuid (), 0x0ABCDEF);
-                  expect (block.peQueried.get () && block.peAwaiting.get ());
-                  expectEquals (block.peQueryTime.get (), 5.5);
+                  expect (block.capabilitiesRequest ().isOut ());
+                  expectEquals (block.capabilitiesRequest ().time (), 5.5);
               });
 
         test ("Get ResourceList goes out once the capabilities have been answered, and only once",
@@ -475,8 +473,8 @@ public:
                   expectEquals (inquiry.destMuid (), 0x42);
                   expectEquals (getHeader (rig.payloads[2]).getProperty ("resource", {}).toString (),
                                 juce::String ("ResourceList"));
-                  expectEquals (inquiry.requestId (), block.listRequestId.get ());
-                  expect (block.listAwaiting.get ());
+                  expectEquals (inquiry.requestId (), block.listRequest ().requestId ());
+                  expect (block.listRequest ().isOut ());
               });
 
         test ("a ResourceList someone else got first is not asked for again",
@@ -487,7 +485,7 @@ public:
                   rig.props.deviceInfo.markQueried (1.0);
                   rig.initiator.update (1.0);
                   answered (block, CiCategory::propertyExchange, 0x42);
-                  block.peQueried       = true;
+                  block.capabilitiesRequest ().sent (1.0);
                   block.hasPeReply      = true;
                   block.hasResourceList = true;
                   rig.initiator.update (2.0);
@@ -502,10 +500,11 @@ public:
                   rig.props.deviceInfo.markQueried (1.0);
                   rig.initiator.update (1.0);
                   answered (block, CiCategory::propertyExchange, 0x42);
-                  block.peQueried       = true;
+                  block.capabilitiesRequest ().sent (1.0);
                   block.hasPeReply      = true;
                   block.peSimultaneous  = 1;
-                  block.listQueried     = true;
+                  block.listRequest ().sent (1.0, 0);
+                  block.listRequest ().answered ();
                   block.hasResourceList = true;
                   block.resource ("DeviceInfo");
                   block.resource ("ChannelList");
@@ -520,14 +519,14 @@ public:
 
                   // its reply arrives: the next goes out
                   auto first      = block.findResource ("DeviceInfo");
-                  first->awaiting = false;
+                  first->getRequest ().answered ();
                   first->hasReply = true;
                   rig.initiator.update (3.0);
                   expectEquals ((int) rig.payloads.size (), 3);
                   expectEquals (getHeader (rig.payloads[2]).getProperty ("resource", {}).toString (), juce::String ("ChannelList"));
-                  expect (block.findResource ("ChannelList")->requestId.get () != first->requestId.get ());
+                  expect (block.findResource ("ChannelList")->getRequest ().requestId () != first->getRequest ().requestId ());
 
-                  block.findResource ("ChannelList")->awaiting = false;
+                  block.findResource ("ChannelList")->getRequest ().answered ();
                   rig.initiator.update (4.0);
                   expectEquals ((int) rig.payloads.size (), 3); // Secret and ResourceList are not asked for
               });
@@ -540,10 +539,11 @@ public:
                   rig.props.deviceInfo.markQueried (1.0);
                   rig.initiator.update (1.0);
                   answered (block, CiCategory::propertyExchange, 0x42);
-                  block.peQueried       = true;
+                  block.capabilitiesRequest ().sent (1.0);
                   block.hasPeReply      = true;
                   block.peSimultaneous  = 1;
-                  block.listQueried     = true;
+                  block.listRequest ().sent (1.0, 0);
+                  block.listRequest ().answered ();
                   block.hasResourceList = true;
                   block.resource ("A");
                   block.resource ("B");
@@ -553,29 +553,6 @@ public:
                   expectEquals ((int) rig.payloads.size (), 3);
               });
 
-        test ("a block asked for resources more than once in a row gets distinct request IDs",
-              [&] ()
-              {
-                  Rig rig;
-                  auto block = rig.addBlock (0, 0, 2);
-                  rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
-                  answered (block, CiCategory::propertyExchange, 0x42);
-                  block.peQueried       = true;
-                  block.hasPeReply      = true;
-                  block.peSimultaneous  = 4;
-                  block.listQueried     = true;
-                  block.hasResourceList = true;
-                  for (const char* name : { "A", "B", "C" })
-                      block.resource (name);
-                  rig.initiator.update (2.0);
-                  expectEquals ((int) rig.payloads.size (), 4);
-                  std::set<int> ids;
-                  for (auto& r : block.resources ())
-                      ids.insert (r.requestId.get ());
-                  expectEquals ((int) ids.size (), 3);
-              });
-
         /// A block that has answered Discovery, PE Capabilities and its ResourceList, taking this many requests at once.
         auto listed = [&] (Rig& rig, int simultaneous)
         {
@@ -583,58 +560,14 @@ public:
             rig.props.deviceInfo.markQueried (1.0);
             rig.tick (1.0);
             answered (block, CiCategory::propertyExchange, 0x42);
-            block.peQueried       = true;
+            block.capabilitiesRequest ().sent (1.0);
             block.hasPeReply      = true;
             block.peSimultaneous  = simultaneous;
-            block.listQueried     = true;
+            block.listRequest ().sent (1.0, 0);
+            block.listRequest ().answered ();
             block.hasResourceList = true;
             return block;
         };
-
-        test ("a request ID still in use is not given out again on a later tick, though each tick has a new initiator",
-              [&] ()
-              {
-                  Rig rig;
-                  auto block = listed (rig, 2);
-                  auto a     = block.resource ("A");
-                  auto b     = block.resource ("B");
-                  auto c     = block.resource ("C");
-                  rig.tick (2.0); // A and B go out
-                  expect (a.awaiting.get () && b.awaiting.get ());
-                  expect (a.requestId.get () != b.requestId.get ());
-
-                  b.awaiting = false; // B is answered, A is not
-                  b.hasReply = true;
-                  rig.tick (2.1);
-                  expect (c.awaiting.get ());
-                  expect (c.requestId.get () != a.requestId.get (), "C took the ID A is still waiting on");
-              });
-
-        test ("a request ID still waiting for its reply is not used again, after the IDs wrap past 127",
-              [&] ()
-              {
-                  Rig rig;
-                  auto block = listed (rig, 2);
-                  auto held  = block.resource ("Held");
-                  rig.tick (2.0);
-                  expect (held.awaiting.get ());
-                  const int heldId = held.requestId.get ();
-
-                  // 200 more Gets, each answered before the next goes out, while Held never is
-                  std::set<int> seen;
-                  for (int i = 0; i < 200; ++i)
-                  {
-                      auto r = block.resource ("R" + juce::String (i));
-                      rig.tick (2.0 + i * 0.001);
-                      expect (r.awaiting.get ());
-                      expect (r.requestId.get () != heldId, "reused " + juce::String (heldId));
-                      expect (r.requestId.get () >= 0 && r.requestId.get () <= 127);
-                      seen.insert (r.requestId.get ());
-                      r.awaiting = false;
-                      r.hasReply = true;
-                  }
-                  expectEquals ((int) seen.size (), 127); // every ID but the held one came round
-              });
 
         test ("a resource that needs a resId is not asked for: a Get without one can only fail",
               [&] ()
@@ -647,7 +580,7 @@ public:
                   rig.tick (3.0);
                   expectEquals ((int) rig.payloads.size (), 2); // Discovery and DeviceInfo
                   expectEquals (getHeader (rig.payloads[1]).getProperty ("resource", {}).toString (), juce::String ("DeviceInfo"));
-                  expect (!block.findResource ("X-Patch")->queried.get ());
+                  expect (!block.findResource ("X-Patch")->getRequest ().wentOut ());
               });
 
         /// A resource of the listed block that needs a resId, with p01 linked.
@@ -679,7 +612,7 @@ public:
                   expectEquals (header.getProperty ("resource", {}).toString (), juce::String ("X-Program"));
                   expectEquals (header.getProperty ("resId", {}).toString (), juce::String ("p01"));
                   scope::Message m { MessageType::ci, 0, rig.payloads[1] };
-                  expectEquals (CiPeGetPropertyDataInquiry { m }.requestId (), p01.requestId.get ());
+                  expectEquals (CiPeGetPropertyDataInquiry { m }.requestId (), p01.getRequest ().requestId ());
               });
 
         test ("an ordinary resource's Get names no resId",
@@ -720,7 +653,7 @@ public:
                   auto list  = block.resource ("X-ProgramList");
                   list.canPaginate = true;
                   rig.tick (2.0);
-                  list.awaiting = false;
+                  list.getRequest ().answered ();
                   list.recordPage (50, 128);
 
                   list.requestReadMore ();
@@ -728,10 +661,10 @@ public:
                   rig.tick (3.0);
                   expectEquals ((int) rig.payloads.size (), 2, "not while sending is not allowed");
                   rig.allowed = true;
-                  block.resource ("Busy").ask (3.0, block.takeRequestId ());
+                  block.resource ("Busy").ask (3.0, block.peRequests ().takeRequestId ());
                   rig.tick (3.1);
                   expectEquals ((int) rig.payloads.size (), 2, "it counts against the requests the block takes at once");
-                  block.resource ("Busy").awaiting = false;
+                  block.resource ("Busy").getRequest ().answered ();
                   rig.tick (3.2);
                   expectEquals ((int) rig.payloads.size (), 3);
                   if (rig.payloads.size () != 3)
@@ -740,9 +673,9 @@ public:
                   expectEquals (static_cast<int> (header.getProperty ("offset", -1)), 50);
                   expectEquals (static_cast<int> (header.getProperty ("limit", -1)), 50);
                   scope::Message m { MessageType::ci, 0, rig.payloads[2] };
-                  expectEquals (CiPeGetPropertyDataInquiry { m }.requestId (), list.requestId.get (), "its own request ID");
+                  expectEquals (CiPeGetPropertyDataInquiry { m }.requestId (), list.getRequest ().requestId (), "its own request ID");
 
-                  list.awaiting = false;
+                  list.getRequest ().answered ();
                   list.recordPage (50, 128);
                   list.readAgain ();
                   rig.tick (4.0);
@@ -795,7 +728,7 @@ public:
                   expectEquals (sent.address.sourceMuid, muid);
                   expectEquals (sent.address.destMuid, 0x42);
                   expectEquals (sent.group, 0);
-                  expectEquals (sent.address.requestId, r.setRequestId.get ());
+                  expectEquals (sent.address.requestId, r.setRequest ().requestId ());
                   expectEquals (peHeader (sent).getProperty ("resource", {}).toString (), juce::String ("X-Patch"));
                   expect (!peHeader (sent).hasProperty ("setPartial"));
                   expectEquals (peBody (sent), juce::String (R"({ "volume" : 99 })"));
@@ -860,8 +793,8 @@ public:
                   rig.tick (2.0);
                   expectEquals ((int) rig.pe.size (), 0, "not sent");
                   expect (r.setStatus (2.0) == SetStatus::rejected);
-                  expectEquals (r.setRejection.get (), juce::String ("Header is too large for the device's max sysex size"));
-                  expect (!r.setAwaiting.get ());
+                  expectEquals (r.setRequest ().failure (), juce::String ("Header is too large for the device's max sysex size"));
+                  expect (!r.setRequest ().isOut ());
               });
 
         test ("a Set whose header just fits still goes out, in chunks within the limit",
@@ -891,11 +824,11 @@ public:
                   auto r     = block.resource ("X-Patch");
                   r.canGet   = false;
                   rig.tick (2.0); // the Get goes out
-                  expect (get.awaiting.get ());
+                  expect (get.getRequest ().isOut ());
                   r.requestSet ("{}", false, "ASCII", 2.1);
                   rig.tick (2.1);
                   expectEquals ((int) rig.pe.size (), 0);
-                  get.awaiting = false;
+                  get.getRequest ().answered ();
                   get.hasReply = true;
                   rig.tick (2.2);
                   expectEquals ((int) rig.pe.size (), 1);
@@ -918,7 +851,7 @@ public:
                   rig.accept  = false;
                   rig.tick (2.1);
                   expect (r.setStatus (2.1) == SetStatus::rejected);
-                  expectEquals (r.setRejection.get (), juce::String ("Could not be sent"));
+                  expectEquals (r.setRequest ().failure (), juce::String ("Could not be sent"));
               });
 
         /// The single-chunk PE messages of this type that were sent, with the group each went on.
@@ -967,7 +900,7 @@ public:
                   const CiPeSubscriptionInquiry inquiry { m };
                   expectEquals (inquiry.sourceMuid (), muid);
                   expectEquals (inquiry.destMuid (), 0x42);
-                  expectEquals (inquiry.requestId (), r.subscription ()->requestId.get ());
+                  expectEquals (inquiry.requestId (), r.subscription ()->subscribeRequest ().requestId ());
                   const auto header = headerOf (sent[0].second);
                   expectEquals (header.getProperty ("command", {}).toString (), juce::String ("start"));
                   expectEquals (header.getProperty ("resource", {}).toString (), juce::String ("CurrentMode"));
@@ -1033,13 +966,13 @@ public:
                   r.requestSubscribe (true, 2.1);
                   rig.tick (2.1);
                   expectEquals ((int) sentOfType (rig, CiType::peSubscriptionInquiry).size (), 0);
-                  get.awaiting = false;
+                  get.getRequest ().answered ();
                   get.hasReply = true;
                   rig.accept   = false;
                   rig.tick (2.2);
                   expectEquals ((int) sentOfType (rig, CiType::peSubscriptionInquiry).size (), 1);
                   expect (r.subscription ()->status (2.2) == SwitchStatus::rejected);
-                  expectEquals (r.subscription ()->rejection.get (), juce::String ("Could not be sent"));
+                  expectEquals (r.subscription ()->subscribeRequest ().failure (), juce::String ("Could not be sent"));
               });
 
         test ("replies to the device's Subscription messages go out on the next tick with its request ID, however busy the block is",
@@ -1137,7 +1070,7 @@ public:
                   for (auto& r : list)
                   {
                       auto sub = r.subscription ();
-                      expect (sub && sub->suspended.get () && !sub->active.get () && !sub->awaiting.get ());
+                      expect (sub && sub->suspended.get () && !sub->active.get () && !sub->subscribeRequest ().awaitsReply ());
                   }
               });
 
@@ -1180,7 +1113,7 @@ public:
                   for (auto* r : { &a, &b })
                   {
                       auto sub = r->subscription ();
-                      expect (sub && sub->suspended.get () && sub->asked.get () == 0 && !sub->awaiting.get ());
+                      expect (sub && sub->suspended.get () && !sub->subscribeRequest ().isOpen ());
                   }
               });
 

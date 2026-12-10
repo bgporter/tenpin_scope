@@ -84,7 +84,6 @@ public:
               [&] ()
               {
                   announcement::StatusRises rises;
-                  using announcement::StatusItem;
                   expect (rises.update ({ { "pe", StatusLevel::none, "Waiting" } }).empty ());
                   const auto warned = rises.update ({ { "pe", StatusLevel::warning, "Property Exchange, no reply" } });
                   expectEquals (static_cast<int> (warned.size ()), 1);
@@ -117,49 +116,6 @@ public:
                   const auto risen = rises.update ({ { "a", StatusLevel::warning, "A" }, { "b", StatusLevel::warning, "B" } });
                   expectEquals (static_cast<int> (risen.size ()), 1);
                   expectEquals (risen.front ().key, juce::String ("b"));
-              });
-
-        test ("a device's statuses: Property Exchange with no reply warns; a resource's error status is an error",
-              [&] ()
-              {
-                  MidiEndpointProperties props { juce::ump::EndpointId {} };
-                  auto block         = props.deviceInfo.functionBlock (0);
-                  block.hasInfo      = true;
-                  block.hasCiReply   = true;
-                  block.ciCategories = scope::CiCategory::propertyExchange;
-                  block.peQueried    = true;
-                  block.peQueryTime  = 1.0;
-                  expect (announcement::deviceStatuses (props.deviceInfo, 2.0).empty (), "waiting is not news");
-
-                  const auto late     = 1.0 + kDeviceInfoNoReplySeconds + 1.0;
-                  const auto statuses = announcement::deviceStatuses (props.deviceInfo, late);
-                  expectEquals (static_cast<int> (statuses.size ()), 1);
-                  expectEquals (statuses.front ().text, juce::String ("Property Exchange, no reply"));
-                  expect (statuses.front ().level == StatusLevel::warning);
-
-                  block.hasResourceList = true;
-                  auto r                = block.resource ("X-Program");
-                  r.hasReply            = true;
-                  r.status              = 404;
-                  const auto failed     = announcement::deviceStatuses (props.deviceInfo, late);
-                  expectEquals (static_cast<int> (failed.size ()), 1);
-                  expectEquals (failed.front ().text, juce::String ("X-Program, Status 404"));
-                  expect (failed.front ().level == StatusLevel::error);
-              });
-
-        test ("with more than one function block, a status names its block",
-              [&] ()
-              {
-                  MidiEndpointProperties props { juce::ump::EndpointId {} };
-                  props.deviceInfo.functionBlock (0).name = "Keys";
-                  auto pads                               = props.deviceInfo.functionBlock (1);
-                  pads.name                               = "Pads";
-                  pads.midiCiVersion                      = 2;
-                  pads.ciQueried                          = true;
-                  pads.ciQueryTime                        = 1.0;
-                  const auto statuses = announcement::deviceStatuses (props.deviceInfo, 2.0 + kDeviceInfoNoReplySeconds);
-                  expectEquals (static_cast<int> (statuses.size ()), 1);
-                  expectEquals (statuses.front ().text, juce::String ("Pads, MIDI-CI Discovery, no reply"));
               });
 
         std::vector<Heard> heard;
@@ -216,7 +172,7 @@ public:
               [&] ()
               {
                   auto announcer = makeAnnouncer ();
-                  const std::vector<announcement::StatusItem> noReply { { "pe", StatusLevel::warning, "No reply" } };
+                  const std::vector<StatusItem> noReply { { "pe", StatusLevel::warning, "No reply" } };
                   announcer->deviceStatus (0, "A", noReply);
                   announcer->deviceStatus (1, "B", noReply);
                   announcer->tick (1.0);

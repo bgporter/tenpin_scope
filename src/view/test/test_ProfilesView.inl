@@ -127,7 +127,7 @@ public:
                       return;
                   before[0]->onClick ();
                   auto profile = props->deviceInfo.functionBlock (0).profile ({ 0x7E, 0, 1, 2, 3 }, 0);
-                  expectEquals (profile.switchRequest.get (), 2);
+                  expect (profile.switchStatus (DeviceInfo::now ()) == SwitchStatus::pending && !profile.switchRequest ().on ());
                   expect (profile.enabled.get (), "still shown on until the device reports it");
                   const auto buttons = childrenOf<juce::TextButton> (*view);
                   if (buttons.size () != 2)

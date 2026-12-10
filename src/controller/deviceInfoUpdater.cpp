@@ -168,16 +168,17 @@ protected:
         // The replies to our own requests are known by their request ID, which is only ours when the reply is to us:
         // another initiator's request may use the same one.
         const bool toUs = message.destMuid () == appMuid ();
-        if (toUs && block->listAwaiting.get () && block->listRequestId.get () == id)
+        if (auto request = toUs ? block->peRequests ().find (id) : std::nullopt)
         {
-            block->listAwaiting = false;
-            return recordList (*block, message, status);
-        }
-        for (auto& resource : block->resourcesWithRequestsOut ())
-        {
-            if (toUs && resource.awaiting.get () && resource.requestId.get () == id)
+            if (request->kind () == FunctionBlockInfo::listKind)
             {
-                resource.awaiting = false;
+                request->answered ();
+                return recordList (*block, message, status);
+            }
+            if (request->kind () == ResourceInfo::getKind)
+            {
+                request->answered ();
+                ResourceInfo resource { request->owner () };
                 if (resource.askedPage ())
                     return recordPage (resource, message, header, status);
                 return recordResource (resource, message, header, status);
@@ -197,18 +198,16 @@ private:
         auto block = ciBlock (info, message.group, message.sourceMuid ());
         if (!block || message.destMuid () != appMuid ())
             return Result::notHandled;
+        auto request = block->peRequests ().find (message.requestId ());
+        if (!request || request->kind () != ResourceInfo::setKind)
+            return Result::notHandled;
         const auto header = message.header ();
-        for (auto& resource : block->resourcesWithRequestsOut ())
-        {
-            if (!resource.setAwaiting.get () || resource.setRequestId.get () != message.requestId ())
-                continue;
-            const int status = header.getProperty ("status", 200);
-            resource.setAnswered (status, header.getProperty ("message", {}).toString ());
-            if (status == 200)
-                resource.readAgain ();
-            return Result::ok;
-        }
-        return Result::notHandled;
+        const int status  = header.getProperty ("status", 200);
+        ResourceInfo resource { request->owner () };
+        resource.setAnswered (status, header.getProperty ("message", {}).toString ());
+        if (status == 200)
+            resource.readAgain ();
+        return Result::ok;
     }
 
     /// The answer to one of our subscriptions' start or end, known by its request ID.
@@ -216,18 +215,15 @@ private:
     {
         if (message.destMuid () != appMuid ())
             return Result::notHandled;
-        for (auto& sub : info.subscriptions ())
-        {
-            // one we stopped waiting for still counts: a start the device took must not be lost
-            if (sub.muid.get () != message.sourceMuid () || !(sub.awaiting.get () || sub.noReply.get ())
-                || sub.requestId.get () != message.requestId ())
-                continue;
-            const auto header = message.header ();
-            sub.answered (header.getProperty ("status", 200), header.getProperty ("message", {}).toString (),
-                          header.getProperty ("subscribeId", {}).toString ());
-            return Result::ok;
-        }
-        return Result::notHandled;
+        // one we stopped waiting for still counts: a start the device took must not be lost
+        auto request = info.peRequests (message.sourceMuid ()).find (message.requestId ());
+        if (!request || request->kind () != SubscriptionInfo::subscribeKind)
+            return Result::notHandled;
+        const auto header = message.header ();
+        SubscriptionInfo { request->owner () }.answered (header.getProperty ("status", 200),
+                                                         header.getProperty ("message", {}).toString (),
+                                                         header.getProperty ("subscribeId", {}).toString ());
+        return Result::ok;
     }
 
     /**
@@ -406,6 +402,8 @@ private:
                 child.copyEntry (resource);
         }
         block.keepResources (names);
+        // whoever asked, the list is here: ours has nothing more to wait for
+        block.listRequest ().answered ();
         // typed resIds go after the rest
         info.matchSubscriptions (block);
         info.restoreResIds (block);
@@ -430,7 +428,7 @@ private:
         resource.decodeError   = view.error;
         resource.incomplete    = message.incomplete;
         // the value a Set changed has been read: the Set is done with
-        resource.setOk         = false;
+        resource.setDone ();
         if (status == 200)
             gatherLinks (resource);
         info.gotReply ();
@@ -577,7 +575,8 @@ protected:
         if (!block)
             return Result::notHandled;
         block->hasCiReply   = true;
-        block->ciAwaiting   = false;
+        // whoever asked, the block has answered: ours has nothing more to wait for
+        block->discoveryRequest ().answered ();
         block->ciMuid       = reply.sourceMuid ();
         block->ciFormat     = reply.messageFormat ();
         block->ciCategories = reply.ciCategories ();
@@ -604,14 +603,7 @@ protected:
         // we had, except that a profile that stays on keeps the channel count its report gave.
         const int address = reply.deviceId ();
         std::map<juce::String, int> channelsBefore;
-        struct Switch
-        {
-            int request;
-            bool awaiting, target;
-            double time;
-            juce::String rejection;
-        };
-        std::map<juce::String, Switch> switchesBefore;
+        std::map<juce::String, juce::ValueTree> switchesBefore;
         for (auto& old : block->profiles ())
         {
             if (old.address.get () != address)
@@ -619,8 +611,7 @@ protected:
             if (old.enabled.get ())
                 channelsBefore[old.profileId.get ()] = old.channels.get ();
             // a request in progress is not something the list says anything about
-            switchesBefore[old.profileId.get ()] = { old.switchRequest.get (), old.switchAwaiting.get (), old.switchTarget.get (),
-                                                     old.switchTime.get (), old.switchRejection.get () };
+            switchesBefore[old.profileId.get ()] = static_cast<juce::ValueTree> (old.switchRequest ()).createCopy ();
         }
         block->removeProfilesAt (address);
         for (int i = 0; i < static_cast<int> (enabledCount); ++i)
@@ -637,21 +628,15 @@ protected:
             const auto before = switchesBefore.find (profile.profileId.get ());
             if (profile.address.get () != address || before == switchesBefore.end ())
                 continue;
-            profile.switchRequest   = before->second.request;
-            profile.switchAwaiting  = before->second.awaiting;
-            profile.switchTarget    = before->second.target;
-            profile.switchTime      = before->second.time;
-            profile.switchRejection = before->second.rejection;
+            profile.keepSwitch (before->second);
             // the list says the profile is where the request wanted it: that is the report we were waiting for
-            if (profile.switchAwaiting.get () && profile.enabled.get () == profile.switchTarget.get ())
-            {
-                profile.switchAwaiting  = false;
-                profile.switchRejection = "";
-            }
+            auto request = profile.switchRequest ();
+            if (request.awaitsReply () && profile.enabled.get () == request.on ())
+                request.answered ();
         }
 
         block->hasProfileReply = true;
-        block->profileAwaiting = false;
+        block->profileRequest ().answered ();
         info.gotReply ();
         return Result::ok;
     }
@@ -662,7 +647,7 @@ protected:
         if (!block)
             return Result::notHandled;
         block->hasPeReply     = true;
-        block->peAwaiting     = false;
+        block->capabilitiesRequest ().answered ();
         block->peSimultaneous = std::max (1, reply.simultaneousRequests ());
         info.gotReply ();
         return Result::ok;
@@ -685,18 +670,23 @@ protected:
         if (!block)
             return Result::notHandled;
 
-        // the NAK names the message, not the profile: it is for the one that has waited longest
+        // the NAK names the message, not the profile: it is for the one that has waited longest, one still waiting
+        // ahead of one that timed out
         const bool wasOn = original == scope::CiType::profileSetOn;
-        std::optional<ProfileInfo> oldest;
+        std::optional<Request> oldest;
         for (auto& profile : block->profiles ())
-            if (profile.switchAwaiting.get () && profile.switchTarget.get () == wasOn
-                && (!oldest || profile.switchTime.get () < oldest->switchTime.get ()))
-                oldest.emplace (profile);
+        {
+            auto request = profile.switchRequest ();
+            if (!request.awaitsReply () || request.on () != wasOn)
+                continue;
+            if (!oldest || (request.isOut () && !oldest->isOut ())
+                || (request.isOut () == oldest->isOut () && request.time () < oldest->time ()))
+                oldest.emplace (request);
+        }
         if (!oldest)
             return Result::notHandled;
 
-        oldest->switchAwaiting  = false;
-        oldest->switchRejection = nakReason (nak);
+        oldest->failed (nakReason (nak));
         return Result::ok;
     }
 
@@ -737,14 +727,11 @@ private:
         auto block = ciBlock (info, nak.group, nak.sourceMuid ());
         if (!block)
             return Result::notHandled;
-        for (auto& resource : block->resourcesWithRequestsOut ())
-        {
-            if (!resource.setAwaiting.get () || resource.setRequestId.get () != nak.detail (0))
-                continue;
-            resource.setFailed (nakReason (nak));
-            return Result::ok;
-        }
-        return Result::notHandled;
+        auto request = block->peRequests ().find (nak.detail (0));
+        if (!request || request->kind () != ResourceInfo::setKind)
+            return Result::notHandled;
+        request->failed (nakReason (nak));
+        return Result::ok;
     }
 
     /// A NAK to one of our subscriptions' start or end: its first detail byte is the request ID.
@@ -752,14 +739,11 @@ private:
     {
         if (nak.destMuid () != appMuid ())
             return Result::notHandled;
-        for (auto& sub : info.subscriptions ())
-        {
-            if (sub.muid.get () != nak.sourceMuid () || !sub.awaiting.get () || sub.requestId.get () != nak.detail (0))
-                continue;
-            sub.failed (nakReason (nak));
-            return Result::ok;
-        }
-        return Result::notHandled;
+        auto request = info.peRequests (nak.sourceMuid ()).find (nak.detail (0));
+        if (!request || request->kind () != SubscriptionInfo::subscribeKind)
+            return Result::notHandled;
+        request->failed (nakReason (nak));
+        return Result::ok;
     }
 
     std::optional<FunctionBlockInfo> profileBlock (const scope::CiMessage& message)
@@ -775,14 +759,15 @@ private:
         auto profile     = block->profile (report.profile (), report.deviceId ());
         profile.enabled  = enabled;
         profile.channels = channels;
-        if (!profile.switchAwaiting.get ())
+        auto request     = profile.switchRequest ();
+        if (!request.awaitsReply ())
             return Result::ok;
-        // the report is what we were waiting for, whoever asked for the change; the opposite report, from where the
-        // profile is, is the device refusing it
-        profile.switchAwaiting  = false;
-        profile.switchRejection = profile.switchTarget.get () == enabled
-                                      ? juce::String ()
-                                      : juce::String ("the device kept it ") + (enabled ? "on" : "off");
+        // the report is what we were waiting for, whoever asked for the change, even after it read as no reply; the
+        // opposite report, from where the profile is, is the device refusing it
+        if (request.on () == enabled)
+            request.answered ();
+        else
+            request.failed (juce::String ("the device kept it ") + (enabled ? "on" : "off"));
         return Result::ok;
     }
 
