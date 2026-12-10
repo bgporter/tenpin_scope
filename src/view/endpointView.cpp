@@ -134,10 +134,12 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     infoButton.setToggleable (true);
     infoButton.onClick = [this] ()
     {
+        // asked before selecting: selecting this endpoint would make a panel showing another device seem to show it
         DetailChoice choice { appContext };
-        if (!choice.showsDevice (endpointProperties.endpointIndex.get ()))
-            select ();
+        const bool wasShowing = choice.showsDevice (endpointProperties.endpointIndex.get ());
         choice.toggleDevice (endpointProperties.endpointIndex.get ());
+        if (!wasShowing)
+            select ();
     };
     addAndMakeVisible (infoButton);
     updateButtonTitles ();
@@ -435,3 +437,7 @@ void EndpointView::resized ()
     txTitleLabel.setBounds (bottomRow.removeFromLeft (labelW));
     txValueLabel.setBounds (bottomRow.removeFromLeft (labelW));
 }
+
+#if RUN_UNIT_TESTS
+#include "test/test_EndpointView.inl"
+#endif
