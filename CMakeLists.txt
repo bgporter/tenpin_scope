@@ -211,7 +211,12 @@ set(SOURCES_UTILITY
     src/utility/paletteColor.cpp
     src/utility/versionNumber.h
     src/utility/versionNumber.cpp
+    src/utility/systemContrast.h
+    src/utility/systemContrast.cpp
 )
+if(APPLE)
+    list(APPEND SOURCES_UTILITY src/utility/systemContrast_mac.mm)
+endif()
 
 set(SOURCES_VIEW
     src/view/dataView.h
@@ -273,6 +278,8 @@ set(SOURCES_VIEW
     src/view/paletteLibrary.cpp
     src/view/paletteContrast.h
     src/view/paletteContrast.cpp
+    src/view/paletteChoice.h
+    src/view/paletteChoice.cpp
     src/view/resizeHandle.h
     src/view/resizeHandle.cpp
     src/view/headerView.h

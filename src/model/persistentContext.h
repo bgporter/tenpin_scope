@@ -163,6 +163,9 @@ public:
     /// PaletteSpec::defaultName, which lives in view/.
     MAKE_VALUE_MEMBER (juce::String, paletteName, "Default");
     MAKE_VALUE_MEMBER (Appearance, appearance, Appearance::matchSystem);
+    /// The user turned the contrast override off by choosing a palette from the menu while it showed High Contrast in
+    /// place of Default: Default then shows even while the system asks for more contrast. See paletteChoice, in view/.
+    MAKE_VALUE_MEMBER (bool, contrastOverrideOff, false);
     ///@}
     MAKE_VALUE_MEMBER (LogWriter::Level, logLevel, LogWriter::Level::info);
     /// @brief True when we're in the middle of a drag operation, to prevent saving prefs mid-drag.
