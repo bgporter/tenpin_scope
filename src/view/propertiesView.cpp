@@ -43,6 +43,10 @@ constexpr int kToolbarGap { 4 };
 /// The room the open/closed triangle of a resource with resIds takes, and how far its resIds are indented.
 constexpr int kDisclosureWidth { 12 };
 constexpr int kResIdIndent { 16 };
+/// The open/closed triangle's size, and the size its image is drawn at: twice that, so it stays sharp on a
+/// high-density display.
+constexpr float kDisclosureIconSize { 8.0f };
+constexpr int kDisclosureImageSize { 16 };
 /// A click left of here is on the triangle.
 constexpr int kDisclosureEnd { 2 * kMargin + kDisclosureWidth + kMargin / 2 };
 constexpr int kResIdEditorWidth { 180 };
@@ -129,13 +133,12 @@ void PropertiesView::applyColours ()
         label->setColour (juce::Label::textColourId, palette.secondaryText.get ());
     }
     colourEditStatus ();
-    // drawn at twice the size they are shown, so they stay sharp on a high-density display
     const auto svgFillColour = juce::Colour (0xFFF3F3F3);
     disclosureOpen   = renderSvgWithColor (ImageData::disclosure_open_F3F3F3_svg, ImageData::disclosure_open_F3F3F3_svgSize,
-                                           svgFillColour, palette.secondaryText.get (), 16);
+                                           svgFillColour, palette.secondaryText.get (), kDisclosureImageSize);
     disclosureClosed = renderSvgWithColor (ImageData::disclosure_closed_F3F3F3_svg,
                                            ImageData::disclosure_closed_F3F3F3_svgSize, svgFillColour,
-                                           palette.secondaryText.get (), 16);
+                                           palette.secondaryText.get (), kDisclosureImageSize);
     list.repaint ();
     resIdEditor.setTextToShowWhenEmpty ("Add resId", palette.secondaryText.get ());
     // it sits on widgetBackground, as the combo boxes and buttons do, so its text is theirs
@@ -594,7 +597,7 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
             {
                 const auto box = juce::Rectangle<float> (2.0f * kMargin, 0.0f, static_cast<float> (kDisclosureWidth),
                                                          static_cast<float> (height))
-                                     .withSizeKeepingCentre (8.0f, 8.0f);
+                                     .withSizeKeepingCentre (kDisclosureIconSize, kDisclosureIconSize);
                 g.drawImage (row.expanded ? disclosureOpen : disclosureClosed, box);
             }
             if (row.subscribed || row.suspended)

@@ -44,6 +44,15 @@ int tableWidth ()
         total += w;
     return total + kSwitchWidth + kNoteWidth;
 }
+
+/// Where the switch column starts: after the table's columns.
+int switchColumnX ()
+{
+    int x = kMargin + kIndent;
+    for (const auto w : kColumnWidths)
+        x += w;
+    return x;
+}
 } // namespace
 
 ProfilesView::ProfilesView ()
@@ -153,8 +162,9 @@ void ProfilesView::updateSwitches ()
         // looks up the row when clicked, so the button stays the same while its row changes
         button->onClick = [this, index]
         {
+            // a copy: asking rebuilds the rows
             if (const auto* row = rowAt (index))
-                requestSwitch (*row);
+                requestSwitch (Row { *row });
         };
         addAndMakeVisible (*button);
         switches.push_back (std::move (button));
@@ -193,9 +203,7 @@ void ProfilesView::rebuildItems ()
         items.add (line (), juce::AccessibilityRole::staticText, emptyMessage);
 
     const auto columns = deviceInfoText::profileColumns ();
-    int switchX        = kMargin + kIndent;
-    for (const auto w : kColumnWidths)
-        switchX += w;
+    const int switchX  = switchColumnX ();
     size_t switchIndex = 0;
     for (const auto& section : sections)
     {
@@ -279,9 +287,7 @@ void ProfilesView::paint (juce::Graphics& g)
                 drawRow (row.cells, palette.defaultText.get (), valueFont);
 
                 // after the table's columns, the switch (a child button), then what the last try said
-                int x = kMargin + kIndent;
-                for (const auto w : kColumnWidths)
-                    x += w;
+                const int x = switchColumnX ();
                 if (row.note.isNotEmpty ())
                 {
                     g.setFont (valueFont);
