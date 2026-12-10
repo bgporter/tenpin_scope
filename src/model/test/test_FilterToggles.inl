@@ -222,6 +222,15 @@ public:
                   expectEquals (evc->channelMask.get (), 0xFFFF);
                   expect (!FilterSettings::from (*evc).isNarrowed ());
               });
+
+        test ("titleOf - a toggle's title says what it shows, from its label",
+              [&] ()
+              {
+                  expectEquals (titleOf (Toggle::channelVoice), juce::String ("Show Channel Voice (MIDI 1/2)"));
+                  expectEquals (titleOf (Toggle::rx), juce::String ("Show Received (RX)"));
+                  for (const auto& spec : toggleTable)
+                      expect (titleOf (spec.toggle).endsWith (spec.label), spec.id);
+              });
     }
 
 private:

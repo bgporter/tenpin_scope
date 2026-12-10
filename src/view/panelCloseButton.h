@@ -41,6 +41,7 @@ public:
     explicit PanelCloseButton (AppContext& theAppContext)
     : appContext { theAppContext }
     {
+        setTitle ("Hide the detail panel");
         setTooltip ("Hide the detail panel");
         onClick = [this] { DetailChoice { appContext }.hide (); };
         lookAndFeelChanged ();

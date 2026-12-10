@@ -37,6 +37,11 @@ public:
 
     void paint (juce::Graphics& g) override;
     void resized () override;
+    /// Only holds the column titles, which a screen reader finds as text.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+    {
+        return createIgnoredAccessibilityHandler (*this);
+    }
 
     static constexpr int kHeaderHeight { 32 };
 

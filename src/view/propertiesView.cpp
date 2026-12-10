@@ -49,6 +49,8 @@ constexpr int kResIdEditorWidth { 180 };
 
 PropertiesView::PropertiesView ()
 {
+    setTitle ("Properties");
+    list.setTitle ("Resources");
     list.setRowHeight (kRowHeight);
     list.setOutlineThickness (0);
     addAndMakeVisible (list);
@@ -64,6 +66,7 @@ PropertiesView::PropertiesView ()
     viewer.setScrollbarsShown (true);
     viewer.setPopupMenuEnabled (true);
     viewer.onTextChange = [this] { updateEditControls (); };
+    viewer.setTitle ("Resource data");
     addAndMakeVisible (viewer);
 
     editButton.onClick    = [this] { startEditing (); };
@@ -84,12 +87,17 @@ PropertiesView::PropertiesView ()
     fullButton.setConnectedEdges (juce::Button::ConnectedOnRight);
     partialButton.setConnectedEdges (juce::Button::ConnectedOnLeft);
     encodingBox.setTooltip ("The encoding the data is sent in");
+    encodingBox.setTitle ("Encoding");
+    fullButton.setTitle ("Full Set");
+    partialButton.setTitle ("Partial Set");
     editStatusLabel.setJustificationType (juce::Justification::centredLeft);
     resIdEditor.setInputRestrictions (kMaxResIdLength);
+    resIdEditor.setTitle ("resId to add");
     resIdEditor.setTooltip ("A resId to ask the device about: a-z, 0-9 and _, up to 36 characters");
     resIdEditor.onReturnKey = [this] { addResId (); };
     resIdEditor.onTextChange = [this] { addButton.setEnabled (resIdEditor.getText ().trim ().isNotEmpty ()); };
     addButton.onClick = [this] { addResId (); };
+    addButton.setTitle ("Add resId");
     addButton.setEnabled (false);
     for (auto* c : std::initializer_list<juce::Component*> { &editButton, &fullButton, &partialButton, &encodingBox,
                                                             &sendButton, &revertButton, &subscribeButton, &readMoreButton,
@@ -315,6 +323,8 @@ void PropertiesView::update (std::optional<DeviceInfo> info, bool theCanSend)
     {
         rows         = std::move (newRows);
         emptyMessage = newEmpty;
+        // with no rows, the list says why
+        list.setDescription (emptyMessage);
         rebuilding   = true;
         list.updateContent ();
         // the list box keeps a row number; the selection is a resource, which may be on another row now
@@ -351,6 +361,8 @@ void PropertiesView::showDetail (const Detail& newDetail)
     detail                 = newDetail;
     capabilitiesLabel.setText (detail.capabilities, juce::dontSendNotification);
     summaryLabel.setText (detail.summary, juce::dontSendNotification);
+    capabilitiesLabel.setAccessible (detail.capabilities.isNotEmpty ());
+    summaryLabel.setAccessible (detail.summary.isNotEmpty ());
     // while editing, the text is the user's: what the device says shows again when the edit ends
     const bool wasEditable = !viewer.isReadOnly ();
     if (!editing && (textChanged || wasEditable))
@@ -445,6 +457,8 @@ void PropertiesView::updateEditControls ()
         colourEditStatus ();
     }
     editStatusLabel.setText (status, juce::dontSendNotification);
+    // an empty label would be text with nothing to say to a screen reader
+    editStatusLabel.setAccessible (status.isNotEmpty ());
     resized ();
 }
 
@@ -640,6 +654,28 @@ void PropertiesView::listBoxItemDoubleClicked (int rowIndex, const juce::MouseEv
 {
     if (e.x >= kDisclosureEnd)
         toggleExpanded (rowIndex);
+}
+
+juce::String PropertiesView::getNameForRow (int rowIndex)
+{
+    if (rowIndex < 0 || rowIndex >= static_cast<int> (rows.size ()))
+        return {};
+    const auto& row = rows[static_cast<size_t> (rowIndex)];
+    juce::StringArray parts { row.text };
+    if (row.expandable)
+        parts.add (row.expanded ? "open" : "closed");
+    if (row.subscribed)
+        parts.add ("subscribed");
+    else if (row.suspended)
+        parts.add ("subscription suspended");
+    parts.add (row.status);
+    parts.removeEmptyStrings ();
+    return parts.joinIntoString (", ");
+}
+
+void PropertiesView::returnKeyPressed (int rowIndex)
+{
+    toggleExpanded (rowIndex);
 }
 
 void PropertiesView::toggleExpanded (int rowIndex)

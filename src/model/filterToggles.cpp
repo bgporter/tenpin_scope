@@ -36,6 +36,11 @@ const juce::Identifier& identifierOf (Toggle toggle)
     return identifiers[indexOf (toggle)];
 }
 
+juce::String titleOf (Toggle toggle)
+{
+    return "Show " + juce::String (specOf (toggle).label);
+}
+
 std::bitset<toggleCount> FilterSettings::defaults ()
 {
     std::bitset<toggleCount> bits;

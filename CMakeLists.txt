@@ -219,6 +219,8 @@ if(APPLE)
 endif()
 
 set(SOURCES_VIEW
+    src/view/accessibleItem.h
+    src/view/accessibleItem.cpp
     src/view/dataView.h
     src/view/dataView.cpp
     src/view/dataViewHeader.h

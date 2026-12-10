@@ -44,6 +44,7 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
 , dataFormatComboBox { "Data format" }
 , precisionDigitsComboBox { "Precision" }
 {
+    setTitle ("Display and filter settings");
     setupButton (showParsedDataButton, "Show parsed event data", eventViewContext.umpShowParsedData.getId ());
     setupButton (showRawDataButton, "Show raw UMP data", eventViewContext.umpShowRawData.getId ());
 
@@ -63,11 +64,14 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     showAllButton.onClick = [this] () { showEverything (eventViewContext); };
     addAndMakeVisible (showAllButton);
 
-    setupMaskSelector (groupSelector, "Groups", eventViewContext.groupMask);
-    setupMaskSelector (channelSelector, "Channels", eventViewContext.channelMask);
+    setupMaskSelector (groupSelector, "Groups", "group", eventViewContext.groupMask);
+    setupMaskSelector (channelSelector, "Channels", "channel", eventViewContext.channelMask);
 
     for (const auto& spec : toggleTable)
+    {
         setupButton (button (spec.toggle), spec.label, identifierOf (spec.toggle), spec.defaultOn);
+        button (spec.toggle).setTitle (titleOf (spec.toggle));
+    }
 
     // cello calls a generic handler only for properties without their own handler on the same wrapper; on this
     // one, only the group and channel masks have their own, and they don't affect which toggles are enabled.
@@ -91,7 +95,7 @@ void EventListSettingsView::syncEnabled ()
 }
 
 void EventListSettingsView::setupMaskSelector (MaskSelector& selector, const juce::String& name,
-                                               cello::Value<int>& mask)
+                                               const juce::String& itemName, cello::Value<int>& mask)
 {
     selector.label.setText (name, juce::dontSendNotification);
     addAndMakeVisible (selector.label);
@@ -107,6 +111,8 @@ void EventListSettingsView::setupMaskSelector (MaskSelector& selector, const juc
     {
         auto& button = selector.buttons[i];
         button.setButtonText (juce::String (static_cast<int> (i) + 1));
+        // "Show group 3": the number alone says nothing to a screen reader
+        button.setTitle ("Show " + itemName + " " + button.getButtonText ());
         button.setClickingTogglesState (true);
         button.setConnectedEdges (juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
         button.onClick = [&mask, &button, i] ()
@@ -116,6 +122,8 @@ void EventListSettingsView::setupMaskSelector (MaskSelector& selector, const juc
         };
         addAndMakeVisible (button);
     }
+    selector.allButton.setTitle ("Show all " + name.toLowerCase ());
+    selector.noneButton.setTitle ("Show no " + name.toLowerCase ());
     selector.allButton.onClick  = [&mask] () { mask = 0xFFFF; };
     selector.noneButton.onClick = [&mask] () { mask = 0; };
     addAndMakeVisible (selector.allButton);

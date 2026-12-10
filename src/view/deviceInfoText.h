@@ -69,6 +69,8 @@ juce::String manufacturerText (int packed);
 juce::String revisionText (int packed);
 /// The Profiles table's column titles.
 std::vector<juce::String> profileColumns ();
+/// A table row as a screen reader says it: "column: cell" for each cell, comma-separated; empty cells are left out.
+juce::String spokenRow (const std::vector<juce::String>& columns, const std::vector<juce::String>& cells);
 /// One profile as a table row: its ID, where it is, and whether it is on.
 std::vector<juce::String> profileRow (ProfileInfo& profile);
 /// What a profile's switch says: "Turn on" or "Turn off" when it can be used, what is in progress when it cannot.

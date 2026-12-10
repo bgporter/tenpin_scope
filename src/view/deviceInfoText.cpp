@@ -202,6 +202,18 @@ std::vector<juce::String> profileColumns ()
     return { "Profile ID", "Target", "State" };
 }
 
+juce::String spokenRow (const std::vector<juce::String>& columns, const std::vector<juce::String>& cells)
+{
+    juce::StringArray parts;
+    for (size_t i = 0; i < cells.size (); ++i)
+    {
+        if (cells[i].isEmpty ())
+            continue;
+        parts.add (i < columns.size () && columns[i].isNotEmpty () ? columns[i] + ": " + cells[i] : cells[i]);
+    }
+    return parts.joinIntoString (", ");
+}
+
 std::vector<juce::String> profileRow (ProfileInfo& profile)
 {
     return { profileIdText (profile.id ()), profileTargetText (profile), profile.enabled.get () ? "Enabled" : "Disabled" };

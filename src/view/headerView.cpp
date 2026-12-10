@@ -33,8 +33,12 @@ HeaderView::HeaderView (AppContext& context)
 , persistentContext { appContext }
 , runtimeContext { appContext }
 {
+    setTitle ("Toolbar");
+
+    // the buttons are icons: their titles say what they do
     filterButton.setClickingTogglesState (true);
     filterButton.setButtonText ("filter");
+    filterButton.setTitle ("Display and filter settings");
     filterButton.onClick = [this] ()
     {
         if (onSettingsToggled)
@@ -43,11 +47,13 @@ HeaderView::HeaderView (AppContext& context)
     addAndMakeVisible (filterButton);
 
     clearButton.setButtonText ("clear");
+    clearButton.setTitle ("Clear the capture");
     clearButton.onClick = [this] () { ++runtimeContext.clearEvents; };
     addAndMakeVisible (clearButton);
 
     pauseButton.setClickingTogglesState (true);
     pauseButton.setButtonText ("pause");
+    pauseButton.setTitle ("Pause recording");
     pauseButton.onClick = [this] ()
     {
         runtimeContext.midiProperties.pause = pauseButton.getToggleState ();

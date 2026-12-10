@@ -46,6 +46,11 @@ int tableWidth ()
 }
 } // namespace
 
+ProfilesView::ProfilesView ()
+{
+    setTitle ("Profiles");
+}
+
 void ProfilesView::update (std::optional<DeviceInfo> info, bool theCanSend)
 {
     lastInfo.reset ();
@@ -108,6 +113,7 @@ void ProfilesView::update (std::optional<DeviceInfo> info, bool theCanSend)
     }
     sections     = std::move (newSections);
     emptyMessage = newEmpty;
+    rebuildItems ();
     repaint ();
 }
 
@@ -124,8 +130,49 @@ int ProfilesView::layoutForWidth (int width)
         height += kGap;
     }
     height += kMargin;
+    const int oldWidth = getWidth ();
     setSize (juce::jmax (width, tableWidth () + 2 * kMargin), height);
+    // made again only when they would move: one a screen reader is on stays while nothing it says changes
+    if (getWidth () != oldWidth)
+        rebuildItems ();
     return height;
+}
+
+void ProfilesView::rebuildItems ()
+{
+    // where layoutForWidth and paint put each line
+    items.clear ();
+    const int lineWidth = getWidth () - 2 * kMargin;
+    int y               = kMargin;
+    const auto line     = [&] { return juce::Rectangle<int> { kMargin, y, lineWidth, kRowHeight }; };
+    if (sections.empty () && emptyMessage.isNotEmpty ())
+        items.add (line (), juce::AccessibilityRole::staticText, emptyMessage);
+
+    const auto columns = deviceInfoText::profileColumns ();
+    for (const auto& section : sections)
+    {
+        items.add (line (), juce::AccessibilityRole::staticText,
+                   section.status.isEmpty () ? section.title : section.title + ", " + section.status);
+        y += kRowHeight;
+        if (section.rows.empty ())
+        {
+            y += kGap;
+            continue;
+        }
+        y += kRowHeight; // the column titles, which each row says for itself
+        for (const auto& row : section.rows)
+        {
+            juce::StringArray parts { deviceInfoText::spokenRow (columns, row.cells), row.switchLabel, row.note };
+            parts.removeEmptyStrings ();
+            const auto title = parts.joinIntoString (", ");
+            if (row.switchUsable)
+                items.add (line (), juce::AccessibilityRole::button, title, {}, [this, row] { requestSwitch (row); });
+            else
+                items.add (line (), juce::AccessibilityRole::staticText, title);
+            y += kRowHeight;
+        }
+        y += kGap;
+    }
 }
 
 void ProfilesView::paint (juce::Graphics& g)
@@ -219,21 +266,33 @@ void ProfilesView::mouseUp (const juce::MouseEvent& event)
         return;
     for (const auto& hit : hits)
     {
-        if (!hit.area.contains (event.getPosition ()))
-            continue;
-        // only asks: the profile's state changes when the device reports it
-        auto block = lastInfo->findFunctionBlock (hit.row.block);
-        if (!block)
-            return;
-        for (auto& profile : block->profiles ())
+        if (hit.area.contains (event.getPosition ()))
         {
-            if (profile.profileId.get () == hit.row.profileId && profile.address.get () == hit.row.address)
-            {
-                profile.requestSwitch (!profile.enabled.get (), DeviceInfo::now ());
-                update (lastInfo, canSend);
-                return;
-            }
+            requestSwitch (hit.row);
+            return;
         }
+    }
+}
+
+void ProfilesView::requestSwitch (const Row& row)
+{
+    if (!lastInfo || !canSend)
         return;
+    // only asks: the profile's state changes when the device reports it
+    auto block = lastInfo->findFunctionBlock (row.block);
+    if (!block)
+        return;
+    for (auto& profile : block->profiles ())
+    {
+        if (profile.profileId.get () == row.profileId && profile.address.get () == row.address)
+        {
+            // a screen reader's press may come after the switch stopped being usable
+            const auto now = DeviceInfo::now ();
+            if (!profile.canRequestSwitch (now))
+                return;
+            profile.requestSwitch (!profile.enabled.get (), now);
+            update (lastInfo, canSend);
+            return;
+        }
     }
 }

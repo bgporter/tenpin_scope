@@ -29,6 +29,7 @@ DetailPanel::DetailPanel (AppContext& theAppContext)
 , devicePanel { theAppContext }
 , recordPanel { theAppContext }
 {
+    setTitle ("Detail panel");
     addChildComponent (devicePanel);
     addChildComponent (recordPanel);
     runtimeContext.detailShowsRecord.onPropertyChange ([this] (const juce::Identifier&) { showChosen (); });

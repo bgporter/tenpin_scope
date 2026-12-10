@@ -9,6 +9,7 @@
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
+#include "view/accessibleItem.h"
 #include "view/dataView.h"
 #include "view/dataViewHeader.h"
 #include "view/detailPanel.h"
@@ -33,6 +34,11 @@ public:
     //==============================================================================
     void paint (juce::Graphics&) override;
     void resized () override;
+    /// Only holds the areas: a screen reader finds them, each named, directly in the window.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+    {
+        return createIgnoredAccessibilityHandler (*this);
+    }
 
 private:
     //==============================================================================
@@ -57,7 +63,7 @@ private:
     DeviceView deviceView;
     DetailPanel detailPanel;
     EventListSettingsView settingsView;
-    juce::Viewport settingsViewport;
+    PassThrough<juce::Viewport> settingsViewport;
     ResizeHandle sidebarResizer;
     ResizeHandle col1Resizer;
     ResizeHandle col2Resizer;

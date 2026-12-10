@@ -33,6 +33,8 @@ DataView::DataView (AppContext& theAppContext)
 , runtimeContext { appContext }
 , eventListView { appContext }
 {
+    setTitle ("Event list");
+    viewport.setTitle ("Records");
     addAndMakeVisible (viewport);
 
     viewport.setViewedComponent (&eventListView, false);
@@ -75,7 +77,20 @@ void DataView::scrollBarMoved (juce::ScrollBar* scrollBar, double newRangeStart)
     eventListView.visibleAreaChanged (viewport.getViewArea ());
 }
 
+std::unique_ptr<juce::AccessibilityHandler> DataView::createAccessibilityHandler ()
+{
+    // a group, not a button, so that a screen reader still goes into the list
+    return std::make_unique<juce::AccessibilityHandler> (
+        *this, juce::AccessibilityRole::group,
+        juce::AccessibilityActions ().addAction (juce::AccessibilityActionType::press, [this] { dismissSettings (); }));
+}
+
 void DataView::mouseDown (const juce::MouseEvent&)
+{
+    dismissSettings ();
+}
+
+void DataView::dismissSettings ()
 {
     if (runtimeContext.settingsPos.get () > 0.f && onDismissSettings)
         onDismissSettings ();

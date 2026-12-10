@@ -49,6 +49,11 @@ public:
     void resized () override;
     void visibilityChanged () override;
     void lookAndFeelChanged () override;
+    /// A screen reader finds what is in it directly in the DetailPanel, which names the area.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+    {
+        return createIgnoredAccessibilityHandler (*this);
+    }
 
     /// The line added to the text of a record no longer in the capture log.
     static inline const juce::String goneNote { "This record is no longer in the capture." };

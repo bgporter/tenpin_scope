@@ -33,6 +33,9 @@ LabeledComboBox::LabeledComboBox (juce::StringRef labelText, int labelWidth)
     label.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (label);
     addAndMakeVisible (comboBox);
+    // a screen reader finds the combo box named by the label, and not the label again on its own
+    comboBox.setTitle (labelText);
+    label.setAccessible (false);
     lookAndFeelChanged ();
 }
 

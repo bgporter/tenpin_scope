@@ -47,6 +47,7 @@ RecordPanel::RecordPanel (AppContext& theAppContext)
     viewer.setScrollbarsShown (true);
     viewer.setPopupMenuEnabled (true);
     viewer.setIndents (6, 4);
+    viewer.setTitle ("Record detail");
     addAndMakeVisible (viewer);
 
     runtimeContext.detailRecord.onPropertyChange ([this] (const juce::Identifier&) { renderSoon (); });
@@ -153,6 +154,7 @@ void RecordPanel::update ()
 void RecordPanel::setText (const juce::String& title, const juce::String& text)
 {
     titleLabel.setText (title, juce::dontSendNotification);
+    titleLabel.setAccessible (title.isNotEmpty ());
     if (viewer.getText () != text)
         viewer.setText (text, false);
 }

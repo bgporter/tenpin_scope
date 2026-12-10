@@ -56,6 +56,7 @@ void EndpointInfoView::update (std::optional<DeviceInfo> info, bool showEndpoint
 
     fields = std::move (newFields);
     rows   = std::move (newRows);
+    rebuildItems ();
     repaint ();
 }
 
@@ -83,8 +84,41 @@ int EndpointInfoView::layoutForWidth (int width)
     if (!rows.empty ())
         height += (static_cast<int> (rows.size ()) + 1) * kRowHeight;
     height += kMargin;
+    const int oldWidth = getWidth ();
     setSize (juce::jmax (width, tableWidth () + 2 * kMargin), height);
+    // made again only when they would move: one a screen reader is on stays while nothing it says changes
+    if (getWidth () != oldWidth)
+        rebuildItems ();
     return height;
+}
+
+void EndpointInfoView::rebuildItems ()
+{
+    // where paint puts each field and row
+    items.clear ();
+    const int columns = fieldColumns (getWidth ());
+    const int cellW   = (getWidth () - 2 * kMargin) / columns;
+    int y             = kMargin;
+    for (size_t i = 0; i < fields.size (); ++i)
+    {
+        const int col = static_cast<int> (i) % columns;
+        const int row = static_cast<int> (i) / columns;
+        items.add ({ kMargin + col * cellW, y + row * kRowHeight, cellW, kRowHeight },
+                   juce::AccessibilityRole::staticText, fields[i].label + ": " + fields[i].value);
+    }
+    if (!fields.empty ())
+        y += ((static_cast<int> (fields.size ()) + columns - 1) / columns) * kRowHeight + kGap;
+    if (rows.empty ())
+        return;
+
+    y += kRowHeight; // the column titles, which each row says for itself
+    const auto titles = deviceInfoText::functionBlockColumns ();
+    for (const auto& row : rows)
+    {
+        items.add ({ kMargin, y, tableWidth (), kRowHeight }, juce::AccessibilityRole::staticText,
+                   deviceInfoText::spokenRow (titles, row));
+        y += kRowHeight;
+    }
 }
 
 void EndpointInfoView::paint (juce::Graphics& g)

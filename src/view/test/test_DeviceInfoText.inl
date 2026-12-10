@@ -562,6 +562,18 @@ public:
                   expectEquals (byteSizeText (2048), juce::String ("2.0 KB"));
                   expectEquals (byteSizeText (3 * 1024 * 1024), juce::String ("3.0 MB"));
               });
+
+        test ("a table row reads as each column's title and value, leaving out empty cells",
+              [&] ()
+              {
+                  expectEquals (spokenRow ({ "ID", "Target", "State" }, { "0x7E", "Group 1", "On" }),
+                                juce::String ("ID: 0x7E, Target: Group 1, State: On"));
+                  expectEquals (spokenRow ({ "ID", "Target", "State" }, { "0x7E", "", "Off" }),
+                                juce::String ("ID: 0x7E, State: Off"));
+                  // a cell without a column title reads as it is; titles without cells are not read
+                  expectEquals (spokenRow ({ "ID" }, { "0x7E", "extra" }), juce::String ("ID: 0x7E, extra"));
+                  expectEquals (spokenRow ({ "ID", "Target" }, { "0x7E" }), juce::String ("ID: 0x7E"));
+              });
     }
 };
 

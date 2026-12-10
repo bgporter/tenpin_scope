@@ -175,6 +175,10 @@ private:
     void selectedRowsChanged (int lastRowSelected) override;
     void listBoxItemClicked (int row, const juce::MouseEvent& e) override;
     void listBoxItemDoubleClicked (int row, const juce::MouseEvent& e) override;
+    /// What a screen reader says for a row: its text, and the state the row shows by colour or by a mark.
+    juce::String getNameForRow (int row) override;
+    /// Return, or a screen reader's press, on a resource with resIds opens or closes it, as a double-click does.
+    void returnKeyPressed (int row) override;
 
     /// Opens or closes a resource's list of resIds; closing it moves the selection from one of them to it.
     void toggleExpanded (int row);
