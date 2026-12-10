@@ -91,11 +91,31 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
                                                      capture->ingest.clear ();
                                                      clock.reset ();
                                                  });
+
+    // the summary setting has its own handler, so the filter handler above does not hear of it
+    auto& announceTraffic = persistentContext.eventViewContext.announceTraffic;
+    announcer.setSummaryOn (announceTraffic.get ());
+    announceTraffic.onPropertyChange ([this, &announceTraffic] (const juce::Identifier&)
+                                      { announcer.setSummaryOn (announceTraffic.get ()); });
+    capture->view.addListener (this);
+
+    midiProperties.pause.onPropertyChange (
+        [this, wasPaused = midiProperties.pause.get ()] (const juce::Identifier&) mutable
+        {
+            const bool paused = midiProperties.pause.get ();
+            if (paused != wasPaused)
+                announcer.say (paused ? "Capture paused" : "Capture resumed", Announcer::Priority::low);
+            wasPaused = paused;
+        });
+
+    // the endpoints found so far were there when the app started: only what comes and goes from here on is news
+    announcing = true;
 }
 
 MidiController::~MidiController ()
 {
     stopTimer ();
+    capture->view.removeListener (this);
     capture->view.setFilter ({}); // the filter refers to this object
     endpoints->removeListener (*this);
     recordedEndpoints.clear ();
@@ -123,8 +143,12 @@ void MidiController::endpointsChanged ()
         {
             INFO_ ("Endpoint disconnected");
             device->disconnect ();
-            endpoint->getMidiEndpointProperties ().isInputAlive  = false;
-            endpoint->getMidiEndpointProperties ().isOutputAlive = false;
+            auto& properties = endpoint->getMidiEndpointProperties ();
+            // this runs for every change to the list, and the device may have gone long ago
+            if (properties.isAlive.get ())
+                announcer.say (properties.name.get () + " disconnected", Announcer::Priority::medium);
+            properties.isInputAlive  = false;
+            properties.isOutputAlive = false;
         }
     }
 
@@ -158,6 +182,7 @@ Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, co
     auto endpoint = std::make_unique<Endpoint> (std::move (source), identity, midiProperties, appContext, clock,
                                                 [this] { processPackets (); });
     watchHide (endpoint->getMidiEndpointProperties (), endpoint->getEndpointIndex ());
+    announcedEndpoints.push_back (std::make_unique<AnnouncedEndpoint> (announcer, endpoint->getMidiEndpointProperties ()));
     recordedEndpoints.push_back (std::move (endpoint));
     return *recordedEndpoints.back ();
 }
@@ -186,10 +211,14 @@ void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
         return;
     const auto& connection = *found;
     auto& properties       = endpoint.getMidiEndpointProperties ();
+    const bool wasAlive    = properties.isAlive.get ();
     if (connection.name.isNotEmpty ())
         endpoint.setName (connection.name);
     properties.isInputAlive  = connection.inputAlive;
     properties.isOutputAlive = connection.outputAlive;
+    // connect () runs for every known device whenever the list changes: only one that was not there is news
+    if (announcing && !wasAlive && properties.isAlive.get ())
+        announcer.say (properties.name.get () + " connected", Announcer::Priority::low);
     // what the device told us before may no longer hold, and it has not been asked on this connection
     properties.deviceInfo.markReconnected ();
     // the two halves of a MIDI 1.0 device share one DeviceInfo, which is kept on the input half
@@ -316,6 +345,57 @@ void MidiController::timerCallback ()
     capture->view.update ();
     runtimeContext.shownRecords = static_cast<int> (capture->view.size ());
     runtimeContext.totalRecords = static_cast<int> (capture->log.size ());
+
+    const auto now = DeviceInfo::now ();
+    if (now - statusesCheckedAt >= statusCheckInterval)
+    {
+        statusesCheckedAt = now;
+        for (auto& announced : announcedEndpoints)
+            announced->checkStatuses (now);
+    }
+    announcer.tick (now);
+}
+
+void MidiController::rowsAppended (size_t firstRow, size_t count)
+{
+    if (!announcer.isSummaryOn ())
+        return;
+    std::map<int, int> perEndpoint;
+    for (auto row = firstRow; row < firstRow + count; ++row)
+        ++perEndpoint[capture->log.endpointIndex (capture->view.sequence (row))];
+    for (const auto& [index, rows] : perEndpoint)
+        announcer.countRows (index, juce::String (std::string (capture->endpointName (index))), rows);
+}
+
+MidiController::AnnouncedEndpoint::AnnouncedEndpoint (Announcer& theAnnouncer, const MidiEndpointProperties& theProperties)
+: announcer { theAnnouncer }
+, properties { theProperties }
+, deviceInfoTree { properties.deviceInfo }
+, wasPaused { properties.pause.get () }
+{
+    properties.pause.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            const bool paused = properties.pause.get ();
+            if (paused != wasPaused)
+                announcer.say (properties.name.get () + (paused ? " paused" : " resumed"), Announcer::Priority::low);
+            wasPaused = paused;
+        });
+    deviceInfoTree.addListener (this);
+}
+
+MidiController::AnnouncedEndpoint::~AnnouncedEndpoint ()
+{
+    deviceInfoTree.removeListener (this);
+}
+
+void MidiController::AnnouncedEndpoint::checkStatuses (double now)
+{
+    if (!statusesChanged)
+        return;
+    statusesChanged = false;
+    announcer.deviceStatus (properties.endpointIndex.get (), properties.name.get (),
+                            announcement::deviceStatuses (properties.deviceInfo, now));
 }
 
 void MidiController::watchHide (MidiEndpointProperties& properties, int endpointIndex)

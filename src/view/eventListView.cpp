@@ -90,11 +90,12 @@ EventListView::EventListView (AppContext& theAppContext)
     persistentContext.detailPanelVisible.onPropertyChange (detailChanged);
 
     // A filter setting re-applies the filter (MidiController::refilter), which resets the filtered view and
-    // rebuilds this list through rowsReset (). Any other event view setting only changes how rows look.
+    // rebuilds this list through rowsReset (). Any other event view setting only changes how rows look, except the
+    // traffic summary, which is the announcer's.
     persistentContext.eventViewContext.onPropertyChange (
         [this] (const juce::Identifier& id)
         {
-            if (!isFilterSetting (id))
+            if (!isFilterSetting (id) && id != EventViewContext::announceTrafficId)
                 rebuildSoon ();
         });
 }
