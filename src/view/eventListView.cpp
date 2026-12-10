@@ -42,6 +42,8 @@ EventListView::EventListView (AppContext& theAppContext)
 , eventViewPool { appContext }
 {
     capture->view.addListener (this);
+    // a screen reader finds the rows as this list's children, as it does a juce::ListBox's
+    setFocusContainerType (juce::Component::FocusContainerType::focusContainer);
 
     // Seed runtime context with persisted values so initial layout is correct.
     runtimeContext.col1Width = persistentContext.eventViewContext.col1Width.get ();
@@ -94,6 +96,7 @@ void EventListView::rowsAppended (size_t firstRow, size_t count)
     lastAppendMs = juce::Time::getMillisecondCounter ();
     for (auto row = firstRow; row < firstRow + count; ++row)
         addRow (static_cast<int> (row));
+    structureChangedSoon ();
 }
 
 void EventListView::rowsReset ()
@@ -106,9 +109,7 @@ void EventListView::clear ()
     TRACE_ ("EventListView::clear");
     while (!visibleEventViews.empty ())
     {
-        auto& eventView = visibleEventViews.front ();
-        removeChildComponent (eventView.get ());
-        eventViewPool.returnEventView (std::move (eventView));
+        returnToPool (std::move (visibleEventViews.front ()));
         visibleEventViews.pop_front ();
     }
     visibleEventRange = juce::Range<int> ();
@@ -218,8 +219,19 @@ void EventListView::addRow (int index)
     // in practice).
     const auto viewportHeight = viewport->getMaximumVisibleHeight ();
     const auto viewPosY       = viewport->getViewPositionY ();
-    const bool wasAtBottom =
-        (viewportHeight == 0) || (index == 0) || (viewPosY + viewportHeight > eventPositions[index - 1]);
+    const bool wasAtBottom    = followHeld || (viewportHeight == 0) || (index == 0)
+                             || (viewPosY + viewportHeight > eventPositions[index - 1]);
+
+    // A screen reader reading the list holds it where it is, as if the user had scrolled up, until it leaves the
+    // list or reaches the last row. A new row inside the visible area still gets its view.
+    if (wasAtBottom && screenReaderHoldsPlace ())
+    {
+        followHeld  = true;
+        visibleArea = {};
+        visibleAreaChanged (viewport->getViewArea ());
+        return;
+    }
+    followHeld = false;
 
     // New event is below the visible area: no EventView. visibleAreaChanged will build one when the user
     // scrolls there.
@@ -231,7 +243,9 @@ void EventListView::addRow (int index)
     // visibleAreaChanged directly here rather than waiting for the async
     // scrollBarMoved notification -- without this, many events accumulate in
     // the deque between message-loop cycles before a single batch trim fires.
-    displayEvent (createEventView (index, row, getWidth ()), index, InsertionPoint::bottom);
+    // After a hold the rows before this one may have no views: visibleAreaChanged builds them, in order.
+    if (visibleEventRange.isEmpty () || visibleEventRange.getEnd () == index)
+        displayEvent (createEventView (index, row, getWidth ()), index, InsertionPoint::bottom);
     scrollToBottom ();
     visibleAreaChanged (viewport->getViewArea ());
 }
@@ -267,24 +281,28 @@ void EventListView::displayEvent (std::unique_ptr<EventView> eventView, int inde
     }
 }
 
+void EventListView::returnToPool (std::unique_ptr<EventView> eventView)
+{
+    if (auto* handler = eventView->getAccessibilityHandler ())
+        handler->giveAwayFocus ();
+    removeChildComponent (eventView.get ());
+    eventViewPool.returnEventView (std::move (eventView));
+}
+
 void EventListView::hideEvent (InsertionPoint insertionPoint)
 {
     switch (insertionPoint)
     {
         case InsertionPoint::top:
         {
-            auto& eventView = visibleEventViews.front ();
-            removeChildComponent (eventView.get ());
-            eventViewPool.returnEventView (std::move (eventView));
+            returnToPool (std::move (visibleEventViews.front ()));
             visibleEventViews.pop_front ();
             visibleEventRange.setStart (visibleEventRange.getStart () + 1);
             break;
         }
         case InsertionPoint::bottom:
         {
-            auto& eventView = visibleEventViews.back ();
-            removeChildComponent (eventView.get ());
-            eventViewPool.returnEventView (std::move (eventView));
+            returnToPool (std::move (visibleEventViews.back ()));
             visibleEventViews.pop_back ();
             visibleEventRange.setEnd (visibleEventRange.getEnd () - 1);
             break;
@@ -331,6 +349,113 @@ void EventListView::resizeViewport (juce::Rectangle<int> viewportBounds, int lis
 bool EventListView::showsLastRow (const juce::Rectangle<int>& area) const
 {
     return !area.isEmpty () && !eventPositions.empty () && area.getBottom () > eventPositions.back ();
+}
+
+bool EventListView::screenReaderHoldsPlace ()
+{
+    auto* list = getAccessibilityHandler ();
+    if (list == nullptr || !list->hasFocus (true))
+        return false;
+    // the new row isn't added yet: the last row is the one before it
+    auto* last = viewForRow (static_cast<int> (eventPositions.size ()) - 2);
+    if (last == nullptr)
+        return true;
+    auto* lastHandler = last->getAccessibilityHandler ();
+    return lastHandler == nullptr || !lastHandler->hasFocus (true);
+}
+
+EventView* EventListView::viewForRow (int row) const
+{
+    const auto first = visibleEventRange.getStart ();
+    if (row < first || row - first >= static_cast<int> (visibleEventViews.size ()))
+        return nullptr;
+    return visibleEventViews[static_cast<size_t> (row - first)].get ();
+}
+
+int EventListView::rowOfView (const juce::Component& view) const
+{
+    for (size_t i = 0; i < visibleEventViews.size (); ++i)
+        if (visibleEventViews[i].get () == &view)
+            return visibleEventRange.getStart () + static_cast<int> (i);
+    return -1;
+}
+
+void EventListView::showRow (int row)
+{
+    if (viewport == nullptr || row < 0 || row >= static_cast<int> (eventPositions.size ()))
+        return;
+    const auto next   = static_cast<size_t> (row) + 1;
+    const int top     = eventPositions[static_cast<size_t> (row)];
+    const int bottom  = next < eventPositions.size () ? eventPositions[next] : getHeight ();
+    const int viewTop = viewport->getViewPositionY ();
+    const int height  = viewport->getMaximumVisibleHeight ();
+    if (top < viewTop || bottom - top > height)
+        viewport->setViewPosition (0, top);
+    else if (bottom > viewTop + height)
+        viewport->setViewPosition (0, bottom - height);
+    else
+        return;
+    visibleAreaChanged (viewport->getViewArea ());
+}
+
+void EventListView::structureChangedSoon ()
+{
+    if (structureChangePending)
+        return;
+    structureChangePending = true;
+    juce::MessageManager::callAsync (
+        [safe = juce::Component::SafePointer<EventListView> (this)]
+        {
+            if (safe == nullptr)
+                return;
+            safe->structureChangePending = false;
+            if (auto* handler = safe->getAccessibilityHandler ())
+                handler->notifyAccessibilityEvent (juce::AccessibilityEvent::structureChanged);
+        });
+}
+
+std::unique_ptr<juce::AccessibilityHandler> EventListView::createAccessibilityHandler ()
+{
+    class Table final : public juce::AccessibilityTableInterface
+    {
+    public:
+        explicit Table (EventListView& theList)
+        : list { theList }
+        {
+        }
+
+        int getNumRows () const override { return list.numRows (); }
+        int getNumColumns () const override { return 1; }
+        const juce::AccessibilityHandler* getHeaderHandler () const override { return nullptr; }
+        const juce::AccessibilityHandler* getCellHandler (int, int) const override { return nullptr; }
+
+        const juce::AccessibilityHandler* getRowHandler (int row) const override
+        {
+            auto* view = list.viewForRow (row);
+            return view != nullptr ? view->getAccessibilityHandler () : nullptr;
+        }
+
+        juce::Optional<Span> getRowSpan (const juce::AccessibilityHandler& handler) const override
+        {
+            const auto row = list.rowOfView (handler.getComponent ());
+            return row != -1 ? juce::makeOptional (Span { row, 1 }) : juce::nullopt;
+        }
+
+        juce::Optional<Span> getColumnSpan (const juce::AccessibilityHandler&) const override { return Span { 0, 1 }; }
+
+        void showCell (const juce::AccessibilityHandler& handler) const override
+        {
+            if (const auto row = getRowSpan (handler))
+                list.showRow (row->begin);
+        }
+
+    private:
+        EventListView& list;
+    };
+
+    return std::make_unique<juce::AccessibilityHandler> (
+        *this, juce::AccessibilityRole::list, juce::AccessibilityActions {},
+        juce::AccessibilityHandler::Interfaces { std::make_unique<Table> (*this) });
 }
 
 void EventListView::scrollToBottom ()
@@ -390,6 +515,7 @@ void EventListView::forceRebuild ()
         // position actually changed; this call guarantees the deque is filled.
         visibleAreaChanged (viewport->getViewArea ());
     }
+    structureChangedSoon ();
 }
 
 void EventListView::restyleVisibleViews ()
@@ -407,8 +533,7 @@ void EventListView::restyleVisibleViews ()
     {
         auto& eventView       = visibleEventViews[i];
         const auto position   = eventView->getPosition ();
-        removeChildComponent (eventView.get ());
-        eventViewPool.returnEventView (std::move (eventView));
+        returnToPool (std::move (eventView));
         eventView = createEventView (first + static_cast<int> (i), getWidth ());
         eventView->setTopLeftPosition (position);
         addAndMakeVisible (eventView.get ());
@@ -518,6 +643,7 @@ void EventListView::visibleAreaChanged (const juce::Rectangle<int>& newVisibleAr
             }
         }
     }
+    structureChangedSoon ();
     // visibleEventRange is maintained incrementally by displayEvent/hideEvent;
     // do NOT override it here with newVisibleRange, which could claim a range
     // larger than what was actually populated (e.g. if any createEventView calls

@@ -56,6 +56,83 @@ public:
                   expect (!row.fallback);
               });
 
+        // a sysex message received from endpoint \c ep, at 1.5 s
+        auto receiveSysexFrom = [] (Capture& capture, int ep, std::span<const uint8_t> bytes)
+        {
+            for (const auto& s : makeSysex7Packets (1_gr, bytes))
+            {
+                Packet p { s };
+                p.endpointIndex = ep;
+                p.timestamp     = 1.5;
+                capture.ingest.receive (p);
+            }
+            return capture.log.endSequence () - 1;
+        };
+
+        test ("a row's spoken text reads time, endpoint, name, then each field as label and value, in display order",
+              [&] ()
+              {
+                  Row row;
+                  row.time     = "00:00:12.003";
+                  row.endpoint = juce::String::fromUTF8 ("\u2190 USB Keyboard");
+                  row.name     = "Note On";
+                  row.lines    = { { { "grp", "1" }, { "ch", "3" }, { "note", "C4 (60)" }, { "vel", "100" } },
+                                   { { "ump", "0x20923C64" } } };
+                  expectEquals (spokenText (row),
+                                juce::String ("00:00:12.003, from USB Keyboard, Note On, grp 1, ch 3, note C4 (60), "
+                                              "vel 100, ump 0x20923C64"));
+              });
+
+        test ("a sysex7 message's spoken text reads its whole byte list as one field",
+              [&] ()
+              {
+                  Capture capture;
+                  const auto ep  = capture.addEndpoint ("Synth");
+                  const auto seq = receiveSysexFrom (capture, ep,
+                                                     std::vector<uint8_t> { 0x41, 0x10, 0x42, 0x12, 0x00, 0x01 });
+                  const auto row = RecordRenderer { capture }.render (seq, RenderSettings {});
+                  expectEquals (spokenText (row),
+                                juce::String ("1.500, from Synth, Sysex7 Message, grp 1, mfr 0x41, "
+                                              "data 41 10 42 12 00 01"));
+              });
+
+        test ("an unlabelled note in parentheses is read on its own, not as part of the value before it",
+              [&] ()
+              {
+                  Row row;
+                  row.time     = "00:00:01.000";
+                  row.endpoint = juce::String::fromUTF8 ("\u2192 Synth");
+                  row.name     = "Sysex7";
+                  row.lines    = { { { "mfr", "0x41" }, { "", "(incomplete)" }, { "data", "41" }, { "", "10" } } };
+                  expectEquals (spokenText (row),
+                                juce::String ("00:00:01.000, to Synth, Sysex7, mfr 0x41, (incomplete), data 41 10"));
+              });
+
+        test ("a MIDI-CI message's spoken text reads its name and fields",
+              [&] ()
+              {
+                  Capture capture;
+                  const auto ep  = capture.addEndpoint ("Synth");
+                  const auto seq = receiveSysexFrom (capture, ep, CiInvalidateMuid::make (1, 0x100, 0x200));
+                  expectEquals (spokenText (RecordRenderer { capture }.render (seq, RenderSettings {})),
+                                juce::String ("1.500, from Synth, CI Invalidate MUID, device ID function block (0x7F), "
+                                              "grp 1, src MUID 0x0000100, target MUID 0x0000200"));
+              });
+
+        test ("a fallback row's spoken text reads its generic name and raw words",
+              [&] ()
+              {
+                  Capture capture;
+                  Packet packet { Packet::Words { 0xC0000000, 0, 0, 0 } };
+                  packet.endpointIndex = capture.addEndpoint ("Synth");
+                  packet.timestamp     = 1.5;
+                  const auto seq       = capture.log.append (packet);
+                  const auto row       = RecordRenderer { capture }.render (seq, RenderSettings {});
+                  expect (row.fallback);
+                  expectEquals (spokenText (row), juce::String ("1.500, from Synth, Unknown Packet, d0 C0000000, d1 00000000, "
+                                                              "ump C0000000 00000000 00000000"));
+              });
+
         test ("a sent message and the packets it was split into all point to the endpoint; a received one points from it",
               [&] ()
               {
