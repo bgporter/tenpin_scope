@@ -67,9 +67,14 @@ Sending packets directly rather than a message; recorded as packets only.
 
 ## Devices
 
+**Device**:
+The piece of MIDI equipment (or Synthetic Device) the app talks to, and what its device info describes. A MIDI 2.0
+device is one endpoint; a MIDI 1.0 device is two, an input-only and an output-only endpoint, paired by name.
+_Avoid_: endpoint (an endpoint is one connection; a device may have two), port
+
 **Endpoint**:
-A MIDI 2.0 device connection the app can receive from and send to.
-_Avoid_: device, port
+One connection to a device that the app can receive from, send to, or both.
+_Avoid_: port
 
 **Synthetic endpoint**:
 A fake endpoint, in debug builds only, that plays scripted traffic for testing. Anything sent to it is recorded
