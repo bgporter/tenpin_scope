@@ -105,10 +105,15 @@ _Avoid_: event view (that is the component that draws a row), cell
 
 **Expandable row**:
 A row that shows less than its whole record: something in it was cut short, or it holds Property Exchange JSON
-written on one line. Only an expandable row offers its record to the detail panel, through the icon at the end of its
-first line, which is filled while that record is in the panel. Changing a display setting can change which rows are
-expandable.
+written on one line. An expandable row carries an icon at the end of its first line that shows its record in the
+detail panel, filled while that record is in the panel. Any row can be shown there from the keyboard; the icon marks
+the rows that have more to show. Changing a display setting can change which rows are expandable.
 _Avoid_: truncated row, detailed row
+
+**Selected row**:
+The one row in the event list the keyboard stands on: arrow keys move it, and it is what a screen reader reads.
+Selecting a row doesn't show it in the detail panel; asking for it does. There is at most one, and it can be none.
+_Avoid_: current row, focused row, highlighted row
 
 **Detail panel**:
 The panel under the event list that shows more about one thing than a row or the sidebar can: either a device
@@ -162,3 +167,14 @@ _Avoid_: theme, colour scheme (that is the JUCE look-and-feel's subset)
 Whether the app shows the palette's light set or its dark set: Light, Dark, or Match System, which follows the
 operating system's own setting as it changes.
 _Avoid_: mode, theme, dark mode (as a setting name)
+
+**Zoom**:
+How large the whole window's contents are drawn: text, controls and spacing together, in fixed steps from 100 % to
+300 %. The window keeps its size on screen, so a higher zoom shows less at once. The app remembers it between runs.
+An accessibility setting, separate from text size.
+_Avoid_: scale, magnification, UI size
+
+**Text size**:
+How tall the text in the event list, sidebar and detail panel is; buttons, menus and spacing stay as they are. A
+density preference, so more or fewer rows fit. Separate from zoom, which enlarges everything.
+_Avoid_: font size, zoom
