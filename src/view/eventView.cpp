@@ -71,7 +71,7 @@ EventView::EventView (AppContext& theAppContext)
 
 std::unique_ptr<juce::AccessibilityHandler> EventView::createAccessibilityHandler ()
 {
-    /// A row of the list whose handler is its parent's, the EventListView's.
+    /// A row of the list: the nearest ancestor that is a table to assistive technology (the EventListViewport).
     class Cell final : public juce::AccessibilityCellInterface
     {
     public:
@@ -84,8 +84,11 @@ std::unique_ptr<juce::AccessibilityHandler> EventView::createAccessibilityHandle
 
         const juce::AccessibilityHandler* getTableHandler () const override
         {
-            auto* list = view.getParentComponent ();
-            return list != nullptr ? list->getAccessibilityHandler () : nullptr;
+            for (auto* parent = view.getParentComponent (); parent != nullptr; parent = parent->getParentComponent ())
+                if (auto* handler = parent->getAccessibilityHandler ())
+                    if (handler->getTableInterface () != nullptr)
+                        return handler;
+            return nullptr;
         }
 
     private:

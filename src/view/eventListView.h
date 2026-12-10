@@ -92,10 +92,20 @@ public:
     void refreshVisibleViews ();
 
     /**
-     * @brief A list to assistive technology: one row for each row of the filtered view, of which only those with an
-     * EventView (the rows on screen) have a handler. See EventView::createAccessibilityHandler ().
+     * @brief The handler that makes \c listComponent, the EventListViewport showing this list, a list to assistive
+     * technology: one row for each row of the filtered view, of which only those with an EventView (the rows on
+     * screen) have a handler. See EventView::createAccessibilityHandler ().
+     *
+     * The viewport is the list, not this component: this one is as tall as every row together, and a screen reader
+     * won't go into an element that reaches so far off the screen.
      */
-    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override;
+    std::unique_ptr<juce::AccessibilityHandler> createListAccessibilityHandler (juce::Component& listComponent);
+
+    /// Passed over by assistive technology: its rows belong to the viewport's list.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+    {
+        return createIgnoredAccessibilityHandler (*this);
+    }
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EventListView)
@@ -245,4 +255,28 @@ private:
 
     // Guard against visibleAreaChanged firing mid-rebuild in widthChanged
     bool isRecalculating { false };
+};
+
+/**
+ * @brief The viewport that shows an EventListView. To assistive technology it is the list of rows, as a
+ * juce::ListBox is: see EventListView::createListAccessibilityHandler ().
+ */
+class EventListViewport : public juce::Viewport
+{
+public:
+    /// \c theList need not be constructed yet; it is first used once the viewport is on screen.
+    explicit EventListViewport (EventListView& theList)
+    : list { theList }
+    {
+        // a screen reader finds the rows as this viewport's children
+        setFocusContainerType (FocusContainerType::focusContainer);
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+    {
+        return list.createListAccessibilityHandler (*this);
+    }
+
+private:
+    EventListView& list;
 };
