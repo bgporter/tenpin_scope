@@ -68,13 +68,16 @@ Sending packets directly rather than a message; recorded as packets only.
 ## Devices
 
 **Device**:
-The piece of MIDI equipment (or Synthetic Device) the app talks to, and what its device info describes. A MIDI 2.0
-device is one endpoint; a MIDI 1.0 device is two, an input-only and an output-only endpoint, paired by name.
-_Avoid_: endpoint (an endpoint is one connection; a device may have two), port
+What the app talks to, as the MIDI specs use the word: the equipment (or Synthetic Device) behind a UMP Endpoint,
+or behind a MIDI 1.0 In/Out Pair, and what its device info describes. MIDI 1.0 ports that can't be told apart, or
+that have no partner, are each shown as a device that can't be asked.
+_Avoid_: endpoint (a MIDI 1.0 device is two of them)
 
 **Endpoint**:
-One connection to a device that the app can receive from, send to, or both.
-_Avoid_: port
+One entry in the system's list of MIDI endpoints, as the operating system and JUCE list them: a UMP Endpoint, or a
+single MIDI 1.0 port (a MIDI In or a MIDI Out). Narrower than the spec's MIDI Endpoint, which is a whole Device; a
+MIDI 1.0 device appears as two endpoints.
+_Avoid_: connection
 
 **Synthetic endpoint**:
 A fake endpoint, in debug builds only, that plays scripted traffic for testing. Anything sent to it is recorded
