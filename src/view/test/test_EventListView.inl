@@ -67,6 +67,18 @@ public:
                 context     = nullptr;
             });
 
+        test ("a screen reader arriving with no row selected starts at the last row wholly in view",
+              [&] ()
+              {
+                  // rows 20 px tall, starting at 0, 20, 40, 60; the list is 80 px tall
+                  const std::vector<int> positions { 0, 20, 40, 60 };
+                  expectEquals (lastRowShown (positions, 80, 10, 55), 1);
+                  expectEquals (lastRowShown (positions, 80, 0, 80), 3);
+                  // no row wholly in view: the one at the bottom edge
+                  expectEquals (lastRowShown (positions, 80, 25, 35), 1);
+                  expectEquals (lastRowShown ({}, 0, 0, 80), -1);
+              });
+
         test ("the first width is measured at once",
               [&] ()
               {

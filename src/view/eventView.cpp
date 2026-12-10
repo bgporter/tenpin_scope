@@ -95,19 +95,50 @@ std::unique_ptr<juce::AccessibilityHandler> EventView::createAccessibilityHandle
         EventView& view;
     };
 
-    // focusing a row (VO-arrow onto it) scrolls the whole of it into view, as juce::ListBox's rows do
+    // moving onto a row (VO-arrow) selects it and scrolls the whole of it into view, as juce::ListBox's rows do
     auto onFocus = [this]
     {
+        if (onScreenReaderSelect)
+            onScreenReaderSelect ();
         if (auto* handler = getAccessibilityHandler ())
             if (auto* cell = handler->getCellInterface ())
                 if (auto* table = cell->getTableHandler ())
                     if (auto* tableInterface = table->getTableInterface ())
                         tableInterface->showCell (*handler);
     };
+    auto onSelect = [this]
+    {
+        if (onScreenReaderSelect)
+            onScreenReaderSelect ();
+    };
 
-    return std::make_unique<juce::AccessibilityHandler> (
-        *this, juce::AccessibilityRole::listItem,
-        juce::AccessibilityActions ().addAction (juce::AccessibilityActionType::focus, std::move (onFocus)),
+    /// A row stays in the list when it is just out of view, as juce::ListBox's rows do, so that a screen reader
+    /// can move onto it and so bring it into view. A screen reader enters the list at its selected row.
+    class RowHandler final : public juce::AccessibilityHandler
+    {
+    public:
+        RowHandler (EventView& theView, juce::AccessibilityActions actions, Interfaces interfaces)
+        : juce::AccessibilityHandler (theView, juce::AccessibilityRole::listItem, std::move (actions),
+                                      std::move (interfaces))
+        , view { theView }
+        {
+        }
+
+        juce::AccessibleState getCurrentState () const override
+        {
+            auto state = juce::AccessibilityHandler::getCurrentState ().withAccessibleOffscreen ().withSelectable ();
+            return view.selected ? state.withSelected () : state;
+        }
+
+    private:
+        EventView& view;
+    };
+
+    return std::make_unique<RowHandler> (
+        *this,
+        juce::AccessibilityActions ()
+            .addAction (juce::AccessibilityActionType::focus, std::move (onFocus))
+            .addAction (juce::AccessibilityActionType::toggle, std::move (onSelect)),
         juce::AccessibilityHandler::Interfaces { std::make_unique<Cell> (*this) });
 }
 
@@ -117,6 +148,14 @@ void EventView::parentHierarchyChanged ()
     if (getParentComponent () != nullptr && getTitle ().isNotEmpty ())
         if (auto* handler = getAccessibilityHandler ())
             handler->notifyAccessibilityEvent (juce::AccessibilityEvent::titleChanged);
+}
+
+void EventView::setSelected (bool shouldBeSelected)
+{
+    if (shouldBeSelected == selected)
+        return;
+    selected = shouldBeSelected;
+    repaint ();
 }
 
 void EventView::setDetailShown (bool shown)
@@ -146,7 +185,8 @@ int EventView::iconReserve () const
 void EventView::paint (juce::Graphics& g)
 {
     const auto& palette = _10PinLookAndFeel::paletteFor (*this);
-    g.fillAll (bgColor.isTransparent () ? palette.deepBackground.get () : bgColor);
+    const auto background = bgColor.isTransparent () ? palette.deepBackground.get () : bgColor;
+    g.fillAll (selected ? selectedRow (background, palette.highlightedFill.get ()) : background);
 
     RuntimeContext rc { appContext };
     const float h       = static_cast<float> (getHeight ());
@@ -215,6 +255,9 @@ void EventView::reset ()
     eventValue.reset ();
     dataValues.clear ();
     onExpand    = nullptr;
+    onScreenReaderSelect = nullptr;
+    record.reset ();
+    selected    = false;
     sequence    = 0;
     expandable  = false;
     detailShown = false;
