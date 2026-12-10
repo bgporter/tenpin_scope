@@ -54,6 +54,8 @@ MainComponent::MainComponent (AppContext& theAppContext)
 
     settingsViewport.setViewedComponent (&settingsView, false);
     settingsViewport.setScrollBarsShown (true, false);
+    // its toggles are the Tab stops, not the viewport round them
+    settingsViewport.setWantsKeyboardFocus (false);
     runtimeContext.settingsPos.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
 
     addAndMakeVisible (headerView);
@@ -72,6 +74,15 @@ MainComponent::MainComponent (AppContext& theAppContext)
     addChildComponent (detailPanel);
     addChildComponent (panelDivider);
     addAndMakeVisible (settingsViewport);
+
+    // Tab, and a screen reader, go through the areas in reading order: the toolbar, the settings panel it opens,
+    // the endpoints, the event list's column titles and then the list, the detail panel. Tab stays in the window.
+    setFocusContainerType (FocusContainerType::keyboardFocusContainer);
+    int order = 0;
+    for (auto* area : std::initializer_list<juce::Component*> { &headerView, &settingsViewport, &deviceView,
+                                                                &dataViewHeader, &dataView, &detailPanel })
+        area->setExplicitFocusOrder (++order);
+    focusRing = std::make_unique<FocusRing> (*this);
 
     runtimeContext.detailPanelHeight = persistentContext.detailPanelHeight.get ();
     runtimeContext.detailPanelHeight.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
@@ -92,6 +103,46 @@ MainComponent::MainComponent (AppContext& theAppContext)
 }
 
 void MainComponent::paint (juce::Graphics&) {}
+
+juce::Component* MainComponent::focusTarget (Area area)
+{
+    juce::KeyboardFocusTraverser traverser;
+    switch (area)
+    {
+        case Area::sidebar:
+            if (auto* first = traverser.getDefaultComponent (&deviceView))
+                return first;
+            return traverser.getDefaultComponent (&headerView);
+        case Area::eventList: return traverser.getDefaultComponent (&dataView);
+        case Area::detailPanel:
+            return detailPanel.isVisible () ? traverser.getDefaultComponent (&detailPanel) : nullptr;
+    }
+    return nullptr;
+}
+
+bool MainComponent::focusArea (Area area)
+{
+    auto* target = focusTarget (area);
+    if (target == nullptr)
+        return false;
+    focusRing->useKeyboard ();
+    target->grabKeyboardFocus ();
+    return true;
+}
+
+bool MainComponent::keyPressed (const juce::KeyPress& key)
+{
+    // reached when nothing focused uses Escape itself (the event list does while a row is selected)
+    if (key == juce::KeyPress::escapeKey && headerView.settingsOpen ())
+    {
+        const bool focusInSettings = settingsViewport.hasKeyboardFocus (true);
+        headerView.dismissSettings ();
+        if (focusInSettings)
+            headerView.focusSettingsButton ();
+        return true;
+    }
+    return false;
+}
 
 void MainComponent::updateDetailPanelVisibility ()
 {
@@ -170,8 +221,17 @@ void MainComponent::resized ()
     const int settingsX      = sidebarW + (dataViewW - settingsW) / 2;
     const int settingsY      = juce::roundToInt (settingsPos * (float) (settingsH + dataViewY)) - settingsH;
     settingsViewport.setBounds (settingsX, settingsY, settingsW, settingsH);
+    // a closed panel is out of sight above the list; Tab and a screen reader pass it by
+    settingsViewport.setVisible (settingsPos > 0.f);
     const int handleOrigin = sidebarW - dividerW / 2;
     col1Resizer.setBounds (handleOrigin + columns.timeDividerX (), handleY, dividerW, columnHandleH);
     col2Resizer.setBounds (handleOrigin + columns.endpointDividerX (), handleY, dividerW, columnHandleH);
     col3Resizer.setBounds (handleOrigin + columns.eventDividerX (), handleY, dividerW, columnHandleH);
 }
+
+#if RUN_UNIT_TESTS
+#include "model/midiEndpointProperties.h"
+#include "view/endpointView.h"
+#include "view/lookAndFeel.h"
+#include "test/test_MainComponent.inl"
+#endif

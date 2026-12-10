@@ -51,7 +51,9 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
 , appContext (theAppContext)
 {
     setUsingNativeTitleBar (true);
-    setContentOwned (new ZoomHost (appContext, std::make_unique<MainComponent> (appContext), kMinWidth), true);
+    auto content  = std::make_unique<MainComponent> (appContext);
+    mainComponent = content.get ();
+    setContentOwned (new ZoomHost (appContext, std::move (content), kMinWidth), true);
 
 #if JUCE_IOS || JUCE_ANDROID
     setFullScreen (true);
@@ -166,7 +168,8 @@ void MainWindow::getAllCommands (juce::Array<juce::CommandID>& commands)
 {
     commands.addArray (
         { AppCommands::zoomIn, AppCommands::zoomOut, AppCommands::actualSize, AppCommands::incTextHeight,
-          AppCommands::decTextHeight, AppCommands::toggleDetailPanel, AppCommands::copy });
+          AppCommands::decTextHeight, AppCommands::toggleDetailPanel, AppCommands::copy, AppCommands::focusSidebar,
+          AppCommands::focusEventList, AppCommands::focusDetailPanel });
 }
 
 void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result)
@@ -209,6 +212,19 @@ void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCom
             result.setTicked (pc.detailPanelVisible.get ());
             result.addDefaultKeypress ('i', juce::ModifierKeys::commandModifier);
             break;
+        case AppCommands::focusSidebar:
+            result.setInfo ("Go to Endpoints", "Move the keyboard focus to the sidebar", "View", 0);
+            result.addDefaultKeypress ('1', juce::ModifierKeys::commandModifier);
+            break;
+        case AppCommands::focusEventList:
+            result.setInfo ("Go to Event List", "Move the keyboard focus to the event list", "View", 0);
+            result.addDefaultKeypress ('2', juce::ModifierKeys::commandModifier);
+            break;
+        case AppCommands::focusDetailPanel:
+            result.setInfo ("Go to Detail Panel", "Move the keyboard focus to the detail panel", "View", 0);
+            result.setActive (pc.detailPanelVisible.get ());
+            result.addDefaultKeypress ('3', juce::ModifierKeys::commandModifier);
+            break;
         case AppCommands::copy:
             result.setInfo ("Copy", "Copy the selected text", "Edit", 0);
             result.setActive (focusedEditorSelection () != nullptr);
@@ -244,6 +260,12 @@ bool MainWindow::perform (const juce::ApplicationCommandTarget::InvocationInfo& 
         case AppCommands::toggleDetailPanel:
             DetailChoice { appContext }.toggleVisible ();
             return true;
+        case AppCommands::focusSidebar:
+            return mainComponent->focusArea (MainComponent::Area::sidebar);
+        case AppCommands::focusEventList:
+            return mainComponent->focusArea (MainComponent::Area::eventList);
+        case AppCommands::focusDetailPanel:
+            return mainComponent->focusArea (MainComponent::Area::detailPanel);
         case AppCommands::copy:
             if (auto* editor = focusedEditorSelection ())
                 editor->copyToClipboard ();
@@ -270,6 +292,10 @@ void MainWindow::createViewMenu (juce::PopupMenu& menu)
     menu.addCommandItem (cmdManager, AppCommands::decTextHeight);
     menu.addSeparator ();
     menu.addCommandItem (cmdManager, AppCommands::toggleDetailPanel);
+    menu.addSeparator ();
+    menu.addCommandItem (cmdManager, AppCommands::focusSidebar);
+    menu.addCommandItem (cmdManager, AppCommands::focusEventList);
+    menu.addCommandItem (cmdManager, AppCommands::focusDetailPanel);
 
     auto* laf = _10PinLookAndFeel::getFrom (*this);
     if (laf == nullptr)

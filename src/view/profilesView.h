@@ -43,6 +43,8 @@
  * Shows a snapshot of a DeviceInfo, taken by update (); the owner calls it when the DeviceInfo may have changed,
  * and then layoutForWidth.
  *
+ * A switch with the keyboard focus keeps it while it waits: this view holds the focus until it can be used again.
+ *
  * A screen reader finds each section title and profile row as text (an AccessibleItem), and each profile's switch,
  * just after its row, as the button it is.
  */
@@ -59,6 +61,7 @@ public:
     int layoutForWidth (int width);
 
     void paint (juce::Graphics& g) override;
+    void focusLost (FocusChangeType cause) override;
 
     static constexpr int kRowHeight { 20 };
 
@@ -107,6 +110,8 @@ private:
     std::vector<Section> sections;
     /// One per profile row, in the order of the rows.
     std::vector<std::unique_ptr<juce::TextButton>> switches;
+    /// The switch whose keyboard focus this view holds while it can't be used ("Sending...").
+    std::optional<size_t> heldFor;
     /// The DeviceInfo the snapshot came from (a copy shares its data), to ask for a switch in.
     std::optional<DeviceInfo> lastInfo;
     bool canSend { true };

@@ -6,6 +6,8 @@
   value the 400/500 step; in the light set a label is the 500/600 step and a value the 700/800. A palette that gives a
   kind's value and leaves its label out gets the value blended toward deepBackground as its label. Endpoints take
   their protocol's hue: MIDI 2 emerald, MIDI 1 (input and output alike) amber.
+  focusOutline is violet, so it is not mistaken for VoiceOver's dark cursor; a hairline inside it in black or
+  white keeps it 3:1 or better on every background it is drawn on.
 -->
 <Palette name="Default">
   <Dark
@@ -17,6 +19,7 @@
     secondaryText="#94a3b8"
     defaultFill="#a9a9a9"
     highlightedText="#fff"
+    focusOutline="#C4B5FD"
     highlightedFill="#42a2c8"
     menuText="#000"
     surfaceMid="#0b1426"
@@ -63,6 +66,7 @@
     secondaryText="#64748b"
     defaultFill="#cbd5e1"
     highlightedText="#fff"
+    focusOutline="#5B21B6"
     highlightedFill="#42a2c8"
     menuText="#0f172a"
     surfaceMid="#f1f5f9"

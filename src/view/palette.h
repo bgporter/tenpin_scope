@@ -122,6 +122,9 @@ public:
     /// The event list's background, under every row; a message row is raised () from it.
     COLOR_M (deepBackground);
 
+    /// The outline around whatever has the keyboard focus. A palette that leaves it out draws it in defaultText.
+    COLOR_M (focusOutline);
+
     // status text: a device that did not answer, and one that answered with a failure
     COLOR_M (warningText);
     COLOR_M (errorText);

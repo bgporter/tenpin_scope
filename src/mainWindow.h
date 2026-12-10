@@ -94,5 +94,7 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainWindow)
     AppContext appContext;
+    /// The window's content, which the area shortcuts move the focus in; owned through the ZoomHost.
+    MainComponent* mainComponent { nullptr };
     juce::SharedResourcePointer<juce::ApplicationCommandManager> cmdManager;
 };

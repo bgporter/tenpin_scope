@@ -37,6 +37,8 @@ namespace paletteContrast
 {
 /// The least ratio WCAG 2 asks of ordinary text (level AA).
 constexpr double minimumRatio { 4.5 };
+/// The least ratio WCAG 2 asks of a control's outline, such as a focus outline, against what is next to it.
+constexpr double nonTextRatio { 3.0 };
 /// The ratio WCAG 2 asks of text at level AAA, which the High Contrast palette meets everywhere.
 constexpr double enhancedRatio { 7.0 };
 
@@ -76,4 +78,22 @@ struct Shortfall
 
 /// The drawn pairs whose contrast in this palette, as shown, is below \p minimum, in drawnPairs ()'s order.
 std::vector<Shortfall> shortfalls (const Palette& shown, double minimum);
+/**
+ * @brief The thin line drawn inside the focus outline, so that the two together stand out on any background: black
+ * on a light outline, white on a dark one.
+ */
+juce::Colour focusHairline (juce::Colour outline);
+
+/// A background a focus outline can be drawn on, named as a palette names it.
+struct FocusBackground
+{
+    juce::String name;
+    juce::Colour (*in) (const Palette&);
+};
+
+/// Every background the focus outline is drawn on: the window's, the widgets', the surfaces', a selected control's.
+const std::vector<FocusBackground>& focusBackgrounds ();
+
+/// The focus backgrounds on which neither the focus outline nor its hairline reaches nonTextRatio, in this palette.
+juce::StringArray focusShortfalls (const Palette& shown);
 } // namespace paletteContrast

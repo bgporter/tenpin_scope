@@ -42,6 +42,11 @@ void Palette::show (const PaletteSpec& spec, Appearance shown)
             for (const auto& colour : *colours)
                 tree.setProperty (colour.name, colour.value, nullptr);
     deriveLabels (spec.setFor (set));
+    // Default's outline is chosen for Default's backgrounds; a palette that leaves it out uses its own text colour,
+    // which it already makes stand out on them
+    const auto* written = spec.setFor (set);
+    if (spec.name != PaletteSpec::defaultName && (written == nullptr || !written->contains ("focusOutline")))
+        focusOutline = PaletteColor { "defaultText" };
 }
 
 void Palette::deriveLabels (const juce::NamedValueSet* written)

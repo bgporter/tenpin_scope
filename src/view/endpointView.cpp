@@ -34,6 +34,8 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
 , endpointProperties { tree }
 {
     jassert (endpointProperties.wasWrapped ());
+    // a Tab stop of its own, ahead of its buttons: Space or Return selects it
+    setWantsKeyboardFocus (true);
 
     nameLabel.setJustificationType (juce::Justification::centredLeft);
     rxTitleLabel.setJustificationType (juce::Justification::centredLeft);
@@ -318,6 +320,16 @@ void EndpointView::updateButtonTitles ()
 void EndpointView::mouseDown (const juce::MouseEvent&)
 {
     select ();
+}
+
+bool EndpointView::keyPressed (const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::spaceKey || key == juce::KeyPress::returnKey)
+    {
+        select ();
+        return true;
+    }
+    return false;
 }
 
 std::unique_ptr<juce::AccessibilityHandler> EndpointView::createAccessibilityHandler ()

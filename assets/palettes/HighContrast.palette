@@ -7,8 +7,8 @@
   dark set a label is the 300 step and a value the 200 step; in the light set a label is the 900 step and a value the
   950. Widgets take the set's own background, so menuText reads on them and on highlightedFill alike.
 
-  The keyboard focus ring (focusOutline) is not a palette colour yet: it arrives with keyboard navigation (#64).
-  High Contrast is to draw it thicker than other palettes do; its colour goes in both sets here when it lands.
+  The keyboard focus ring (focusOutline) is drawn thicker in this palette than in others: yellow on the dark set,
+  violet on the light, each with a black or white hairline inside.
 -->
 <Palette name="High Contrast">
   <Dark
@@ -20,6 +20,7 @@
     secondaryText="#d4d4d4"
     defaultFill="#1a1a1a"
     highlightedText="#ffffff"
+    focusOutline="#FACC15"
     highlightedFill="#1E40AF"
     menuText="#ffffff"
     surfaceMid="#0a0a0a"
@@ -66,6 +67,7 @@
     secondaryText="#333333"
     defaultFill="#f0f0f0"
     highlightedText="#000000"
+    focusOutline="#5B21B6"
     highlightedFill="#93C5FD"
     menuText="#000000"
     surfaceMid="#f5f5f5"
