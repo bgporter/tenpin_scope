@@ -353,7 +353,7 @@ class PeRequests;
 
 /**
  * @brief What we keep about one listed resource across a Refresh (DeviceInfo::forgetWhatWeKnow), until a reconnect:
- * whether its row is expanded and the resIds the user typed for it. A child of DeviceInfo.
+ * whether its row is expanded, and the resIds the user typed or selected for it. A child of DeviceInfo.
  */
 class ResourceNotes : public cello::Object
 {
@@ -383,6 +383,9 @@ public:
     MAKE_VALUE_MEMBER (bool, expanded, false);
     /// The resIds the user typed, in the order typed.
     MAKE_VALUE_MEMBER (juce::StringArray, typedResIds, juce::StringArray {});
+    /// The resIds the user selected (ResourceInfo::want), so each is wanted again when its row comes back after a
+    /// Refresh.
+    MAKE_VALUE_MEMBER (juce::StringArray, wantedResIds, juce::StringArray {});
 };
 
 /**
@@ -483,8 +486,18 @@ public:
     void setExpanded (bool expanded);
     /// Copies the ResourceList entry (what the device allows) from another resource.
     void copyEntry (ResourceInfo& from);
-    /// Asks for it to be read: a resId is read only once it is wanted.
-    void want () { wanted = true; }
+    /// Asks for it to be read: a resId is read only once it is wanted, and is wanted again when its row comes back
+    /// after a ResourceList rebuild, while its resource needs a resId.
+    void want ();
+    /// @name What Sets the ResourceList entry allows
+    ///@{
+    /// It can be set at all.
+    bool isSettable ();
+    /// It takes partial Sets (JSON Pointer to value) as well as full ones.
+    bool canSetPartial ();
+    /// The encodings the device lists for it that the app can send a Set in, besides ASCII, each once.
+    juce::StringArray setEncodings ();
+    ///@}
     /// True when it is to be read now: not asked for yet, gettable, not the ResourceList, not a resource that needs a
     /// resId, and, for a resId, wanted.
     bool wantsRead () { return wantsRead (*this); }
@@ -948,7 +961,8 @@ public:
     std::optional<ResourceNotes> findResourceNotes (int blockNumber, const juce::String& resource);
     /**
      * @brief Gives the block's resources that need a resId back the resIds the user typed for them, once its new
-     * ResourceList has been recorded. Those of a resource that is gone or no longer needs a resId are forgotten.
+     * ResourceList has been recorded. Those of a resource that is gone or no longer needs a resId are forgotten, as
+     * are the resIds the user selected. A selected one comes back wanted when its row does (a link, or typed).
      */
     void restoreResIds (FunctionBlockInfo block);
     ///@}

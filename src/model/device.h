@@ -54,6 +54,7 @@ juce::String sendReasonText (SendReason reason);
  */
 struct Device
 {
+    /// What sort of device it is; a pair that has lost its partner reads as a port with no partner.
     DeviceKind kind { DeviceKind::ump };
     /// The endpoint's name, with " (MIDI 1.0)" for a MIDI 1.0 kind.
     juce::String title;
@@ -63,11 +64,14 @@ struct Device
     int askingEndpoint { -1 };
     /// The DeviceInfo of infoEndpoint, if there is one.
     std::optional<DeviceInfo> info;
+    /// Why nothing can be sent to it now, or that it can be.
     SendReason sendReason { SendReason::cantBeAsked };
     /// For an unpaired MIDI 1.0 port: true if the port found is the input (it hears the device), false for the output.
     bool foundInput { false };
 
+    /// It can be sent to now.
     bool canSend () const { return sendReason == SendReason::canSend; }
+    /// Something can ask it (now or once recording resumes and its output is there).
     bool canBeAsked () const { return askingEndpoint >= 0; }
 };
 

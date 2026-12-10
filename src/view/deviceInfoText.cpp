@@ -288,8 +288,8 @@ juce::String resourceCapabilitiesText (ResourceInfo& resource)
 {
     juce::StringArray parts;
     parts.add (resource.canGet.get () ? "Get" : "No Get");
-    if (resource.canSet.get () != "none")
-        parts.add ("Set: " + resource.canSet.get ());
+    if (resource.isSettable ())
+        parts.add (resource.canSetPartial () ? "Set: partial" : "Set: full");
     if (resource.canSubscribe.get ())
         parts.add ("Subscribe");
     if (resource.needsResId ())
@@ -315,7 +315,7 @@ juce::String resourceCapabilitiesText (ResourceInfo& resource)
 
 juce::String editUnavailableText (ResourceInfo& resource)
 {
-    if (resource.canSet.get () == "none")
+    if (!resource.isSettable ())
         return "This resource cannot be set";
     if (resource.needsResId ())
         return "Needs a resId";
@@ -326,7 +326,7 @@ juce::String editUnavailableText (ResourceInfo& resource)
                                 : (declared.isEmpty () ? juce::String ("application/json") : declared[0]);
     if (mediaType != "application/json")
         return "Only JSON can be edited (this is " + mediaType + ")";
-    if (resource.canSet.get () == "full")
+    if (!resource.canSetPartial ())
         return fullSetUnavailableText (resource);
     return {};
 }

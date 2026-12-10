@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <array>
 
+#include "midi/ci/peMessage.h"
 #include "requestStatus.h"
 
 juce::String peStatusText (int status, const juce::String& message)
@@ -832,6 +833,43 @@ std::optional<ResourceInfo> ResourceInfo::addLinkedResId (const juce::String& id
     return child;
 }
 
+void ResourceInfo::want ()
+{
+    wanted = true;
+    // a resId is remembered on its resource's notes, so a Refresh does not make it wait to be selected again
+    if (resId.get ().isEmpty ())
+        return;
+    const auto parentTree = static_cast<juce::ValueTree> (*this).getParent ();
+    if (!parentTree.hasType (type))
+        return;
+    ResourceInfo parent { parentTree };
+    if (auto kept = parent.notes (true))
+    {
+        auto ids = kept->wantedResIds.get ();
+        ids.addIfNotAlreadyThere (resId.get ());
+        kept->wantedResIds = ids;
+    }
+}
+
+bool ResourceInfo::isSettable ()
+{
+    return canSet.get () != "none";
+}
+
+bool ResourceInfo::canSetPartial ()
+{
+    return canSet.get () == "partial";
+}
+
+juce::StringArray ResourceInfo::setEncodings ()
+{
+    juce::StringArray names;
+    for (const auto& name : encodings.get ())
+        if (!name.equalsIgnoreCase ("ASCII") && scope::peEncodingNamed (name) != scope::PeEncoding::unknown)
+            names.addIfNotAlreadyThere (name);
+    return names;
+}
+
 std::optional<ResourceInfo> ResourceInfo::addTypedResId (const juce::String& id)
 {
     // one that is there already is that one; it is only remembered as typed if nothing else would keep it
@@ -860,6 +898,9 @@ std::optional<ResourceInfo> ResourceInfo::addResId (const juce::String& id)
     ResourceInfo added { resource.get () };
     added.copyEntry (*this);
     added.resId = id;
+    // one the user selected before a Refresh is read again, without being selected again, once it is back
+    if (auto kept = notes (false); kept && kept->wantedResIds.get ().contains (id))
+        added.wanted = true;
     append (&added);
     return added;
 }
@@ -1182,7 +1223,8 @@ void DeviceInfo::restoreResIds (FunctionBlockInfo block)
         auto resource = block.findResource (kept.resource.get ());
         if (!resource || !resource->requireResId.get ())
         {
-            kept.typedResIds = juce::StringArray {};
+            kept.typedResIds  = juce::StringArray {};
+            kept.wantedResIds = juce::StringArray {};
             continue;
         }
         // after the rest, in the order typed, even one already back for its subscription

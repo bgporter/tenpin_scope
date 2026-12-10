@@ -93,7 +93,11 @@ std::optional<Device> deviceFor (MidiProperties& midiProperties, int endpointInd
                 asker  = isInput (self) ? partner : self;
             }
             else
-                device.kind = DeviceKind::midi1Ambiguous;
+            {
+                // its partner is gone, until the next pairing: on its own, as a port with no partner is
+                device.kind       = DeviceKind::midi1Unpaired;
+                device.foundInput = isInput (self);
+            }
             break;
         }
         case DeviceKind::midi1Ambiguous: break;
