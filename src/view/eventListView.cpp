@@ -32,6 +32,23 @@
 #include "model/filterToggles.h"
 #include "utility/logger.h"
 
+int lastRowShown (const std::vector<int>& positions, int contentHeight, int top, int bottom)
+{
+    if (positions.empty ())
+        return -1;
+    // the row at the bottom edge, then up from it until a row starts above the view
+    const auto after = std::upper_bound (positions.begin (), positions.end (), bottom - 1);
+    const int edge   = std::max (0, static_cast<int> (std::distance (positions.begin (), after)) - 1);
+    for (int row = edge; row >= 0 && positions[static_cast<size_t> (row)] >= top; --row)
+    {
+        const auto next = static_cast<size_t> (row) + 1;
+        const int end   = next < positions.size () ? positions[next] : contentHeight;
+        if (end <= bottom)
+            return row;
+    }
+    return edge;
+}
+
 EventListView::EventListView (AppContext& theAppContext)
 : appContext { theAppContext }
 , runtimeContext { appContext }
@@ -99,6 +116,9 @@ void EventListView::rowsAppended (size_t firstRow, size_t count)
 
 void EventListView::rowsReset ()
 {
+    // a filter that hides the selected record, or a cleared capture, leaves no row selected
+    if (selectedRecord && !capture->view.rowOf (*selectedRecord))
+        selectedRecord.reset ();
     forceRebuild ();
 }
 
@@ -124,6 +144,10 @@ std::unique_ptr<EventView> EventListView::createEventView (int row, const Row& r
 {
     auto eventView { eventViewPool.getEventView () };
     eventView->show (rendered);
+    const auto record = sequenceOf (row);
+    eventView->record = record;
+    eventView->setSelected (selectedRecord == record);
+    eventView->onScreenReaderSelect = [this, record] { select (record); };
     if (rendered.expandable)
     {
         const auto sequence = sequenceOf (row);
@@ -349,6 +373,30 @@ bool EventListView::showsLastRow (const juce::Rectangle<int>& area) const
     return !area.isEmpty () && !eventPositions.empty () && area.getBottom () > eventPositions.back ();
 }
 
+void EventListView::select (uint64_t sequence)
+{
+    if (selectedRecord == sequence)
+        return;
+    selectedRecord = sequence;
+    for (auto& eventView : visibleEventViews)
+        eventView->setSelected (eventView->record == sequence);
+    if (auto* list = viewport != nullptr ? viewport->getAccessibilityHandler () : nullptr)
+        list->notifyAccessibilityEvent (juce::AccessibilityEvent::rowSelectionChanged);
+}
+
+void EventListView::selectForScreenReader ()
+{
+    if (viewport == nullptr)
+        return;
+    if (selectedRecord)
+        if (const auto row = capture->view.rowOf (*selectedRecord); row && viewForRow (static_cast<int> (*row)))
+            return;
+    const auto area = viewport->getViewArea ();
+    const int row   = lastRowShown (eventPositions, getHeight (), area.getY (), area.getBottom ());
+    if (row >= 0)
+        select (sequenceOf (row));
+}
+
 bool EventListView::screenReaderHoldsPlace ()
 {
     auto* list = viewport != nullptr ? viewport->getAccessibilityHandler () : nullptr;
@@ -451,8 +499,12 @@ std::unique_ptr<juce::AccessibilityHandler> EventListView::createListAccessibili
         EventListView& list;
     };
 
+    // a screen reader goes into the list at its selected row: one arriving at the list with none on screen selects
+    // one there, or it would try the first row, which is off screen when the list is scrolled and has no handler
     return std::make_unique<juce::AccessibilityHandler> (
-        listComponent, juce::AccessibilityRole::list, juce::AccessibilityActions {},
+        listComponent, juce::AccessibilityRole::list,
+        juce::AccessibilityActions ().addAction (juce::AccessibilityActionType::focus,
+                                                 [this] { selectForScreenReader (); }),
         juce::AccessibilityHandler::Interfaces { std::make_unique<Table> (*this) });
 }
 

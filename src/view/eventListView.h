@@ -33,6 +33,13 @@
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 
+/**
+ * @brief The last row wholly inside the visible span from \c top to \c bottom of a list whose rows start at
+ * \c positions and whose last row ends at \c contentHeight. If no row is wholly inside (one is taller than the
+ * view), the row at the bottom edge; -1 when there are no rows.
+ */
+int lastRowShown (const std::vector<int>& positions, int contentHeight, int top, int bottom);
+
 class EventListView : public juce::Component,
                       private scope::FilteredView::Listener,
                       private juce::AsyncUpdater,
@@ -152,6 +159,16 @@ private:
     bool screenReaderHoldsPlace ();
     /// A screen reader stopped the list following new rows; it follows them again once the screen reader lets go.
     bool followHeld { false };
+
+    /**
+     * @brief Makes the row showing this record the selected row (see GLOSSARY.md). A screen reader enters the list
+     * at the selected row.
+     */
+    void select (uint64_t sequence);
+    /// With no row selected, selects the last row wholly in view: where a screen reader arriving at the list starts.
+    void selectForScreenReader ();
+    /// The selected row's record; none when no row is selected.
+    std::optional<uint64_t> selectedRecord;
 
     /// The EventView showing a row of the filtered view, or nullptr if that row has none (it isn't on screen).
     EventView* viewForRow (int row) const;

@@ -25,6 +25,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <optional>
 #include <vector>
 
 #include "labeledValue.h"
@@ -57,6 +58,13 @@ public:
     std::function<void ()> onExpand;
     /// The sequence number of an expandable row's record, which its icon offers to the detail panel; 0 otherwise.
     uint64_t sequence { 0 };
+
+    /// The sequence number of the record the row shows; none while the view is in the pool.
+    std::optional<uint64_t> record;
+    /// Called when a screen reader moves onto the row or selects it: the row becomes the selected row.
+    std::function<void ()> onScreenReaderSelect;
+    /// Draws the row as the selected row (see GLOSSARY.md), and tells assistive technology it is selected.
+    void setSelected (bool shouldBeSelected);
 
     /// Highlights an expandable row's icon while its record is in the detail panel.
     void setDetailShown (bool shown);
@@ -122,6 +130,7 @@ private:
     juce::ImageButton expandButton;
     bool expandable { false };
     bool detailShown { false };
+    bool selected { false };
 
     // colors
     juce::Colour bgColor;
