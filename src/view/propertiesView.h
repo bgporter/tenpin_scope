@@ -82,10 +82,10 @@ public:
     static constexpr int kListWidth { 340 };
 
 private:
-    using Row = PropertiesTab::Row;
+    using Line = PropertiesTab::Line;
 
     // ListBoxModel
-    int getNumRows () override { return static_cast<int> (shown.rows.size ()); }
+    int getNumRows () override { return static_cast<int> (shown.lines.size ()); }
     void paintListBoxItem (int row, juce::Graphics& g, int width, int height, bool rowIsSelected) override;
     void selectedRowsChanged (int lastRowSelected) override;
     void listBoxItemClicked (int row, const juce::MouseEvent& e) override;
@@ -103,7 +103,7 @@ private:
     void refresh ();
     /// Puts a snapshot into the list and the widgets, changing only what differs.
     void show (const PropertiesTab::Snapshot& snapshot);
-    bool isSelected (int row) const { return row >= 0 && row == shown.selectedRow; }
+    bool isSelected (int row) const { return row >= 0 && row == shown.selectedLine; }
     void applyColours ();
     static void showControl (juce::Component& component, const PropertiesTab::Control& control);
 
