@@ -29,6 +29,7 @@
 #include "eventView.h"
 #include "recordRenderer.h"
 #include "rowLayout.h"
+#include "selectedRow.h"
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
@@ -108,6 +109,15 @@ public:
      */
     std::unique_ptr<juce::AccessibilityHandler> createListAccessibilityHandler (juce::Component& listComponent);
 
+    /**
+     * @brief Acts on a key pressed while the list has the keyboard focus: the arrow, page, Home and End keys move
+     * the selected row, Enter or Space shows its record in the detail panel (or hides it, if it is there), and Esc
+     * leaves no row selected.
+     *
+     * @return false for a key it does nothing with.
+     */
+    bool handleKey (const juce::KeyPress& key);
+
     /// Passed over by assistive technology: its rows belong to the viewport's list.
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
     {
@@ -152,28 +162,40 @@ private:
 
     /// Does this area reach past the top of the last row? If so, the list stays at the bottom.
     bool showsLastRow (const juce::Rectangle<int>& area) const;
-    /**
-     * @brief Is a screen reader reading the list somewhere other than its last row? While it is, new rows don't
-     * scroll the list, so the row it is on stays where it is, showing the same record.
-     */
-    bool screenReaderHoldsPlace ();
-    /// A screen reader stopped the list following new rows; it follows them again once the screen reader lets go.
+    /// The selected row stopped the list following new rows; it follows them again once the selection lets it (see
+    /// SelectedRow::letsListFollow ()).
     bool followHeld { false };
 
     /**
-     * @brief Makes the row showing this record the selected row (see GLOSSARY.md). A screen reader enters the list
-     * at the selected row.
+     * @brief Makes the row showing this record the selected row (see GLOSSARY.md), brought into view unless
+     * \c reveal is false. A screen reader enters the list at the selected row.
      */
-    void select (uint64_t sequence);
-    /// Selects the row showing this record, brought into view, and gives it the screen reader's focus.
-    void moveScreenReaderTo (uint64_t sequence);
-    /// Selects the row showing this record (see moveScreenReaderTo ()), or leaves no row selected if it is the
-    /// selected row.
+    void select (uint64_t sequence, bool reveal = true);
+    /// Shows a change of the selected row: draws it, tells assistive technology, and if \c reveal brings it into view.
+    void selectionChanged (bool reveal = true);
+    /// Scrolls the least that brings the selected row into view, if there is one.
+    void showSelectedRow ();
+    /// Gives the selected row the screen reader's focus, so a screen reader reads the row the selection moved to.
+    void focusSelectedRow ();
+    /// Selects the row showing this record and gives it the screen reader's focus, or leaves no row selected if it is
+    /// the selected row.
     void toggleSelection (uint64_t sequence);
     /// With no row selected, selects the last row wholly in view: where a screen reader arriving at the list starts.
     void selectForScreenReader ();
-    /// The selected row's record; none when no row is selected.
-    std::optional<uint64_t> selectedRecord;
+    /// The rows wholly in view, for the keys that move the selection.
+    SelectedRow::OnScreen rowsOnScreen () const;
+
+    /// Selects the row a click lands on; a click on a row's icon only does what the icon does.
+    struct RowClicks : public juce::MouseListener
+    {
+        explicit RowClicks (EventListView& theList)
+        : list { theList }
+        {
+        }
+        void mouseDown (const juce::MouseEvent& e) override;
+        EventListView& list;
+    };
+    RowClicks rowClicks { *this };
 
     /// The EventView showing a row of the filtered view, or nullptr if that row has none (it isn't on screen).
     EventView* viewForRow (int row) const;
@@ -261,6 +283,8 @@ private:
     RuntimeContext runtimeContext;
     PersistentContext persistentContext;
     std::shared_ptr<scope::Capture> capture;
+    /// The selected row, if there is one.
+    SelectedRow selectedRow { capture->view, capture->log };
 
     juce::Viewport* viewport { nullptr };
     RecordRenderer renderer;
@@ -292,6 +316,13 @@ public:
     {
         // a screen reader finds the rows as this viewport's children
         setFocusContainerType (FocusContainerType::focusContainer);
+        // the list takes the keys, as a juce::ListBox does; a click on a row gives it the keyboard focus
+        setWantsKeyboardFocus (true);
+    }
+
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        return list.handleKey (key) || juce::Viewport::keyPressed (key);
     }
 
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override

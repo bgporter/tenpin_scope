@@ -37,7 +37,9 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
   the opt-in traffic summary; `MidiController` tells it, views never post announcements themselves)
 - `src/view/` — UI; `EventListView` does virtual scrolling with a pooled set of `EventView`s; `rowLayout.h` places a Row's
-  fields and measures its height without an `EventView`, so only visible rows get one; `DetailPanel` under the list
+  fields and measures its height without an `EventView`, so only visible rows get one; `SelectedRow` is the list's
+  selected row, held by record and found in the filtered view (keys move it; it decides whether the list follows new
+  rows); `DetailPanel` under the list
   shows a device (`DevicePanel`) or one record in full (`RecordPanel`), as chosen through `model/detailChoice.h`;
   colours come from `_10PinLookAndFeel`'s `Palette` (`paletteFor (component)`): one `PaletteSpec` (the built-in
   `assets/palettes/Default.palette`, or a `*.palette` file found by `PaletteLibrary`) shown in one `Appearance`. A view

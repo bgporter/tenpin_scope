@@ -59,6 +59,7 @@ EventListView::EventListView (AppContext& theAppContext)
 , eventViewPool { appContext }
 {
     capture->view.addListener (this);
+    addMouseListener (&rowClicks, true);
 
     // Seed runtime context with persisted values so initial layout is correct.
     runtimeContext.col1Width = persistentContext.eventViewContext.col1Width.get ();
@@ -104,23 +105,37 @@ EventListView::~EventListView ()
 {
     stopTimer ();
     cancelPendingUpdate ();
+    removeMouseListener (&rowClicks);
     capture->view.removeListener (this);
 }
 
 void EventListView::rowsAppended (size_t firstRow, size_t count)
 {
     lastAppendMs = juce::Time::getMillisecondCounter ();
+    // first: whether the list follows these rows depends on where the selection is. A selection on the last row
+    // moves on with the newest only while the list follows; scrolled away, it stays on its record.
+    const auto wasSelected = selectedRow.record ();
+    if (followHeld || (viewport != nullptr && showsLastRow (viewport->getViewArea ())))
+        selectedRow.rowsAppended (firstRow);
     for (auto row = firstRow; row < firstRow + count; ++row)
         addRow (static_cast<int> (row));
+    // drawn and told to assistive technology; the screen reader's focus is left where it is, or it would read
+    // every new row as it streams in
+    if (selectedRow.record () != wasSelected)
+        selectionChanged (false);
     structureChangedSoon ();
 }
 
 void EventListView::rowsReset ()
 {
-    // a filter that hides the selected record, or a cleared capture, leaves no row selected
-    if (selectedRecord && !capture->view.rowOf (*selectedRecord))
-        selectedRecord.reset ();
+    // a filter that hides the selected record moves the selection on; a cleared capture leaves none
+    const auto wasSelected = selectedRow.record ();
+    selectedRow.rowsReset ();
     forceRebuild ();
+    if (selectedRow.record () != wasSelected)
+        selectionChanged ();
+    else
+        showSelectedRow ();
 }
 
 void EventListView::clear ()
@@ -147,7 +162,7 @@ std::unique_ptr<EventView> EventListView::createEventView (int row, const Row& r
     eventView->show (rendered);
     const auto record = sequenceOf (row);
     eventView->record = record;
-    eventView->setSelected (selectedRecord == record);
+    eventView->setSelected (selectedRow.record () == record);
     eventView->onScreenReaderSelect = [this, record] { select (record); };
     eventView->onScreenReaderToggle = [this, record] { toggleSelection (record); };
     if (rendered.expandable)
@@ -246,9 +261,9 @@ void EventListView::addRow (int index)
     const bool wasAtBottom    = followHeld || (viewportHeight == 0) || (index == 0)
                              || (viewPosY + viewportHeight > eventPositions[index - 1]);
 
-    // A screen reader reading the list holds it where it is, as if the user had scrolled up, until it leaves the
-    // list or reaches the last row. A new row inside the visible area still gets its view.
-    if (wasAtBottom && screenReaderHoldsPlace ())
+    // A selected row other than the last holds the list where it is, as if the user had scrolled up, until the
+    // selection goes or reaches the last row. A new row inside the visible area still gets its view.
+    if (wasAtBottom && !selectedRow.letsListFollow ())
     {
         followHeld  = true;
         visibleArea = {};
@@ -375,27 +390,40 @@ bool EventListView::showsLastRow (const juce::Rectangle<int>& area) const
     return !area.isEmpty () && !eventPositions.empty () && area.getBottom () > eventPositions.back ();
 }
 
-void EventListView::select (uint64_t sequence)
+void EventListView::select (uint64_t sequence, bool reveal)
 {
-    // however a screen reader gets to a row, it brings it into view; first, so that the screen reader, told of the
-    // new selection, finds the row where it now is
-    if (const auto row = capture->view.rowOf (sequence))
-        showRow (static_cast<int> (*row));
-    if (selectedRecord == sequence)
-        return;
-    selectedRecord = sequence;
+    if (selectedRow.record () != sequence)
+    {
+        selectedRow.select (sequence);
+        selectionChanged (reveal);
+    }
+    // however a row is selected again, it comes into view
+    else if (reveal)
+        showSelectedRow ();
+}
+
+void EventListView::selectionChanged (bool reveal)
+{
+    // first, so that the screen reader, told of the new selection, finds the row where it now is
+    if (reveal)
+        showSelectedRow ();
     for (auto& eventView : visibleEventViews)
-        eventView->setSelected (eventView->record == sequence);
+        eventView->setSelected (eventView->record == selectedRow.record ());
     if (auto* list = viewport != nullptr ? viewport->getAccessibilityHandler () : nullptr)
         list->notifyAccessibilityEvent (juce::AccessibilityEvent::rowSelectionChanged);
 }
 
-void EventListView::moveScreenReaderTo (uint64_t sequence)
+void EventListView::showSelectedRow ()
 {
-    select (sequence);
-    // VoiceOver moves through a table by its selection, not its focus: focusing the row tells the list a screen
-    // reader is reading there, so that it holds its place (see screenReaderHoldsPlace ())
-    if (const auto row = capture->view.rowOf (sequence))
+    if (const auto row = selectedRow.row ())
+        showRow (static_cast<int> (*row));
+}
+
+void EventListView::focusSelectedRow ()
+{
+    // VoiceOver moves through a table by its selection, not its focus: focusing the row moves the screen reader
+    // there when the keyboard moved the selection
+    if (const auto row = selectedRow.row ())
         if (auto* view = viewForRow (static_cast<int> (*row)))
             if (auto* handler = view->getAccessibilityHandler ())
                 handler->grabFocus ();
@@ -403,40 +431,111 @@ void EventListView::moveScreenReaderTo (uint64_t sequence)
 
 void EventListView::toggleSelection (uint64_t sequence)
 {
-    if (selectedRecord != sequence)
+    if (selectedRow.record () != sequence)
     {
-        moveScreenReaderTo (sequence);
+        select (sequence);
+        focusSelectedRow ();
         return;
     }
-    selectedRecord.reset ();
-    for (auto& eventView : visibleEventViews)
-        eventView->setSelected (false);
+    selectedRow.clear ();
+    selectionChanged ();
 }
 
 void EventListView::selectForScreenReader ()
 {
     if (viewport == nullptr)
         return;
-    if (selectedRecord)
-        if (const auto row = capture->view.rowOf (*selectedRecord); row && viewForRow (static_cast<int> (*row)))
-            return;
+    if (const auto row = selectedRow.row (); row && viewForRow (static_cast<int> (*row)))
+        return;
     const auto area = viewport->getViewArea ();
     const int row   = lastRowShown (eventPositions, getHeight (), area.getY (), area.getBottom ());
     if (row >= 0)
         select (sequenceOf (row));
 }
 
-bool EventListView::screenReaderHoldsPlace ()
+SelectedRow::OnScreen EventListView::rowsOnScreen () const
 {
-    auto* list = viewport != nullptr ? viewport->getAccessibilityHandler () : nullptr;
-    if (list == nullptr || !list->hasFocus (true))
+    if (viewport == nullptr || eventPositions.empty ())
+        return {};
+    const auto area = viewport->getViewArea ();
+    const int last  = lastRowShown (eventPositions, getHeight (), area.getY (), area.getBottom ());
+    // the row at the top edge, or the one after it if it starts above the view
+    int first = findEventAtYPosition (area.getY ());
+    if (eventPositions[static_cast<size_t> (first)] < area.getY () && first < last)
+        ++first;
+    return { first, last };
+}
+
+bool EventListView::handleKey (const juce::KeyPress& key)
+{
+    if (key.getModifiers ().isAnyModifierKeyDown ())
         return false;
-    // the new row isn't added yet: the last row is the one before it
-    auto* last = viewForRow (static_cast<int> (eventPositions.size ()) - 2);
-    if (last == nullptr)
+
+    if (key == juce::KeyPress::escapeKey)
+    {
+        if (!selectedRow.record ())
+            return false;
+        selectedRow.clear ();
+        selectionChanged ();
         return true;
-    auto* lastHandler = last->getAccessibilityHandler ();
-    return lastHandler == nullptr || !lastHandler->hasFocus (true);
+    }
+
+    if (key == juce::KeyPress::returnKey || key == juce::KeyPress::spaceKey)
+    {
+        if (const auto record = selectedRow.record ())
+        {
+            DetailChoice { appContext }.toggleRecord (*record);
+            return true;
+        }
+        return false;
+    }
+
+    using Key = SelectedRow::Key;
+    std::optional<Key> move;
+    const auto code = key.getKeyCode ();
+    if (code == juce::KeyPress::upKey)
+        move = Key::up;
+    else if (code == juce::KeyPress::downKey)
+        move = Key::down;
+    else if (code == juce::KeyPress::pageUpKey)
+        move = Key::pageUp;
+    else if (code == juce::KeyPress::pageDownKey)
+        move = Key::pageDown;
+    else if (code == juce::KeyPress::homeKey)
+        move = Key::home;
+    else if (code == juce::KeyPress::endKey)
+        move = Key::end;
+    if (!move)
+        return false;
+
+    if (selectedRow.move (*move, rowsOnScreen ()))
+    {
+        selectionChanged ();
+        focusSelectedRow ();
+    }
+    else
+        showSelectedRow ();
+    return true;
+}
+
+void EventListView::RowClicks::mouseDown (const juce::MouseEvent& e)
+{
+    // the row is the click's component, or the ancestor of it that is a child of the list
+    for (auto* c = e.eventComponent; c != nullptr && c != &list; c = c->getParentComponent ())
+    {
+        if (dynamic_cast<juce::Button*> (c) != nullptr)
+            return;
+        if (c->getParentComponent () == &list)
+        {
+            // a click selects a row where it is: the list scrolls no differently for it
+            if (const int row = list.rowOfView (*c); row >= 0)
+                list.select (list.sequenceOf (row), false);
+            // a click anywhere on the list gives it the keyboard, whatever in the row would otherwise take it
+            if (list.viewport != nullptr)
+                list.viewport->grabKeyboardFocus ();
+            return;
+        }
+    }
 }
 
 EventView* EventListView::viewForRow (int row) const
