@@ -28,6 +28,8 @@
 
 #include "model/appContext.h"
 #include "model/persistentContext.h"
+#include "paletteChoice.h"
+#include "utility/systemContrast.h"
 #include "palette.h"
 #include "paletteLibrary.h"
 
@@ -75,11 +77,15 @@ public:
     /// @name Choosing colours
     ///@{
     const PaletteLibrary& getPaletteLibrary () const { return library; }
-    /// The palette shown: the chosen one's name, or Default's when the chosen one can't be found.
-    const juce::String& getShownPaletteName () const { return shownPaletteName; }
+    /// The palette shown: the chosen one's name, High Contrast's while the contrast override puts it in Default's
+    /// place, or Default's when the chosen one can't be found.
+    const juce::String& getShownPaletteName () const { return shown.name; }
+    /// True while High Contrast shows in place of the chosen Default because the system asks for more contrast.
+    bool isContrastOverridden () const { return shown.overridden; }
     Appearance getAppearance () const { return persistentContext.appearance.get (); }
 
-    /// Show the palette with this name, reading its file again even if it is already shown.
+    /// Show the palette with this name, reading its file again even if it is already shown. Choosing any palette
+    /// while the contrast override is on turns the override off, for good.
     void choosePalette (const juce::String& name);
     void chooseAppearance (Appearance appearance);
     ///@}
@@ -92,7 +98,17 @@ private:
     PersistentContext persistentContext;
     PaletteLibrary library;
     Palette palette;
-    juce::String shownPaletteName;
+    /// The palette shown, and whether the contrast override put it there.
+    paletteChoice::Shown shown;
+    /// The system's increased-contrast setting when the palette was last shown.
+    bool systemWantsMoreContrast { false };
+    /// Shows the palette again when the system's increased-contrast setting changes. The notice also comes for other
+    /// display settings, which change nothing here.
+    systemContrast::Watcher contrastWatcher { [this]
+                                              {
+                                                  if (systemContrast::wantsMore () != systemWantsMoreContrast)
+                                                      showChosenPalette ();
+                                              } };
 
     juce::Typeface::Ptr labelTypeface;
     juce::Typeface::Ptr valueTypeface;

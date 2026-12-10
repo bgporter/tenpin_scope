@@ -27,6 +27,7 @@
 #include "model/commands.h"
 #include "model/detailChoice.h"
 #include "model/persistentContext.h"
+#include "utility/systemContrast.h"
 #include "view/lookAndFeel.h"
 #include "view/zoomHost.h"
 #include "model/zoom.h"
@@ -284,7 +285,12 @@ juce::PopupMenu MainWindow::createPaletteMenu (_10PinLookAndFeel& laf)
     juce::PopupMenu menu;
     const auto& shown = laf.getShownPaletteName ();
     const auto addPalette = [&] (const juce::String& name)
-    { menu.addItem (name, true, name == shown, [&laf, name] { laf.choosePalette (name); }); };
+    {
+        // the palette shown in place of the chosen one says why
+        const bool overriding = name == shown && laf.isContrastOverridden ();
+        const auto text       = overriding ? name + " (" + systemContrast::settingName () + ")" : name;
+        menu.addItem (text, true, name == shown, [&laf, name] { laf.choosePalette (name); });
+    };
 
     for (const auto* builtIn : PaletteSpec::builtIns ())
         addPalette (builtIn->name);

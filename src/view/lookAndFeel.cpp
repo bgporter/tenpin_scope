@@ -50,6 +50,8 @@ const Palette& _10PinLookAndFeel::paletteFor (juce::Component& component)
 
 void _10PinLookAndFeel::choosePalette (const juce::String& name)
 {
+    if (shown.overridden)
+        persistentContext.contrastOverrideOff = true;
     persistentContext.paletteName = name;
     showChosenPalette ();
 }
@@ -68,14 +70,16 @@ void _10PinLookAndFeel::darkModeSettingChanged ()
 
 void _10PinLookAndFeel::showChosenPalette ()
 {
-    const juce::String chosen = persistentContext.paletteName.get ();
-    auto spec                 = library.find (chosen);
+    systemWantsMoreContrast = systemContrast::wantsMore ();
+    shown = paletteChoice::shownPalette (systemWantsMoreContrast, persistentContext.paletteName.get (),
+                                         persistentContext.contrastOverrideOff.get ());
+    auto spec = library.find (shown.name);
     if (!spec)
     {
-        WARN_ ("Palette '" + chosen + "' not found; showing Default");
-        spec = PaletteSpec::builtInDefault ();
+        WARN_ ("Palette '" + shown.name + "' not found; showing Default");
+        spec  = PaletteSpec::builtInDefault ();
+        shown = { spec->name, false };
     }
-    shownPaletteName = spec->name;
     palette.show (*spec, shownAppearance (getAppearance (), juce::Desktop::getInstance ().isDarkModeActive ()));
     updateFromPalette ();
 
