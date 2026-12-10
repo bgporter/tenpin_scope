@@ -73,14 +73,18 @@ public:
                   FocusRing ring { area };
 
                   ring.focusMoved (&a);
-                  expect (ring.ringArea () == a.getBounds (), "nothing clicked yet: the keyboard moved it");
+                  expect (ring.ringArea ().isEmpty (), "the focus a window gives as it opens shows no ring");
+
+                  ring.useKeyboard ();
+                  ring.focusMoved (&a);
+                  expect (ring.ringArea () == a.getBounds (), "the keyboard moved it");
 
                   ring.mouseWentDown ();
                   expect (ring.ringArea ().isEmpty (), "a click hides it");
                   ring.focusMoved (&b);
                   expect (ring.ringArea ().isEmpty (), "focus a click moved shows no ring");
 
-                  ring.keyWentDown ();
+                  ring.useKeyboard (); // a key reached the area
                   expect (ring.ringArea ().isEmpty (), "a key alone doesn't bring it back");
                   ring.focusMoved (&a);
                   expect (ring.ringArea () == a.getBounds (), "the key moved focus");
@@ -102,6 +106,7 @@ public:
                   a.setBounds (10, 10, 50, 20);
                   area.addAndMakeVisible (a);
                   FocusRing ring { area };
+                  ring.useKeyboard ();
                   ring.focusMoved (&a);
                   a.setTopLeftPosition (100, 100);
                   expect (ring.ringArea () == a.getBounds ());
