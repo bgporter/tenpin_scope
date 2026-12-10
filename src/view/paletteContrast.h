@@ -29,14 +29,13 @@
 #include <vector>
 
 #include "palette.h"
-#include "paletteSpec.h"
 
 /**
  * @brief How readable text is against what it is drawn on: the WCAG 2 contrast ratio between two colours.
  */
 namespace paletteContrast
 {
-/// The least ratio WCAG 2 asks of ordinary text (level AA); a palette with text below it is warned about.
+/// The least ratio WCAG 2 asks of ordinary text (level AA).
 constexpr double minimumRatio { 4.5 };
 /// The ratio WCAG 2 asks of text at level AAA, which the High Contrast palette meets everywhere.
 constexpr double enhancedRatio { 7.0 };
@@ -47,7 +46,7 @@ double ratio (juce::Colour a, juce::Colour b);
 
 /**
  * @brief One text colour the app draws on one background, both named as a palette names them. The one list of these
- * (drawnPairs ()) is what the contrast check and the High Contrast palette's tests both read.
+ * (drawnPairs ()) is what the High Contrast palette's tests read.
  */
 struct DrawnPair
 {
@@ -77,10 +76,4 @@ struct Shortfall
 
 /// The drawn pairs whose contrast in this palette, as shown, is below \p minimum, in drawnPairs ()'s order.
 std::vector<Shortfall> shortfalls (const Palette& shown, double minimum);
-
-/**
- * @brief One line for each pair below minimumRatio in each set (light, dark) a palette defines, as it is shown, with
- * Default's colours where it leaves one out. Each names the palette, the set, the pair and its ratio.
- */
-juce::StringArray warningsFor (const PaletteSpec& spec);
 } // namespace paletteContrast
