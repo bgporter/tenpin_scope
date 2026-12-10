@@ -91,6 +91,12 @@ public:
      */
     void refreshVisibleViews ();
 
+    /**
+     * @brief A list to assistive technology: one row for each row of the filtered view, of which only those with an
+     * EventView (the rows on screen) have a handler. See EventView::createAccessibilityHandler ().
+     */
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override;
+
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EventListView)
 
@@ -129,6 +135,24 @@ private:
 
     /// Does this area reach past the top of the last row? If so, the list stays at the bottom.
     bool showsLastRow (const juce::Rectangle<int>& area) const;
+    /**
+     * @brief Is a screen reader reading the list somewhere other than its last row? While it is, new rows don't
+     * scroll the list, so the row it is on stays where it is, showing the same record.
+     */
+    bool screenReaderHoldsPlace ();
+    /// A screen reader stopped the list following new rows; it follows them again once the screen reader lets go.
+    bool followHeld { false };
+
+    /// The EventView showing a row of the filtered view, or nullptr if that row has none (it isn't on screen).
+    EventView* viewForRow (int row) const;
+    /// The row of the filtered view an EventView of this list shows, or -1 if it isn't one of the views on screen.
+    int rowOfView (const juce::Component& view) const;
+    /// Scrolls the least that brings the whole of a row into view (its top, if it is taller than the view).
+    void showRow (int row);
+    /// Tells assistive technology the rows have changed, once for any number of changes in one message loop pass.
+    void structureChangedSoon ();
+    /// A structureChanged notification is waiting to be sent.
+    bool structureChangePending { false };
     void scrollToBottom ();
 
     /// Measures rows in the current fonts.
@@ -146,6 +170,9 @@ private:
     };
 
     void displayEvent (std::unique_ptr<EventView> eventView, int index, InsertionPoint insertionPoint);
+    /// Takes an EventView off the list and back to the pool. A screen reader on it loses its place first: a view
+    /// taken off the list has no handler, and the pool gives it another record.
+    void returnToPool (std::unique_ptr<EventView> eventView);
     void hideEvent (InsertionPoint insertionPoint);
 
     std::unique_ptr<EventView> createEventView (int row, int width);

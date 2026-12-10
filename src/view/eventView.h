@@ -61,6 +61,9 @@ public:
     /// Highlights an expandable row's icon while its record is in the detail panel.
     void setDetailShown (bool shown);
 
+    /// A list item to assistive technology, titled with the spoken text of the Row it shows (see spokenText ()).
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override;
+
     /**
      * @brief Re-run layout and repaint without changing bounds. Called during
      * column drag to reposition child components against updated column widths
@@ -92,6 +95,10 @@ private:
     void setEndpoint (const juce::String& value);
     void setEvent (const juce::String& value);
     void addValue (const juce::String& label, const juce::String& value);
+    /// Adds a value to the row, hidden from assistive technology: the row's title speaks for it.
+    void addUnspokenValue (LabeledValue& value);
+    /// A row put on the list tells assistive technology its title: a pooled view shows a different record each time.
+    void parentHierarchyChanged () override;
     /// An empty LabeledValue, which has no width, so the layout reads it as a line break.
     void addLine () { addValue ("", ""); }
 

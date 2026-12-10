@@ -30,6 +30,7 @@
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 #include "lookAndFeel.h"
+#include "recordRenderer.h"
 #include "rowLayout.h"
 
 namespace
@@ -58,12 +59,61 @@ EventView::EventView (AppContext& theAppContext)
 : appContext { theAppContext }
 {
     expandButton.setTooltip ("Show this record in full in the detail panel");
+    // the row is one stop for a screen reader; showing it in the detail panel from the keyboard is to come
+    expandButton.setAccessible (false);
     expandButton.onClick = [this]
     {
         if (onExpand)
             onExpand ();
     };
     addChildComponent (expandButton);
+}
+
+std::unique_ptr<juce::AccessibilityHandler> EventView::createAccessibilityHandler ()
+{
+    /// A row of the list whose handler is its parent's, the EventListView's.
+    class Cell final : public juce::AccessibilityCellInterface
+    {
+    public:
+        explicit Cell (EventView& theView)
+        : view { theView }
+        {
+        }
+
+        int getDisclosureLevel () const override { return 0; }
+
+        const juce::AccessibilityHandler* getTableHandler () const override
+        {
+            auto* list = view.getParentComponent ();
+            return list != nullptr ? list->getAccessibilityHandler () : nullptr;
+        }
+
+    private:
+        EventView& view;
+    };
+
+    // focusing a row (VO-arrow onto it) scrolls the whole of it into view, as juce::ListBox's rows do
+    auto onFocus = [this]
+    {
+        if (auto* handler = getAccessibilityHandler ())
+            if (auto* cell = handler->getCellInterface ())
+                if (auto* table = cell->getTableHandler ())
+                    if (auto* tableInterface = table->getTableInterface ())
+                        tableInterface->showCell (*handler);
+    };
+
+    return std::make_unique<juce::AccessibilityHandler> (
+        *this, juce::AccessibilityRole::listItem,
+        juce::AccessibilityActions ().addAction (juce::AccessibilityActionType::focus, std::move (onFocus)),
+        juce::AccessibilityHandler::Interfaces { std::make_unique<Cell> (*this) });
+}
+
+void EventView::parentHierarchyChanged ()
+{
+    // a view off the list has no handler; one on it has a title only while it shows a record
+    if (getParentComponent () != nullptr && getTitle ().isNotEmpty ())
+        if (auto* handler = getAccessibilityHandler ())
+            handler->notifyAccessibilityEvent (juce::AccessibilityEvent::titleChanged);
 }
 
 void EventView::setDetailShown (bool shown)
@@ -156,6 +206,7 @@ std::vector<rowLayout::ValueWidth> EventView::valueWidths () const
 
 void EventView::reset ()
 {
+    setTitle ({});
     timeValue.reset ();
     endpointValue.reset ();
     eventValue.reset ();
@@ -220,6 +271,8 @@ void EventView::show (const Row& row)
             addValue (field.label, field.value);
     }
 
+    setTitle (spokenText (row));
+
     expandable = row.expandable;
     if (expandable)
     {
@@ -234,7 +287,7 @@ void EventView::setTime (const juce::String& value)
     if (timeValue)
         removeChildComponent (timeValue.get ());
     timeValue = std::make_unique<LabeledValue> (appContext, "", labelColour, value, valueColour);
-    addAndMakeVisible (*timeValue);
+    addUnspokenValue (*timeValue);
 }
 
 void EventView::setEndpoint (const juce::String& value)
@@ -242,7 +295,7 @@ void EventView::setEndpoint (const juce::String& value)
     if (endpointValue)
         removeChildComponent (endpointValue.get ());
     endpointValue = std::make_unique<LabeledValue> (appContext, value, labelColour, "", valueColour);
-    addAndMakeVisible (*endpointValue);
+    addUnspokenValue (*endpointValue);
 }
 
 void EventView::setEvent (const juce::String& value)
@@ -250,14 +303,20 @@ void EventView::setEvent (const juce::String& value)
     if (eventValue)
         removeChildComponent (eventValue.get ());
     eventValue = std::make_unique<LabeledValue> (appContext, value, labelColour, "", valueColour);
-    addAndMakeVisible (*eventValue);
+    addUnspokenValue (*eventValue);
 }
 
 void EventView::addValue (const juce::String& label, const juce::String& value)
 {
     auto lv = std::make_unique<LabeledValue> (appContext, label, labelColour, value, valueColour);
-    addAndMakeVisible (*lv);
+    addUnspokenValue (*lv);
     dataValues.push_back (std::move (lv));
+}
+
+void EventView::addUnspokenValue (LabeledValue& value)
+{
+    value.setAccessible (false);
+    addAndMakeVisible (value);
 }
 
 int EventView::getLineHeight () const

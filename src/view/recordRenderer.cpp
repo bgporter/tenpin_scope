@@ -83,6 +83,40 @@ juce::String Row::text (const juce::String& label) const
     return {};
 }
 
+juce::String spokenText (const Row& row)
+{
+    juce::StringArray parts;
+    const auto add = [&parts] (const juce::String& text)
+    {
+        if (text.isNotEmpty ())
+            parts.add (text);
+    };
+
+    add (row.time);
+    // the arrow is the record's direction (see fmt::endpoint)
+    add (row.endpoint.replace (juce::String::fromUTF8 ("\u2190 "), "from ")
+             .replace (juce::String::fromUTF8 ("\u2192 "), "to "));
+    add (row.name);
+    for (const auto& line : row.lines)
+    {
+        juce::String field;
+        for (const auto& [label, value] : line)
+        {
+            // an unlabelled field after another is the rest of a value split so that it can wrap; one in
+            // parentheses, such as "(incomplete)", is a note of its own
+            if (label.isEmpty () && field.isNotEmpty () && !value.startsWithChar ('('))
+            {
+                field << " " << value;
+                continue;
+            }
+            add (field);
+            field = label.isEmpty () ? value : label + " " + value;
+        }
+        add (field.trim ());
+    }
+    return parts.joinIntoString (", ");
+}
+
 juce::String cutNote (const juce::String& shown, const juce::String& whole)
 {
     return juce::String::fromUTF8 ("\u2026 (showing the first ") + shown + " of " + whole + ")";

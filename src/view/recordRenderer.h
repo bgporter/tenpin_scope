@@ -45,6 +45,13 @@ RowStyle rowStyleFor (const scope::Packet& packet);
 RowStyle rowStyleFor (const scope::Message& message);
 
 /**
+ * @brief The text a screen reader speaks for a Row: its time, endpoint (\u2190 read as "from", \u2192 as "to") and
+ * name, then each field as "label value", in the order the row shows them, separated by commas. A value split into
+ * words so that it can wrap is read whole.
+ */
+juce::String spokenText (const Row& row);
+
+/**
  * @brief Turns a record in the capture into the Row that shows it in the event list.
  *
  * Every record renders: one that no handler recognises gets a fallback row with its generic name and raw
