@@ -395,7 +395,7 @@ void MidiController::AnnouncedEndpoint::checkStatuses (double now)
         return;
     statusesChanged = false;
     announcer.deviceStatus (properties.endpointIndex.get (), properties.name.get (),
-                            announcement::deviceStatuses (properties.deviceInfo, now));
+                            properties.deviceInfo.statuses (now));
 }
 
 void MidiController::watchHide (MidiEndpointProperties& properties, int endpointIndex)

@@ -76,12 +76,12 @@ void CiInitiator::update (double now)
     {
         if (!block.hasInfo.get () || !block.active.get () || !block.claimsCi ())
             continue;
-        if (!block.ciQueried.get ())
+        if (!block.discoveryRequest ().wentOut ())
             ask (block, now);
         // once it has answered Discovery, and said it does Profiles
         else
         {
-            if (block.supportsProfiles () && !block.profileQueried.get ())
+            if (block.supportsProfiles () && !block.profileRequest ().wentOut ())
                 askProfiles (block, now);
             if (block.supportsProfiles ())
                 sendProfileSwitches (block, now);
@@ -95,15 +95,13 @@ void CiInitiator::sendProfileSwitches (FunctionBlockInfo& block, double now)
 {
     for (auto& profile : block.profiles ())
     {
-        const int request = profile.switchRequest.get ();
-        if (request == 0)
+        auto request = profile.switchRequest ();
+        // one asked for so long ago that it reads as no reply is not sent late
+        if (request.status (now) != RequestStatus::pending)
             continue;
-        const bool on = request == 1;
+        const bool on = request.on ();
         // marked first: sending can run the endpoints' receive paths, which must not find it unsent and send again
-        profile.switchRequest  = 0;
-        profile.switchAwaiting = true;
-        profile.switchTarget   = on;
-        profile.switchTime     = now;
+        request.sent (now);
 
         // where the profile is (a channel, a group or the whole block) is the CI device ID it is addressed to. A
         // multi-channel profile asks for the channels it was last reported on, at least 1; negotiating a number
@@ -114,10 +112,7 @@ void CiInitiator::sendProfileSwitches (FunctionBlockInfo& block, double now)
                                                               std::max (1, profile.channels.get ()), address)
                                : scope::CiProfileSetOff::make (fmt, sourceMuid, block.ciMuid.get (), profile.id (), address);
         if (!send ({ scope::MessageType::ci, block.firstGroup.get (), bytes }))
-        {
-            profile.switchAwaiting  = false;
-            profile.switchRejection = "Could not be sent";
-        }
+            request.failed ("Could not be sent");
     }
 }
 
@@ -129,11 +124,9 @@ int CiInitiator::format (FunctionBlockInfo& block) const
 
 void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
 {
-    if (!block.peQueried.get ())
+    if (!block.capabilitiesRequest ().wentOut ())
     {
-        block.peQueried   = true;
-        block.peAwaiting  = true;
-        block.peQueryTime = now;
+        block.capabilitiesRequest ().sent (now);
         // we work on one request at a time, and say PE 1.0
         const auto bytes = scope::CiPeCapabilitiesInquiry::make (format (block), sourceMuid, block.ciMuid.get (), 1, 1, 0);
         send ({ scope::MessageType::ci, block.firstGroup.get (), bytes });
@@ -143,13 +136,12 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
         return;
 
     // the list of resources is what says what to ask for; if someone else's request got it first, ours is not needed
-    if (!block.listQueried.get () && !block.hasResourceList.get ())
+    auto requests = block.peRequests ();
+    if (!block.listRequest ().wentOut () && !block.hasResourceList.get ())
     {
-        block.listQueried   = true;
-        block.listAwaiting  = true;
-        block.listQueryTime = now;
-        block.listRequestId = block.takeRequestId ();
-        sendGet (block, "ResourceList", {}, block.listRequestId.get ());
+        const int id = requests.takeRequestId ();
+        block.listRequest ().sent (now, id);
+        sendGet (block, "ResourceList", {}, id);
         return;
     }
 
@@ -163,7 +155,7 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
     if (toRead.empty ())
         return;
     // counted once, then as each Get goes out
-    int inFlight   = block.requestsInFlight (now);
+    int inFlight   = requests.inFlight (now);
     const int most = std::max (1, block.peSimultaneous.get ());
     for (auto& resource : toRead)
     {
@@ -173,19 +165,22 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
         if (inFlight >= most)
             return;
         // marked first: sending can run the endpoints' receive paths
-        resource.ask (now, block.takeRequestId ());
-        sendGet (block, resource.resource.get (), resource.resId.get (), resource.requestId.get (), resource.askedPage ());
+        const int id = requests.takeRequestId ();
+        resource.ask (now, id);
+        sendGet (block, resource.resource.get (), resource.resId.get (), id, resource.askedPage ());
         ++inFlight;
     }
 }
 
 void CiInitiator::sendSets (FunctionBlockInfo& block, double now)
 {
+    auto requests = block.peRequests ();
     for (auto& resource : block.resourcesToSet ())
     {
-        if (!resource.setPending.get ())
+        // sending can run the endpoints' receive paths; and one asked for too long ago is not sent late
+        if (resource.setStatus (now) != SetStatus::pending)
             continue;
-        if (block.requestsInFlight (now) >= std::max (1, block.peSimultaneous.get ()))
+        if (requests.inFlight (now) >= std::max (1, block.peSimultaneous.get ()))
             return;
 
         const auto encodingName = resource.setEncoding.get ();
@@ -210,12 +205,12 @@ void CiInitiator::sendSets (FunctionBlockInfo& block, double now)
         }
 
         // marked first: sending can run the endpoints' receive paths
-        resource.setSent (now, block.takeRequestId ());
+        const int id = requests.takeRequestId ();
+        resource.setSent (now, id);
         const auto payload = scope::PeMessage::make (header.toStdString (), body.bytes, encoding);
         const scope::PeMessage message { block.firstGroup.get (),
                                          { scope::CiType::peSetPropertyDataInquiry, format (block),
-                                           scope::CiDeviceId::functionBlock, sourceMuid, block.ciMuid.get (),
-                                           resource.setRequestId.get () },
+                                           scope::CiDeviceId::functionBlock, sourceMuid, block.ciMuid.get (), id },
                                          payload };
 
         if (!sendPe || !sendPe (message, chunkSize))
@@ -225,22 +220,25 @@ void CiInitiator::sendSets (FunctionBlockInfo& block, double now)
 
 void CiInitiator::sendSubscriptions (FunctionBlockInfo& block, double now)
 {
+    auto requests = block.peRequests ();
     for (auto& sub : block.subscriptions ())
     {
-        const int asked = sub.asked.get ();
-        if (asked == 0)
+        auto request = sub.subscribeRequest ();
+        // one asked for so long ago that it reads as no reply is not sent late
+        if (request.status (now) != RequestStatus::pending)
             continue;
-        if (block.requestsInFlight (now) >= std::max (1, block.peSimultaneous.get ()))
+        if (requests.inFlight (now) >= std::max (1, block.peSimultaneous.get ()))
             return;
 
+        const bool start = request.on ();
         // marked first: sending can run the endpoints' receive paths
-        sub.sent (now, block.takeRequestId ());
+        sub.sent (now, requests.takeRequestId ());
         sub.group  = block.firstGroup.get ();
         sub.format = format (block);
-        if (!sendSubscription (sub, asked == 1))
+        if (!sendSubscription (sub, start))
             sub.failed ("Could not be sent");
         // its resource is gone: once the end is out there is nothing left to show
-        else if (asked == 2 && sub.dropWhenEnded.get ())
+        else if (!start && sub.dropWhenEnded.get ())
             info.removeSubscription (sub);
     }
 }
@@ -262,7 +260,8 @@ bool CiInitiator::sendSubscription (SubscriptionInfo& sub, bool start)
     }
     const auto text  = juce::JSON::toString (juce::var { header }, true).toStdString ();
     const int fmt    = std::clamp (sub.format.get (), scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
-    const auto bytes = scope::CiPeSubscriptionInquiry::make (fmt, sourceMuid, sub.muid.get (), sub.requestId.get (), text,
+    const auto bytes = scope::CiPeSubscriptionInquiry::make (fmt, sourceMuid, sub.muid.get (),
+                                                             std::max (0, sub.subscribeRequest ().requestId ()), text,
                                                              1, 1, {});
     return send ({ scope::MessageType::ci, sub.group.get (), bytes });
 }
@@ -282,7 +281,7 @@ void CiInitiator::endSubscriptions (bool suspend)
                 info.removeSubscription (sub);
         }
         // a start the device has not answered, or not been sent: nothing it knows to end, but it starts again after
-        else if (suspend && sub.starting.get () && (sub.asked.get () == 1 || sub.awaiting.get ()))
+        else if (suspend && sub.isStart () && sub.subscribeRequest ().isOpen ())
             sub.suspend ();
     }
 }
@@ -325,9 +324,7 @@ void CiInitiator::sendGet (FunctionBlockInfo& block, const juce::String& resourc
 
 void CiInitiator::askProfiles (FunctionBlockInfo& block, double now)
 {
-    block.profileQueried   = true;
-    block.profileAwaiting  = true;
-    block.profileQueryTime = now;
+    block.profileRequest ().sent (now);
 
     const auto bytes = scope::CiProfileInquiry::make (format (block), sourceMuid, block.ciMuid.get ());
     const scope::Message message { scope::MessageType::ci, block.firstGroup.get (), bytes };
@@ -337,9 +334,7 @@ void CiInitiator::askProfiles (FunctionBlockInfo& block, double now)
 void CiInitiator::ask (FunctionBlockInfo& block, double now)
 {
     // marked first: sending can run the endpoints' receive paths, which must not find it unasked and ask again
-    block.ciQueried   = true;
-    block.ciAwaiting  = true;
-    block.ciQueryTime = now;
+    block.discoveryRequest ().sent (now);
     // a failed send is not asked again: the block reads as not answering, which is what it is doing
 
     scope::CiDeviceIdentity identity;

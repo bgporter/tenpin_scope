@@ -26,8 +26,6 @@
 
 #include <algorithm>
 
-#include "view/deviceInfoText.h"
-
 namespace announcement
 {
 
@@ -53,60 +51,6 @@ juce::String trafficSummary (std::vector<EndpointCount> counts)
         parts.add ("and " + juce::String (others) + (others == 1 ? " other" : " others"));
     }
     return parts.joinIntoString ("; ");
-}
-
-std::vector<StatusItem> deviceStatuses (DeviceInfo& info, double now)
-{
-    using namespace deviceInfoText;
-    std::vector<StatusItem> items;
-    auto add = [&items] (const juce::String& key, StatusLevel level, const juce::String& text)
-    {
-        if (level != StatusLevel::none)
-            items.push_back ({ key, level, text });
-    };
-
-    if (info.status (now) == DeviceInfo::Status::noReply)
-        add ("endpoint", StatusLevel::warning, "Endpoint discovery, no reply");
-
-    auto blocks = info.functionBlocks ();
-    for (auto& block : blocks)
-    {
-        const auto key = "block " + juce::String (block.number.get ()) + "/";
-        juce::String prefix;
-        if (blocks.size () > 1)
-            prefix = (block.name.get ().isNotEmpty () ? block.name.get () : "Block " + juce::String (block.number.get () + 1))
-                     + ", ";
-
-        if (block.ciStatus (now) == CiStatus::noReply)
-            add (key + "ci", StatusLevel::warning, prefix + "MIDI-CI Discovery, no reply");
-        // after a Discovery with no reply the features have nothing more to say: that is said once, above
-        if (block.profileStatus (now) == FeatureStatus::noReply)
-            add (key + "profiles", StatusLevel::warning, prefix + "Profiles, no reply");
-        if (block.propertiesStatus (now) == FeatureStatus::noReply)
-            add (key + "properties", StatusLevel::warning, prefix + "Property Exchange, no reply");
-        if (block.listError.get ().isNotEmpty ())
-            add (key + "list", StatusLevel::error, prefix + "ResourceList, " + block.listError.get ());
-
-        for (auto& resource : block.resources ())
-        {
-            const auto resId = resource.resId.get ();
-            const auto name  = resource.resource.get () + (resId.isEmpty () ? juce::String () : " " + resId);
-            const auto resourceKey = key + "resource " + name + "/";
-            add (resourceKey + "read", resourceStatusLevel (resource, now),
-                 prefix + name + ", " + resourceStatusText (resource, now));
-            add (resourceKey + "set", setStatusLevel (resource, now), prefix + name + ", " + setStatusText (resource, now));
-            add (resourceKey + "subscribe", subscribeStatusLevel (resource, now),
-                 prefix + name + ", " + subscribeStatusText (resource, now));
-        }
-
-        for (auto& profile : block.profiles ())
-        {
-            const auto id = profileIdText (profile.id ()) + " " + profileTargetText (profile);
-            add (key + "profile " + id, profileSwitchNoteLevel (profile, now),
-                 prefix + "Profile " + profileIdText (profile.id ()) + ", " + profileSwitchNote (profile, now));
-        }
-    }
-    return items;
 }
 
 std::vector<StatusItem> StatusRises::update (const std::vector<StatusItem>& current)
@@ -146,7 +90,7 @@ void Announcer::say (const juce::String& text, Priority priority)
 }
 
 void Announcer::deviceStatus (int endpointIndex, const juce::String& endpointName,
-                              const std::vector<announcement::StatusItem>& statuses)
+                              const std::vector<StatusItem>& statuses)
 {
     for (const auto& item : statusRises[endpointIndex].update (statuses))
         say (endpointName + ": " + item.text, item.level == StatusLevel::error ? Priority::medium : Priority::low);

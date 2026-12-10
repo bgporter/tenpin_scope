@@ -30,7 +30,7 @@
 #include "midi/ump/stream.h"
 #include "midi/ump/systemCommon.h"
 #include "midi/ump/sysex7.h"
-#include "view/deviceInfoText.h"
+#include "model/requestStatus.h"
 
 class Test_Endpoint : public TestSuite
 {
@@ -298,7 +298,7 @@ public:
                   expectEquals ((int) rig.source->sent.size () - (int) streamPackets, 5);
                   expect (isSysex7 (rig.source->sent.back ()));
                   expectEquals (rig.source->sent.back ().group (), 2);
-                  expect (info.findFunctionBlock (0)->ciQueried.get ());
+                  expect (info.findFunctionBlock (0)->discoveryRequest ().wentOut ());
 
                   rig.endpoint->processPackets ();
                   expectEquals ((int) rig.source->sent.size () - (int) streamPackets, 5);
@@ -357,7 +357,7 @@ public:
                   rig.endpoint->processPackets ();
                   // the 13-byte Profile Inquiry is three packets
                   expectEquals ((int) (rig.source->sent.size () - afterDiscovery), 3);
-                  expect (info.findFunctionBlock (0)->profileQueried.get ());
+                  expect (info.findFunctionBlock (0)->profileRequest ().wentOut ());
 
                   const std::array<ProfileId, 1> on { ProfileId { 0x7E, 1, 2, 3, 4 } };
                   for (const auto& p : makeSysex7Packets (MidiGroup { 1 },
@@ -380,7 +380,7 @@ public:
                   rig.endpoint->processPackets ();
                   rig.endpoint->getMidiEndpointProperties ().deviceInfo.functionBlock (1); // no info: never asked
                   // (the first block was asked as it arrived; pausing now must not matter to it)
-                  expect (rig.endpoint->getMidiEndpointProperties ().deviceInfo.findFunctionBlock (0)->ciQueried.get ());
+                  expect (rig.endpoint->getMidiEndpointProperties ().deviceInfo.findFunctionBlock (0)->discoveryRequest ().wentOut ());
 
                   rig.midiProperties.pause = true;
                   auto late                = rig.endpoint->getMidiEndpointProperties ().deviceInfo.functionBlock (2);
@@ -406,13 +406,14 @@ public:
             block.active        = true;
             block.numGroups     = 1;
             block.midiCiVersion = 2;
-            block.ciQueried     = true;
+            block.discoveryRequest ().sent (DeviceInfo::now ());
             block.hasCiReply    = true;
             block.ciMuid        = 0x42;
             block.ciCategories  = CiCategory::propertyExchange;
-            block.peQueried     = true;
+            block.capabilitiesRequest ().sent (DeviceInfo::now ());
             block.hasPeReply    = true;
-            block.listQueried   = true;
+            block.listRequest ().sent (DeviceInfo::now (), 0);
+            block.listRequest ().answered ();
             block.hasResourceList = true;
             auto r         = block.resource ("CurrentMode");
             r.canGet       = false;
@@ -440,10 +441,10 @@ public:
                   expectEquals ((int) rig.source->sent.size (), (int) paused);
 
                   rig.midiProperties.pause = false;
-                  expect (sub.asked.get () == 1, "a start to send");
+                  expect (sub.subscribeRequest ().isPending () && sub.isStart (), "a start to send");
                   rig.endpoint->processPackets ();
                   expect (rig.source->sent.size () > paused, "the start went out");
-                  expect (sub.awaiting.get ());
+                  expect (sub.subscribeRequest ().isOut ());
               });
 
         test ("pausing this endpoint alone does the same",
@@ -454,7 +455,7 @@ public:
                   rig.endpoint->getMidiEndpointProperties ().pause = true;
                   expect (sub.suspended.get ());
                   rig.endpoint->getMidiEndpointProperties ().pause = false;
-                  expect (sub.asked.get () == 1);
+                  expect (sub.subscribeRequest ().isPending () && sub.isStart ());
               });
 
         test ("endSubscriptions (as the app quits) sends an end for each subscription and forgets them",
@@ -507,7 +508,7 @@ public:
                   auto mode = *block->findResource ("CurrentMode");
                   expect (mode.requestSet ("\"drum\"", false, "ASCII", DeviceInfo::now ()));
                   tick (10);
-                  expect (mode.setStatus (DeviceInfo::now ()) != SetStatus::rejected, mode.setRejection.get ());
+                  expect (mode.setStatus (DeviceInfo::now ()) != SetStatus::rejected, mode.setRequest ().failure ());
                   expect (mode.text.get ().contains ("drum"), "read again after the Set: " + mode.text.get ());
 
                   auto settings = *block->findResource ("X-Settings");
@@ -564,7 +565,7 @@ public:
                       {
                           expect (p->requestSwitch (on, DeviceInfo::now ()));
                           tick (5);
-                          expect (p->switchStatus (DeviceInfo::now ()) == SwitchStatus::idle, deviceInfoText::profileSwitchNote (*p));
+                          expect (p->switchStatus (DeviceInfo::now ()) == SwitchStatus::idle, requestStatus::profileSwitch (*p, DeviceInfo::now ()).text);
                           expect (p->enabled.get () == on);
                       }
                   }
@@ -574,7 +575,7 @@ public:
                   expect (fixed.requestSwitch (true, DeviceInfo::now ()));
                   tick (5);
                   expect (fixed.switchStatus (DeviceInfo::now ()) == SwitchStatus::rejected);
-                  expectEquals (deviceInfoText::profileSwitchNote (fixed), juce::String ("Rejected: the device kept it off"));
+                  expectEquals (requestStatus::profileSwitch (fixed, DeviceInfo::now ()).text, juce::String ("Rejected: the device kept it off"));
                   expect (!fixed.enabled.get ());
                   expectEquals ((int) block->profiles ().size (), 3, "every report came from a profile's own address");
               });
@@ -615,7 +616,7 @@ public:
                   expectEquals (ids[1].resId.get (), juce::String ("p02"), "from \"links\"");
                   expect (ids[0].title.get ().isNotEmpty ());
                   for (auto id : ids)
-                      expect (!id.queried.get (), "nothing read because it was found");
+                      expect (!id.getRequest ().wentOut (), "nothing read because it was found");
 
                   auto p03 = ids[2];
                   p03.want ();

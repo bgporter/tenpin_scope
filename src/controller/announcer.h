@@ -32,7 +32,7 @@
 #include <JuceHeader.h>
 
 #include "model/deviceInfo.h"
-#include "view/statusLevel.h"
+#include "model/statusLevel.h"
 
 /// What the app says to a screen reader: the wording of each announcement.
 namespace announcement
@@ -50,24 +50,6 @@ struct EndpointCount
  * endpoints and then "and N others". Endpoints with no new rows are left out; empty when there were none at all.
  */
 juce::String trafficSummary (std::vector<EndpointCount> counts);
-
-/// One thing about a device that can go wrong, as its status line says it now.
-struct StatusItem
-{
-    /// Which status this is, the same from one look to the next: "block 0/properties".
-    juce::String key;
-    StatusLevel level { StatusLevel::none };
-    /// What it says: "Property Exchange, no reply".
-    juce::String text;
-};
-
-/**
- * @brief Every status of a device that is a warning or an error at this time, as the Endpoint, Profiles and
- * Properties tabs show them: no reply to endpoint discovery, a block's MIDI-CI Discovery, Profiles or Property
- * Exchange; a ResourceList error; each resource's read, Set and subscription; each profile's switch. With more than
- * one function block, each names its block: "Pads, MIDI-CI Discovery, no reply".
- */
-std::vector<StatusItem> deviceStatuses (DeviceInfo& info, double now);
 
 /**
  * @brief Follows a device's statuses from one look to the next, to tell which have just got worse: only a move up
@@ -112,7 +94,7 @@ public:
     /// Takes an endpoint's device statuses as they stand now, and says the ones that just got worse: "USB Keyboard:
     /// Property Exchange, no reply". An error at medium priority, a warning at low.
     void deviceStatus (int endpointIndex, const juce::String& endpointName,
-                       const std::vector<announcement::StatusItem>& statuses);
+                       const std::vector<StatusItem>& statuses);
 
     /// Turns the traffic summary on or off. Off forgets what was counted.
     void setSummaryOn (bool on);

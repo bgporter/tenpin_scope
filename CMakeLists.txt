@@ -106,6 +106,11 @@ set (SOURCES_MODEL
     src/model/detailChoice.cpp
     src/model/deviceInfo.h
     src/model/deviceInfo.cpp
+    src/model/request.h
+    src/model/request.cpp
+    src/model/requestStatus.h
+    src/model/requestStatus.cpp
+    src/model/statusLevel.h
     src/model/endpointPairing.h
     src/model/treeChangeWatcher.h
     src/model/endpointPairing.cpp
@@ -231,7 +236,6 @@ set(SOURCES_VIEW
     src/view/dataViewHeader.cpp
     src/view/deviceInfoText.h
     src/view/deviceInfoText.cpp
-    src/view/statusLevel.h
     src/view/detailPanel.h
     src/view/detailPanel.cpp
     src/view/devicePanel.h

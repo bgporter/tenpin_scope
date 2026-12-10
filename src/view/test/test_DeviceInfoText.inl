@@ -132,9 +132,7 @@ public:
                   expectEquals (functionBlockRow (block, 1.0)[7], juce::String ("1.2"));
                   expectEquals (functionBlockRow (block, 1.0)[8], juce::String ("Not asked"));
 
-                  block.ciQueried   = true;
-                  block.ciAwaiting  = true;
-                  block.ciQueryTime = 10.0;
+                  block.discoveryRequest ().sent (10.0);
                   expectEquals (functionBlockRow (block, 10.5)[8], juce::String ("Waiting..."));
                   expectEquals (functionBlockRow (block, 10.0 + kDeviceInfoNoReplySeconds + 1)[8], noReply);
 
@@ -237,45 +235,22 @@ public:
                   expect (featureStatusLevel (FeatureStatus::notSupported) == StatusLevel::none);
               });
 
-        test ("a resource says what it is waiting for, or what went wrong, beside its name",
-              [&] ()
-              {
-                  MidiEndpointProperties props { juce::ump::EndpointId {} };
-                  auto r = props.deviceInfo.functionBlock (0).resource ("A");
-                  expectEquals (resourceStatusText (r, 1.0), juce::String ());
-                  r.awaiting  = true;
-                  r.queryTime = 1.0;
-                  expectEquals (resourceStatusText (r, 2.0), juce::String ("Waiting..."));
-                  expect (resourceStatusLevel (r, 2.0) == StatusLevel::none);
-                  expectEquals (resourceStatusText (r, 100.0), juce::String ("No reply"));
-                  expect (resourceStatusLevel (r, 100.0) == StatusLevel::warning, "no reply warns");
-                  r.hasReply = true;
-                  r.status   = 404;
-                  expectEquals (resourceStatusText (r, 2.0), juce::String ("Status 404"));
-                  expect (resourceStatusLevel (r, 2.0) == StatusLevel::error, "an error reply is an error");
-                  r.status = 200;
-                  expectEquals (resourceStatusText (r, 2.0), juce::String ());
-                  expect (resourceStatusLevel (r, 2.0) == StatusLevel::none);
-              });
-
-        test ("a resource that needs a resId says so beside its name until it has some, then counts them",
+        test ("a resource that needs a resId counts its resIds beside its name",
               [&] ()
               {
                   MidiEndpointProperties props { juce::ump::EndpointId {} };
                   auto r         = props.deviceInfo.functionBlock (0).resource ("X-Patch");
                   r.requireResId = true;
-                  expectEquals (resourceStatusText (r, 1.0), juce::String ("Needs a resId"));
                   expectEquals (resourceRowText (r), juce::String ("X-Patch"));
                   r.addLinkedResId ("p01", "Warm Pad");
                   r.addTypedResId ("p02");
-                  expectEquals (resourceStatusText (r, 1.0), juce::String ());
                   expectEquals (resourceRowText (r), juce::String ("X-Patch  (2)"));
 
                   auto plain = props.deviceInfo.functionBlock (0).resource ("DeviceInfo");
                   expectEquals (resourceRowText (plain), juce::String ("DeviceInfo"));
               });
 
-        test ("a resId reads as itself and its link's title; it says it has not been read, and warns when it is not valid",
+        test ("a resId reads as itself and its link's title, and can be edited",
               [&] ()
               {
                   MidiEndpointProperties props { juce::ump::EndpointId {} };
@@ -286,21 +261,6 @@ public:
                   auto odd       = *r.addTypedResId ("Odd One");
                   expectEquals (resourceRowText (p01), juce::String ("p01  Warm Pad"));
                   expectEquals (resourceRowText (odd), juce::String ("Odd One"));
-                  expectEquals (resourceStatusText (p01, 1.0), juce::String ("Not read yet"));
-                  expect (resourceStatusLevel (p01, 1.0) == StatusLevel::none);
-                  expectEquals (resourceStatusText (odd, 1.0), juce::String ("Not a valid resId (a-z, 0-9, _)"));
-                  expect (resourceStatusLevel (odd, 1.0) == StatusLevel::error, "an invalid resId is an error");
-                  odd.hasReply = true;
-                  odd.status   = 404;
-                  expectEquals (resourceStatusText (odd, 1.0), juce::String ("Not a valid resId (a-z, 0-9, _); Status 404"),
-                                "what the device said shows too");
-
-                  p01.ask (1.0, 2);
-                  expectEquals (resourceStatusText (p01, 2.0), juce::String ("Waiting..."));
-                  p01.hasReply = true;
-                  p01.status   = 404;
-                  expectEquals (resourceStatusText (p01, 2.0), juce::String ("Status 404"));
-                  expect (resourceStatusLevel (p01, 2.0) == StatusLevel::error);
                   expectEquals (editUnavailableText (p01), juce::String (), "a resId can be edited");
               });
 
@@ -327,81 +287,6 @@ public:
                                 "No Get" + dot + "Set: partial" + dot + "Subscribe" + dot + "Needs a resId" + dot
                                     + "Paginates" + dot + "Flow control on Get, Set" + dot + "application/json, image/png"
                                     + dot + "ASCII, Mcoded7" + dot + "Schema" + dot + "Columns");
-              });
-
-        test ("a Set says where it stands: sending, OK, no reply, or why it failed",
-              [&] ()
-              {
-                  MidiEndpointProperties props { juce::ump::EndpointId {} };
-                  auto r = props.deviceInfo.functionBlock (0).resource ("A");
-                  expectEquals (setStatusText (r, 1.0), juce::String ());
-                  r.requestSet ("{}", false, "ASCII", 1.0);
-                  expectEquals (setStatusText (r, 1.5), juce::String ("Setting..."));
-                  r.setSent (1.5, 3);
-                  expectEquals (setStatusText (r, 2.0), juce::String ("Setting..."));
-                  expectEquals (setStatusText (r, 100.0), juce::String ("Set: no reply"));
-                  r.setAnswered (200, {});
-                  expectEquals (setStatusText (r, 2.0), juce::String ("Set OK"));
-                  r.requestSet ("{}", false, "ASCII", 3.0);
-                  r.setSent (3.0, 4);
-                  r.setAnswered (400, "Bad value");
-                  expectEquals (setStatusText (r, 3.5), juce::String ("Set failed: Status 400: Bad value"));
-              });
-
-        test ("a subscription says where it stands: subscribing, subscribed, ending, ended by the device, no reply, or why it failed",
-              [&] ()
-              {
-                  MidiEndpointProperties props { juce::ump::EndpointId {} };
-                  auto block   = props.deviceInfo.functionBlock (0);
-                  block.ciMuid = 0x42;
-                  auto r       = block.resource ("A");
-                  expectEquals (subscribeStatusText (r, 1.0), juce::String ());
-
-                  r.requestSubscribe (true, 1.0);
-                  expectEquals (subscribeStatusText (r, 1.5), juce::String ("Subscribing..."));
-                  auto sub = *r.subscription ();
-                  sub.sent (1.5, 3);
-                  expectEquals (subscribeStatusText (r, 2.0), juce::String ("Subscribing..."));
-                  expectEquals (subscribeStatusText (r, 100.0), juce::String ("Subscribe: no reply"));
-                  sub.answered (200, {}, "s1");
-                  expectEquals (subscribeStatusText (r, 2.0), juce::String ("Subscribed"));
-
-                  r.requestSubscribe (false, 3.0);
-                  expectEquals (subscribeStatusText (r, 3.0), juce::String ("Unsubscribing..."));
-                  sub.sent (3.0, 4);
-                  sub.answered (400, "No", {});
-                  expectEquals (subscribeStatusText (r, 3.5), juce::String ("Unsubscribe failed: Status 400: No"));
-
-                  sub.endByDevice ();
-                  expectEquals (subscribeStatusText (r, 4.0), juce::String ("Ended by device"));
-
-                  r.requestSubscribe (true, 5.0);
-                  sub.sent (5.0, 5);
-                  sub.answered (405, {}, {});
-                  expectEquals (subscribeStatusText (r, 5.5), juce::String ("Subscribe failed: Status 405"));
-              });
-
-        test ("a subscription suspended for a pause, or lost when the device started again, says so",
-              [&] ()
-              {
-                  MidiEndpointProperties props { juce::ump::EndpointId {} };
-                  auto block   = props.deviceInfo.functionBlock (0);
-                  block.ciMuid = 0x42;
-                  auto r       = block.resource ("A");
-                  r.canSubscribe = true;
-                  r.requestSubscribe (true, 1.0);
-                  auto sub = *r.subscription ();
-                  sub.sent (1.0, 3);
-                  sub.answered (200, {}, "s1");
-                  sub.suspend ();
-                  expectEquals (subscribeStatusText (r, 2.0), juce::String ("Suspended"));
-
-                  sub.request (true, 3.0);
-                  sub.sent (3.0, 4);
-                  sub.answered (200, {}, "s1");
-                  block.ciMuid = 0x43;
-                  props.deviceInfo.matchSubscriptions (block, 4.0);
-                  expectEquals (subscribeStatusText (r, 4.0), juce::String ("Lost: device restarted"));
               });
 
         test ("a resource that cannot be edited says why; one that can says nothing",
@@ -434,7 +319,7 @@ public:
             auto r        = props.deviceInfo.functionBlock (0).resource ("X-ProgramList");
             r.canPaginate = true;
             r.ask (1.0, 3);
-            r.awaiting  = false;
+            r.getRequest ().answered ();
             r.hasReply  = true;
             r.status    = 200;
             r.mediaType = "application/json";
@@ -453,12 +338,12 @@ public:
                                                              + "50 of 128 entries");
                   r.requestReadMore ();
                   r.ask (2.0, 4);
-                  r.awaiting = false;
+                  r.getRequest ().answered ();
                   r.recordPage (50, 128);
                   expectEquals (pageCountText (r), juce::String ("100 of 128 entries"));
                   r.requestReadMore ();
                   r.ask (3.0, 5);
-                  r.awaiting = false;
+                  r.getRequest ().answered ();
                   r.recordPage (28, 128);
                   expectEquals (pageCountText (r), juce::String ("128 of 128 entries"));
 
@@ -468,21 +353,6 @@ public:
 
                   auto plain = props.deviceInfo.functionBlock (0).resource ("DeviceInfo");
                   expectEquals (pageCountText (plain), juce::String (), "one read whole");
-              });
-
-        test ("a page on its way, or one that failed, shows beside the list's name",
-              [&] ()
-              {
-                  MidiEndpointProperties props { juce::ump::EndpointId {} };
-                  auto r = partlyRead (props, 128);
-                  expectEquals (resourceStatusText (r, 2.0), juce::String ());
-                  r.requestReadMore ();
-                  r.ask (2.0, 4);
-                  expectEquals (resourceStatusText (r, 2.5), juce::String ("Reading more..."));
-                  r.awaiting  = false;
-                  r.pageError = "Status 500: Busy";
-                  expectEquals (resourceStatusText (r, 2.5), juce::String ("Read more failed: Status 500: Busy"));
-                  expect (resourceStatusLevel (r, 2.5) == StatusLevel::error, "a failed page is an error");
               });
 
         test ("while a list is partly read, a full Set is not offered, and one that takes only full Sets cannot be edited",
@@ -502,7 +372,7 @@ public:
 
                   r.requestReadMore ();
                   r.ask (2.0, 4);
-                  r.awaiting = false;
+                  r.getRequest ().answered ();
                   r.recordPage (78, 128);
                   expectEquals (fullSetUnavailableText (r), juce::String (), "all read");
                   expectEquals (editUnavailableText (r), juce::String ());
@@ -527,7 +397,7 @@ public:
                   expectEquals (resourceSummaryText (r), juce::String ("Status 404 (No such resource)"));
               });
 
-        test ("a profile's switch offers the opposite of what it is, and says what is in progress or went wrong",
+        test ("a profile's switch offers the opposite of what it is, or says what is in progress",
               [&] ()
               {
                   MidiEndpointProperties props { juce::ump::EndpointId {} };
@@ -535,23 +405,15 @@ public:
                   expectEquals (profileSwitchLabel (p, 1.0), juce::String ("Turn on"));
                   p.enabled = true;
                   expectEquals (profileSwitchLabel (p, 1.0), juce::String ("Turn off"));
-                  expectEquals (profileSwitchNote (p, 1.0), juce::String ());
 
                   p.requestSwitch (false, 1.0);
                   expectEquals (profileSwitchLabel (p, 1.0), juce::String ("Sending..."));
-                  expectEquals (profileSwitchNote (p, 100.0), juce::String ("Not sent"));
-                  p.switchRequest  = 0;
-                  p.switchAwaiting = true;
-                  p.switchTarget   = false;
-                  p.switchTime     = 1.0;
+                  p.switchRequest ().sent (1.0);
                   expectEquals (profileSwitchLabel (p, 2.0), juce::String ("Waiting..."));
                   expectEquals (profileSwitchLabel (p, 100.0), juce::String ("Retry"));
-                  expectEquals (profileSwitchNote (p, 100.0), juce::String ("No reply: the device did not report it off"));
 
-                  p.switchAwaiting  = false;
-                  p.switchRejection = "Busy";
+                  p.switchRequest ().failed ("Busy");
                   expectEquals (profileSwitchLabel (p, 100.0), juce::String ("Retry"));
-                  expectEquals (profileSwitchNote (p, 100.0), juce::String ("Rejected: Busy"));
               });
 
         test ("byte sizes read in bytes, KB and MB",

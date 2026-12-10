@@ -26,7 +26,11 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   complete sysex7 message as CI; `peMessage.h` for joined PE messages, Mcoded7 and zlib), `capture/` (`CaptureLog`,
   `Ingest`, `FilteredView`), `handler/` (`PacketHandler` / `MessageHandler` / `CiHandler` virtual-hook bases;
   `Dispatcher` routes a log record to them; `handlerResult.h` is what a hook returns)
-- `src/model/` — cello app state: contexts, settings, endpoint properties; `filterToggles.h` is the one table of
+- `src/model/` — cello app state: contexts, settings, endpoint properties; `deviceInfo.h` (what a device told us);
+  `request.h` is the one lifecycle of every request the app makes to a device (`Request`, a child tree of what it is
+  about; see `docs/adr/0005-one-request-lifecycle.md`), and `PeRequests` in `deviceInfo.h` the per-block record of
+  Property Exchange requests (request IDs, in-flight count, reply matching); `requestStatus.h` words each request's
+  status for both the tabs and the screen reader (`DeviceInfo::statuses`); `filterToggles.h` is the one table of
   event list filter toggles (saved id, label, parent, panel section) and `FilterSettings`, the plain copy `EventFilter`
   reads
 - `src/controller/` — `MidiController` (session, the list of endpoints), `Endpoint` (one recorded endpoint: capture
