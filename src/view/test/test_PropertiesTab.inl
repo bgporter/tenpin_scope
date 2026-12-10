@@ -86,7 +86,7 @@ public:
         constexpr double now = 10.0;
         constexpr double late = 100.0;
 
-        test ("nothing selected: the rows, and the detail asks for a selection",
+        test ("nothing selected: the lines, and the detail asks for a selection",
               [&] ()
               {
                   Fixture d;
@@ -94,8 +94,8 @@ public:
                   Tab tab;
                   tab.sync (&d.info, now);
                   const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
-                  expectEquals ((int) snap.rows.size (), 2, "the block's title and its resource");
-                  expectEquals (snap.selectedRow, -1);
+                  expectEquals ((int) snap.lines.size (), 2, "the block's title and its resource");
+                  expectEquals (snap.selectedLine, -1);
                   expectEquals (snap.capabilities, juce::String ("Select a resource"));
                   expect (!snap.edit.visible);
               });
@@ -234,15 +234,15 @@ public:
                   Tab tab;
                   tab.select (d.info, { 0, "A", {} });
                   tab.sync (&d.info, now);
-                  expectEquals (tab.snapshot (&d.info, SendReason::canSend, now).selectedRow, 1);
+                  expectEquals (tab.snapshot (&d.info, SendReason::canSend, now).selectedLine, 1);
 
                   d.block.keepResources ({});
                   tab.sync (&d.info, now);
-                  expectEquals (tab.snapshot (&d.info, SendReason::canSend, now).selectedRow, -1);
+                  expectEquals (tab.snapshot (&d.info, SendReason::canSend, now).selectedLine, -1);
                   d.resource ("A");
                   tab.sync (&d.info, now);
                   const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
-                  expectEquals (snap.selectedRow, -1);
+                  expectEquals (snap.selectedLine, -1);
                   expectEquals (snap.capabilities, juce::String ("Select a resource"));
               });
 
@@ -273,7 +273,7 @@ public:
                   expect (snap.full.enabled);
               });
 
-        test ("selecting a resId row wants it, and it is wanted again when a rebuilt list links it",
+        test ("selecting a resId line wants it, and it is wanted again when a rebuilt list links it",
               [&] ()
               {
                   Fixture d;

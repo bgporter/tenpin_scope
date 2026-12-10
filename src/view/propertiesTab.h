@@ -41,8 +41,8 @@
  *
  * The tab's own state (selection, edit, typed resId) lives here. Model changes reach it only through sync (), which
  * the view calls when the DeviceInfo may have changed and before snapshot (). snapshot () reads the DeviceInfo and
- * writes nothing; the commands write only what they say (a Set, a subscription, a page, a resId, a row opened), and
- * selecting a resId row (or adding one) is what wants it read.
+ * writes nothing; the commands write only what they say (a Set, a subscription, a page, a resId, a line opened), and
+ * selecting a resId line (or adding one) is what wants it read.
  *
  * The edit is the raw JSON text, sent exactly as typed (ADR 0004); Send works only while scope::jsonError passes.
  */
@@ -50,8 +50,8 @@ class PropertiesTab
 {
 public:
     /// One line of the list: a function block's title, a resource of it (or a resId of a resource), or a note under
-    /// the title.
-    struct Row
+    /// the title. (Not a Row, which in the glossary is the event list's.)
+    struct Line
     {
         enum class Kind
         {
@@ -60,10 +60,10 @@ public:
             note
         };
         Kind kind { Kind::note };
-        /// The function block number, and (for a resource) its name; they say what the row stands for.
+        /// The function block number, and (for a resource) its name; they say what the line stands for.
         int block { -1 };
         juce::String resource;
-        /// For a resId's row, the resId.
+        /// For a resId's line, the resId.
         juce::String resId;
         /// The title, resource name or note.
         juce::String text;
@@ -78,7 +78,7 @@ public:
         /// For a resource that needs a resId: it opens to show its resIds, and whether it is open.
         bool expandable { false };
         bool expanded { false };
-        bool operator== (const Row&) const = default;
+        bool operator== (const Line&) const = default;
     };
 
     /// The selected resource (or resId), kept by name so it stays selected while the list is rebuilt; none for none.
@@ -106,11 +106,11 @@ public:
     /// Everything the tab shows, as it stands.
     struct Snapshot
     {
-        std::vector<Row> rows;
-        /// With no rows, why.
+        std::vector<Line> lines;
+        /// With no lines, why.
         juce::String emptyMessage;
-        /// The row of the selection, or -1.
-        int selectedRow { -1 };
+        /// The line of the selection, or -1.
+        int selectedLine { -1 };
         /// What the selected resource's ResourceList entry allows, and what its data is.
         juce::String capabilities;
         juce::String summary;
@@ -145,7 +145,7 @@ public:
 
     /// @name Commands
     ///@{
-    /// Selects a resource or resId row; a resId row is wanted (read) from now on.
+    /// Selects a resource or resId line; a resId line is wanted (read) from now on.
     void select (DeviceInfo& info, const Selection& selection);
     /// Opens or closes a resource's resIds; closing it moves a selection on one of them to the resource.
     void toggleExpanded (DeviceInfo& info, int block, const juce::String& resource);
@@ -167,7 +167,7 @@ public:
     void readMore (DeviceInfo& info, SendReason sendReason);
     /// The text in the Add resId field.
     void typeResId (const juce::String& text);
-    /// Adds the typed resId to the selected resource, opens it, and selects (so wants) the new row.
+    /// Adds the typed resId to the selected resource, opens it, and selects (so wants) the new line.
     void addResId (DeviceInfo& info);
     ///@}
 

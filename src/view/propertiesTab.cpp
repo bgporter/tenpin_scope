@@ -39,6 +39,17 @@ juce::String editableText (ResourceInfo& resource)
     return bytes.isEmpty () ? juce::String ("{}") : bytes.toString ();
 }
 
+/// A note under a block's title, such as why it has no resources.
+PropertiesTab::Line note (int block, const juce::String& text, StatusLevel level)
+{
+    PropertiesTab::Line line;
+    line.kind  = PropertiesTab::Line::Kind::note;
+    line.block = block;
+    line.text  = text;
+    line.level = level;
+    return line;
+}
+
 /// Joins two parts of the status line.
 juce::String joined (const juce::String& first, const juce::String& second)
 {
@@ -97,7 +108,7 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
     if (info == nullptr)
         return snap;
 
-    // what the selected resource says, gathered as its row goes by
+    // what the selected resource says, gathered as its line goes by
     juce::String editNote;
     juce::String fullSetNote;
     StatusLine setLine;
@@ -111,8 +122,8 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
         // a block only known by name has no groups and nothing to say yet
         if (!block.hasInfo.get ())
             continue;
-        Row title;
-        title.kind  = Row::Kind::block;
+        Line title;
+        title.kind  = Line::Kind::block;
         title.block = block.number.get ();
         title.text  = block.ciAssumed.get () ? juce::String ("MIDI 1.0 device")
                                              : "Function block " + juce::String (block.number.get ());
@@ -121,40 +132,39 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
         const auto status = block.propertiesStatus (now);
         title.status      = deviceInfoText::propertiesStatusText (status);
         title.level       = deviceInfoText::featureStatusLevel (status);
-        snap.rows.push_back (title);
+        snap.lines.push_back (title);
 
         if (status != FeatureStatus::data)
             continue;
         if (block.listError.get ().isNotEmpty () && !block.hasResourceList.get ())
         {
-            snap.rows.push_back ({ Row::Kind::note, block.number.get (), {}, {}, "ResourceList: " + block.listError.get (),
-                                   {}, StatusLevel::error });
+            snap.lines.push_back (note (block.number.get (), "ResourceList: " + block.listError.get (), StatusLevel::error));
             continue;
         }
         if (block.listedResources ().empty ())
         {
-            snap.rows.push_back ({ Row::Kind::note, block.number.get (), {}, {}, "No resources", {}, StatusLevel::none });
+            snap.lines.push_back (note (block.number.get (), "No resources", StatusLevel::none));
             continue;
         }
-        const auto addRow = [&] (ResourceInfo resource, Row row)
+        const auto addLine = [&] (ResourceInfo resource, Line line)
         {
-            row.kind        = Row::Kind::resource;
-            row.block       = block.number.get ();
-            row.resource    = resource.resource.get ();
-            row.resId       = resource.resId.get ();
-            row.text        = deviceInfoText::resourceRowText (resource);
+            line.kind        = Line::Kind::resource;
+            line.block       = block.number.get ();
+            line.resource    = resource.resource.get ();
+            line.resId       = resource.resId.get ();
+            line.text        = deviceInfoText::resourceRowText (resource);
             const auto read = requestStatus::read (resource, now);
-            row.status      = read.text;
-            row.level       = read.level;
-            row.subscribed  = resource.isSubscribed ();
+            line.status      = read.text;
+            line.level       = read.level;
+            line.subscribed  = resource.isSubscribed ();
             auto sub        = resource.subscription ();
             if (sub)
-                row.suspended = sub->suspended.get ();
-            snap.rows.push_back (row);
-            if (Selection { row.block, row.resource, row.resId } != selected)
+                line.suspended = sub->suspended.get ();
+            snap.lines.push_back (line);
+            if (Selection { line.block, line.resource, line.resId } != selected)
                 return;
 
-            snap.selectedRow   = static_cast<int> (snap.rows.size ()) - 1;
+            snap.selectedLine   = static_cast<int> (snap.lines.size ()) - 1;
             snap.capabilities  = deviceInfoText::resourceCapabilitiesText (resource);
             snap.summary       = deviceInfoText::resourceSummaryText (resource);
             snap.showsEditStatus = true;
@@ -170,7 +180,7 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
                 return;
             }
             if (snap.summary.isEmpty ())
-                snap.summary = row.status.isNotEmpty () ? row.status
+                snap.summary = line.status.isNotEmpty () ? line.status
                                : resource.canGet.get () ? juce::String ("Not asked for yet")
                                                         : juce::String ("This resource cannot be read");
             snap.text   = resource.text.get ();
@@ -181,12 +191,15 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
             setBusy     = !resource.canRequestSet (now);
             fullSetNote = deviceInfoText::fullSetUnavailableText (resource);
 
-            snap.readMore = { resource.isPartlyRead (), canSend && resource.canReadMore (), false, "Read more" };
+            snap.readMore = { .visible = resource.isPartlyRead (), .enabled = canSend && resource.canReadMore () };
 
             const bool subscribable = resource.canSubscribe.get ();
-            snap.subscribe          = { subscribable, subscribable && canSend && (!sub || sub->canRequest (now)),
-                                        row.subscribed || row.suspended,
-                                        row.suspended ? "Suspended" : row.subscribed ? "Unsubscribe" : "Subscribe" };
+            snap.subscribe          = { .visible = subscribable,
+                                        .enabled = subscribable && canSend && (!sub || sub->canRequest (now)),
+                                        .toggled = line.subscribed || line.suspended,
+                                        .text    = line.suspended    ? "Suspended"
+                                                   : line.subscribed ? "Unsubscribe"
+                                                                     : "Subscribe" };
             subscribeLine = requestStatus::subscribe (resource, now);
 
             if (edit)
@@ -194,36 +207,36 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
                 snap.editing   = true;
                 snap.text      = edit->text;
                 const bool partialToo = resource.canSetPartial ();
-                snap.full      = { partialToo, fullSetNote.isEmpty (), !edit->partial, "Full" };
-                snap.partial   = { partialToo, true, edit->partial, "Partial" };
+                snap.full      = { .visible = partialToo, .enabled = fullSetNote.isEmpty (), .toggled = !edit->partial };
+                snap.partial   = { .visible = partialToo, .enabled = true, .toggled = edit->partial };
                 snap.encodings = juce::StringArray { "ASCII" };
                 snap.encodings.addArray (resource.setEncodings ());
-                snap.encoding  = { true, true, false, encodingFor (*edit, resource) };
-                snap.revert    = { true, true, false, "Revert" };
+                snap.encoding  = { .visible = true, .enabled = true, .text = encodingFor (*edit, resource) };
+                snap.revert    = { .visible = true, .enabled = true };
             }
         };
         for (auto resource : block.listedResources ())
         {
-            Row row;
-            row.expandable = resource.needsResId ();
-            row.expanded   = row.expandable && resource.isExpanded ();
-            addRow (resource, row);
-            if (row.expanded)
+            Line line;
+            line.expandable = resource.needsResId ();
+            line.expanded   = line.expandable && resource.isExpanded ();
+            addLine (resource, line);
+            if (line.expanded)
                 for (auto& child : resource.resIds ())
-                    addRow (child, {});
+                    addLine (child, {});
         }
     }
-    if (snap.rows.empty ())
+    if (snap.lines.empty ())
         snap.emptyMessage = "No function blocks reported yet.";
 
-    snap.edit = { settable && !edit, editable, false, "Edit" };
+    snap.edit = { .visible = settable && !edit, .enabled = editable };
 
     // the status line: the Set (or the edit, or why there is none), then the full-Set note, then the subscription
     StatusLine status;
     if (edit && snap.editing)
     {
         const auto jsonProblem = scope::jsonError (edit->text);
-        snap.send              = { true, jsonProblem.isEmpty () && canSend && !setBusy, false, "Send" };
+        snap.send              = { .visible = true, .enabled = jsonProblem.isEmpty () && canSend && !setBusy };
         if (jsonProblem.isNotEmpty ())
             status.text = "Not JSON: " + jsonProblem;
         else

@@ -213,7 +213,7 @@ void PropertiesView::paint (juce::Graphics& g)
     if (laf == nullptr)
         return;
     const auto& palette = laf->getPalette ();
-    if (shown.rows.empty () && shown.emptyMessage.isNotEmpty ())
+    if (shown.lines.empty () && shown.emptyMessage.isNotEmpty ())
     {
         g.setFont (laf->getValueFont ());
         g.setColour (palette.secondaryText.get ());
@@ -262,24 +262,24 @@ void PropertiesView::showControl (juce::Component& component, const PropertiesTa
 
 void PropertiesView::show (const PropertiesTab::Snapshot& snapshot)
 {
-    const bool rowsChanged = snapshot.rows != shown.rows || snapshot.emptyMessage != shown.emptyMessage;
-    const bool selectionMoved = snapshot.selectedRow != shown.selectedRow;
+    const bool linesChanged = snapshot.lines != shown.lines || snapshot.emptyMessage != shown.emptyMessage;
+    const bool selectionMoved = snapshot.selectedLine != shown.selectedLine;
     const bool wasEditing     = shown.editing;
     const bool textChanged    = snapshot.text != shown.text;
     const bool levelChanged   = snapshot.editStatus.level != shown.editStatus.level;
     shown                     = snapshot;
 
-    if (rowsChanged || selectionMoved)
+    if (linesChanged || selectionMoved)
     {
         // with no rows, the list says why
         list.setDescription (shown.emptyMessage);
         rebuilding = true;
-        if (rowsChanged)
+        if (linesChanged)
             list.updateContent ();
         // the list box keeps a row number; the selection is a resource, which may be on another row now
         list.deselectAllRows ();
-        if (shown.selectedRow >= 0)
-            list.selectRow (shown.selectedRow, false, true);
+        if (shown.selectedLine >= 0)
+            list.selectRow (shown.selectedLine, false, true);
         rebuilding = false;
         list.repaint ();
         repaint ();
@@ -336,34 +336,34 @@ void PropertiesView::show (const PropertiesTab::Snapshot& snapshot)
 void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int width, int height, bool)
 {
     auto* laf = _10PinLookAndFeel::getFrom (*this);
-    if (laf == nullptr || rowIndex < 0 || rowIndex >= static_cast<int> (shown.rows.size ()))
+    if (laf == nullptr || rowIndex < 0 || rowIndex >= static_cast<int> (shown.lines.size ()))
         return;
     const auto& palette = laf->getPalette ();
-    const auto& row     = shown.rows[static_cast<size_t> (rowIndex)];
+    const auto& line     = shown.lines[static_cast<size_t> (rowIndex)];
 
-    switch (row.kind)
+    switch (line.kind)
     {
-        case Row::Kind::block:
+        case Line::Kind::block:
         {
             g.setFont (laf->getLabelFont ());
             g.setColour (palette.defaultText.get ());
-            const int titleWidth = juce::jmin (width - kMargin, juce::GlyphArrangement::getStringWidthInt (laf->getLabelFont (), row.text) + 12);
-            g.drawText (row.text, kMargin, 0, titleWidth, height, juce::Justification::centredLeft, true);
-            if (row.status.isNotEmpty ())
+            const int titleWidth = juce::jmin (width - kMargin, juce::GlyphArrangement::getStringWidthInt (laf->getLabelFont (), line.text) + 12);
+            g.drawText (line.text, kMargin, 0, titleWidth, height, juce::Justification::centredLeft, true);
+            if (line.status.isNotEmpty ())
             {
                 g.setFont (laf->getValueFont ());
-                g.setColour (palette.statusColour (row.level, palette.secondaryText.get ()));
-                g.drawText (row.status, kMargin + titleWidth, 0, width - titleWidth - 2 * kMargin, height,
+                g.setColour (palette.statusColour (line.level, palette.secondaryText.get ()));
+                g.drawText (line.status, kMargin + titleWidth, 0, width - titleWidth - 2 * kMargin, height,
                             juce::Justification::centredLeft, true);
             }
             break;
         }
-        case Row::Kind::note:
+        case Line::Kind::note:
             g.setFont (laf->getValueFont ());
-            g.setColour (palette.statusColour (row.level, palette.secondaryText.get ()));
-            g.drawText (row.text, 2 * kMargin, 0, width - 3 * kMargin, height, juce::Justification::centredLeft, true);
+            g.setColour (palette.statusColour (line.level, palette.secondaryText.get ()));
+            g.drawText (line.text, 2 * kMargin, 0, width - 3 * kMargin, height, juce::Justification::centredLeft, true);
             break;
-        case Row::Kind::resource:
+        case Line::Kind::resource:
         {
             if (isSelected (rowIndex))
             {
@@ -371,22 +371,22 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
                 g.fillRect (0, 0, width, height);
             }
             // names leave room for the triangle; a resId's is indented under its resource's
-            const bool isResId = row.resId.isNotEmpty ();
+            const bool isResId = line.resId.isNotEmpty ();
             const int nameX    = 2 * kMargin + kDisclosureWidth + (isResId ? kResIdIndent : 0);
-            if (row.expandable)
+            if (line.expandable)
             {
                 const auto box = juce::Rectangle<float> (2.0f * kMargin, 0.0f, static_cast<float> (kDisclosureWidth),
                                                          static_cast<float> (height))
                                      .withSizeKeepingCentre (kDisclosureIconSize, kDisclosureIconSize);
-                g.drawImage (row.expanded ? disclosureOpen : disclosureClosed, box);
+                g.drawImage (line.expanded ? disclosureOpen : disclosureClosed, box);
             }
-            if (row.subscribed || row.suspended)
+            if (line.subscribed || line.suspended)
             {
                 const float markX = static_cast<float> (isResId ? nameX - kMargin : kMargin);
                 const juce::Rectangle<float> mark { markX - kMarkerSize / 2.0f, (static_cast<float> (height) - kMarkerSize) / 2.0f,
                                                     kMarkerSize, kMarkerSize };
                 g.setColour (palette.highlightedFill.get ());
-                if (row.subscribed)
+                if (line.subscribed)
                     g.fillEllipse (mark);
                 else
                     g.drawEllipse (mark, 1.0f);
@@ -394,14 +394,14 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
             g.setFont (laf->getValueFont ());
             g.setColour (palette.defaultText.get ());
             const int room      = width - nameX - kMargin;
-            const int nameWidth = row.status.isEmpty () ? room
+            const int nameWidth = line.status.isEmpty () ? room
                                                         : juce::jmin (room,
-                                                                      juce::GlyphArrangement::getStringWidthInt (laf->getValueFont (), row.text) + 8);
-            g.drawText (row.text, nameX, 0, nameWidth, height, juce::Justification::centredLeft, true);
-            if (row.status.isNotEmpty ())
+                                                                      juce::GlyphArrangement::getStringWidthInt (laf->getValueFont (), line.text) + 8);
+            g.drawText (line.text, nameX, 0, nameWidth, height, juce::Justification::centredLeft, true);
+            if (line.status.isNotEmpty ())
             {
-                g.setColour (palette.statusColour (row.level, palette.secondaryText.get ()));
-                g.drawText (row.status, nameX + nameWidth, 0, room - nameWidth, height,
+                g.setColour (palette.statusColour (line.level, palette.secondaryText.get ()));
+                g.drawText (line.status, nameX + nameWidth, 0, room - nameWidth, height,
                             juce::Justification::centredLeft, true);
             }
             break;
@@ -411,13 +411,13 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
 
 void PropertiesView::selectedRowsChanged (int lastRowSelected)
 {
-    if (rebuilding || lastRowSelected < 0 || lastRowSelected >= static_cast<int> (shown.rows.size ()))
+    if (rebuilding || lastRowSelected < 0 || lastRowSelected >= static_cast<int> (shown.lines.size ()))
         return;
-    const auto row = shown.rows[static_cast<size_t> (lastRowSelected)];
+    const auto line = shown.lines[static_cast<size_t> (lastRowSelected)];
     // titles and notes are not things to select; the selection stays where it was
-    if (row.kind != Row::Kind::resource || isSelected (lastRowSelected))
+    if (line.kind != Line::Kind::resource || isSelected (lastRowSelected))
         return;
-    command ([this, row] (DeviceInfo& info) { tab.select (info, { row.block, row.resource, row.resId }); });
+    command ([this, line] (DeviceInfo& info) { tab.select (info, { line.block, line.resource, line.resId }); });
 }
 
 void PropertiesView::listBoxItemClicked (int rowIndex, const juce::MouseEvent& e)
@@ -435,17 +435,17 @@ void PropertiesView::listBoxItemDoubleClicked (int rowIndex, const juce::MouseEv
 
 juce::String PropertiesView::getNameForRow (int rowIndex)
 {
-    if (rowIndex < 0 || rowIndex >= static_cast<int> (shown.rows.size ()))
+    if (rowIndex < 0 || rowIndex >= static_cast<int> (shown.lines.size ()))
         return {};
-    const auto& row = shown.rows[static_cast<size_t> (rowIndex)];
-    juce::StringArray parts { row.text };
-    if (row.expandable)
-        parts.add (row.expanded ? "open" : "closed");
-    if (row.subscribed)
+    const auto& line = shown.lines[static_cast<size_t> (rowIndex)];
+    juce::StringArray parts { line.text };
+    if (line.expandable)
+        parts.add (line.expanded ? "open" : "closed");
+    if (line.subscribed)
         parts.add ("subscribed");
-    else if (row.suspended)
+    else if (line.suspended)
         parts.add ("subscription suspended");
-    parts.add (row.status);
+    parts.add (line.status);
     parts.removeEmptyStrings ();
     return parts.joinIntoString (", ");
 }
@@ -457,9 +457,9 @@ void PropertiesView::returnKeyPressed (int rowIndex)
 
 void PropertiesView::toggleExpanded (int rowIndex)
 {
-    if (rowIndex < 0 || rowIndex >= static_cast<int> (shown.rows.size ()))
+    if (rowIndex < 0 || rowIndex >= static_cast<int> (shown.lines.size ()))
         return;
-    const auto row = shown.rows[static_cast<size_t> (rowIndex)];
-    if (row.expandable)
-        command ([this, row] (DeviceInfo& info) { tab.toggleExpanded (info, row.block, row.resource); });
+    const auto line = shown.lines[static_cast<size_t> (rowIndex)];
+    if (line.expandable)
+        command ([this, line] (DeviceInfo& info) { tab.toggleExpanded (info, line.block, line.resource); });
 }
