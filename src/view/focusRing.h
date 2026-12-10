@@ -49,7 +49,8 @@ public:
     explicit FocusRing (juce::Component& area);
     ~FocusRing () override;
 
-    /// The next focus move came from the keyboard, though no key reached the area: the area shortcuts call this.
+    /// The keyboard is in use: the next focus move shows the ring. A key reaching the area calls this, and so do
+    /// the area shortcuts, whose keys go to the menu instead.
     void useKeyboard ();
 
     /// The ring's width in pixels: thicker in High Contrast.
@@ -61,10 +62,9 @@ public:
     /// Where the ring is drawn, in the area's coordinates; empty when none is drawn.
     juce::Rectangle<int> ringArea () const;
 
-    /// What happens when the focus moves (to nothing: nullptr), a mouse button goes down, or a key reaches the area.
+    /// What happens when the focus moves (to nothing: nullptr), or a mouse button goes down.
     void focusMoved (juce::Component* focused);
     void mouseWentDown ();
-    void keyWentDown ();
 
     void paint (juce::Graphics& g) override;
     bool keyPressed (const juce::KeyPress& key, juce::Component* origin) override;
@@ -96,8 +96,9 @@ private:
     Clicks clicks { *this };
     juce::Component::SafePointer<juce::Component> target;
     std::vector<juce::Component::SafePointer<juce::Component>> watched;
-    /// The keyboard was used since the last click.
-    bool keyboard { true };
+    /// The keyboard was used since the last click. Not at launch: the focus the window gives its first control
+    /// as it opens shows no ring.
+    bool keyboard { false };
     /// The ring shows on the current target: the keyboard moved the focus there.
     bool shown { false };
     juce::Rectangle<int> drawn;

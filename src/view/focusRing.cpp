@@ -97,15 +97,10 @@ void FocusRing::mouseWentDown ()
     update ();
 }
 
-void FocusRing::keyWentDown ()
-{
-    keyboard = true;
-}
-
 bool FocusRing::keyPressed (const juce::KeyPress&, juce::Component*)
 {
     // Tab reaches the area before the focus moves; never used up here
-    keyWentDown ();
+    useKeyboard ();
     return false;
 }
 

@@ -111,7 +111,7 @@ private:
     /// One per profile row, in the order of the rows.
     std::vector<std::unique_ptr<juce::TextButton>> switches;
     /// The switch whose keyboard focus this view holds while it can't be used ("Sending...").
-    std::optional<size_t> heldFor;
+    std::optional<size_t> heldSwitch;
     /// The DeviceInfo the snapshot came from (a copy shares its data), to ask for a switch in.
     std::optional<DeviceInfo> lastInfo;
     bool canSend { true };
