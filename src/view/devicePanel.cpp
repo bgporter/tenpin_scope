@@ -281,8 +281,9 @@ void DevicePanel::update ()
     refreshButton.setEnabled (canSend);
     infoView.update (info, device && device->kind == DeviceKind::ump);
     // a switch, a Set or a subscription sends a message
-    profilesView.update (info, canSend);
-    propertiesView.update (info, device ? device->sendReason : SendReason::cantBeAsked);
+    const auto sendReason = device ? device->sendReason : SendReason::cantBeAsked;
+    profilesView.update (info, sendReason);
+    propertiesView.update (info, sendReason);
     layoutBody ();
 }
 

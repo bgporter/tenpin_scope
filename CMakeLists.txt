@@ -249,6 +249,8 @@ set(SOURCES_VIEW
     src/view/endpointInfoView.cpp
     src/view/profilesView.h
     src/view/profilesView.cpp
+    src/view/profilesTab.h
+    src/view/profilesTab.cpp
     src/view/propertiesTab.h
     src/view/propertiesTab.cpp
     src/view/propertiesView.h
