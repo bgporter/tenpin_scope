@@ -50,8 +50,12 @@ public:
     // MouseListener (registered on viewport to catch event-list clicks)
     void mouseDown (const juce::MouseEvent&) override;
 
-    /// The event list's area to a screen reader; pressing it does what a click on it does.
-    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override;
+    /// Passed over by a screen reader, which finds the list itself (named "Event list") in its place: a group
+    /// around it would be one more level to go into before the list selects a row.
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+    {
+        return createIgnoredAccessibilityHandler (*this);
+    }
 
 private:
     /// Hides the settings panel if it is showing: what a click on the event list does.
