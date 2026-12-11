@@ -30,19 +30,25 @@
 
 #include <set>
 
-class Test_CiInitiator : public TestSuite
+class Test_CiConversation : public TestSuite
 {
 public:
-    Test_CiInitiator ()
-    : TestSuite ("CiInitiator", "controller")
+    Test_CiConversation ()
+    : TestSuite ("CiConversation", "controller")
     {
     }
 
-    static constexpr int muid = 0x0123456;
+    /// The MUID the app's requests come from.
+    const int muid { appMuid () };
+    /// The endpoint index the device's answers arrive on.
+    static constexpr int mine { 3 };
 
-    /// A sender that keeps what it is given (the payloads are copied: a Message only views its bytes).
+    /// A conversation with a device whose outbound keeps what it is given (the payloads are copied: a Message only
+    /// views its bytes), and whose answers are records in a capture log.
     struct Rig
     {
+        scope::CaptureLog log;
+        scope::Ingest ingest { log };
         MidiEndpointProperties props { juce::ump::EndpointId {} };
         std::vector<std::vector<uint8_t>> payloads;
         std::vector<int> groups;
@@ -56,30 +62,46 @@ public:
             scope::PeMessage message () const { return { group, address, payload }; }
         };
         std::vector<SentPe> pe;
+        /// How many of the payloads went out as the path closed.
+        int closing { 0 };
         bool accept { true };
         bool allowed { true };
-        CiInitiator initiator { makeInitiator () };
+        CiConversation conversation { props.deviceInfo, mine, true,
+                                      { [] (std::span<const scope::Packet>) { return true; },
+                                        [this] (const scope::Message& m) { return keep (m); },
+                                        [this] (const scope::PeMessage& m, int maxChunkBytes)
+                                        {
+                                            pe.push_back ({ m.group, m.address (), { m.payload.begin (), m.payload.end () },
+                                                            maxChunkBytes });
+                                            return accept;
+                                        },
+                                        [this] (const scope::Message& m)
+                                        {
+                                            ++closing;
+                                            return keep (m);
+                                        },
+                                        [this] { return allowed; } } };
 
-        /// An initiator over this rig's DeviceInfo that sends into it.
-        CiInitiator makeInitiator ()
+        bool keep (const scope::Message& m)
         {
-            return { props.deviceInfo, muid,
-                     [this] (const scope::Message& m)
-                     {
-                         payloads.emplace_back (m.payload.begin (), m.payload.end ());
-                         groups.push_back (m.group);
-                         return accept;
-                     },
-                     [this] (const scope::PeMessage& m, int maxChunkBytes)
-                     {
-                         pe.push_back ({ m.group, m.address (), { m.payload.begin (), m.payload.end () }, maxChunkBytes });
-                         return accept;
-                     },
-                     [this] { return allowed; } };
+            payloads.emplace_back (m.payload.begin (), m.payload.end ());
+            groups.push_back (m.group);
+            return accept;
         }
 
-        /// One controller tick as the Endpoint runs it: a new initiator each time, over the same DeviceInfo.
-        void tick (double now) { makeInitiator ().update (now); }
+        /// One controller tick, with nothing new in the log unless the test put it there.
+        void tick (double now) { conversation.tick (log, now); }
+
+        /// The device sends a MIDI-CI message on group 0, received on this rig's endpoint.
+        void receive (const std::vector<uint8_t>& bytes)
+        {
+            for (scope::Packet p : scope::makeSysex7Packets (MidiGroup { 1 }, bytes))
+            {
+                p.endpointIndex = mine;
+                p.direction     = scope::Direction::rx;
+                ingest.receive (p);
+            }
+        }
 
         /// A function block with its info, claiming MIDI-CI at this version.
         FunctionBlockInfo addBlock (int number, int firstGroup, int ciVersion, bool active = true)
@@ -103,11 +125,11 @@ public:
               {
                   Rig rig;
                   rig.addBlock (0, 0, 2);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   expectEquals ((int) rig.payloads.size (), 0);
 
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   expectEquals ((int) rig.payloads.size (), 1);
               });
 
@@ -117,7 +139,7 @@ public:
                   Rig rig;
                   rig.addBlock (3, 5, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
 
                   expectEquals ((int) rig.payloads.size (), 1);
                   expectEquals (rig.groups[0], 5);
@@ -136,8 +158,8 @@ public:
                   rig.addBlock (0, 0, 2);
                   rig.addBlock (1, 1, 1);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (7.5);
-                  rig.initiator.update (8.0);
+                  rig.tick (7.5);
+                  rig.tick (8.0);
                   expectEquals ((int) rig.payloads.size (), 2);
 
                   auto block = rig.props.deviceInfo.findFunctionBlock (1);
@@ -154,7 +176,7 @@ public:
                   rig.addBlock (1, 1, 2, false);
                   rig.props.deviceInfo.functionBlock (2).midiCiVersion = 2; // named, but no info yet
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   expectEquals ((int) rig.payloads.size (), 0);
               });
 
@@ -164,10 +186,10 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 0, 2, false);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   expectEquals ((int) rig.payloads.size (), 0);
                   block.active = true;
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 1);
               });
 
@@ -178,7 +200,7 @@ public:
                   auto block      = rig.addBlock (0, 0, 0);
                   block.ciAssumed = true;
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   expectEquals ((int) rig.payloads.size (), 1);
               });
 
@@ -189,12 +211,12 @@ public:
                   rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
                   rig.allowed = false;
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   expectEquals ((int) rig.payloads.size (), 0);
                   expect (!rig.props.deviceInfo.findFunctionBlock (0)->discoveryRequest ().wentOut ());
 
                   rig.allowed = true;
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 1);
               });
 
@@ -205,9 +227,9 @@ public:
                   rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
                   rig.accept = false;
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   rig.accept = true;
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 1);
                   expect (rig.props.deviceInfo.findFunctionBlock (0)->ciStatus (10.0) == CiStatus::noReply);
               });
@@ -218,11 +240,11 @@ public:
                   Rig rig;
                   rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   rig.props.deviceInfo.forgetWhatWeKnow ();
                   rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (2.0);
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 2);
               });
 
@@ -242,9 +264,9 @@ public:
                   Rig rig;
                   rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   expectEquals ((int) rig.payloads.size (), 1); // only the Discovery Inquiry
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 1);
               });
 
@@ -254,10 +276,10 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 4, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   answered (block, CiCategory::profileConfiguration, 0x0ABCDEF, 2);
-                  rig.initiator.update (5.5);
-                  rig.initiator.update (6.0);
+                  rig.tick (5.5);
+                  rig.tick (6.0);
 
                   expectEquals ((int) rig.payloads.size (), 2);
                   expectEquals (rig.groups[1], 4);
@@ -280,9 +302,9 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 0, 1);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   answered (block, CiCategory::profileConfiguration, 0x42, 1);
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   scope::Message m { MessageType::ci, 0, rig.payloads[1] };
                   expectEquals (CiMessage { m }.messageFormat (), 1);
               });
@@ -293,9 +315,9 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   answered (block, CiCategory::processInquiry, 0x42);
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 1);
               });
 
@@ -305,13 +327,13 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   answered (block, CiCategory::profileConfiguration, 0x42);
                   rig.allowed = false;
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 1);
                   rig.allowed = true;
-                  rig.initiator.update (3.0);
+                  rig.tick (3.0);
                   expectEquals ((int) rig.payloads.size (), 2);
               });
 
@@ -320,7 +342,7 @@ public:
         {
             auto block = rig.addBlock (0, 2, 2);
             rig.props.deviceInfo.markQueried (1.0);
-            rig.initiator.update (1.0);
+            rig.tick (1.0);
             answered (block, CiCategory::profileConfiguration, blockMuid);
             block.profileRequest ().sent (1.0);
             auto profile         = block.profile ({ 0x7E, 1, 2, 3, 4 }, address);
@@ -335,12 +357,12 @@ public:
                   Rig rig;
                   auto profile = withProfile (rig, 0x0ABCDEF, 3, false);
                   const auto before = rig.payloads.size ();
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), (int) before); // nothing asked yet
 
                   profile.requestSwitch (true, 2.0);
-                  rig.initiator.update (5.0);
-                  rig.initiator.update (6.0);
+                  rig.tick (5.0);
+                  rig.tick (6.0);
                   expectEquals ((int) rig.payloads.size (), (int) before + 1);
 
                   scope::Message m { MessageType::ci, 2, rig.payloads.back () };
@@ -366,14 +388,14 @@ public:
                   Rig rig;
                   auto profile = withProfile (rig, 0x42, ProfileInfo::addressFunctionBlock, true, 4);
                   profile.requestSwitch (false, 2.0);
-                  rig.initiator.update (3.0);
+                  rig.tick (3.0);
                   scope::Message off { MessageType::ci, 2, rig.payloads.back () };
                   expectEquals (CiProfileSetOff { off }.ciType (), CiType::profileSetOff);
                   expectEquals (CiProfileSetOff { off }.deviceId (), (int) ProfileInfo::addressFunctionBlock);
 
                   profile.switchRequest ().answered ();
                   profile.requestSwitch (true, 4.0);
-                  rig.initiator.update (5.0);
+                  rig.tick (5.0);
                   scope::Message on { MessageType::ci, 2, rig.payloads.back () };
                   expectEquals (CiProfileSetOn { on }.numChannels (), 4);
               });
@@ -386,11 +408,11 @@ public:
                   const auto before = rig.payloads.size ();
                   profile.requestSwitch (true, 2.0);
                   rig.allowed = false;
-                  rig.initiator.update (3.0);
+                  rig.tick (3.0);
                   expectEquals ((int) rig.payloads.size (), (int) before);
                   expect (profile.switchStatus (3.0) == SwitchStatus::pending);
                   rig.allowed = true;
-                  rig.initiator.update (4.0);
+                  rig.tick (4.0);
                   expectEquals ((int) rig.payloads.size (), (int) before + 1);
               });
 
@@ -401,7 +423,7 @@ public:
                   auto profile = withProfile (rig, 0x42, 1, false);
                   profile.requestSwitch (true, 2.0);
                   rig.accept = false;
-                  rig.initiator.update (3.0);
+                  rig.tick (3.0);
                   expect (profile.switchStatus (3.0) == SwitchStatus::rejected);
               });
 
@@ -420,10 +442,10 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   answered (block, CiCategory::profileConfiguration, 0x42);
-                  rig.initiator.update (2.0);
-                  rig.initiator.update (3.0);
+                  rig.tick (2.0);
+                  rig.tick (3.0);
                   expectEquals ((int) rig.payloads.size (), 2); // Discovery, Profile Inquiry
                   expect (!block.capabilitiesRequest ().wentOut ());
               });
@@ -434,10 +456,10 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 3, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   answered (block, CiCategory::propertyExchange, 0x0ABCDEF, 2);
-                  rig.initiator.update (5.5);
-                  rig.initiator.update (6.0);
+                  rig.tick (5.5);
+                  rig.tick (6.0);
 
                   expectEquals ((int) rig.payloads.size (), 2);
                   expectEquals (rig.groups[1], 3);
@@ -456,15 +478,15 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   answered (block, CiCategory::propertyExchange, 0x42);
-                  rig.initiator.update (2.0);
-                  rig.initiator.update (3.0); // still no capabilities reply
+                  rig.tick (2.0);
+                  rig.tick (3.0); // still no capabilities reply
                   expectEquals ((int) rig.payloads.size (), 2);
 
                   block.hasPeReply = true;
-                  rig.initiator.update (4.0);
-                  rig.initiator.update (5.0);
+                  rig.tick (4.0);
+                  rig.tick (5.0);
                   expectEquals ((int) rig.payloads.size (), 3);
 
                   scope::Message m { MessageType::ci, 0, rig.payloads[2] };
@@ -483,12 +505,12 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   answered (block, CiCategory::propertyExchange, 0x42);
                   block.capabilitiesRequest ().sent (1.0);
                   block.hasPeReply      = true;
                   block.hasResourceList = true;
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 1);
               });
 
@@ -498,7 +520,7 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   answered (block, CiCategory::propertyExchange, 0x42);
                   block.capabilitiesRequest ().sent (1.0);
                   block.hasPeReply      = true;
@@ -511,23 +533,23 @@ public:
                   block.resource ("Secret").canGet = false;
                   block.resource ("ResourceList");
 
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 2); // Discovery and DeviceInfo
                   expectEquals (getHeader (rig.payloads[1]).getProperty ("resource", {}).toString (), juce::String ("DeviceInfo"));
-                  rig.initiator.update (2.5);
+                  rig.tick (2.5);
                   expectEquals ((int) rig.payloads.size (), 2); // waiting for the first
 
                   // its reply arrives: the next goes out
                   auto first      = block.findResource ("DeviceInfo");
                   first->getRequest ().answered ();
                   first->hasReply = true;
-                  rig.initiator.update (3.0);
+                  rig.tick (3.0);
                   expectEquals ((int) rig.payloads.size (), 3);
                   expectEquals (getHeader (rig.payloads[2]).getProperty ("resource", {}).toString (), juce::String ("ChannelList"));
                   expect (block.findResource ("ChannelList")->getRequest ().requestId () != first->getRequest ().requestId ());
 
                   block.findResource ("ChannelList")->getRequest ().answered ();
-                  rig.initiator.update (4.0);
+                  rig.tick (4.0);
                   expectEquals ((int) rig.payloads.size (), 3); // Secret and ResourceList are not asked for
               });
 
@@ -537,7 +559,7 @@ public:
                   Rig rig;
                   auto block = rig.addBlock (0, 0, 2);
                   rig.props.deviceInfo.markQueried (1.0);
-                  rig.initiator.update (1.0);
+                  rig.tick (1.0);
                   answered (block, CiCategory::propertyExchange, 0x42);
                   block.capabilitiesRequest ().sent (1.0);
                   block.hasPeReply      = true;
@@ -547,9 +569,9 @@ public:
                   block.hasResourceList = true;
                   block.resource ("A");
                   block.resource ("B");
-                  rig.initiator.update (2.0);
+                  rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 2);
-                  rig.initiator.update (2.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  rig.tick (2.0 + kDeviceInfoNoReplySeconds + 1.0);
                   expectEquals ((int) rig.payloads.size (), 3);
               });
 
@@ -975,50 +997,6 @@ public:
                   expectEquals (r.subscription ()->subscribeRequest ().failure (), juce::String ("Could not be sent"));
               });
 
-        test ("replies to the device's Subscription messages go out on the next tick with its request ID, however busy the block is",
-              [&] ()
-              {
-                  Rig rig;
-                  auto block = listed (rig, 1);
-                  block.resource ("DeviceInfo");
-                  rig.tick (2.0); // the Get goes out and fills the block's one request
-                  rig.props.deviceInfo.queueSubscriptionReply ({ 0, 1, 0x42, 50, 200, {}, "sub1" });
-                  rig.props.deviceInfo.queueSubscriptionReply ({ 0, 1, 0x42, 51, 400, "Unknown subscribeId", "x" });
-                  rig.tick (2.1);
-                  rig.tick (2.2);
-
-                  const auto sent = sentOfType (rig, CiType::peSubscriptionReply);
-                  expectEquals ((int) sent.size (), 2, "each once");
-                  if (sent.size () != 2)
-                      return;
-                  scope::Message m { MessageType::ci, 0, sent[0].second };
-                  const CiPeSubscriptionReply reply { m };
-                  expectEquals (reply.sourceMuid (), muid);
-                  expectEquals (reply.destMuid (), 0x42);
-                  expectEquals (reply.requestId (), 50);
-                  expectEquals (reply.messageFormat (), 1, "in the format the device's message came in");
-                  expectEquals (static_cast<int> (headerOf (sent[0].second).getProperty ("status", {})), 200);
-                  expectEquals (headerOf (sent[0].second).getProperty ("subscribeId", {}).toString (), juce::String ("sub1"));
-                  expectEquals (static_cast<int> (headerOf (sent[1].second).getProperty ("status", {})), 400);
-                  expectEquals (headerOf (sent[1].second).getProperty ("message", {}).toString (),
-                                juce::String ("Unknown subscribeId"));
-                  expect (rig.props.deviceInfo.takeSubscriptionReplies ().empty ());
-              });
-
-        test ("replies wait while sending is not allowed",
-              [&] ()
-              {
-                  Rig rig;
-                  listed (rig, 1);
-                  rig.props.deviceInfo.queueSubscriptionReply ({ 0, 1, 0x42, 50, 200, {}, "sub1" });
-                  rig.allowed = false;
-                  rig.tick (2.0);
-                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionReply).size (), 0);
-                  rig.allowed = true;
-                  rig.tick (2.1);
-                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionReply).size (), 1);
-              });
-
         /// Two resources the device has accepted subscriptions to, as "s1" and "s2", with the block's one request busy.
         auto twoOn = [&] (Rig& rig)
         {
@@ -1041,13 +1019,67 @@ public:
             return list;
         };
 
+        /// The device's Subscription message with this request ID and header, sent in message format 1.
+        auto deviceSays = [&] (Rig& rig, int requestId, const char* header)
+        { rig.receive (CiPeSubscriptionInquiry::make (1, 0x42, muid, requestId, header, 1, 1, {})); };
+
+        test ("replies to the device's Subscription messages go out on the next tick with its request ID, however busy the block is",
+              [&] ()
+              {
+                  Rig rig;
+                  twoOn (rig);
+                  deviceSays (rig, 50, R"({"command":"notify","subscribeId":"s1"})");
+                  deviceSays (rig, 51, R"({"command":"notify","subscribeId":"x"})");
+                  rig.tick (2.2);
+                  rig.tick (2.3);
+
+                  const auto sent = sentOfType (rig, CiType::peSubscriptionReply);
+                  expectEquals ((int) sent.size (), 2, "each once");
+                  if (sent.size () != 2)
+                      return;
+                  scope::Message m { MessageType::ci, 0, sent[0].second };
+                  const CiPeSubscriptionReply reply { m };
+                  expectEquals (reply.sourceMuid (), muid);
+                  expectEquals (reply.destMuid (), 0x42);
+                  expectEquals (reply.requestId (), 50);
+                  expectEquals (reply.messageFormat (), 1, "in the format the device's message came in");
+                  expectEquals (static_cast<int> (headerOf (sent[0].second).getProperty ("status", {})), 200);
+                  expectEquals (headerOf (sent[0].second).getProperty ("subscribeId", {}).toString (), juce::String ("s1"));
+                  expectEquals (static_cast<int> (headerOf (sent[1].second).getProperty ("status", {})), 400);
+                  expectEquals (headerOf (sent[1].second).getProperty ("message", {}).toString (),
+                                juce::String ("Unknown subscribeId"));
+              });
+
+        test ("replies wait while sending is not allowed; a reconnect drops them",
+              [&] ()
+              {
+                  Rig rig;
+                  twoOn (rig);
+                  deviceSays (rig, 50, R"({"command":"notify","subscribeId":"s1"})");
+                  rig.allowed = false;
+                  rig.tick (2.2);
+                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionReply).size (), 0);
+                  rig.allowed = true;
+                  rig.tick (2.3);
+                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionReply).size (), 1);
+
+                  deviceSays (rig, 51, R"({"command":"notify","subscribeId":"s2"})");
+                  rig.allowed = false;
+                  rig.tick (2.4);
+                  rig.conversation.reconnect ();
+                  rig.allowed = true;
+                  rig.props.deviceInfo.markQueried (2.5);
+                  rig.tick (2.5);
+                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionReply).size (), 1, "it answered a message from before");
+              });
+
         test ("ending every subscription now sends one end each at once, however busy the block is, and forgets them",
               [&] ()
               {
                   Rig rig;
                   twoOn (rig);
                   const auto starts = sentOfType (rig, CiType::peSubscriptionInquiry).size ();
-                  rig.makeInitiator ().endSubscriptions (false);
+                  rig.conversation.close ();
                   auto sent = sentOfType (rig, CiType::peSubscriptionInquiry);
                   sent.erase (sent.begin (), sent.begin () + (long) starts);
                   expectEquals ((int) sent.size (), 2);
@@ -1065,7 +1097,7 @@ public:
                   Rig rig;
                   auto list         = twoOn (rig);
                   const auto starts = sentOfType (rig, CiType::peSubscriptionInquiry).size ();
-                  rig.makeInitiator ().endSubscriptions (true);
+                  rig.conversation.pause ();
                   expectEquals ((int) (sentOfType (rig, CiType::peSubscriptionInquiry).size () - starts), 2);
                   for (auto& r : list)
                   {
@@ -1081,7 +1113,7 @@ public:
                   twoOn (rig);
                   const auto before = sentOfType (rig, CiType::peSubscriptionInquiry).size ();
                   rig.props.deviceInfo.forgetWhatWeKnow ();
-                  rig.makeInitiator ().endSubscriptions (false);
+                  rig.conversation.close ();
                   const auto sent = sentOfType (rig, CiType::peSubscriptionInquiry);
                   expectEquals ((int) (sent.size () - before), 2);
                   if (sent.size () != before + 2)
@@ -1108,7 +1140,7 @@ public:
                   rig.tick (2.0); // A's start goes out
                   b.requestSubscribe (true, 2.1);
                   const auto before = sentOfType (rig, CiType::peSubscriptionInquiry).size ();
-                  rig.makeInitiator ().endSubscriptions (true);
+                  rig.conversation.pause ();
                   expectEquals ((int) sentOfType (rig, CiType::peSubscriptionInquiry).size (), (int) before);
                   for (auto* r : { &a, &b })
                   {
@@ -1124,7 +1156,7 @@ public:
                   auto block = listed (rig, 4);
                   auto r     = subscribable (block);
                   r.requestSubscribe (true, 2.0); // asked, not sent: the device has not got it
-                  rig.makeInitiator ().endSubscriptions (false);
+                  rig.conversation.close ();
                   expectEquals ((int) sentOfType (rig, CiType::peSubscriptionInquiry).size (), 0);
               });
 
@@ -1154,4 +1186,4 @@ public:
     }
 };
 
-static Test_CiInitiator test_CiInitiator;
+static Test_CiConversation test_CiConversation;

@@ -98,6 +98,16 @@ SendPath::SendPath (scope::Ingest& theIngest, CaptureClock& theClock, int theEnd
 
 bool SendPath::send (const scope::Message& message)
 {
+    return sendMessage (message, false);
+}
+
+bool SendPath::sendClosing (const scope::Message& message)
+{
+    return sendMessage (message, true);
+}
+
+bool SendPath::sendMessage (const scope::Message& message, bool closing)
+{
     // deliberately broken traffic is a raw send of exactly the packets wanted
     jassert (!message.incomplete);
     if (message.incomplete)
@@ -106,7 +116,7 @@ bool SendPath::send (const scope::Message& message)
     const auto packets = split (message);
     if (!packets)
         return false;
-    return sendAndRecord (*packets, &message);
+    return sendAndRecord (*packets, &message, closing);
 }
 
 bool SendPath::send (std::span<const scope::Packet> packets)
@@ -157,7 +167,7 @@ bool SendPath::send (const scope::PeMessage& message, int maxChunkBytes)
     return true;
 }
 
-SendPath::Outcome SendPath::output (std::span<const scope::Packet> packets)
+SendPath::Outcome SendPath::output (std::span<const scope::Packet> packets, bool closing)
 {
     jassert (juce::MessageManager::getInstance ()->isThisTheMessageThread ());
 
@@ -177,7 +187,7 @@ SendPath::Outcome SendPath::output (std::span<const scope::Packet> packets)
         return {};
     }
 
-    if (hooks.isPaused && hooks.isPaused ())
+    if (!closing && hooks.isPaused && hooks.isPaused ())
         return { true, std::nullopt };
     return { true, clock.elapsed (now) };
 }
@@ -193,9 +203,9 @@ std::vector<scope::Packet> SendPath::stamp (std::span<const scope::Packet> packe
     return records;
 }
 
-bool SendPath::sendAndRecord (std::span<const scope::Packet> packets, const scope::Message* message)
+bool SendPath::sendAndRecord (std::span<const scope::Packet> packets, const scope::Message* message, bool closing)
 {
-    const auto outcome = output (packets);
+    const auto outcome = output (packets, closing);
     if (!outcome.recordAt)
         return outcome.sent;
 

@@ -940,16 +940,14 @@ public:
                   expect (!sub.subscribeRequest ().isOpen ());
               });
 
-        test ("a reconnect drops the subscriptions and the replies still to send, and starts nothing again",
+        test ("a reconnect drops the subscriptions, and starts nothing again",
               [&] ()
               {
                   MidiEndpointProperties props { juce::ump::EndpointId {} };
                   auto r = subscribable (props);
                   on (r);
-                  props.deviceInfo.queueSubscriptionReply ({ 0, 1, 0x1234, 9, 200, {}, "s1" });
                   props.deviceInfo.markReconnected ();
                   expect (props.deviceInfo.subscriptions ().empty ());
-                  expect (props.deviceInfo.takeSubscriptionReplies ().empty ());
               });
 
         test ("a suspended subscription is off and says so; resuming starts it again and reads its resource again",
@@ -975,27 +973,6 @@ public:
                   plain.getRequest ().answered ();
                   props.deviceInfo.resumeSubscriptions (13.0);
                   expect (!plain.wantsRead (), "a resource with no suspended subscription is left alone");
-              });
-
-        test ("replies to the device's Subscription messages wait on the model, in order, until they are taken",
-              [&] ()
-              {
-                  MidiEndpointProperties props { juce::ump::EndpointId {} };
-                  props.deviceInfo.functionBlock (0);
-                  props.deviceInfo.queueSubscriptionReply ({ 1, 2, 0x1234, 9, 200, {}, "s1" });
-                  props.deviceInfo.queueSubscriptionReply ({ 1, 2, 0x1234, 10, 400, "Unknown subscribeId", "s9" });
-                  const auto replies = props.deviceInfo.takeSubscriptionReplies ();
-                  expectEquals (static_cast<int> (replies.size ()), 2);
-                  if (replies.size () != 2)
-                      return;
-                  expectEquals (replies[0].requestId, 9);
-                  expectEquals (replies[0].subscribeId, juce::String ("s1"));
-                  expectEquals (replies[1].status, 400);
-                  expectEquals (replies[1].message, juce::String ("Unknown subscribeId"));
-                  expectEquals (replies[1].group, 1);
-                  expectEquals (replies[1].format, 2);
-                  expect (props.deviceInfo.takeSubscriptionReplies ().empty (), "taken means gone");
-                  expectEquals (static_cast<int> (props.deviceInfo.functionBlocks ().size ()), 1);
               });
 
         test ("a reconnect starts the request IDs again",

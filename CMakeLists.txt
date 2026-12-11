@@ -91,6 +91,10 @@ set (SOURCES_CONTROLLER
     src/controller/scriptSource.cpp
     src/controller/endpoint.h
     src/controller/endpoint.cpp
+    src/controller/ciConversation.h
+    src/controller/ciConversation.cpp
+    src/controller/ciConversations.h
+    src/controller/ciConversations.cpp
     src/controller/ciInitiator.h
     src/controller/ciInitiator.cpp
     src/controller/deviceInfoUpdater.h

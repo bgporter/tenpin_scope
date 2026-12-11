@@ -125,8 +125,9 @@ private:
 class MessageUpdater : public scope::MessageHandler
 {
 public:
-    explicit MessageUpdater (DeviceInfo theInfo)
+    MessageUpdater (DeviceInfo theInfo, std::vector<SubscriptionReply>& theReplies)
     : info { theInfo }
+    , replies { theReplies }
     {
     }
 
@@ -228,7 +229,7 @@ private:
 
     /**
      * The device's own Subscription message (PE 11): an update, a notify or an end. Every one addressed to us is
-     * answered, by a reply queued on the model for the CiInitiator to send. It is found by the device's MUID and the
+     * answered, by a reply queued for the CiInitiator to send. It is found by the device's MUID and the
      * subscribeId, not by its block, so one that comes while the blocks are being read again is still answered.
      */
     Result onSubscriptionMessage (const scope::PeMessage& message)
@@ -246,7 +247,7 @@ private:
         {
             reply.status  = 400;
             reply.message = "Unknown subscribeId";
-            info.queueSubscriptionReply (reply);
+            replies.push_back (reply);
             return Result::ok;
         }
 
@@ -285,7 +286,7 @@ private:
             reply.status  = 400;
             reply.message = "Unknown command";
         }
-        info.queueSubscriptionReply (reply);
+        replies.push_back (reply);
         return Result::ok;
     }
 
@@ -555,6 +556,8 @@ private:
     }
 
     DeviceInfo info;
+    /// The DeviceInfoUpdater's replies still to send.
+    std::vector<SubscriptionReply>& replies;
 };
 
 /// What MIDI-CI Discovery Replies tell us about a function block.
@@ -778,7 +781,7 @@ private:
 DeviceInfoUpdater::DeviceInfoUpdater (DeviceInfo theInfo, int theEndpointIndex)
 : info { theInfo }
 , endpointIndex { theEndpointIndex }
-, dispatcher { std::make_unique<PacketUpdater> (theInfo), std::make_unique<MessageUpdater> (theInfo), std::make_unique<CiUpdater> (theInfo) }
+, dispatcher { std::make_unique<PacketUpdater> (theInfo), std::make_unique<MessageUpdater> (theInfo, replies), std::make_unique<CiUpdater> (theInfo) }
 {
 }
 
@@ -806,6 +809,11 @@ bool DeviceInfoUpdater::apply (const scope::Message& message)
     if (message.endpointIndex != endpointIndex || message.direction != scope::Direction::rx)
         return false;
     return dispatcher.dispatch (message) == Handler::Result::ok;
+}
+
+std::vector<SubscriptionReply> DeviceInfoUpdater::takeSubscriptionReplies ()
+{
+    return std::exchange (replies, {});
 }
 
 #if RUN_UNIT_TESTS

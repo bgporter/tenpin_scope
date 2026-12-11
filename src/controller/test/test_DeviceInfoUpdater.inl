@@ -717,7 +717,7 @@ public:
         /// What the device's message at request ID 50 got queued as its reply.
         auto onlyReply = [&] (Rig& rig) -> std::optional<SubscriptionReply>
         {
-            const auto replies = rig.props.deviceInfo.takeSubscriptionReplies ();
+            const auto replies = rig.updater.takeSubscriptionReplies ();
             expectEquals (static_cast<int> (replies.size ()), 1, "one reply");
             if (replies.size () != 1)
                 return std::nullopt;
@@ -737,7 +737,7 @@ public:
                   expect (r.isSubscribed ());
                   expectEquals (r.subscription ()->subscribeId.get (), juce::String ("sub1"));
                   expect (r.subscription ()->status (2.0) == SwitchStatus::idle);
-                  expect (rig.props.deviceInfo.takeSubscriptionReplies ().empty (), "a reply is not answered");
+                  expect (rig.updater.takeSubscriptionReplies ().empty (), "a reply is not answered");
               });
 
         test ("a refused start says why; a reply to someone else or to another request is not the answer to ours",
@@ -1145,7 +1145,7 @@ public:
                                R"({"not":"a list"})");
                   expect (!subscribedList.paged.get ());
                   expect (!subscribedList.isPartlyRead ());
-                  other.props.deviceInfo.takeSubscriptionReplies ();
+                  other.updater.takeSubscriptionReplies ();
               });
 
         test ("a full update makes the list all read; a partial one past the entries read is read again to the same extent",
@@ -1175,7 +1175,7 @@ public:
                   expect (!list.isPartlyRead ());
                   expectEquals (list.entriesRead.get (), 60);
                   expectEquals (titleSpan (list), juce::String ("T1..T60 (60)"));
-                  rig.props.deviceInfo.takeSubscriptionReplies ();
+                  rig.updater.takeSubscriptionReplies ();
               });
 
         test ("a notify or an accepted Set reads a list read to 100 entries again in one Get of 100",
@@ -1225,7 +1225,7 @@ public:
                   subscribed (rig);
                   expect (!peFromBlock (rig, CiType::peSubscriptionInquiry, 50, R"({"command":"notify","subscribeId":"sub1"})",
                                         {}, 0x42, appMuid () + 1));
-                  expect (rig.props.deviceInfo.takeSubscriptionReplies ().empty ());
+                  expect (rig.updater.takeSubscriptionReplies ().empty ());
               });
 
         test ("a Subscription message is answered even while the device's blocks are being read again",

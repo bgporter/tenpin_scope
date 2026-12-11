@@ -1,0 +1,237 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+
+#include <juce_core/juce_core.h>
+
+#include <map>
+#include <set>
+
+#include "midi/ci/ciMessage.h"
+#include "model/midiEndpointProperties.h"
+
+class Test_CiConversations : public TestSuite
+{
+public:
+    Test_CiConversations ()
+    : TestSuite ("CiConversations", "controller")
+    {
+    }
+
+    /// One message a conversation sent: through which endpoint, as the path closed or not, and its CI type (-1 for
+    /// Stream packets).
+    struct Sent
+    {
+        int endpoint;
+        bool closing;
+        int ciType;
+    };
+
+    /// Conversations whose messages are noted, over endpoints with these indices: 1 a UMP device, 2 and 3 the input
+    /// and output of a MIDI 1.0 pair.
+    struct Rig
+    {
+        std::map<int, std::unique_ptr<MidiEndpointProperties>> endpoints;
+        std::set<int> paused;
+        std::vector<Sent> sent;
+        int started { 0 };
+        CiConversations conversations { [this] (const Device& device) { return start (device); },
+                                        [this] (int endpointIndex) { return paused.count (endpointIndex) > 0; } };
+
+        Rig ()
+        {
+            for (int i : { 1, 2, 3 })
+                endpoints[i] = std::make_unique<MidiEndpointProperties> (juce::ump::EndpointId {});
+        }
+
+        DeviceInfo& info (int endpoint) { return endpoints[endpoint]->deviceInfo; }
+
+        Device device (int holder, int asker, DeviceKind kind = DeviceKind::ump)
+        {
+            Device d;
+            d.kind           = kind;
+            d.infoEndpoint   = holder;
+            d.askingEndpoint = asker;
+            d.info.emplace (info (holder));
+            d.sendReason = SendReason::canSend;
+            return d;
+        }
+        Device ump () { return device (1, 1); }
+        Device pairIn () { return device (2, 3, DeviceKind::midi1Paired); }
+        Device pairOut () { return device (2, 3, DeviceKind::midi1Paired); }
+
+        std::unique_ptr<CiConversation> start (const Device& device)
+        {
+            ++started;
+            const int asker = device.askingEndpoint;
+            const auto note = [this, asker] (bool closing, int ciType)
+            {
+                sent.push_back ({ asker, closing, ciType });
+                return true;
+            };
+            return std::make_unique<CiConversation> (
+                *device.info, device.infoEndpoint, device.kind != DeviceKind::midi1Paired,
+                CiConversation::Outbound { [note] (std::span<const scope::Packet>) { return note (false, -1); },
+                                           [note] (const scope::Message& m)
+                                           { return note (false, scope::CiMessage { m }.ciType ()); },
+                                           [note] (const scope::PeMessage& m, int) { return note (false, m.ciType ()); },
+                                           [note] (const scope::Message& m)
+                                           { return note (true, scope::CiMessage { m }.ciType ()); },
+                                           [this, asker] { return asker >= 0 && paused.count (asker) == 0; } });
+        }
+
+        void tick () { conversations.tick (log, DeviceInfo::now ()); }
+        scope::CaptureLog log;
+
+        /// A subscription the device holding this info has accepted.
+        SubscriptionInfo subscribe (int holder)
+        {
+            auto& i = info (holder);
+            i.markQueried ();
+            auto block = i.functionBlock (0);
+            block.hasInfo         = true;
+            block.active          = true;
+            block.hasCiReply      = true;
+            block.ciMuid          = 0x42;
+            block.hasPeReply      = true;
+            block.hasResourceList = true;
+            auto r         = block.resource ("CurrentMode");
+            r.canGet       = false;
+            r.canSubscribe = true;
+            r.requestSubscribe (true, DeviceInfo::now ());
+            r.subscription ()->sent (DeviceInfo::now (), 1);
+            r.subscription ()->answered (200, {}, "s1");
+            return *r.subscription ();
+        }
+
+        int closingEnds (int endpoint) const
+        {
+            return (int) std::count_if (sent.begin (), sent.end (), [&] (const Sent& s)
+                                        { return s.endpoint == endpoint && s.closing
+                                                 && s.ciType == scope::CiType::peSubscriptionInquiry; });
+        }
+    };
+
+    void runTest () override
+    {
+        test ("one conversation per device, however many of its endpoints are listed; none for a device with no info",
+              [&] ()
+              {
+                  Rig rig;
+                  Device unpaired;
+                  unpaired.kind = DeviceKind::midi1Unpaired;
+                  rig.conversations.update ({ rig.ump (), rig.pairIn (), rig.pairOut (), unpaired });
+                  expectEquals ((int) rig.conversations.size (), 2);
+                  expect (rig.conversations.find (2) != nullptr && rig.conversations.find (2) == rig.conversations.find (3),
+                          "the pair's two ports reach the one conversation");
+                  rig.conversations.update ({ rig.ump (), rig.pairIn (), rig.pairOut () });
+                  expectEquals (rig.started, 2, "a device still there keeps its conversation");
+              });
+
+        test ("a device that has gone has its conversation closed, its subscriptions ended, before it is dropped",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump (), rig.pairIn () });
+                  rig.subscribe (1);
+                  rig.conversations.update ({ rig.pairIn () });
+                  expectEquals (rig.closingEnds (1), 1);
+                  expect (rig.info (1).subscriptions ().empty ());
+                  expect (rig.conversations.find (1) == nullptr);
+              });
+
+        test ("a device asked through another endpoint now has a new conversation",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump () });
+                  rig.conversations.update ({ rig.device (1, -1) });
+                  expectEquals (rig.started, 2);
+                  expectEquals ((int) rig.conversations.size (), 1);
+              });
+
+        test ("reconnecting a MIDI 1.0 device starts it over once and asks it again through the output",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.pairIn () });
+                  rig.info (2).wanted = true;
+                  rig.tick ();
+                  rig.tick ();
+                  const auto asked = rig.sent.size ();
+                  expect (asked > 0);
+                  rig.subscribe (2);
+
+                  rig.conversations.reconnect ({ 2, 3 });
+                  expect (rig.info (2).subscriptions ().empty (), "what it held before is gone");
+                  expect (!rig.info (2).queried.get ());
+                  rig.tick ();
+                  rig.tick ();
+                  expectEquals ((int) (rig.sent.size () - asked), 1, "one Discovery Inquiry");
+                  expect (std::all_of (rig.sent.begin (), rig.sent.end (), [] (const Sent& s) { return s.endpoint == 3; }));
+
+                  rig.conversations.reconnect ({ 1 });
+                  expect (rig.info (2).queried.get (), "another device's reconnect leaves it alone");
+              });
+
+        test ("pausing the asking endpoint pauses the device's conversation; pausing the input of a pair alone does not",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump (), rig.pairIn () });
+                  auto ump  = rig.subscribe (1);
+                  auto pair = rig.subscribe (2);
+
+                  rig.paused = { 2 };
+                  rig.conversations.pauseChanged (DeviceInfo::now ());
+                  expectEquals (rig.closingEnds (3), 0);
+                  rig.paused = { 1, 2, 3 };
+                  rig.conversations.pauseChanged (DeviceInfo::now ());
+                  rig.conversations.pauseChanged (DeviceInfo::now ());
+                  expectEquals (rig.closingEnds (1), 1, "once");
+                  expectEquals (rig.closingEnds (3), 1);
+                  expect (ump.suspended.get () && pair.suspended.get ());
+
+                  rig.paused.clear ();
+                  rig.conversations.pauseChanged (DeviceInfo::now ());
+                  expect (ump.subscribeRequest ().isPending () && ump.isStart (), "started again");
+                  expect (pair.subscribeRequest ().isPending () && pair.isStart ());
+              });
+
+        test ("closing (as the app quits) ends every device's subscriptions and drops every conversation",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump (), rig.pairIn () });
+                  rig.subscribe (1);
+                  rig.subscribe (2);
+                  rig.conversations.close ();
+                  expectEquals (rig.closingEnds (1), 1);
+                  expectEquals (rig.closingEnds (3), 1);
+                  expectEquals ((int) rig.conversations.size (), 0);
+              });
+    }
+};
+
+static Test_CiConversations test_CiConversations;

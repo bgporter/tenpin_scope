@@ -218,6 +218,18 @@ public:
                   expect (rig.log.empty ());
               });
 
+        test ("a closing send goes out and is recorded even while paused",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.paused = true;
+                  expect (rig.path.sendClosing (Sysex7Message { 0, eightBytes }));
+                  expectEquals ((int) rig.sent.size (), 2);
+                  expect (rig.kinds () == "mpp", "recorded as the message, then its packets");
+                  rig.accept = false;
+                  expect (!rig.path.sendClosing (Sysex7Message { 0, eightBytes }), "unless the output refuses it");
+              });
+
         test ("an incomplete message cannot be sent",
               [&] ()
               {
