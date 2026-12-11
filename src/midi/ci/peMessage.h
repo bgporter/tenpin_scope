@@ -177,6 +177,11 @@ private:
     }
 };
 
+/// What a Property Exchange chunk carries besides its header and property data, counting the sysex F0 and F7:
+/// the MIDI-CI header (universal sysex ID, device ID, sub-IDs, version, two MUIDs), the request ID, and the
+/// header length, chunk count, chunk number and data length.
+constexpr int kPeChunkOverhead { 24 };
+
 /**
  * @brief Splits a PE message into the payloads of the MIDI-CI chunks that carry it.
  *

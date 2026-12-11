@@ -184,6 +184,8 @@ set(SOURCES_MIDI
     src/midi/ci/peMessage.cpp
     src/midi/ci/peDisplay.h
     src/midi/ci/peDisplay.cpp
+    src/midi/ci/peHeader.h
+    src/midi/ci/peHeader.cpp
     src/midi/ci/peSet.h
     src/midi/ci/peSet.cpp
     src/midi/ci/jsonPointer.h

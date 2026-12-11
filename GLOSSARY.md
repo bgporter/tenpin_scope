@@ -67,7 +67,8 @@ Sending packets directly rather than a message; recorded as packets only.
 
 **Spec problem**:
 A way something a device sent breaks a rule of the MIDI specs, such as a Property Exchange reply with no status.
-What was sent is still read as far as it can be; the problem is noted beside it, not used to throw it away.
+What was sent is still read as far as it can be; the problem is noted beside it, not used to throw it away. A reply
+with no status can't be read as saying the request worked, so that request fails as well.
 _Avoid_: error (that is a status the device reports itself), violation, invalid message
 
 ## Devices

@@ -29,6 +29,7 @@
 
 #include "midi/ci/discovery.h"
 #include "midi/ci/profile.h"
+#include "midi/ci/peHeader.h"
 #include "midi/ci/peSet.h"
 #include "midi/ci/propertyExchange.h"
 
@@ -38,18 +39,11 @@ namespace
 constexpr uint8_t kDevelopmentManufacturerId { 0x7D };
 /// The largest sysex message the app says it can take. Profiles and Property Exchange need at least 512.
 constexpr int kMaxSysexSize { 512 };
-/// What a Property Exchange chunk carries besides its header and property data, counting the sysex F0 and F7:
-/// the MIDI-CI header (universal sysex ID, device ID, sub-IDs, version, two MUIDs), the request ID, and the
-/// header length, chunk count, chunk number and data length.
-constexpr int kPeChunkOverhead { 24 };
-/// The MUIDs above this are reserved (0x0FFFFF00 to 0x0FFFFFFF, which includes the broadcast MUID).
-constexpr int kFirstReservedMuid { 0x0FFFFF00 };
 } // namespace
 
 int appMuid ()
 {
-    // 1 to the first reserved MUID, exclusive
-    static const int muid = 1 + juce::Random::getSystemRandom ().nextInt (kFirstReservedMuid - 1);
+    static const int muid = scope::randomMuid ();
     return muid;
 }
 
@@ -186,13 +180,14 @@ void CiInitiator::queueSets (FunctionBlockInfo& block, double now)
             resource.setFailed (body.error);
             continue;
         }
-        const auto header = scope::peSetHeader (resource.resource.get (), resource.setPartial.get (), encodingName,
-                                                resource.resId.get ());
+        const auto header = scope::PeSetInquiry { resource.resource.get (), resource.resId.get (),
+                                                  resource.setPartial.get (), encodingName }
+                                .encode ();
 
         // the first chunk carries the header too, and must still have room for data; a block that did not say how
         // much it takes gets the least MIDI-CI allows for Property Exchange
         const int maxSysex  = block.ciMaxSysex.get () > 0 ? block.ciMaxSysex.get () : kMaxSysexSize;
-        const int chunkSize = maxSysex - kPeChunkOverhead - static_cast<int> (header.getNumBytesAsUTF8 ());
+        const int chunkSize = maxSysex - scope::kPeChunkOverhead - static_cast<int> (header.getNumBytesAsUTF8 ());
         if (chunkSize < 1)
         {
             resource.setFailed ("Header is too large for the device's max sysex size");
@@ -241,20 +236,9 @@ void CiInitiator::queueSubscriptions (FunctionBlockInfo& block, double now)
 
 CiOutgoing CiInitiator::subscriptionMessage (SubscriptionInfo& sub, bool start) const
 {
-    auto* header = new juce::DynamicObject ();
-    if (start)
-    {
-        header->setProperty ("command", "start");
-        header->setProperty ("resource", sub.resource.get ());
-        if (sub.resId.get ().isNotEmpty ())
-            header->setProperty ("resId", sub.resId.get ());
-    }
-    else
-    {
-        header->setProperty ("command", "end");
-        header->setProperty ("subscribeId", sub.subscribeId.get ());
-    }
-    const auto text  = juce::JSON::toString (juce::var { header }, true).toStdString ();
+    const auto header = start ? scope::PeSubscription::start (sub.resource.get (), sub.resId.get ())
+                              : scope::PeSubscription::end (sub.subscribeId.get ());
+    const auto text   = header.encode ().toStdString ();
     const int fmt    = std::clamp (sub.format.get (), scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
     const auto bytes = scope::CiPeSubscriptionInquiry::make (fmt, sourceMuid, sub.muid.get (),
                                                              std::max (0, sub.subscribeRequest ().requestId ()), text,
@@ -289,13 +273,11 @@ void CiInitiator::queueSubscriptionReplies (std::span<const SubscriptionReply> r
     // they answer the device's requests, so they do not wait for room among ours
     for (const auto& reply : replies)
     {
-        auto* header = new juce::DynamicObject ();
-        header->setProperty ("status", reply.status);
-        if (reply.message.isNotEmpty ())
-            header->setProperty ("message", reply.message);
-        if (reply.subscribeId.isNotEmpty ())
-            header->setProperty ("subscribeId", reply.subscribeId);
-        const auto text  = juce::JSON::toString (juce::var { header }, true).toStdString ();
+        scope::PeReply header;
+        header.status      = reply.status;
+        header.message     = reply.message;
+        header.subscribeId = reply.subscribeId;
+        const auto text    = header.encode ().toStdString ();
         const int fmt    = std::clamp (reply.format, scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
         queue (reply.group, scope::CiPeSubscriptionReply::make (fmt, sourceMuid, reply.muid, reply.requestId, text, 1, 1, {}));
     }
@@ -304,16 +286,10 @@ void CiInitiator::queueSubscriptionReplies (std::span<const SubscriptionReply> r
 void CiInitiator::queueGet (FunctionBlockInfo& block, const juce::String& resource, const juce::String& resId,
                            int requestId, std::optional<PageRange> page)
 {
-    auto* header = new juce::DynamicObject ();
-    header->setProperty ("resource", resource);
-    if (resId.isNotEmpty ())
-        header->setProperty ("resId", resId);
+    scope::PeGetInquiry header { resource, resId };
     if (page)
-    {
-        header->setProperty ("offset", page->offset);
-        header->setProperty ("limit", page->limit);
-    }
-    const auto text  = juce::JSON::toString (juce::var { header }, true).toStdString ();
+        header.page = scope::PePage { page->offset, page->limit };
+    const auto text = header.encode ().toStdString ();
     queue (block.firstGroup.get (),
            scope::CiPeGetPropertyDataInquiry::make (format (block), sourceMuid, block.ciMuid.get (), requestId, text));
 }

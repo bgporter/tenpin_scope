@@ -22,6 +22,7 @@
  SOFTWARE.
  */
 
+#include "midi/ci/peHeader.h"
 #include <juce_core/juce_core.h>
 
 class Test_PeSet : public TestSuite
@@ -103,7 +104,7 @@ public:
                   {
                       const auto encoding = peEncodingNamed (name);
                       const auto body     = peSetBody (accented, encoding);
-                      const auto header   = peSetHeader ("X-Patch", false, name);
+                      const auto header   = PeSetInquiry { "X-Patch", {}, false, name }.encode ();
                       auto payload        = PeMessage::make (header.toStdString (), body.bytes, encoding);
                       const PeMessage message { 0, { CiType::peSetPropertyDataInquiry, 2, 0x7F, 1, 2, 3 }, payload };
                       const auto decoded = message.decodedData ();
@@ -111,19 +112,6 @@ public:
                       expectEquals (juce::JSON::parse (text (decoded.bytes)).getProperty ("name", {}).toString (),
                                     juce::JSON::parse (accented).getProperty ("name", {}).toString (), name);
                   }
-              });
-
-        test ("the header names the resource, says setPartial only for a partial Set, and gives a non-ASCII encoding",
-              [&] ()
-              {
-                  const auto full = juce::JSON::parse (peSetHeader ("ChannelList", false, "ASCII"));
-                  expectEquals (full.getProperty ("resource", {}).toString (), juce::String ("ChannelList"));
-                  expect (!full.hasProperty ("setPartial"));
-                  expect (!full.hasProperty ("mutualEncoding"), "ASCII is the default");
-
-                  const auto partial = juce::JSON::parse (peSetHeader ("X-Patch", true, "Mcoded7"));
-                  expect (static_cast<bool> (partial.getProperty ("setPartial", false)));
-                  expectEquals (partial.getProperty ("mutualEncoding", {}).toString (), juce::String ("Mcoded7"));
               });
 
         test ("encodings are known by name, whatever their case",

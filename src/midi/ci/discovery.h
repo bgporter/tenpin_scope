@@ -125,4 +125,10 @@ struct CiDiscoveryReply : public CiDiscoveryInquiry
     }
 };
 
+/// The MUIDs from here up are reserved (0x0FFFFF00 to 0x0FFFFFFF, which includes the broadcast MUID).
+constexpr int kFirstReservedMuid { 0x0FFFFF00 };
+
+/// A MUID picked at random, as a device picks its own: never the broadcast MUID or a reserved one.
+int randomMuid ();
+
 } // namespace scope

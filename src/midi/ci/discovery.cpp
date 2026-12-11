@@ -27,6 +27,15 @@
 
 #include "discovery.h"
 
+namespace scope
+{
+int randomMuid ()
+{
+    // 1 to the first reserved MUID, exclusive
+    return 1 + juce::Random::getSystemRandom ().nextInt (kFirstReservedMuid - 1);
+}
+} // namespace scope
+
 #if RUN_UNIT_TESTS
 #include "test/test_CiDiscovery.inl"
 #endif

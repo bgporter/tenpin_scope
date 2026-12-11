@@ -67,6 +67,7 @@ void Request::ask (double at, bool on)
     requestId_ = -1;
     released_  = false;
     failure_   = "";
+    specProblems_ = "";
 }
 
 void Request::queue ()
@@ -77,6 +78,7 @@ void Request::queue ()
     expires_   = false;
     released_  = false;
     failure_   = "";
+    specProblems_ = "";
 }
 
 void Request::sent (double at, int requestId)
@@ -86,6 +88,7 @@ void Request::sent (double at, int requestId)
     requestId_ = requestId;
     released_  = false;
     failure_   = "";
+    specProblems_ = "";
 }
 
 bool Request::answered ()
@@ -105,6 +108,17 @@ bool Request::failed (const juce::String& why)
     return true;
 }
 
+void Request::noteSpecProblems (const juce::StringArray& problems)
+{
+    if (problems.isEmpty ())
+        return;
+    // a device that breaks a rule in every message should not make the list grow without end
+    auto all = specProblems ();
+    all.addArray (problems);
+    all.removeDuplicates (false);
+    specProblems_ = all.joinIntoString ("\n");
+}
+
 void Request::releaseIfTimedOut (double at)
 {
     if (canTimeOut (*this) && hasTimedOut (time_.get (), at))
@@ -118,6 +132,7 @@ void Request::reset ()
     requestId_ = -1;
     released_  = false;
     failure_   = "";
+    specProblems_ = "";
 }
 
 RequestStatus Request::status (double at)
