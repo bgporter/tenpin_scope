@@ -165,9 +165,9 @@ public:
         // ...and call the timer callback to ensure the prefs file is saved if needed.
         timerCallback ();
 
-        // devices would go on sending updates for subscriptions nobody holds
+        // devices would go on sending updates for subscriptions nobody holds, and keep a MUID nobody answers to
         if (midiController != nullptr)
-            midiController->endSubscriptions ();
+            midiController->quitCi ();
 
         // the window goes first, as it came last: while its event list still listens, the controller's teardown would
         // have it lay out every captured row again

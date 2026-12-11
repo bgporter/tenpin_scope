@@ -148,7 +148,14 @@ public:
                   expectEquals (inquiry.ciType (), CiType::discoveryInquiry);
                   expectEquals (inquiry.sourceMuid (), muid);
                   expect (inquiry.isBroadcast ());
-                  expect (inquiry.maxSysexSize () >= 512);
+                  expectEquals (inquiry.messageFormat (), 2);
+                  expectEquals (inquiry.maxSysexSize (), 512);
+                  expectEquals (inquiry.ciCategories (), 0, "the app claims no Profiles, PE or Process Inquiry");
+                  const auto identity = inquiry.identity ();
+                  expect (identity.manufacturer == std::array<uint8_t, 3> { 0x00, 0x03, 0x06 });
+                  expectEquals (identity.family, 1);
+                  expectEquals (identity.model, 1);
+                  expect (identity.revision == appIdentity ().revision);
               });
 
         test ("each block that claims MIDI-CI is asked once, and the question is noted in its record",
@@ -282,7 +289,7 @@ public:
                   expect (after->profileStatus (6.0) == FeatureStatus::waiting);
               });
 
-        test ("the Profile Inquiry uses the format the block answered in",
+        test ("the Profile Inquiry goes out in format 2 to a block that answered in format 1: the app never mixes formats",
               [&] ()
               {
                   Rig rig;
@@ -292,7 +299,31 @@ public:
                   answered (block, CiCategory::profileConfiguration, 0x42, 1);
                   rig.tick (2.0);
                   scope::Message m { MessageType::ci, 0, rig.payloads[1] };
-                  expectEquals (CiMessage { m }.messageFormat (), 1);
+                  expectEquals (CiMessage { m }.messageFormat (), 2);
+              });
+
+        test ("a block that has left MIDI-CI is not asked again, until the device's own Discovery brings it back",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.tick (1.0);
+                  answered (block, CiCategory::profileConfiguration, 0x42);
+                  rig.tick (2.0);
+                  expectEquals ((int) rig.payloads.size (), 2, "Discovery, then the Profile Inquiry");
+
+                  rig.props.deviceInfo.leaveCi (0x42);
+                  rig.tick (3.0);
+                  rig.tick (10.0);
+                  expectEquals ((int) rig.payloads.size (), 2, "no Discovery for a device that left");
+
+                  rig.props.deviceInfo.deviceDiscovered (0, 0x43, 2, CiCategory::profileConfiguration, 512);
+                  rig.tick (11.0);
+                  expectEquals ((int) rig.payloads.size (), 3, "its profiles are asked about, with no Discovery of ours");
+                  scope::Message m { MessageType::ci, 0, rig.payloads.back () };
+                  expectEquals (CiMessage { m }.ciType (), CiType::profileInquiry);
+                  expectEquals (CiMessage { m }.destMuid (), 0x43);
               });
 
         test ("a block that does not support Profiles is not sent a Profile Inquiry",
@@ -1065,12 +1096,23 @@ public:
                   expectEquals (reply.sourceMuid (), muid);
                   expectEquals (reply.destMuid (), 0x42);
                   expectEquals (reply.requestId (), 50);
-                  expectEquals (reply.messageFormat (), 1, "in the format the device's message came in");
+                  expectEquals (reply.messageFormat (), 2, "in the app's own format, whatever the device's message came in");
                   expectEquals (static_cast<int> (headerOf (sent[0].second).getProperty ("status", {})), 200);
                   expectEquals (headerOf (sent[0].second).getProperty ("subscribeId", {}).toString (), juce::String ("s1"));
                   expectEquals (static_cast<int> (headerOf (sent[1].second).getProperty ("status", {})), 400);
                   expectEquals (headerOf (sent[1].second).getProperty ("message", {}).toString (),
                                 juce::String ("Unknown subscribeId"));
+              });
+
+        test ("a device asking to subscribe to the app gets no Subscription reply: that is the responder's NAK",
+              [&] ()
+              {
+                  Rig rig;
+                  twoOn (rig);
+                  deviceSays (rig, 52, R"({"command":"start","resource":"DeviceInfo"})");
+                  rig.tick (2.2);
+                  rig.tick (2.3);
+                  expectEquals ((int) sentOfType (rig, CiType::peSubscriptionReply).size (), 0);
               });
 
         test ("replies wait while sending is not allowed; a reconnect drops them",
@@ -1200,11 +1242,31 @@ public:
                   expect (rig.props.deviceInfo.subscriptions ().empty ());
               });
 
-        test ("the app's MUID is stable, valid and not the broadcast MUID",
+        test ("the app's MUID is stable, valid and not the broadcast MUID; a new one is never the old one",
               [&] ()
               {
                   expectEquals (appMuid (), appMuid ());
                   expect (appMuid () >= 1 && appMuid () < 0x0FFFFF00);
+                  const int before = appMuid ();
+                  const int after  = renewAppMuid ();
+                  expect (after != before);
+                  expectEquals (appMuid (), after);
+                  expect (after >= 1 && after < 0x0FFFFF00);
+                  setAppMuid (before);
+              });
+
+        test ("requests go out from the app's MUID as it is now",
+              [&] ()
+              {
+                  const int before = appMuid ();
+                  Rig rig;
+                  rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  setAppMuid (0x1357);
+                  rig.tick (1.0);
+                  setAppMuid (before);
+                  scope::Message m { MessageType::ci, 0, rig.payloads[0] };
+                  expectEquals (CiMessage { m }.sourceMuid (), 0x1357);
               });
     }
 };

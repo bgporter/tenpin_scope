@@ -803,6 +803,56 @@ public:
                   expectEquals (block.enabledCount (), 1);
                   expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
               });
+
+        test ("as an Initiator: after the app's Discovery it sends its own, then asks the app about Profiles and PE",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.sendCi (CiDiscoveryInquiry::make (2, app, {}, 0, 512));
+                  rig.advance (SyntheticDevice::kReplyDelay * 2);
+                  const auto discoveries = rig.ci (CiType::discoveryInquiry);
+                  expectEquals ((int) discoveries.size (), 1, "its own Discovery, to everyone");
+                  if (discoveries.empty ())
+                      return;
+                  expectEquals (CiDiscoveryInquiry { discoveries[0] }.sourceMuid (), dev);
+                  expect (CiDiscoveryInquiry { discoveries[0] }.isBroadcast ());
+
+                  rig.sendCi (CiDiscoveryReply::make (2, app, dev, {}, 0, 512));
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  const auto profiles = rig.ci (CiType::profileInquiry);
+                  const auto caps     = rig.ci (CiType::peCapabilitiesInquiry);
+                  expectEquals ((int) profiles.size (), 1);
+                  expectEquals ((int) caps.size (), 1);
+                  if (profiles.empty () || caps.empty ())
+                      return;
+                  expectEquals (CiMessage { profiles[0] }.destMuid (), app);
+                  expectEquals (CiMessage { caps[0] }.destMuid (), app);
+
+                  rig.sendCi (CiDiscoveryInquiry::make (2, app, {}, 0, 512));
+                  rig.advance (SyntheticDevice::kReplyDelay * 2);
+                  expectEquals ((int) rig.ci (CiType::discoveryInquiry).size (), 1, "the app it knows is not discovered again");
+                  rig.sendCi (CiDiscoveryInquiry::make (2, app + 1, {}, 0, 512));
+                  rig.advance (SyntheticDevice::kReplyDelay * 2);
+                  expectEquals ((int) rig.ci (CiType::discoveryInquiry).size (), 2, "the app with a new MUID is");
+              });
+
+        test ("a restart invalidates its old MUID, then announces the new one with a Discovery",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.device.restart (dev + 7);
+                  rig.advance (0.0);
+                  const auto invalidates = rig.ci (CiType::invalidateMuid);
+                  const auto discoveries = rig.ci (CiType::discoveryInquiry);
+                  expectEquals ((int) invalidates.size (), 1);
+                  expectEquals ((int) discoveries.size (), 1);
+                  if (invalidates.empty () || discoveries.empty ())
+                      return;
+                  expectEquals (CiInvalidateMuid { invalidates[0] }.targetMuid (), dev);
+                  expectEquals (CiInvalidateMuid { invalidates[0] }.sourceMuid (), dev);
+                  expectEquals (CiDiscoveryInquiry { discoveries[0] }.sourceMuid (), dev + 7);
+                  expect (invalidates[0].sequence < discoveries[0].sequence, "the old MUID goes first");
+              });
     }
 };
 

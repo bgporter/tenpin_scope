@@ -39,7 +39,10 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
 - `src/controller/` — `MidiController` (session, the list of endpoints, and `CiConversations`, one `CiConversation`
   per device); `CiConversation` is the MIDI-CI conversation with one device: each tick it applies the device's
   answers (`DeviceInfoUpdater`), then sends what `CiInitiator` marked as due, then records timeouts; `MidiController`
-  pauses, resumes, reconnects and closes it, and `DeviceInfo` stays its record; `Endpoint` (one recorded endpoint:
+  pauses, resumes, reconnects and closes it, and `DeviceInfo` stays its record; the app is also a MIDI-CI Responder:
+  `CiResponder` (`ciResponder.h`, with `appMuid ()` and the app's `CiDescription`) answers one message, and
+  `AppResponder` hears every endpoint through `Endpoint::setTap`, ahead of the pause, and answers each tick through
+  the device's asking endpoint, telling `CiConversations` when a MUID changes or a device leaves; `Endpoint` (one recorded endpoint:
   capture registration, timestamps, pause, `SendPath` with its ordinary and closing sends, counts) over a
   `TrafficSource`: `DeviceSource` (a real device's
   juce::ump input and output), `ScriptSource` (plays `syntheticScript ()`, the scripted test traffic) or

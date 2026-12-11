@@ -44,6 +44,10 @@
  * Subscription), with a few profiles and resources to try them on: X-Program needs a resId, and X-ProgramList, read
  * in pages (canPaginate, with a totalCount in every reply), links to each of its resIds.
  *
+ * It also plays the Initiator to the app, as the app is a MIDI-CI Responder too: once the app has sent it a
+ * Discovery, it sends its own, and asks the app that answers about its Profiles and Property Exchange (which the app
+ * does not do). A restart invalidates its old MUID and announces the new one.
+ *
  * It reads what it is sent with the app's own assemblers and parsers, and builds its answers with the app's own
  * builders. Each answer is due kReplyDelay after what it answers; a subscription's updates come on a clock. It
  * has no timer of its own: whoever holds it hands it what is sent (receive) and asks for what is due (take), with
@@ -85,7 +89,8 @@ public:
     /// The packets due by this time, oldest first, taken off the queue.
     std::vector<scope::Packet> take (double at);
     /// Starts again as if switched off and on: a new MUID (random if 0), every profile and resource back to its
-    /// starting state, no subscriptions, nothing waiting to go out.
+    /// starting state, no subscriptions, nothing else waiting to go out but an Invalidate MUID for the old MUID and
+    /// a Discovery from the new one.
     void restart (int newMuid = 0);
 
     int muid () const { return deviceMuid; }

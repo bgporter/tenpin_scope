@@ -79,7 +79,13 @@ public:
     /// Sets the name shown for this endpoint and its records.
     void setName (const juce::String& name);
 
-    /// Records what the source has received since the last call, unless recording is paused.
+    /// Hears every packet this endpoint receives, with the endpoint's index, whether or not it is recorded.
+    using Tap = std::function<void (int endpointIndex, const scope::Packet&)>;
+    /// Sets what hears every packet received, ahead of the pause (the app answers MIDI-CI while paused).
+    void setTap (Tap theTap) { tap = std::move (theTap); }
+
+    /// Records what the source has received since the last call, unless recording is paused. The tap hears it
+    /// either way.
     void processPackets ();
     /// True while recording is paused, for every endpoint or for this one.
     bool isPaused () const;
@@ -106,6 +112,7 @@ private:
     int endpointIndex;
     CaptureClock& clock;
     SendPath sendPath;
+    Tap tap;
     /// True while processPackets () is running, so a send made from inside it does not process packets again.
     bool processing { false };
 };

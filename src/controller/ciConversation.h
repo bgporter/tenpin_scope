@@ -30,6 +30,7 @@
 
 #include "controller/ciInitiator.h"
 #include "controller/deviceInfoUpdater.h"
+#include "midi/ci/discovery.h"
 #include "midi/capture/captureLog.h"
 #include "midi/ci/peMessage.h"
 #include "model/deviceInfo.h"
@@ -96,6 +97,18 @@ public:
     /// The conversation is over (the device has gone, or the app quits): ends each subscription on the wire, where
     /// the path allows, and forgets it.
     void close ();
+
+    /// The app is quitting: tells the device, as the path closes, that the app's MUID is no longer in use (one
+    /// Invalidate MUID on the first group of each block that claims MIDI-CI; on group 0, zero-based, if none does).
+    void leave ();
+
+    /// The app took a new MUID: every transaction with the device is over, and it is asked Discovery again.
+    void muidChanged ();
+    /// This MUID was invalidated: the device has left MIDI-CI if it answered with it.
+    void deviceLeft (int muid);
+    /// The device's own Discovery to everyone arrived from it: if it is a MUID we do not know it by, it has come
+    /// back, and is asked about again.
+    void deviceDiscovered (const scope::CiDiscoveryInquiry& discovery);
 
     /// True when the device can be sent to now.
     bool canSend () const { return outbound.canSend && outbound.canSend (); }

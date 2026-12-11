@@ -44,6 +44,17 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
 , session { endpoints->makeSession (sessionName) }
 , conversations { [this] (const Device& device) { return startConversation (device); },
                   [this] (int endpointIndex) { return isPaused (endpointIndex); } }
+, responder { { [this] (int endpointIndex, const scope::Message& message) { return sendReply (endpointIndex, message); },
+                [this]
+                {
+                    // rare, and every device is asked about again: news
+                    conversations.muidChanged ();
+                    announcer.say ("MIDI-CI: this app's MUID changed. Asking every device again.",
+                                   Announcer::Priority::medium);
+                },
+                [this] (int muid) { conversations.deviceLeft (muid); },
+                [this] (int endpointIndex, const scope::CiDiscoveryInquiry& discovery)
+                { conversations.deviceDiscovered (endpointIndex, discovery); } } }
 {
     if (!endpoints)
     {
@@ -125,9 +136,18 @@ MidiController::~MidiController ()
     recordedEndpoints.clear ();
 }
 
-void MidiController::endSubscriptions ()
+void MidiController::quitCi ()
 {
-    conversations.close ();
+    conversations.quit ();
+}
+
+bool MidiController::sendReply (int endpointIndex, const scope::Message& message)
+{
+    // an unpaired or ambiguous MIDI 1.0 port can't be answered, as it can't be asked
+    const auto device = deviceFor (midiProperties, endpointIndex);
+    if (!device || device->askingEndpoint < 0)
+        return false;
+    return send (device->askingEndpoint, message);
 }
 
 void MidiController::endpointsChanged ()
@@ -191,6 +211,8 @@ Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, co
     auto endpoint = std::make_unique<Endpoint> (std::move (source), identity, midiProperties, appContext, clock,
                                                 [this] { processPackets (); });
     watchHide (endpoint->getMidiEndpointProperties (), endpoint->getEndpointIndex ());
+    // the app answers MIDI-CI whether or not recording is paused
+    endpoint->setTap ([this] (int endpointIndex, const scope::Packet& packet) { responder.receive (endpointIndex, packet); });
     announcedEndpoints.push_back (std::make_unique<AnnouncedEndpoint> (announcer, midiProperties, endpoint->getMidiEndpointProperties ()));
     // a device's conversation pauses with its asking endpoint
     auto& properties = endpoint->getMidiEndpointProperties ();
@@ -387,6 +409,8 @@ bool MidiController::send (int endpointIndex, const scope::PeMessage& message, i
 void MidiController::timerCallback ()
 {
     processPackets ();
+    // after what came in is recorded, so each inquiry is in the log ahead of its answer
+    responder.answerAll ();
     // after what came in is recorded, so each conversation hears it this tick
     conversations.tick (capture->log, DeviceInfo::now ());
 

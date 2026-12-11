@@ -1559,6 +1559,113 @@ public:
                   block.resource ("DeviceInfo");
                   expect (heard > 0);
               });
+
+        // a block on group 2 that claims MIDI-CI and has answered Discovery as 0x1234, Profiles and PE, of a device
+        // that has been asked about itself
+        const auto discovered = [] (MidiEndpointProperties& props)
+        {
+            props.deviceInfo.markQueried (1.0);
+            props.deviceInfo.gotReply ();
+            auto block          = props.deviceInfo.functionBlock (0);
+            block.hasInfo       = true;
+            block.active        = true;
+            block.firstGroup    = 2;
+            block.numGroups     = 1;
+            block.midiCiVersion = 2;
+            block.discoveryRequest ().sent (1.0);
+            block.recordDiscovery (0x1234, 2, scope::CiCategory::profileConfiguration | scope::CiCategory::propertyExchange, 512);
+            block.profileRequest ().sent (2.0);
+            block.hasProfileReply = true;
+            block.profile ({ 0x7E, 1, 2, 3, 4 }, 0x7F).enabled = true;
+            block.capabilitiesRequest ().sent (2.0);
+            block.hasPeReply      = true;
+            block.hasResourceList = true;
+            auto r          = block.resource ("CurrentMode");
+            r.canSubscribe  = true;
+            return block;
+        };
+
+        test ("a device's MUID invalidated: its block has left MIDI-CI, forgets what it said, and its subscriptions end",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = discovered (props);
+                  auto r     = *block.findResource ("CurrentMode");
+                  auto sub   = on (r);
+                  r.ask (3.0, 5);
+
+                  expect (!props.deviceInfo.leaveCi (0x9999), "another MUID is not this device");
+                  expect (props.deviceInfo.leaveCi (0x1234));
+                  expect (block.ciStatus (99.0) == CiStatus::left);
+                  expect (block.profileStatus (99.0) == FeatureStatus::discoveryLeft);
+                  expect (block.propertiesStatus (99.0) == FeatureStatus::discoveryLeft);
+                  expect (!block.hasCiReply.get ());
+                  expect (block.profiles ().empty ());
+                  expect (block.resources ().empty ());
+                  expectEquals (block.peRequests ().inFlight (3.5), 0, "nothing in flight");
+                  expect (!sub.active.get (), "its subscription is over");
+                  expect (sub.lost.get ());
+                  expect (!sub.subscribeRequest ().isOpen (), "nothing is sent to end it");
+
+                  const auto statuses = props.deviceInfo.statuses (99.0);
+                  expect (statuses.size () == 1 && statuses.front ().text == "Left MIDI-CI"
+                              && statuses.front ().level == StatusLevel::warning,
+                          "said once, as a warning, for the tabs and the screen reader");
+              });
+
+        test ("the device's own Discovery after it left brings its block back under the new MUID",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = discovered (props);
+                  auto r     = *block.findResource ("CurrentMode");
+                  auto sub   = on (r);
+                  props.deviceInfo.leaveCi (0x1234);
+
+                  expect (!props.deviceInfo.deviceDiscovered (3, 0x5678, 2, scope::CiCategory::propertyExchange, 1024),
+                          "not the group the block's MIDI-CI is on");
+                  expect (props.deviceInfo.deviceDiscovered (2, 0x5678, 2, scope::CiCategory::propertyExchange, 1024));
+                  expect (block.ciStatus (99.0) == CiStatus::replied);
+                  expectEquals (block.ciMuid.get (), 0x5678);
+                  expectEquals (block.ciMaxSysex.get (), 1024);
+                  expect (block.supportsPropertyExchange ());
+                  expect (block.capabilitiesRequest ().status (99.0) == RequestStatus::none, "to be asked again");
+                  expect (!props.deviceInfo.deviceDiscovered (2, 0x5678, 2, 0, 512), "a MUID it knows is nothing new");
+              });
+
+        test ("a device's own Discovery with a new MUID, without leaving first, is the device starting again",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = discovered (props);
+                  auto r     = *block.findResource ("CurrentMode");
+                  auto sub   = on (r);
+                  expect (props.deviceInfo.deviceDiscovered (2, 0x5678, 2, scope::CiCategory::propertyExchange, 512));
+                  expectEquals (block.ciMuid.get (), 0x5678);
+                  expect (!sub.active.get () && sub.lost.get (), "its subscription went with its old MUID");
+                  expect (block.profiles ().empty (), "what it said under the old MUID is gone");
+                  expect (!block.hasPeReply.get ());
+
+                  MidiEndpointProperties unasked { juce::ump::EndpointId {} };
+                  discovered (unasked);
+                  unasked.deviceInfo.markReconnected ();
+                  expect (!unasked.deviceInfo.deviceDiscovered (2, 0x5678, 2, 0, 512), "a device nobody follows");
+              });
+
+        test ("our MUID changed: every block is asked Discovery again and the subscriptions are lost",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = discovered (props);
+                  auto r     = *block.findResource ("CurrentMode");
+                  auto sub   = on (r);
+                  props.deviceInfo.forgetCiTransactions ();
+                  expect (block.ciStatus (1.0) == CiStatus::notAsked);
+                  expect (block.profiles ().empty ());
+                  expect (sub.lost.get ());
+                  expect (!sub.subscribeRequest ().isOpen ());
+                  expect (props.deviceInfo.queried.get (), "the device itself is not asked again");
+              });
     }
 };
 

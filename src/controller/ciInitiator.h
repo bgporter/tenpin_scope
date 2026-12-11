@@ -29,16 +29,11 @@
 #include <span>
 #include <vector>
 
+#include "controller/ciResponder.h"
 #include "controller/deviceInfoUpdater.h"
 #include "midi/ci/peMessage.h"
 #include "midi/message/message.h"
 #include "model/deviceInfo.h"
-
-/**
- * @brief This run of the app's MUID: random, picked the first time it is asked for, and the same for every
- * endpoint after that. Never the broadcast MUID or one of the reserved ones above 0x0FFFFEFF.
- */
-int appMuid ();
 
 /// One message the CiInitiator has marked as sent in the DeviceInfo, to go out now.
 struct CiOutgoing
@@ -81,10 +76,10 @@ class CiInitiator
 {
 public:
     /**
-     * @param info The DeviceInfo to read the function blocks from and record the questions in.
-     * @param muid The MUID the requests come from.
+     * @param info The DeviceInfo to read the function blocks from and record the questions in. The requests come
+     * from the app's MUID as it is when each goes out (appMuid ()).
      */
-    CiInitiator (DeviceInfo info, int muid);
+    explicit CiInitiator (DeviceInfo info);
 
     /**
      * @brief The messages due now: the replies to the device's own Subscription messages first, whatever its blocks
@@ -104,8 +99,6 @@ public:
      * otherwise each is forgotten. For a pause in recording, the device going away, and quitting.
      */
     std::vector<CiOutgoing> endSubscriptions (bool suspend);
-
-    int muid () const { return sourceMuid; }
 
 private:
     void ask (FunctionBlockInfo& block, double now);
@@ -128,10 +121,10 @@ private:
                   std::optional<PageRange> page = std::nullopt, std::function<void ()> notSent = nullptr);
     /// Queues a MIDI-CI message on a group.
     void queue (int group, std::vector<uint8_t> bytes, std::function<void ()> notSent = nullptr);
-    int format (FunctionBlockInfo& block) const;
+    /// The message format everything goes out in: the app's.
+    int format () const;
 
     DeviceInfo info;
-    int sourceMuid;
     /// What this update has queued.
     std::vector<CiOutgoing> outgoing;
 };

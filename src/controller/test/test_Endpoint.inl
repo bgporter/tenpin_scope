@@ -176,6 +176,52 @@ public:
                   expectEquals (rig.packetAt (0).timestamp, 0.0);
               });
 
+        test ("its tap is handed every packet received, with the endpoint's index, even while recording is paused",
+              [&] ()
+              {
+                  Rig rig;
+                  std::vector<std::pair<int, Packet>> tapped;
+                  rig.endpoint->setTap ([&] (int index, const Packet& p) { tapped.emplace_back (index, p); });
+                  rig.midiProperties.pause = true;
+                  rig.source->waiting      = { { TimingClock (1), 1.0 } };
+                  rig.endpoint->processPackets ();
+                  expectEquals ((int) rig.log ().size (), 0, "not recorded");
+                  expectEquals ((int) tapped.size (), 1, "but heard");
+                  expectEquals (tapped.empty () ? -1 : tapped.front ().first, 1);
+
+                  rig.midiProperties.pause = false;
+                  rig.source->waiting      = { { TimingClock (1), 2.0 } };
+                  rig.endpoint->processPackets ();
+                  expectEquals ((int) tapped.size (), 2);
+                  expectEquals ((int) rig.log ().size (), 1);
+              });
+
+        test ("while paused, the app still answers MIDI-CI through its tap, and the answer goes out unrecorded",
+              [&] ()
+              {
+                  Rig rig;
+                  AppResponder responder { { [&] (int, const scope::Message& m) { return rig.endpoint->send (m); }, {}, {}, {} } };
+                  rig.endpoint->setTap ([&] (int index, const Packet& p) { responder.receive (index, p); });
+                  rig.midiProperties.pause = true;
+                  for (const Packet& p : makeSysex7Packets (MidiGroup { 1 }, CiDiscoveryInquiry::make (2, 0x42, {}, 0, 512)))
+                      rig.source->waiting.push_back ({ p, 1.0 });
+                  rig.endpoint->processPackets ();
+                  responder.answerAll ();
+                  expect (!rig.source->sent.empty (), "the Reply to Discovery went out");
+                  expectEquals ((int) rig.log ().size (), 0, "nothing recorded, either way");
+              });
+
+        test ("an ordinary send while paused goes out and is not recorded",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.midiProperties.pause = true;
+                  const std::vector<uint8_t> bytes { 1, 2, 3 };
+                  expect (rig.endpoint->send (scope::Message { MessageType::sysex7, 0, bytes }));
+                  expect (!rig.source->sent.empty ());
+                  expectEquals ((int) rig.log ().size (), 0);
+              });
+
         test ("a send reaches the source and is recorded as TX; a refused send is not recorded",
               [&] ()
               {

@@ -142,6 +142,7 @@ std::vector<juce::String> functionBlockRow (FunctionBlockInfo& block, double now
         case CiStatus::waiting: muid = "Waiting..."; break;
         case CiStatus::noReply: muid = noReply; break;
         case CiStatus::notSent: muid = "Not sent"; break;
+        case CiStatus::left: muid = "Left MIDI-CI"; break;
         case CiStatus::replied:
             muid     = muidText (block.ciMuid.get ());
             supports = ciCategoriesText (block.ciCategories.get ());
@@ -239,6 +240,7 @@ juce::String featureStatusText (FeatureStatus status, const juce::String& notSup
         case FeatureStatus::discoveryWaiting: return "Waiting for MIDI-CI Discovery...";
         case FeatureStatus::discoveryNoReply: return "No reply to MIDI-CI Discovery";
         case FeatureStatus::discoveryNotSent: return "MIDI-CI Discovery not sent";
+        case FeatureStatus::discoveryLeft: return "The device left MIDI-CI";
         case FeatureStatus::notSupported: return notSupported;
         case FeatureStatus::notAsked: return "Not asked yet";
         case FeatureStatus::waiting: return "Waiting for a reply...";
@@ -288,7 +290,8 @@ StatusLevel featureStatusLevel (FeatureStatus status)
         case FeatureStatus::noReply:
         case FeatureStatus::discoveryNoReply:
         case FeatureStatus::notSent:
-        case FeatureStatus::discoveryNotSent: return StatusLevel::warning;
+        case FeatureStatus::discoveryNotSent:
+        case FeatureStatus::discoveryLeft: return StatusLevel::warning;
         case FeatureStatus::noCi:
         case FeatureStatus::discoveryWaiting:
         case FeatureStatus::notSupported:
