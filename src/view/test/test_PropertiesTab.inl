@@ -26,6 +26,7 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/ciMessage.h"
+#include "midi/ci/peHeader.h"
 
 class Test_PropertiesTab : public TestSuite
 {
@@ -313,6 +314,144 @@ public:
                   expect (r.findResId ("mine").has_value () && r.findResId ("mine")->wanted.get ());
                   expect (tab.selection () == Tab::Selection { 0, "X-Program", "mine" });
                   expectEquals (tab.snapshot (&d.info, SendReason::canSend, now).resIdField.text, juce::String ());
+              });
+
+        test ("a ResourceList entry's spec problem is a warning beside the resource's status, which keeps its value",
+              [&] ()
+              {
+                  Fixture d;
+                  auto r          = d.resource ("X-State");
+                  r.entryProblems = "\"canSet\" is not one of none, full or partial";
+                  Fixture::answer (r, R"({"a":1})");
+                  Tab tab;
+                  tab.select (d.info, { 0, "X-State", {} });
+                  const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
+                  const auto& line = snap.lines[1];
+                  expectEquals (line.status, juce::String (), "the read status is still what it was");
+                  expect (line.level == StatusLevel::none);
+                  expect (line.specProblems == juce::StringArray { "\"canSet\" is not one of none, full or partial" });
+                  expectEquals (line.specProblemWarning (), juce::String ("1 spec problem"));
+                  expectEquals (snap.text, juce::String (R"({"a":1})"), "the value is still shown");
+                  expect (snap.specProblems == line.specProblems, "the detail writes them out");
+              });
+
+        test ("a resource's line gathers the problems in the replies to its Get, Set and subscription",
+              [&] ()
+              {
+                  Fixture d;
+                  auto r         = d.resource ("X-State", "full");
+                  r.canSubscribe = true;
+                  Fixture::answer (r, R"({"a":1})");
+                  r.getRequest ().noteSpecProblems ({ "get problem" });
+                  r.requestSet ("{}", false, "ASCII", 1.0);
+                  r.setSent (1.0, 3);
+                  r.setAnswered (200, {});
+                  r.setRequest ().noteSpecProblems ({ "set problem" });
+                  r.requestSubscribe (true, 1.0);
+                  auto sub = *r.subscription ();
+                  sub.sent (1.0, 5);
+                  sub.answered (200, {}, "sub1");
+                  sub.subscribeRequest ().noteSpecProblems ({ "subscription problem" });
+                  Tab tab;
+                  tab.select (d.info, { 0, "X-State", {} });
+                  const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
+                  expect (snap.lines[1].specProblems
+                          == juce::StringArray { "get problem", "set problem", "subscription problem" },
+                          snap.lines[1].specProblems.joinIntoString ("|"));
+                  expectEquals (snap.lines[1].specProblemWarning (), juce::String ("3 spec problems"));
+                  expect (snap.specProblems == snap.lines[1].specProblems);
+              });
+
+        test ("a resource with no spec problems has no warning, and the detail lists none",
+              [&] ()
+              {
+                  Fixture d;
+                  auto r = d.resource ("X-State");
+                  Fixture::answer (r, R"({"a":1})");
+                  Tab tab;
+                  tab.select (d.info, { 0, "X-State", {} });
+                  const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
+                  expectEquals (snap.lines[1].specProblemWarning (), juce::String ());
+                  expect (snap.specProblems.isEmpty ());
+              });
+
+        test ("a resId's line shows its own requests' problems, not its resource's entry's again",
+              [&] ()
+              {
+                  Fixture d;
+                  auto r          = d.resource ("X-Program");
+                  r.requireResId  = true;
+                  r.entryProblems = "entry problem";
+                  r.addLinkedResId ("p01", "Warm Pad");
+                  r.setExpanded (true);
+                  auto p01 = *r.findResId ("p01");
+                  Fixture::answer (p01, R"({"a":1})");
+                  p01.getRequest ().noteSpecProblems ({ "get problem" });
+                  Tab tab;
+                  const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
+                  expect (snap.lines[1].specProblems == juce::StringArray { "entry problem" });
+                  expect (snap.lines[2].specProblems == juce::StringArray { "get problem" });
+              });
+
+        test ("a problem in the ResourceList reply shows on the block's line, beside its status",
+              [&] ()
+              {
+                  Fixture d;
+                  d.resource ("X-State");
+                  d.block.listRequest ().noteSpecProblems ({ scope::peNoStatus });
+                  Tab tab;
+                  const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
+                  expect (snap.lines[0].kind == Tab::Line::Kind::block);
+                  expect (snap.lines[0].specProblems == juce::StringArray { scope::peNoStatus });
+                  expectEquals (snap.lines[0].specProblemWarning (), juce::String ("1 spec problem"));
+              });
+
+        test ("a line's accessible text says its warning after its status",
+              [&] ()
+              {
+                  Tab::Line line;
+                  line.kind         = Tab::Line::Kind::resource;
+                  line.text         = "X-ProgramList";
+                  line.status       = "ok";
+                  line.subscribed   = true;
+                  line.specProblems = { "one" };
+                  expectEquals (line.accessibleText (), juce::String ("X-ProgramList, subscribed, ok, 1 spec problem"));
+                  line.specProblems.clear ();
+                  expectEquals (line.accessibleText (), juce::String ("X-ProgramList, subscribed, ok"));
+              });
+
+        test ("the device's spec problem count is the sum of what the lines show, and nothing at zero",
+              [&] ()
+              {
+                  Fixture d;
+                  Tab tab;
+                  expectEquals (d.info.specProblemCount (now), 0);
+                  expectEquals (deviceInfoText::specProblemCountText (0), juce::String ());
+
+                  auto r          = d.resource ("X-Program");
+                  r.requireResId  = true;
+                  r.entryProblems = "entry one\nentry two";
+                  r.addLinkedResId ("p01", "Warm Pad");
+                  r.setExpanded (true);
+                  auto p01 = *r.findResId ("p01");
+                  Fixture::answer (p01, R"({"a":1})");
+                  p01.getRequest ().noteSpecProblems ({ "get problem" });
+                  d.block.listRequest ().noteSpecProblems ({ "list problem" });
+
+                  int shown = 0;
+                  for (const auto& line : tab.snapshot (&d.info, SendReason::canSend, now).lines)
+                      shown += line.specProblems.size ();
+                  expectEquals (shown, 4);
+                  expectEquals (d.info.specProblemCount (now), shown);
+                  expectEquals (deviceInfoText::specProblemCountText (4), juce::String ("4 spec problems"));
+
+                  // closed, its resIds' lines are not shown, so neither are their problems
+                  r.setExpanded (false);
+                  shown = 0;
+                  for (const auto& line : tab.snapshot (&d.info, SendReason::canSend, now).lines)
+                      shown += line.specProblems.size ();
+                  expectEquals (shown, 3);
+                  expectEquals (d.info.specProblemCount (now), shown);
               });
 
         test ("a snapshot writes nothing to the DeviceInfo",

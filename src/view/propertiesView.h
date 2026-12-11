@@ -55,6 +55,9 @@
  * A list the device lets us read in pages shows its first page; while it is partly read, a Read more button beside
  * Edit and Subscribe asks for the next page (ResourceInfo::requestReadMore ()), and only partial Sets can be sent.
  *
+ * A line's spec problems show as a warning after its status ("1 spec problem"), and the selected resource's are
+ * written out under its summary, one a line.
+ *
  * A resource that needs a resId is a row that opens to show its resIds, one row each, and says how many it has. Its
  * own row shows what its ResourceList entry allows and an Add field, to type a resId; nothing is sent for it. A resId's
  * row works like an ordinary resource, except that it is read only once it is selected.
@@ -103,6 +106,8 @@ private:
     void refresh ();
     /// Puts a snapshot into the list and the widgets, changing only what differs.
     void show (const PropertiesTab::Snapshot& snapshot);
+    /// Draws a line's status from \c x, then its spec problem warning after it in warningText, in the current font.
+    void drawStatus (juce::Graphics& g, const Line& line, int x, int width, int height);
     bool isSelected (int row) const { return row >= 0 && row == shown.selectedLine; }
     void applyColours ();
     static void showControl (juce::Component& component, const PropertiesTab::Control& control);
@@ -119,6 +124,8 @@ private:
     juce::ListBox list { "resources", this };
     juce::Label capabilitiesLabel;
     juce::Label summaryLabel;
+    /// The selected resource's spec problems, one a line, in warningText; hidden when it has none.
+    juce::Label specProblemsLabel;
     juce::TextEditor viewer;
     /// The open and closed triangles of a resource with resIds, in the palette's colour.
     juce::Image disclosureOpen;

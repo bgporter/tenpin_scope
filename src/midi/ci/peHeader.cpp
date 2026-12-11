@@ -25,6 +25,8 @@
 
 #include "peHeader.h"
 
+#include "ciMessage.h"
+
 #include <algorithm>
 #include <initializer_list>
 
@@ -488,6 +490,20 @@ std::vector<PeLink> peLinksIn (const juce::var& data)
     std::vector<PeLink> links;
     gatherLinks (links, data);
     return links;
+}
+
+juce::StringArray peSpecProblems (int ciType, const juce::var& header)
+{
+    switch (ciType)
+    {
+        case CiType::peGetPropertyDataInquiry: return PeGetInquiry::parse (header).problems;
+        case CiType::peSetPropertyDataInquiry: return PeSetInquiry::parse (header).problems;
+        case CiType::peSubscriptionInquiry: return PeSubscription::parse (header).problems;
+        case CiType::peGetPropertyDataReply:
+        case CiType::peSetPropertyDataReply:
+        case CiType::peSubscriptionReply: return PeReply::parse (header).problems;
+        default: return {};
+    }
 }
 
 } // namespace scope

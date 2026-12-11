@@ -2,6 +2,7 @@
 
 #include "midi/ci/management.h"
 #include "midi/ci/peDisplay.h"
+#include "midi/ci/peHeader.h"
 #include "midi/ci/peMessage.h"
 #include "midi/ci/propertyExchange.h"
 #include "midi/ump/channelVoice1.h"
@@ -478,6 +479,41 @@ public:
                       expect (found, juce::String (key) + " in\n" + text);
                   }
                   expect (!text.contains (juce::String::fromUTF8 ("\u2026")), text);
+              });
+
+        test ("a PE reply's full text lists its header's spec problems under the header; a clean one lists none",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 5, R"({"message":"hi"})", 1, 1,
+                                                                         R"({"a":1})"));
+                  RecordRenderer renderer { capture };
+                  const auto broken = lastOf (capture, MessageType::propertyExchange);
+                  const auto text   = renderer.fullText (broken, RenderSettings {});
+                  const auto lines  = juce::StringArray::fromLines (text);
+                  const auto at     = lines.indexOf ("spec problem: No status in the reply");
+                  expect (at > lines.indexOf ("header:"), text);
+                  expect (at < lines.indexOf ("data:"), text);
+                  expect (!renderer.render (broken, RenderSettings {}).text ("spec problem").contains ("status"),
+                          "an event list row is not marked");
+
+                  receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 6, R"({"status":200})", 1, 1,
+                                                                         R"({"a":1})"));
+                  const auto clean = renderer.fullText (lastOf (capture, MessageType::propertyExchange), RenderSettings {});
+                  expect (!clean.contains ("spec problem"), clean);
+              });
+
+        test ("an inquiry's full text is checked as an inquiry: a Get with no resource says so",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  receiveSysex (capture, CiPeGetPropertyDataInquiry::make (1, 0x100, 0x200, 5, R"({"resId":"x"})"));
+                  const auto text = RecordRenderer { capture }.fullText (lastOf (capture, MessageType::propertyExchange),
+                                                                         RenderSettings {});
+                  expect (text.contains ("spec problem"), text);
+                  expect (!text.contains (scope::peNoStatus), text);
               });
 
         test ("a 1-of-1 chunk with zlib+Mcoded7 data shows the decoded JSON",

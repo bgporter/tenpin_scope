@@ -71,6 +71,9 @@ public:
         juce::String status;
         /// How much the status says went wrong, which decides its colour.
         StatusLevel level { StatusLevel::none };
+        /// The spec problems shown beside the status, as a warning that never replaces it: a block's are in its
+        /// ResourceList reply, a resource's are ResourceInfo::allSpecProblems ().
+        juce::StringArray specProblems;
         /// For a resource: we have a subscription to it, or had one until recording was paused.
         bool subscribed { false };
         /// For a resource: its subscription was ended for a pause in recording, to start again after it.
@@ -79,6 +82,12 @@ public:
         bool expandable { false };
         bool expanded { false };
         bool operator== (const Line&) const = default;
+
+        /// The warning beside the status: how many spec problems the line has ("1 spec problem"), or empty.
+        juce::String specProblemWarning () const;
+        /// What a screen reader says for the line: its text, whether it is open, its subscription, its status and its
+        /// warning, in that order.
+        juce::String accessibleText () const;
     };
 
     /// The selected resource (or resId), kept by name so it stays selected while the list is rebuilt; none for none.
@@ -114,6 +123,8 @@ public:
         /// What the selected resource's ResourceList entry allows, and what its data is.
         juce::String capabilities;
         juce::String summary;
+        /// The selected resource's spec problems (its line's), each written out as the parser words it.
+        juce::StringArray specProblems;
         /// The data shown: the device's, or while editing, the edit's text.
         juce::String text;
         /// The text is the user's to change.

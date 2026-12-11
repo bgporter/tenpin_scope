@@ -270,6 +270,13 @@ juce::String resourceSchemaText (ResourceInfo& resource)
     return schema.isEmpty () ? juce::String () : "Schema:\n" + juce::JSON::toString (juce::JSON::parse (schema));
 }
 
+juce::String specProblemCountText (int count)
+{
+    if (count <= 0)
+        return {};
+    return juce::String (count) + (count == 1 ? " spec problem" : " spec problems");
+}
+
 StatusLevel featureStatusLevel (FeatureStatus status)
 {
     return status == FeatureStatus::noReply || status == FeatureStatus::discoveryNoReply ? StatusLevel::warning
