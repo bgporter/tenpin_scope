@@ -923,6 +923,7 @@ void ResourceInfo::copyEntry (ResourceInfo& from)
     encodings    = from.encodings.get ();
     schema       = from.schema.get ();
     columns      = from.columns.get ();
+    entryProblems = from.entryProblems.get ();
 }
 
 namespace

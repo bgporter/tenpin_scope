@@ -28,6 +28,7 @@
 #include "peMessage.h"
 
 #include "ciParser.h"
+#include "peHeader.h"
 
 #include <algorithm>
 #include <optional>
@@ -174,7 +175,7 @@ juce::String PeMessage::headerProperty (const juce::Identifier& name) const
 
 juce::String PeMessage::encodingName () const
 {
-    const auto name = headerProperty ("mutualEncoding");
+    const auto name = peMutualEncodingIn (header ());
     return name.isEmpty () ? juce::String ("ASCII") : name;
 }
 
@@ -196,7 +197,7 @@ PeEncoding peEncodingNamed (const juce::String& name)
 
 juce::String PeMessage::mediaType () const
 {
-    const auto type = headerProperty ("mediaType");
+    const auto type = peMediaTypeIn (header ());
     return type.isEmpty () ? juce::String ("application/json") : type;
 }
 

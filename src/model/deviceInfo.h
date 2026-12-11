@@ -393,6 +393,10 @@ public:
     MAKE_VALUE_MEMBER (juce::StringArray, mediaTypes, juce::StringArray { "application/json" });
     /// The encodings its data can be sent in: "ASCII", "Mcoded7", "zlib+Mcoded7".
     MAKE_VALUE_MEMBER (juce::StringArray, encodings, juce::StringArray { "ASCII" });
+    /// Its ResourceList entry's spec problems, one a line (a StringArray property would split one at its commas).
+    MAKE_VALUE_MEMBER (juce::String, entryProblems, "");
+    /// How its ResourceList entry broke the spec (see "Spec problem" in the glossary), or empty.
+    juce::StringArray specProblems () { return juce::StringArray::fromLines (entryProblems.get ()); }
     /// The entry's "schema" as JSON text, or empty.
     MAKE_VALUE_MEMBER (juce::String, schema, "");
     /// The entry's "columns" (for a list resource) as JSON text, or empty.

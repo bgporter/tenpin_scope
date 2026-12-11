@@ -728,6 +728,56 @@ public:
             return replies[0];
         };
 
+        test ("a reply with no status fails its request with \"No status in the reply\" and records the spec problem",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  auto r     = block.resource ("A");
+                  r.ask (1.0, 10);
+                  expect (getReply (rig, 10, R"({"message":"here you are"})", R"({"x":1})"));
+                  expect (r.getRequest ().status (1.5) == RequestStatus::failed);
+                  expectEquals (r.getRequest ().failure (), juce::String ("No status in the reply"));
+                  expect (r.getRequest ().specProblems ().contains ("No status in the reply"));
+                  expect (!r.hasReply.get (), "not read as a success");
+
+                  auto set = setting (rig);
+                  expect (setReply (rig, 20, R"({})"));
+                  expectEquals (set.setRequest ().failure (), juce::String ("No status in the reply"));
+                  expect (set.setRequest ().specProblems ().contains ("No status in the reply"));
+
+                  block.listRequest ().sent (1.0, 5);
+                  getReply (rig, 5, R"({})", R"([{"resource":"B"}])");
+                  expect (!block.hasResourceList.get ());
+                  expectEquals (block.listRequest ().failure (), juce::String ("No status in the reply"));
+                  expect (block.listRequest ().specProblems ().contains ("No status in the reply"));
+              });
+
+        test ("a status outside the spec's table is read as it is, and noted as a spec problem",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  auto r     = block.resource ("A");
+                  r.ask (1.0, 10);
+                  expect (getReply (rig, 10, R"({"status":299})", R"({"x":1})"));
+                  expectEquals (r.status.get (), 299);
+                  expectEquals ((int) r.getRequest ().specProblems ().size (), 1);
+              });
+
+        test ("a ResourceList entry's spec problems are recorded on its resource, with the default taken",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  block.listRequest ().sent (1.0, 5);
+                  getReply (rig, 5, R"({"status":200})", R"([{"resource":"A","canSet":true},{"resource":"B"}])");
+                  auto a = *block.findResource ("A");
+                  expectEquals (a.canSet.get (), juce::String ("none"));
+                  expectEquals ((int) a.specProblems ().size (), 1, a.specProblems ().joinIntoString (" / "));
+                  expect (block.findResource ("B")->specProblems ().isEmpty ());
+              });
+
         test ("the device accepting our start turns the subscription on under the ID it gives; nothing is queued",
               [&] ()
               {
@@ -738,6 +788,19 @@ public:
                   expectEquals (r.subscription ()->subscribeId.get (), juce::String ("sub1"));
                   expect (r.subscription ()->status (2.0) == SwitchStatus::idle);
                   expect (rig.updater.takeSubscriptionReplies ().empty (), "a reply is not answered");
+              });
+
+        test ("a start the device accepts without a subscribeId is a spec problem; the same problem is noted once",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribing (rig);
+                  expect (peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200})"));
+                  auto request = r.subscription ()->subscribeRequest ();
+                  expect (request.specProblems () == juce::StringArray { scope::peNoSubscribeId });
+
+                  request.noteSpecProblems ({ scope::peNoSubscribeId, "another" });
+                  expectEquals ((int) request.specProblems ().size (), 2);
               });
 
         test ("a refused start says why; a reply to someone else or to another request is not the answer to ours",

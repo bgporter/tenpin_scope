@@ -30,6 +30,7 @@
 #include "ciInitiator.h"
 #include "midi/ci/jsonPointer.h"
 #include "midi/ci/peDisplay.h"
+#include "midi/ci/peHeader.h"
 
 namespace
 {
@@ -162,8 +163,8 @@ protected:
         if (!block)
             return Result::notHandled;
 
-        const auto header = message.header ();
-        const int status  = header.getProperty ("status", 200);
+        const auto parsed = scope::PeReply::parse (message.header ());
+        const auto& reply = parsed.value;
         const int id      = message.requestId ();
 
         // The replies to our own requests are known by their request ID, which is only ours when the reply is to us:
@@ -171,28 +172,45 @@ protected:
         const bool toUs = message.destMuid () == appMuid ();
         if (auto request = toUs ? block->peRequests ().find (id) : std::nullopt)
         {
-            if (request->kind () == FunctionBlockInfo::listKind)
+            const bool ours = request->kind () == FunctionBlockInfo::listKind || request->kind () == ResourceInfo::getKind;
+            if (ours && !answer (*request, parsed))
             {
-                request->answered ();
-                return recordList (*block, message, status);
+                info.gotReply ();
+                return Result::ok;
             }
+            if (request->kind () == FunctionBlockInfo::listKind)
+                return recordList (*block, message, reply);
             if (request->kind () == ResourceInfo::getKind)
             {
-                request->answered ();
                 ResourceInfo resource { request->owner () };
                 if (resource.askedPage ())
-                    return recordPage (resource, message, header, status);
-                return recordResource (resource, message, header, status);
+                    return recordPage (resource, message, reply);
+                return recordResource (resource, message, reply);
             }
         }
 
         // A reply to someone else's request names no resource, but a ResourceList is recognisable by its shape.
-        if (status == 200 && looksLikeResourceList (message.body ()))
-            return recordList (*block, message, status);
+        if (reply.ok () && looksLikeResourceList (message.body ()))
+            return recordList (*block, message, reply);
         return Result::notHandled;
     }
 
 private:
+    /**
+     * Records that a reply came for one of our requests, with the spec problems in its header. A reply with no
+     * status (which M2-103 7.4 says it shall have) does not say whether the request worked: it fails, and false is
+     * returned.
+     */
+    static bool answer (Request& request, const scope::PeParsed<scope::PeReply>& parsed)
+    {
+        if (!parsed.value.status)
+            request.failed (scope::peNoStatus);
+        else
+            request.answered ();
+        request.noteSpecProblems (parsed.problems);
+        return parsed.value.status.has_value ();
+    }
+
     /// The answer to one of our Sets, known by its request ID: OK means the value changed, so it is read again.
     Result onSetReply (const scope::PeMessage& message)
     {
@@ -202,12 +220,15 @@ private:
         auto request = block->peRequests ().find (message.requestId ());
         if (!request || request->kind () != ResourceInfo::setKind)
             return Result::notHandled;
-        const auto header = message.header ();
-        const int status  = header.getProperty ("status", 200);
-        ResourceInfo resource { request->owner () };
-        resource.setAnswered (status, header.getProperty ("message", {}).toString ());
-        if (status == 200)
-            resource.readAgain ();
+        const auto parsed = scope::PeReply::parse (message.header ());
+        const auto& reply = parsed.value;
+        if (!reply.status)
+            request->failed (scope::peNoStatus);
+        else
+            ResourceInfo { request->owner () }.setAnswered (*reply.status, reply.message);
+        request->noteSpecProblems (parsed.problems);
+        if (reply.ok ())
+            ResourceInfo { request->owner () }.readAgain ();
         return Result::ok;
     }
 
@@ -220,10 +241,16 @@ private:
         auto request = info.peRequests (message.sourceMuid ()).find (message.requestId ());
         if (!request || request->kind () != SubscriptionInfo::subscribeKind)
             return Result::notHandled;
-        const auto header = message.header ();
-        SubscriptionInfo { request->owner () }.answered (header.getProperty ("status", 200),
-                                                         header.getProperty ("message", {}).toString (),
-                                                         header.getProperty ("subscribeId", {}).toString ());
+        const auto parsed = scope::PeReply::parse (message.header ());
+        const auto& reply = parsed.value;
+        SubscriptionInfo sub { request->owner () };
+        if (!reply.status)
+            sub.failed (scope::peNoStatus);
+        else
+            sub.answered (*reply.status, reply.message, reply.subscribeId);
+        request->noteSpecProblems (parsed.problems);
+        if (reply.ok () && sub.isStart () && reply.subscribeId.isEmpty ())
+            request->noteSpecProblems ({ scope::peNoSubscribeId });
         return Result::ok;
     }
 
@@ -236,9 +263,9 @@ private:
     {
         if (message.destMuid () != appMuid ())
             return Result::notHandled;
-        const auto header  = message.header ();
-        const auto command = header.getProperty ("command", {}).toString ();
-        const auto id      = header.getProperty ("subscribeId", {}).toString ();
+        const auto parsed  = scope::PeSubscription::parse (message.header ());
+        const auto command = parsed.value.command;
+        const auto& id     = parsed.value.subscribeId;
         SubscriptionReply reply { message.group, message.messageFormat (), message.sourceMuid (), message.requestId (),
                                   200, {}, id };
 
@@ -250,13 +277,14 @@ private:
             replies.push_back (reply);
             return Result::ok;
         }
+        sub->subscribeRequest ().noteSpecProblems (parsed.problems);
 
         auto resource = resourceOf (*sub);
-        if (command == "full")
+        if (command == scope::PeCommand::full)
         {
             if (resource)
             {
-                recordResource (*resource, message, header, 200);
+                recordResource (*resource, message, wholeUpdate ());
                 // all there is: a list read in pages is all read
                 const auto body = message.body ();
                 if (const auto* entries = body.getArray ())
@@ -265,7 +293,7 @@ private:
                     resource->forgetPages ();
             }
         }
-        else if (command == "partial")
+        else if (command == scope::PeCommand::partial)
         {
             // one we cannot apply is still taken (PE 11.2): reading the resource again catches us up. In a list read
             // partly read, a pointer past the entries read leads nowhere, so it is read again to the same extent.
@@ -274,12 +302,12 @@ private:
             else if (resource)
                 gatherLinks (*resource);
         }
-        else if (command == "notify")
+        else if (command == scope::PeCommand::notify)
         {
             if (resource)
                 resource->readAgain ();
         }
-        else if (command == "end")
+        else if (command == scope::PeCommand::end)
             sub->endByDevice ();
         else
         {
@@ -335,67 +363,52 @@ private:
         if (!body.isArray () || body.size () == 0)
             return false;
         for (const auto& entry : *body.getArray ())
-            if (!entry.isObject () || !entry.hasProperty ("resource"))
+            if (!entry.isObject () || scope::PeResourceEntry::parse (entry).value.resource.isEmpty ())
                 return false;
         return true;
     }
 
-    /// A true/false property, or \c otherwise when the entry does not have it.
-    static bool flag (const juce::var& entry, const juce::Identifier& key, bool otherwise)
+    /// What a "full" Subscription update is recorded as: a successful read of the whole resource.
+    static scope::PeReply wholeUpdate ()
     {
-        return entry.hasProperty (key) ? static_cast<bool> (entry[key]) : otherwise;
+        scope::PeReply reply;
+        reply.status = 200;
+        return reply;
     }
 
-    /// A list of strings, or the one the spec gives when the entry has none.
-    static juce::StringArray strings (const juce::var& entry, const juce::Identifier& key, const juce::String& otherwise)
-    {
-        const auto value = entry.getProperty (key, {});
-        if (!value.isArray ())
-            return { otherwise };
-        juce::StringArray list;
-        for (const auto& item : *value.getArray ())
-            list.add (item.toString ());
-        return list;
-    }
-
-    /// A property as compact JSON text, or empty if the entry has none.
-    static juce::String jsonText (const juce::var& entry, const juce::Identifier& key)
-    {
-        return entry.hasProperty (key) ? juce::JSON::toString (entry[key], true) : juce::String ();
-    }
-
-    Result recordList (FunctionBlockInfo& block, const scope::PeMessage& message, int status)
+    Result recordList (FunctionBlockInfo& block, const scope::PeMessage& message, const scope::PeReply& reply)
     {
         const auto body = message.body ();
-        if (status != 200 || !body.isArray ())
+        if (!reply.ok () || !body.isArray ())
         {
             // what the device said instead of a list
-            const auto note = message.header ().getProperty ("message", {}).toString ();
-            block.listError = status != 200 ? peStatusText (status, note)
-                                            : juce::String ("The ResourceList was not a list");
+            block.listError = !reply.ok () ? peStatusText (reply.status.value_or (0), reply.message)
+                                           : juce::String ("The ResourceList was not a list");
             info.gotReply ();
             return Result::ok;
         }
 
         juce::StringArray names;
-        for (const auto& entry : *body.getArray ())
+        for (const auto& item : *body.getArray ())
         {
-            const auto name = entry.getProperty ("resource", {}).toString ();
+            const auto [entry, problems] = scope::PeResourceEntry::parse (item);
+            const auto& name             = entry.resource;
             if (name.isEmpty () || names.contains (name))
                 continue;
             names.add (name);
             auto resource         = block.resource (name);
-            resource.canGet       = flag (entry, "canGet", true);
-            resource.canSet       = entry.getProperty ("canSet", "none").toString ();
-            resource.canSubscribe = flag (entry, "canSubscribe", false);
-            resource.requireResId = flag (entry, "requireResId", false);
-            resource.canPaginate  = flag (entry, "canPaginate", false);
-            resource.fcOnGet      = flag (entry, "fcOnGet", false);
-            resource.fcOnSet      = flag (entry, "fcOnSet", false);
-            resource.mediaTypes   = strings (entry, "mediaTypes", "application/json");
-            resource.encodings    = strings (entry, "encodings", "ASCII");
-            resource.schema       = jsonText (entry, "schema");
-            resource.columns      = jsonText (entry, "columns");
+            resource.canGet       = entry.canGet;
+            resource.canSet       = entry.canSet;
+            resource.canSubscribe = entry.canSubscribe;
+            resource.requireResId = entry.requireResId;
+            resource.canPaginate  = entry.canPaginate;
+            resource.fcOnGet      = entry.fcOnGet;
+            resource.fcOnSet      = entry.fcOnSet;
+            resource.mediaTypes   = entry.mediaTypes;
+            resource.encodings    = entry.encodings;
+            resource.schema       = jsonText (entry.schema);
+            resource.columns      = jsonText (entry.columns);
+            resource.entryProblems = problems.joinIntoString ("\n");
             // its resIds have the entry it has, as long as it still needs them
             if (!resource.requireResId.get ())
                 resource.removeResIds ();
@@ -414,12 +427,21 @@ private:
         return Result::ok;
     }
 
-    Result recordResource (ResourceInfo& resource, const scope::PeMessage& message, const juce::var& header, int status)
+    /// A JSON value as compact text, or empty if there is none.
+    static juce::String jsonText (const juce::var& value)
     {
-        auto view = scope::peDataView (message);
+        return value.isVoid () ? juce::String () : juce::JSON::toString (value, true);
+    }
+
+    /// Records a reply with a status as the resource's value.
+    Result recordResource (ResourceInfo& resource, const scope::PeMessage& message, const scope::PeReply& reply)
+    {
+        jassert (reply.status);
+        const int status = reply.status.value_or (0);
+        auto view        = scope::peDataView (message);
         resource.hasReply      = true;
         resource.status        = status;
-        resource.statusMessage = header.getProperty ("message", {}).toString ();
+        resource.statusMessage = reply.message;
         resource.mediaType     = message.mediaType ();
         resource.encoding      = message.encodingName ();
         resource.dataSize      = static_cast<int> (view.decodedSize);
@@ -445,15 +467,15 @@ private:
      * page that starts as the list does (the device ignored the offset and honoured the limit): it is not added, and
      * the list is read again, whole.
      */
-    Result recordPage (ResourceInfo& resource, const scope::PeMessage& message, const juce::var& header, int status)
+    Result recordPage (ResourceInfo& resource, const scope::PeMessage& message, const scope::PeReply& reply)
     {
         const bool later = resource.askedForLaterPage ();
         const auto body  = message.body ();
-        const bool ok    = status == 200 && !message.incomplete;
+        const bool ok    = reply.ok () && !message.incomplete;
         if (later && !ok)
         {
-            resource.pageError = status != 200 ? peStatusText (status, header.getProperty ("message", {}).toString ())
-                                               : juce::String ("Incomplete reply");
+            resource.pageError = !reply.ok () ? peStatusText (reply.status.value_or (0), reply.message)
+                                              : juce::String ("Incomplete reply");
             info.gotReply ();
             return Result::ok;
         }
@@ -463,21 +485,19 @@ private:
             resource.readWholeFromNowOn ();
             if (entries != nullptr)
                 resource.recordWholeList (entries->size ());
-            return recordResource (resource, message, header, status);
+            return recordResource (resource, message, reply);
         }
         if (!ok)
         {
             resource.forgetPages ();
-            return recordResource (resource, message, header, status);
+            return recordResource (resource, message, reply);
         }
 
-        std::optional<int> total;
-        if (header.hasProperty ("totalCount"))
-            total = static_cast<int> (header["totalCount"]);
+        const auto total = reply.totalCount;
         if (!later)
         {
             resource.recordPage (entries->size (), total);
-            return recordResource (resource, message, header, status);
+            return recordResource (resource, message, reply);
         }
 
         // what was read, then this page
@@ -503,9 +523,8 @@ private:
     }
 
     /**
-     * The resIds the links in a resource's data name (PE 13): every "link" or "links" (an array of links, or one
-     * link), at any depth. A link that names a resource of the same block that needs a resId, and gives one, adds it
-     * to that resource; any other adds nothing.
+     * The resIds the links in a resource's data name (PE 13; see scope::peLinksIn). A link that names a resource of
+     * the same block that needs a resId, and gives one, adds it to that resource; any other adds nothing.
      */
     static void gatherLinks (ResourceInfo& resource)
     {
@@ -521,38 +540,12 @@ private:
 
     static void gatherLinks (FunctionBlockInfo& block, const juce::var& value)
     {
-        if (const auto* array = value.getArray ())
+        for (const auto& link : scope::peLinksIn (value))
         {
-            for (const auto& item : *array)
-                gatherLinks (block, item);
-            return;
+            auto target = block.findResource (link.resource);
+            if (link.resId.isNotEmpty () && target && target->needsResId ())
+                target->addLinkedResId (link.resId, link.title);
         }
-        const auto* object = value.getDynamicObject ();
-        if (object == nullptr)
-            return;
-        for (const auto& property : object->getProperties ())
-        {
-            if (property.name == juce::Identifier ("link") || property.name == juce::Identifier ("links"))
-            {
-                if (const auto* links = property.value.getArray ())
-                    for (const auto& link : *links)
-                        addLink (block, link);
-                else
-                    addLink (block, property.value);
-            }
-            gatherLinks (block, property.value);
-        }
-    }
-
-    static void addLink (FunctionBlockInfo& block, const juce::var& link)
-    {
-        if (!link.isObject ())
-            return;
-        const auto id = link.getProperty ("resId", {}).toString ();
-        auto target   = block.findResource (link.getProperty ("resource", {}).toString ());
-        if (id.isEmpty () || !target || !target->needsResId ())
-            return;
-        target->addLinkedResId (id, link.getProperty ("title", {}).toString ());
     }
 
     DeviceInfo info;

@@ -798,7 +798,7 @@ public:
         // A resource name that makes the Set's header exactly this long.
         const auto nameForHeader = [] (int headerLength)
         {
-            const auto base = scope::peSetHeader ("", false, "ASCII").getNumBytesAsUTF8 ();
+            const auto base = scope::PeSetInquiry {}.encode ().getNumBytesAsUTF8 ();
             return juce::String::repeatedString ("x", headerLength - static_cast<int> (base));
         };
 

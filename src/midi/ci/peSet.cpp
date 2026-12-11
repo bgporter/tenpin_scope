@@ -251,20 +251,6 @@ PeSetBody peSetBody (const juce::String& text, PeEncoding encoding)
     return { { data.begin (), data.end () }, {} };
 }
 
-juce::String peSetHeader (const juce::String& resource, bool partial, const juce::String& encodingName,
-                          const juce::String& resId)
-{
-    auto* header = new juce::DynamicObject ();
-    header->setProperty ("resource", resource);
-    if (resId.isNotEmpty ())
-        header->setProperty ("resId", resId);
-    if (partial)
-        header->setProperty ("setPartial", true);
-    if (peEncodingNamed (encodingName) != PeEncoding::ascii)
-        header->setProperty ("mutualEncoding", encodingName);
-    return juce::JSON::toString (juce::var { header }, true);
-}
-
 } // namespace scope
 
 #if RUN_UNIT_TESTS

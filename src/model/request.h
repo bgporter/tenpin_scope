@@ -118,6 +118,11 @@ public:
     bool on () { return on_.get (); }
     /// Why it failed, or empty.
     juce::String failure () { return failure_.get (); }
+    /// How the device's answer broke the MIDI specs (see "Spec problem" in the glossary), or empty; cleared when it
+    /// is asked or sent again.
+    juce::StringArray specProblems () { return juce::StringArray::fromLines (specProblems_.get ()); }
+    /// Notes these spec problems in its answer, after any noted already; each is noted once.
+    void noteSpecProblems (const juce::StringArray& problems);
     /// The tree it is about: its owner.
     juce::ValueTree owner () const { return static_cast<juce::ValueTree> (*this).getParent (); }
 
@@ -164,4 +169,6 @@ private:
     /// Given up by releaseIfTimedOut ().
     MAKE_VALUE_MEMBER (bool, released_, false);
     MAKE_VALUE_MEMBER (juce::String, failure_, "");
+    /// One problem a line: a StringArray property would split one at its commas.
+    MAKE_VALUE_MEMBER (juce::String, specProblems_, "");
 };

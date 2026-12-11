@@ -153,6 +153,7 @@ void CiConversation::sendAll (std::vector<CiOutgoing> messages, Path path)
 #include "controller/syntheticDeviceSource.h"
 #include "midi/capture/ingest.h"
 #include "midi/ci/discovery.h"
+#include "midi/ci/peHeader.h"
 #include "midi/ci/peSet.h"
 #include "midi/ci/profile.h"
 #include "midi/ci/propertyExchange.h"
