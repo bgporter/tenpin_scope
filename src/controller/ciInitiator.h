@@ -122,9 +122,10 @@ private:
     /// The replies to the device's Subscription messages.
     void queueSubscriptionReplies (std::span<const SubscriptionReply> replies);
     /// A Get Property Data for this resource (the header's "resource", and "resId" if it is not empty) with this
-    /// request ID, and the part of a list to read ("offset" and "limit") if \c page is given.
+    /// request ID, and the part of a list to read ("offset" and "limit") if \c page is given. \c notSent runs if
+    /// the send path cannot send it.
     void queueGet (FunctionBlockInfo& block, const juce::String& resource, const juce::String& resId, int requestId,
-                  std::optional<PageRange> page = std::nullopt);
+                  std::optional<PageRange> page = std::nullopt, std::function<void ()> notSent = nullptr);
     /// Queues a MIDI-CI message on a group.
     void queue (int group, std::vector<uint8_t> bytes, std::function<void ()> notSent = nullptr);
     int format (FunctionBlockInfo& block) const;

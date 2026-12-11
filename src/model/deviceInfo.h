@@ -65,6 +65,8 @@ enum class CiStatus
     waiting,
     /// We sent one and nothing came back in time.
     noReply,
+    /// Ours never reached the device (see "Not sent" in the glossary).
+    notSent,
     /// A Discovery Reply arrived.
     replied
 };
@@ -78,6 +80,8 @@ enum class FeatureStatus
     discoveryWaiting,
     /// It claims MIDI-CI and its Discovery went unanswered.
     discoveryNoReply,
+    /// It claims MIDI-CI and our Discovery never reached it.
+    discoveryNotSent,
     /// It answered Discovery and does not support this feature.
     notSupported,
     /// It supports the feature and we have not asked yet.
@@ -86,6 +90,8 @@ enum class FeatureStatus
     waiting,
     /// We asked and nothing came back in time.
     noReply,
+    /// Our request never reached the device.
+    notSent,
     /// We have what it told us.
     data
 };
@@ -101,7 +107,9 @@ enum class SwitchStatus
     waiting,
     /// It went out and nothing came back in time.
     noReply,
-    /// The device sent a NAK, or the message could not be sent.
+    /// It never reached the device: it could not be sent, or did not go out in time.
+    notSent,
+    /// The device refused it: a NAK, or (a subscription) an error status.
     rejected
 };
 
@@ -152,7 +160,7 @@ public:
     ///@{
     Request switchRequest () { return Request::of (*this, switchKind, false); }
     /// Takes this switch request (a copy of one from a profile this one replaces) as its own.
-    void keepSwitch (const juce::ValueTree& request);
+    void keepSwitch (const Request& request);
     ///@}
 
     /// Where the last request stands, given the current time.
@@ -254,7 +262,7 @@ public:
     /// Records the device's reply: 200 is success, anything else is why it failed. A start's reply names the
     /// subscription.
     void answered (int status, const juce::String& message, const juce::String& theSubscribeId);
-    /// Records that the request failed without a reply that says why (a NAK, a send that did not go out).
+    /// Records that the device refused the request without a reply that says why (a NAK, a reply with no status).
     void failed (const juce::String& why);
     /// Records that the device ended the subscription.
     void endByDevice ();
@@ -267,13 +275,15 @@ public:
     void endAndForget (double at);
 };
 
-/// How one resource's Get Property Data stands.
+/// How one resource's Get Property Data stands: from the reply it has, if any, or else from its Get.
 enum class ResourceStatus
 {
-    /// Not asked for yet (or not gettable).
+    /// Not asked for yet (or not gettable), or waiting its turn to be sent.
     notAsked,
     waiting,
     noReply,
+    /// The Get never reached the device.
+    notSent,
     /// The device answered with a status other than 200.
     error,
     data
@@ -290,9 +300,11 @@ enum class SetStatus
     waiting,
     /// The device answered 200; its value is being read again.
     ok,
-    /// It went out (or was asked for) and nothing came back in time.
+    /// It went out and nothing came back in time.
     noReply,
-    /// The device answered with an error status or a NAK, or the message could not be sent.
+    /// It never reached the device: it could not be sent, or did not go out in time.
+    notSent,
+    /// The device answered with an error status or a NAK.
     rejected
 };
 
@@ -577,7 +589,7 @@ public:
     void setSent (double at, int requestId);
     /// Records the device's reply to the Set: 200 is success, anything else is why it failed.
     void setAnswered (int status, const juce::String& message);
-    /// Records that the Set failed without a reply that says why (a NAK, a send that did not go out).
+    /// Records that the Set failed without a reply that says why: a NAK, or a body the app could not send.
     void setFailed (const juce::String& why);
     /// The value has been read: a Set the device took is done with.
     void setDone ();
@@ -846,7 +858,7 @@ public:
     /// Increment to have the device asked again now (Refresh). A command: only the change means anything.
     MAKE_VALUE_MEMBER (int, refresh, 0);
 
-    /// How many of the requests we are waiting on have passed kDeviceInfoNoReplySeconds, as of the last
+    /// How many of the requests we are waiting on have passed kNoReplySeconds, as of the last
     /// recordTimeouts (). Changing it is what tells a listener that something has just timed out.
     MAKE_VALUE_MEMBER (int, timedOut, 0);
     ///@}
@@ -863,7 +875,8 @@ public:
     void forgetWhatWeKnow ();
     /// What the panel should say, given the current time.
     Status status (double at = now ());
-    /// How many requests (the endpoint inquiries, and every Request in it) read as no reply at this time.
+    /// How many requests (the endpoint inquiries, and every Request in it) have timed out at this time: those that
+    /// read as no reply, and those that read as not sent because they did not go out in time.
     int countTimedOut (double at = now ());
     /**
      * @brief Every status of the device that is a warning or an error at this time, worded as the Endpoint,
@@ -937,7 +950,7 @@ public:
  * numbered Request (it goes out with a request ID), so a new kind needs nothing here.
  *
  * It hands out request IDs, counts the requests in flight against the block's peSimultaneous, finds the request a
- * reply answers, and gives up those that time out. It reads trees, and builds a Request only for one it returns or
+ * reply answers. (DeviceInfo::recordTimeouts gives up those that time out.) It reads trees, and builds a Request only for one it returns or
  * changes. Discovery inquiries and profile switches take no request ID and are not in it.
  */
 class PeRequests
@@ -953,10 +966,8 @@ public:
     int inFlight (double at);
     /// The request a reply with this request ID answers: one out, or failing that one that timed out (the latest).
     std::optional<Request> find (int requestId);
-    /// Gives up each that has timed out (Request::releaseIfTimedOut).
-    void releaseTimedOut (double at);
-    /// How many read as no reply at this time.
-    int countTimedOut (double at);
+    /// As find (requestId), but only if that request is of this kind: a reply answers only its own kind of request.
+    std::optional<Request> find (int requestId, const juce::Identifier& kind);
 
 private:
     void forEach (const std::function<void (const juce::ValueTree&)>& visit);

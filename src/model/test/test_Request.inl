@@ -34,7 +34,7 @@ public:
 
     void runTest () override
     {
-        constexpr double late = kDeviceInfoNoReplySeconds + 0.1;
+        constexpr double late = kNoReplySeconds + 0.1;
 
         test ("a new request is not asked",
               [&] ()
@@ -45,14 +45,14 @@ public:
                   expect (!r.wentOut ());
               });
 
-        test ("one asked and never sent reads as no reply after the timeout, and is not out",
+        test ("one asked and never sent reads as not sent after the timeout, and is not out",
               [&] ()
               {
                   Request r { "switch", false };
                   r.ask (10.0, false);
                   expect (r.status (10.5) == RequestStatus::pending);
                   expect (!r.on ());
-                  expect (r.status (10.0 + late) == RequestStatus::noReply);
+                  expect (r.status (10.0 + late) == RequestStatus::notSent);
                   expect (!r.isOut ());
                   expect (!r.wentOut ());
               });
@@ -103,7 +103,40 @@ public:
                   r.ask (10.0);
                   r.releaseIfTimedOut (10.0 + late);
                   expect (!r.isPending ());
-                  expect (r.status (10.0 + late) == RequestStatus::noReply);
+                  expect (r.status (10.0 + late) == RequestStatus::notSent);
+                  expect (r.status (100.0) == RequestStatus::notSent);
+              });
+
+        test ("one the send path refused reads as not sent at once, holds no ID, and nothing answers it",
+              [&] ()
+              {
+                  Request r { "subscribe", true };
+                  r.ask (10.0);
+                  r.sent (10.0, 6);
+                  expect (r.notSent ());
+                  expect (r.status (10.0) == RequestStatus::notSent);
+                  expect (!r.wentOut ());
+                  expect (!r.isOpen ());
+                  expect (!r.awaitsReply ());
+                  expect (!Request::holdsId (r));
+                  expect (!Request::mayBeAnsweredBy (r, 6));
+                  expect (!Request::canTimeOut (r));
+                  expect (!r.answered ());
+                  expect (!r.failed ("too late"));
+                  expect (r.status (100.0) == RequestStatus::notSent);
+              });
+
+        test ("only one asked or out can turn out not sent",
+              [&] ()
+              {
+                  Request r { "switch", false };
+                  expect (!r.notSent ());
+                  r.ask (1.0);
+                  expect (r.notSent ());
+                  r.sent (2.0);
+                  r.answered ();
+                  expect (!r.notSent ());
+                  expect (r.status (2.0) == RequestStatus::answered);
               });
 
         test ("an answer or a failure only lands where it can",
@@ -116,9 +149,9 @@ public:
 
                   r.ask (1.0);
                   expect (!r.answered ());
-                  expect (r.failed ("Could not be sent"));
+                  expect (r.failed ("Status 400"));
                   expect (r.status (1.0) == RequestStatus::failed);
-                  expect (r.failure () == "Could not be sent");
+                  expect (r.failure () == "Status 400");
 
                   r.sent (2.0, 1);
                   expect (r.failure ().isEmpty ());
@@ -180,8 +213,8 @@ public:
                   r.sent (1.0, 9);
                   expect (Request::isOut (tree));
                   expect (Request::canTimeOut (tree));
-                  expect (!Request::readsNoReply (tree, 2.0));
-                  expect (Request::readsNoReply (tree, 1.0 + late));
+                  expect (!Request::readsTimedOut (tree, 2.0));
+                  expect (Request::readsTimedOut (tree, 1.0 + late));
                   expect (Request::mayBeAnsweredBy (tree, 9));
                   expect (!Request::mayBeAnsweredBy (tree, 8));
               });

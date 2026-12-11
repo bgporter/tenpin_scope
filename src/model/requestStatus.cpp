@@ -37,7 +37,7 @@ juce::String profileIdText (const scope::ProfileId& id)
     return juce::String::formatted ("%02X %02X %02X %02X %02X", id.byte1, id.byte2, id.byte3, id.byte4, id.byte5);
 }
 
-StatusLine read (ResourceInfo& resource, double now)
+StatusLine readLine (ResourceInfo& resource, double now)
 {
     if (resource.needsResId ())
         return { resource.resIds ().empty () ? juce::String ("Needs a resId") : juce::String (), StatusLevel::none };
@@ -48,6 +48,7 @@ StatusLine read (ResourceInfo& resource, double now)
     {
         case ResourceStatus::waiting: line = { "Waiting...", StatusLevel::none }; break;
         case ResourceStatus::noReply: line = { "No reply", StatusLevel::warning }; break;
+        case ResourceStatus::notSent: line = { "Not sent", StatusLevel::warning }; break;
         case ResourceStatus::error: line = { "Status " + juce::String (resource.status.get ()), StatusLevel::error }; break;
         case ResourceStatus::notAsked:
             line = { isResId ? juce::String ("Not read yet") : juce::String (), StatusLevel::none };
@@ -68,7 +69,7 @@ StatusLine read (ResourceInfo& resource, double now)
              StatusLevel::error };
 }
 
-StatusLine set (ResourceInfo& resource, double now)
+StatusLine setLine (ResourceInfo& resource, double now)
 {
     switch (resource.setStatus (now))
     {
@@ -77,12 +78,13 @@ StatusLine set (ResourceInfo& resource, double now)
         case SetStatus::waiting: return { "Setting...", StatusLevel::none };
         case SetStatus::ok: return { "Set OK", StatusLevel::none };
         case SetStatus::noReply: return { "Set: no reply", StatusLevel::warning };
+        case SetStatus::notSent: return { "Set: not sent", StatusLevel::warning };
         case SetStatus::rejected: return { "Set failed: " + resource.setRequest ().failure (), StatusLevel::error };
     }
     return {};
 }
 
-StatusLine subscribe (ResourceInfo& resource, double now)
+StatusLine subscribeLine (ResourceInfo& resource, double now)
 {
     auto sub = resource.subscription ();
     if (!sub)
@@ -94,6 +96,7 @@ StatusLine subscribe (ResourceInfo& resource, double now)
         case SwitchStatus::pending:
         case SwitchStatus::waiting: return { start ? "Subscribing..." : "Unsubscribing...", StatusLevel::none };
         case SwitchStatus::noReply: return { verb + ": no reply", StatusLevel::warning };
+        case SwitchStatus::notSent: return { verb + ": not sent", StatusLevel::warning };
         case SwitchStatus::rejected:
             return { verb + " failed: " + sub->subscribeRequest ().failure (), StatusLevel::error };
         case SwitchStatus::idle: break;
@@ -109,17 +112,16 @@ StatusLine subscribe (ResourceInfo& resource, double now)
     return {};
 }
 
-StatusLine profileSwitch (ProfileInfo& profile, double now)
+StatusLine profileSwitchLine (ProfileInfo& profile, double now)
 {
     auto request = profile.switchRequest ();
     switch (profile.switchStatus (now))
     {
         case SwitchStatus::noReply:
-            // asked for and never sent, which is not the device's doing
-            if (!request.wentOut ())
-                return { "Not sent", StatusLevel::warning };
             return { juce::String ("No reply: the device did not report it ") + (request.on () ? "on" : "off"),
                      StatusLevel::warning };
+        // never reached the device, which is not the device's doing
+        case SwitchStatus::notSent: return { "Not sent", StatusLevel::warning };
         case SwitchStatus::rejected: return { "Rejected: " + request.failure (), StatusLevel::error };
         case SwitchStatus::pending:
         case SwitchStatus::waiting:
@@ -152,13 +154,21 @@ std::vector<StatusItem> DeviceInfo::statuses (double at)
             prefix = (block.name.get ().isNotEmpty () ? block.name.get () : "Block " + juce::String (block.number.get () + 1))
                      + ", ";
 
-        if (block.ciStatus (at) == CiStatus::noReply)
+        const auto ci = block.ciStatus (at);
+        if (ci == CiStatus::noReply)
             add (key + "ci", { "MIDI-CI Discovery, no reply", StatusLevel::warning }, prefix);
+        if (ci == CiStatus::notSent)
+            add (key + "ci", { "MIDI-CI Discovery, not sent", StatusLevel::warning }, prefix);
         // after a Discovery with no reply the features have nothing more to say: that is said once, above
-        if (block.profileStatus (at) == FeatureStatus::noReply)
-            add (key + "profiles", { "Profiles, no reply", StatusLevel::warning }, prefix);
-        if (block.propertiesStatus (at) == FeatureStatus::noReply)
-            add (key + "properties", { "Property Exchange, no reply", StatusLevel::warning }, prefix);
+        const auto feature = [&] (const juce::String& id, const juce::String& name, FeatureStatus status)
+        {
+            if (status == FeatureStatus::noReply)
+                add (key + id, { name + ", no reply", StatusLevel::warning }, prefix);
+            if (status == FeatureStatus::notSent)
+                add (key + id, { name + ", not sent", StatusLevel::warning }, prefix);
+        };
+        feature ("profiles", "Profiles", block.profileStatus (at));
+        feature ("properties", "Property Exchange", block.propertiesStatus (at));
         if (block.listError.get ().isNotEmpty ())
             add (key + "list", { "ResourceList, " + block.listError.get (), StatusLevel::error }, prefix);
 
@@ -167,14 +177,14 @@ std::vector<StatusItem> DeviceInfo::statuses (double at)
             const auto resId       = resource.resId.get ();
             const auto name        = resource.resource.get () + (resId.isEmpty () ? juce::String () : " " + resId);
             const auto resourceKey = key + "resource " + name + "/";
-            add (resourceKey + "read", read (resource, at), prefix + name + ", ");
-            add (resourceKey + "set", set (resource, at), prefix + name + ", ");
-            add (resourceKey + "subscribe", subscribe (resource, at), prefix + name + ", ");
+            add (resourceKey + "read", readLine (resource, at), prefix + name + ", ");
+            add (resourceKey + "set", setLine (resource, at), prefix + name + ", ");
+            add (resourceKey + "subscribe", subscribeLine (resource, at), prefix + name + ", ");
         }
 
         for (auto& profile : block.profiles ())
             add (key + "profile " + profile.profileId.get () + " " + juce::String (profile.address.get ()),
-                 profileSwitch (profile, at), prefix + "Profile " + profileIdText (profile.id ()) + ", ");
+                 profileSwitchLine (profile, at), prefix + "Profile " + profileIdText (profile.id ()) + ", ");
     }
     return items;
 }

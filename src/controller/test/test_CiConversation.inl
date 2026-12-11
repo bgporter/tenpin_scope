@@ -220,20 +220,6 @@ public:
                   expectEquals ((int) rig.payloads.size (), 1);
               });
 
-        test ("a send the output refuses is not retried: the block reads as not answering",
-              [&] ()
-              {
-                  Rig rig;
-                  rig.addBlock (0, 0, 2);
-                  rig.props.deviceInfo.markQueried (1.0);
-                  rig.accept = false;
-                  rig.tick (1.0);
-                  rig.accept = true;
-                  rig.tick (2.0);
-                  expectEquals ((int) rig.payloads.size (), 1);
-                  expect (rig.props.deviceInfo.findFunctionBlock (0)->ciStatus (10.0) == CiStatus::noReply);
-              });
-
         test ("a new inquiry round (blocks forgotten and learned again) asks again",
               [&] ()
               {
@@ -416,7 +402,23 @@ public:
                   expectEquals ((int) rig.payloads.size (), (int) before + 1);
               });
 
-        test ("a switch the output refuses reads as rejected, not as waiting",
+        test ("a Discovery the output refuses is not retried: it reads as not sent, never as no reply",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = rig.addBlock (0, 0, 2);
+                  rig.props.deviceInfo.markQueried (1.0);
+                  rig.accept = false;
+                  rig.tick (1.0);
+                  expectEquals ((int) rig.payloads.size (), 1);
+                  expect (block.ciStatus (1.0) == CiStatus::notSent);
+                  expect (block.ciStatus (1.0 + kNoReplySeconds + 1.0) == CiStatus::notSent, "never no reply");
+                  rig.accept = true;
+                  rig.tick (2.0);
+                  expectEquals ((int) rig.payloads.size (), 1, "not sent again by itself");
+              });
+
+        test ("a switch the output refuses reads as not sent, not as waiting or rejected",
               [&] ()
               {
                   Rig rig;
@@ -424,7 +426,10 @@ public:
                   profile.requestSwitch (true, 2.0);
                   rig.accept = false;
                   rig.tick (3.0);
-                  expect (profile.switchStatus (3.0) == SwitchStatus::rejected);
+                  expect (profile.switchStatus (3.0) == SwitchStatus::notSent);
+                  expect (profile.switchRequest ().status (3.0) == RequestStatus::notSent);
+                  expectEquals (requestStatus::profileSwitchLine (profile, 3.0).text, juce::String ("Not sent"));
+                  expect (profile.canRequestSwitch (3.0), "it can be asked again");
               });
 
         /// The header text of a Get Property Data Inquiry sent as payload i.
@@ -571,7 +576,7 @@ public:
                   block.resource ("B");
                   rig.tick (2.0);
                   expectEquals ((int) rig.payloads.size (), 2);
-                  rig.tick (2.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  rig.tick (2.0 + kNoReplySeconds + 1.0);
                   expectEquals ((int) rig.payloads.size (), 3);
               });
 
@@ -856,7 +861,7 @@ public:
                   expectEquals ((int) rig.pe.size (), 1);
               });
 
-        test ("a Set is not sent while sending is not allowed, and one the output refuses reads as rejected",
+        test ("a Set is not sent while sending is not allowed, and one the output refuses reads as not sent",
               [&] ()
               {
                   Rig rig;
@@ -872,8 +877,25 @@ public:
                   rig.allowed = true;
                   rig.accept  = false;
                   rig.tick (2.1);
-                  expect (r.setStatus (2.1) == SetStatus::rejected);
-                  expectEquals (r.setRequest ().failure (), juce::String ("Could not be sent"));
+                  expect (r.setStatus (2.1) == SetStatus::notSent);
+                  expect (r.setRequest ().status (2.1) == RequestStatus::notSent);
+                  expect (r.canRequestSet (2.1), "it can be asked again");
+              });
+
+        test ("a Get the output refuses reads as not sent and is not sent again by itself",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = listed (rig, 4);
+                  auto r     = block.resource ("DeviceInfo");
+                  rig.accept = false;
+                  rig.tick (2.0);
+                  expect (r.state (2.0) == ResourceStatus::notSent);
+                  expect (!r.getRequest ().isOpen (), "nothing holds its request ID");
+                  rig.accept         = true;
+                  const auto attempts = rig.pe.size ();
+                  rig.tick (2.1);
+                  expectEquals ((int) rig.pe.size (), (int) attempts, "not sent late");
               });
 
         /// The single-chunk PE messages of this type that were sent, with the group each went on.
@@ -977,7 +999,7 @@ public:
                   expect (!header.hasProperty ("resource"));
               });
 
-        test ("a start waits while the block is working on as many requests as it takes, and one the output refuses reads as rejected",
+        test ("a start waits while the block is working on as many requests as it takes, and one the output refuses reads as not sent",
               [&] ()
               {
                   Rig rig;
@@ -993,8 +1015,9 @@ public:
                   rig.accept   = false;
                   rig.tick (2.2);
                   expectEquals ((int) sentOfType (rig, CiType::peSubscriptionInquiry).size (), 1);
-                  expect (r.subscription ()->status (2.2) == SwitchStatus::rejected);
-                  expectEquals (r.subscription ()->subscribeRequest ().failure (), juce::String ("Could not be sent"));
+                  expect (r.subscription ()->status (2.2) == SwitchStatus::notSent);
+                  expect (r.subscription ()->subscribeRequest ().status (2.2) == RequestStatus::notSent);
+                  expect (!r.isSubscribed ());
               });
 
         /// Two resources the device has accepted subscriptions to, as "s1" and "s2", with the block's one request busy.

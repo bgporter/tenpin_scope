@@ -108,6 +108,14 @@ bool Request::failed (const juce::String& why)
     return true;
 }
 
+bool Request::notSent ()
+{
+    if (phase_.get () != phasePending && phase_.get () != phaseSent)
+        return false;
+    phase_ = phaseNotSent;
+    return true;
+}
+
 void Request::noteSpecProblems (const juce::StringArray& problems)
 {
     if (problems.isEmpty ())
@@ -142,11 +150,12 @@ RequestStatus Request::status (double at)
         case phasePending:
             if (!expires_.get ())
                 return RequestStatus::pending;
-            return released_.get () || hasTimedOut (time_.get (), at) ? RequestStatus::noReply : RequestStatus::pending;
+            return released_.get () || hasTimedOut (time_.get (), at) ? RequestStatus::notSent : RequestStatus::pending;
         case phaseSent:
             return released_.get () || hasTimedOut (time_.get (), at) ? RequestStatus::noReply : RequestStatus::waiting;
         case phaseAnswered: return RequestStatus::answered;
         case phaseFailed: return RequestStatus::failed;
+        case phaseNotSent: return RequestStatus::notSent;
         default: break;
     }
     return RequestStatus::none;
@@ -198,7 +207,13 @@ bool Request::canTimeOut (const juce::ValueTree& tree)
     return isOut (tree) || (isPending (tree) && static_cast<bool> (tree.getProperty (expires_Id, true)));
 }
 
-bool Request::readsNoReply (const juce::ValueTree& tree, double at)
+bool Request::wentOut (const juce::ValueTree& tree)
+{
+    const int phase = phaseOf (tree, phase_Id);
+    return phase == phaseSent || phase == phaseAnswered || phase == phaseFailed;
+}
+
+bool Request::readsTimedOut (const juce::ValueTree& tree, double at)
 {
     const int phase = phaseOf (tree, phase_Id);
     if (phase != phasePending && phase != phaseSent)

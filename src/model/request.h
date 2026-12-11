@@ -27,7 +27,7 @@
 #include <JuceHeader.h>
 
 /// How long a request may go unanswered before it reads as no reply, in seconds.
-constexpr double kDeviceInfoNoReplySeconds = 3.0;
+constexpr double kNoReplySeconds = 3.0;
 
 /// Where a request stands at a given time.
 enum class RequestStatus
@@ -38,18 +38,20 @@ enum class RequestStatus
     pending,
     /// Sent, and the reply has not come.
     waiting,
-    /// Sent (or asked for and never sent) kDeviceInfoNoReplySeconds ago with no reply. Not final: a reply that
-    /// comes later still answers it.
+    /// Sent kNoReplySeconds ago with no reply. Not final: a reply that comes later still answers it.
     noReply,
     /// The device answered.
     answered,
-    /// The device refused it, or it could not be sent.
-    failed
+    /// The device refused it: a NAK, or a Property Exchange error status.
+    failed,
+    /// It never reached the device: it could not be sent, or it had not gone out kNoReplySeconds after it was asked
+    /// for. The app's doing, not the device's. Final: it is given up, not sent late, and nothing answers it.
+    notSent
 };
 
 /**
- * @brief One request the app makes to a device, and how it stands: ask, sent, then answered, failed or no reply
- * (see ADR 0005 and "No reply" in the glossary). A child tree of what it is about (a resource has a Get and a Set,
+ * @brief One request the app makes to a device, and how it stands: ask, sent, then answered, failed or no reply; or never sent at all
+ * (see ADR 0005, and "No reply" and "Not sent" in the glossary). A child tree of what it is about (a resource has a Get and a Set,
  * a profile a switch, a subscription its own, a function block its inquiries and its ResourceList Get).
  *
  * An owner holds one request of each kind: asking again replaces the last one, whose reply then matches nothing.
@@ -69,14 +71,14 @@ public:
     /// The owner's request of this kind, added (not asked yet) if it has none.
     static Request of (juce::ValueTree owner, const juce::Identifier& kind, bool numbered);
 
-    /// True when \c since was more than kDeviceInfoNoReplySeconds before \c at: the one place a wait is timed.
-    static bool hasTimedOut (double since, double at) { return at - since > kDeviceInfoNoReplySeconds; }
+    /// True when \c since was more than kNoReplySeconds before \c at: the one place a wait is timed.
+    static bool hasTimedOut (double since, double at) { return at - since > kNoReplySeconds; }
 
     /// @name The lifecycle
     ///@{
     /// Asks for it now, replacing whatever was asked before. \c on is what it asks for, for a request that turns
     /// something on or off (a profile switch, a subscription's start or end). Not sent within the timeout, it reads
-    /// as no reply and is given up.
+    /// as not sent and is given up.
     void ask (double at, bool on = true);
     /// Asks for it to wait its turn, replacing whatever was asked before: unlike ask (), it never times out before it
     /// is sent (a Get waits for room among the block's requests). One still out keeps holding its request ID until
@@ -87,11 +89,14 @@ public:
     /// The reply came: false (and nothing changes) unless it was sent and not answered yet. A reply that comes
     /// after it read as no reply still answers it.
     bool answered ();
-    /// It was refused, or could not be sent: false (and nothing changes) unless it was asked or sent.
+    /// The device refused it: false (and nothing changes) unless it was asked or sent.
     bool failed (const juce::String& why);
-    /// Gives it up once it has gone kDeviceInfoNoReplySeconds without a reply: a sent one no longer holds its
-    /// request ID or counts as in flight, one never sent is not sent late. It still reads as no reply, and a
-    /// sent one can still be answered.
+    /// The send path could not send it: it reads as not sent from now on. False (and nothing changes) unless it was
+    /// asked or sent.
+    bool notSent ();
+    /// Gives it up once it has gone kNoReplySeconds without a reply: a sent one no longer holds its
+    /// request ID or counts as in flight, and still reads as no reply and can still be answered; one never sent is
+    /// not sent late, and reads as not sent.
     void releaseIfTimedOut (double at);
     /// Forgets it, as if never asked.
     void reset ();
@@ -106,8 +111,8 @@ public:
     bool isOut () { return isOut (*this); }
     /// Pending or out.
     bool isOpen () { return isPending () || isOut (); }
-    /// It went out at some point (it may have been answered or failed since).
-    bool wentOut () { return phase_.get () >= phaseSent; }
+    /// It went out at some point (it may have been answered or failed since): what tells no reply from not sent.
+    bool wentOut () { return wentOut (*this); }
     bool wasAnswered () { return phase_.get () == phaseAnswered; }
 
     juce::Identifier kind () { return kind_.get (); }
@@ -138,7 +143,9 @@ public:
     static bool holdsId (const juce::ValueTree& tree);
     /// It can time out: releaseIfTimedOut () may have something to do.
     static bool canTimeOut (const juce::ValueTree& tree);
-    static bool readsNoReply (const juce::ValueTree& tree, double at);
+    /// It reads as no reply, or as not sent because it did not go out in time.
+    static bool readsTimedOut (const juce::ValueTree& tree, double at);
+    static bool wentOut (const juce::ValueTree& tree);
     /// Sent with a request ID, and not answered or failed: a reply carrying \c requestId may be its answer.
     static bool mayBeAnsweredBy (const juce::ValueTree& tree, int requestId);
     /// A Property Exchange request: it goes out with a request ID.
@@ -155,7 +162,9 @@ private:
         phasePending  = 1,
         phaseSent     = 2,
         phaseAnswered = 3,
-        phaseFailed   = 4
+        phaseFailed   = 4,
+        /// The send path could not send it (one that timed out unsent stays pending, given up).
+        phaseNotSent  = 5
     };
 
     MAKE_VALUE_MEMBER (juce::String, kind_, "");

@@ -67,6 +67,15 @@ juce::String nakReason (const scope::CiNak& nak)
     return text.isNotEmpty () ? text : "Status " + juce::String (nak.statusCode ());
 }
 
+/// True if a NAK to a Set Profile message is for switch \c a rather than \c b (both waiting for a reply): one still
+/// out ahead of one that timed out, then the one that has waited longer.
+bool answersNakBefore (Request& a, Request& b)
+{
+    if (a.isOut () != b.isOut ())
+        return a.isOut ();
+    return a.time () < b.time ();
+}
+
 /// What the Stream packets tell us.
 class PacketUpdater : public scope::PacketHandler
 {
@@ -217,8 +226,8 @@ private:
         auto block = ciBlock (info, message.group, message.sourceMuid ());
         if (!block || message.destMuid () != appMuid ())
             return Result::notHandled;
-        auto request = block->peRequests ().find (message.requestId ());
-        if (!request || request->kind () != ResourceInfo::setKind)
+        auto request = block->peRequests ().find (message.requestId (), ResourceInfo::setKind);
+        if (!request)
             return Result::notHandled;
         const auto parsed = scope::PeReply::parse (message.header ());
         const auto& reply = parsed.value;
@@ -238,8 +247,8 @@ private:
         if (message.destMuid () != appMuid ())
             return Result::notHandled;
         // one we stopped waiting for still counts: a start the device took must not be lost
-        auto request = info.peRequests (message.sourceMuid ()).find (message.requestId ());
-        if (!request || request->kind () != SubscriptionInfo::subscribeKind)
+        auto request = info.peRequests (message.sourceMuid ()).find (message.requestId (), SubscriptionInfo::subscribeKind);
+        if (!request)
             return Result::notHandled;
         const auto parsed = scope::PeReply::parse (message.header ());
         const auto& reply = parsed.value;
@@ -599,7 +608,7 @@ protected:
         // we had, except that a profile that stays on keeps the channel count its report gave.
         const int address = reply.deviceId ();
         std::map<juce::String, int> channelsBefore;
-        std::map<juce::String, juce::ValueTree> switchesBefore;
+        std::map<juce::String, Request> switchesBefore;
         for (auto& old : block->profiles ())
         {
             if (old.address.get () != address)
@@ -607,7 +616,8 @@ protected:
             if (old.enabled.get ())
                 channelsBefore[old.profileId.get ()] = old.channels.get ();
             // a request in progress is not something the list says anything about
-            switchesBefore[old.profileId.get ()] = static_cast<juce::ValueTree> (old.switchRequest ()).createCopy ();
+            switchesBefore.try_emplace (old.profileId.get (),
+                                        static_cast<juce::ValueTree> (old.switchRequest ()).createCopy ());
         }
         block->removeProfilesAt (address);
         for (int i = 0; i < static_cast<int> (enabledCount); ++i)
@@ -675,8 +685,7 @@ protected:
             auto request = profile.switchRequest ();
             if (!request.awaitsReply () || request.on () != wasOn)
                 continue;
-            if (!oldest || (request.isOut () && !oldest->isOut ())
-                || (request.isOut () == oldest->isOut () && request.time () < oldest->time ()))
+            if (!oldest || answersNakBefore (request, *oldest))
                 oldest.emplace (request);
         }
         if (!oldest)
@@ -723,8 +732,8 @@ private:
         auto block = ciBlock (info, nak.group, nak.sourceMuid ());
         if (!block)
             return Result::notHandled;
-        auto request = block->peRequests ().find (nak.detail (0));
-        if (!request || request->kind () != ResourceInfo::setKind)
+        auto request = block->peRequests ().find (nak.detail (0), ResourceInfo::setKind);
+        if (!request)
             return Result::notHandled;
         request->failed (nakReason (nak));
         return Result::ok;
@@ -735,8 +744,8 @@ private:
     {
         if (nak.destMuid () != appMuid ())
             return Result::notHandled;
-        auto request = info.peRequests (nak.sourceMuid ()).find (nak.detail (0));
-        if (!request || request->kind () != SubscriptionInfo::subscribeKind)
+        auto request = info.peRequests (nak.sourceMuid ()).find (nak.detail (0), SubscriptionInfo::subscribeKind);
+        if (!request)
             return Result::notHandled;
         request->failed (nakReason (nak));
         return Result::ok;

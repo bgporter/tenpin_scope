@@ -65,7 +65,7 @@ public:
     void runTest () override
     {
         using namespace scope;
-        constexpr double late = 1.0 + kDeviceInfoNoReplySeconds + 1.0;
+        constexpr double late = 1.0 + kNoReplySeconds + 1.0;
         /// Our Get of it went out, and it has not been asked to be read again since.
         const auto isRead = [] (ResourceInfo r) { return r.getRequest ().wentOut (); };
 
@@ -826,7 +826,7 @@ public:
               {
                   Rig rig;
                   auto r = subscribing (rig);
-                  rig.props.deviceInfo.recordTimeouts (1.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  rig.props.deviceInfo.recordTimeouts (1.0 + kNoReplySeconds + 1.0);
                   expect (r.subscription ()->status (10.0) == SwitchStatus::noReply);
                   expect (peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200,"subscribeId":"sub1"})"));
                   expect (r.isSubscribed (), "otherwise the device keeps a subscription we cannot end");
