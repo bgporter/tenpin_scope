@@ -108,6 +108,9 @@ juce::String fullSetUnavailableText (ResourceInfo& resource);
 juce::String editUnavailableText (ResourceInfo& resource);
 /// A size in bytes as people write it: "312 bytes", "1.5 KB", "2.0 MB".
 juce::String byteSizeText (int bytes);
+/// How many spec problems there are, as a warning beside a status says it: "1 spec problem", "3 spec problems"; empty
+/// for none.
+juce::String specProblemCountText (int count);
 /// The one-line status above the fields: empty when there is nothing to say.
 juce::String statusText (DeviceInfo::Status status);
 

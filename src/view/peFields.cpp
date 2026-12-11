@@ -25,6 +25,7 @@
 #include "view/peFields.h"
 
 #include "midi/ci/peDisplay.h"
+#include "midi/ci/peHeader.h"
 
 namespace
 {
@@ -106,6 +107,19 @@ void addHeader (RowBuilder& row, std::span<const uint8_t> headerData)
     }
 }
 
+/// Written in full, the header's spec problems, each as the parser words it, one a line. Only the record shown in
+/// full parses its header for them; an event list row is never marked.
+void addSpecProblems (RowBuilder& row, const scope::PeMessage& m)
+{
+    if (!row.full () || m.headerData ().empty ())
+        return;
+    const auto problems = scope::peSpecProblems (m.ciType (), m.header ());
+    if (problems.isEmpty ())
+        return;
+    row.addLine ();
+    row.addValue (problems.size () == 1 ? "spec problem" : "spec problems", problems.joinIntoString ("\n"));
+}
+
 /// What a non-JSON body is and how big: "image/png, 1200 bytes".
 void addMediaSummary (RowBuilder& row, const scope::PeMessage& m, size_t decodedSize)
 {
@@ -182,6 +196,7 @@ void renderPeMessage (RowBuilder& row, const scope::PeMessage& message, const fm
     addAddress (row, message);
     row.addValue ("", chunkSummary (message));
     addHeader (row, message.headerData ());
+    addSpecProblems (row, message);
     addBody (row, message, settings);
 }
 

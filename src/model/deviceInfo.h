@@ -397,6 +397,9 @@ public:
     MAKE_VALUE_MEMBER (juce::String, entryProblems, "");
     /// How its ResourceList entry broke the spec (see "Spec problem" in the glossary), or empty.
     juce::StringArray specProblems () { return juce::StringArray::fromLines (entryProblems.get ()); }
+    /// Every spec problem its line in the Properties tab shows: its ResourceList entry's (not for a resId, whose entry
+    /// is its resource's and shows there), then those in the replies to its Get, its Set and its subscription.
+    juce::StringArray allSpecProblems ();
     /// The entry's "schema" as JSON text, or empty.
     MAKE_VALUE_MEMBER (juce::String, schema, "");
     /// The entry's "columns" (for a list resource) as JSON text, or empty.
@@ -696,6 +699,8 @@ public:
     MAKE_VALUE_MEMBER (int, peSimultaneous, 1);
     /// Our Get of the ResourceList.
     Request listRequest () { return Request::of (*this, listKind, true); }
+    /// The spec problems in the reply to our ResourceList Get.
+    juce::StringArray listSpecProblems () { return listRequest ().specProblems (); }
     /// True once a ResourceList arrived, whoever asked.
     MAKE_VALUE_MEMBER (bool, hasResourceList, false);
     /// What a ResourceList reply that was not a list said, or empty.
@@ -731,6 +736,8 @@ public:
     std::vector<SubscriptionInfo> subscriptions ();
     /// Where Property Exchange stands for this block, given the current time.
     FeatureStatus propertiesStatus (double at);
+    /// The Properties tab lists its resources: Property Exchange has data, and the ResourceList reply was a list.
+    bool showsResources (double at);
 
     /// The profiles of this block, in the order they were learned.
     std::vector<ProfileInfo> profiles ();
@@ -865,6 +872,10 @@ public:
      * With more than one function block, each names its block: "Pads, MIDI-CI Discovery, no reply".
      */
     std::vector<StatusItem> statuses (double at = now ());
+    /// How many spec problems the Properties tab shows for the device at this time: those in each block's ResourceList
+    /// reply, and, for a block whose resources it lists, each resource's (ResourceInfo::allSpecProblems) and each
+    /// resId's of a resource that is open, as those are the lines the tab shows.
+    int specProblemCount (double at = now ());
     /// Gives up every request that has timed out (Request::releaseIfTimedOut), then writes countTimedOut () to
     /// timedOut if it changed, so listeners hear about a request timing out. Reads only trees, so it is fine to call
     /// often.

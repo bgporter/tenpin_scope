@@ -213,6 +213,12 @@ juce::String peMutualEncodingIn (const juce::var& header);
 /// Any header's "mediaType", or empty if it has none (or is not a header).
 juce::String peMediaTypeIn (const juce::var& header);
 
+/**
+ * @brief The spec problems in the header of a PE message of this MIDI-CI type, read with the parser for it: a Get or
+ * Set inquiry's, a Subscription message's, or a reply's. None for a type with no header parser here (a Notify).
+ */
+juce::StringArray peSpecProblems (int ciType, const juce::var& header);
+
 /// True for a status 7.4.1's table has.
 bool isPeReplyStatus (int status);
 

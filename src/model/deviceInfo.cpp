@@ -122,6 +122,29 @@ void forEachRequest (const juce::ValueTree& tree, const std::function<void (cons
 }
 } // namespace
 
+int DeviceInfo::specProblemCount (double at)
+{
+    int count = 0;
+    for (auto& block : functionBlocks ())
+    {
+        // the tab shows a block only once it knows about it
+        if (!block.hasInfo.get ())
+            continue;
+        count += block.listSpecProblems ().size ();
+        if (!block.showsResources (at))
+            continue;
+        for (auto& resource : block.listedResources ())
+        {
+            count += resource.allSpecProblems ().size ();
+            // a resId's line is shown only while its resource is open
+            if (resource.needsResId () && resource.isExpanded ())
+                for (auto& child : resource.resIds ())
+                    count += child.allSpecProblems ().size ();
+        }
+    }
+    return count;
+}
+
 int DeviceInfo::countTimedOut (double at)
 {
     int count = status (at) == Status::noReply ? 1 : 0;
@@ -701,6 +724,11 @@ int PeRequests::countTimedOut (double at)
     return count;
 }
 
+bool FunctionBlockInfo::showsResources (double at)
+{
+    return propertiesStatus (at) == FeatureStatus::data && (listError.get ().isEmpty () || hasResourceList.get ());
+}
+
 FeatureStatus FunctionBlockInfo::propertiesStatus (double at)
 {
     switch (ciStatus (at))
@@ -1081,6 +1109,18 @@ std::optional<SubscriptionInfo> ResourceInfo::subscription ()
     if (!info || !blockInfo)
         return std::nullopt;
     return info->findSubscription (blockInfo->ciMuid.get (), resource.get (), resId.get ());
+}
+
+juce::StringArray ResourceInfo::allSpecProblems ()
+{
+    juce::StringArray all;
+    if (resId.get ().isEmpty ())
+        all = specProblems ();
+    all.addArray (getRequest ().specProblems ());
+    all.addArray (setRequest ().specProblems ());
+    if (auto sub = subscription ())
+        all.addArray (sub->subscribeRequest ().specProblems ());
+    return all;
 }
 
 bool ResourceInfo::isSubscribed ()

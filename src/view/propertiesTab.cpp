@@ -59,6 +59,26 @@ juce::String joined (const juce::String& first, const juce::String& second)
 }
 } // namespace
 
+juce::String PropertiesTab::Line::specProblemWarning () const
+{
+    return deviceInfoText::specProblemCountText (specProblems.size ());
+}
+
+juce::String PropertiesTab::Line::accessibleText () const
+{
+    juce::StringArray parts { text };
+    if (expandable)
+        parts.add (expanded ? "open" : "closed");
+    if (subscribed)
+        parts.add ("subscribed");
+    else if (suspended)
+        parts.add ("subscription suspended");
+    parts.add (status);
+    parts.add (specProblemWarning ());
+    parts.removeEmptyStrings ();
+    return parts.joinIntoString (", ");
+}
+
 bool PropertiesTab::canStartEdit (ResourceInfo& resource, SendReason sendReason, double now)
 {
     return sendReason == SendReason::canSend && resource.isSettable ()
@@ -132,11 +152,12 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
         const auto status = block.propertiesStatus (now);
         title.status      = deviceInfoText::propertiesStatusText (status);
         title.level       = deviceInfoText::featureStatusLevel (status);
+        title.specProblems = block.listSpecProblems ();
         snap.lines.push_back (title);
 
         if (status != FeatureStatus::data)
             continue;
-        if (block.listError.get ().isNotEmpty () && !block.hasResourceList.get ())
+        if (!block.showsResources (now))
         {
             snap.lines.push_back (note (block.number.get (), "ResourceList: " + block.listError.get (), StatusLevel::error));
             continue;
@@ -156,6 +177,7 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
             const auto read = requestStatus::read (resource, now);
             line.status      = read.text;
             line.level       = read.level;
+            line.specProblems = resource.allSpecProblems ();
             line.subscribed  = resource.isSubscribed ();
             auto sub        = resource.subscription ();
             if (sub)
@@ -165,6 +187,7 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
                 return;
 
             snap.selectedLine   = static_cast<int> (snap.lines.size ()) - 1;
+            snap.specProblems  = line.specProblems;
             snap.capabilities  = deviceInfoText::resourceCapabilitiesText (resource);
             snap.summary       = deviceInfoText::resourceSummaryText (resource);
             snap.showsEditStatus = true;

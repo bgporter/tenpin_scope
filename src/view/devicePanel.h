@@ -87,8 +87,19 @@ private:
     std::optional<Device> device;
     /// The endpoint that asks the device: its pause and output decide whether the device can be sent to.
     std::optional<MidiEndpointProperties> asker;
-    juce::Label titleLabel;
+    /// The device's title. A screen reader hears its component title, which adds the spec problem count to it.
+    struct TitleLabel : public juce::Label
+    {
+        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+        {
+            return std::make_unique<juce::AccessibilityHandler> (*this, juce::AccessibilityRole::staticText);
+        }
+    };
+    TitleLabel titleLabel;
     juce::Label statusLabel;
+    /// How many spec problems the Properties tab shows for the device ("3 spec problems"), in warningText; hidden
+    /// when there are none. A screen reader hears it as part of the title, not on its own.
+    juce::Label specProblemsLabel;
     juce::TextButton endpointTab { "Endpoint" };
     juce::TextButton profilesTab { "Profiles" };
     juce::TextButton propertiesTab { "Properties" };

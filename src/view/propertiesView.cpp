@@ -32,6 +32,8 @@ namespace
 {
 constexpr int kMargin { 8 };
 constexpr int kSummaryHeight { 24 };
+/// The height of each line of the selected resource's spec problems.
+constexpr int kSpecProblemHeight { 18 };
 constexpr int kButtonWidth { 64 };
 constexpr int kSubscribeWidth { 96 };
 constexpr int kReadMoreWidth { 88 };
@@ -63,6 +65,9 @@ PropertiesView::PropertiesView ()
     addAndMakeVisible (capabilitiesLabel);
     summaryLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (summaryLabel);
+    specProblemsLabel.setJustificationType (juce::Justification::topLeft);
+    specProblemsLabel.setTitle ("Spec problems");
+    addChildComponent (specProblemsLabel);
 
     viewer.setMultiLine (true, false);
     viewer.setReadOnly (true);
@@ -139,6 +144,8 @@ void PropertiesView::applyColours ()
         label->setFont (laf->getValueFont ());
         label->setColour (juce::Label::textColourId, palette.secondaryText.get ());
     }
+    specProblemsLabel.setFont (laf->getValueFont ());
+    specProblemsLabel.setColour (juce::Label::textColourId, palette.warningText.get ());
     colourEditStatus ();
     const auto svgFillColour = juce::Colour (0xFFF3F3F3);
     disclosureOpen   = renderSvgWithColor (ImageData::disclosure_open_F3F3F3_svg, ImageData::disclosure_open_F3F3F3_svgSize,
@@ -180,6 +187,8 @@ void PropertiesView::resized ()
     bounds.removeFromLeft (kMargin);
     capabilitiesLabel.setBounds (bounds.removeFromTop (kSummaryHeight));
     summaryLabel.setBounds (bounds.removeFromTop (kSummaryHeight));
+    if (specProblemsLabel.isVisible ())
+        specProblemsLabel.setBounds (bounds.removeFromTop (kSpecProblemHeight * shown.specProblems.size () + 4));
 
     auto toolbar = bounds.removeFromTop (kSummaryHeight).reduced (0, 1);
     bounds.removeFromTop (kToolbarGap);
@@ -288,6 +297,9 @@ void PropertiesView::show (const PropertiesTab::Snapshot& snapshot)
     capabilitiesLabel.setText (shown.capabilities, juce::dontSendNotification);
     summaryLabel.setText (shown.summary, juce::dontSendNotification);
     capabilitiesLabel.setAccessible (shown.capabilities.isNotEmpty ());
+    // one problem a line, as the parser words it
+    specProblemsLabel.setText (shown.specProblems.joinIntoString ("\n"), juce::dontSendNotification);
+    specProblemsLabel.setVisible (!shown.specProblems.isEmpty ());
     summaryLabel.setAccessible (shown.summary.isNotEmpty ());
 
     // while editing, the text is the user's: it is put in only when the edit starts or the tab changes it (a switch
@@ -349,13 +361,8 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
             g.setColour (palette.defaultText.get ());
             const int titleWidth = juce::jmin (width - kMargin, juce::GlyphArrangement::getStringWidthInt (laf->getLabelFont (), line.text) + 12);
             g.drawText (line.text, kMargin, 0, titleWidth, height, juce::Justification::centredLeft, true);
-            if (line.status.isNotEmpty ())
-            {
-                g.setFont (laf->getValueFont ());
-                g.setColour (palette.statusColour (line.level, palette.secondaryText.get ()));
-                g.drawText (line.status, kMargin + titleWidth, 0, width - titleWidth - 2 * kMargin, height,
-                            juce::Justification::centredLeft, true);
-            }
+            g.setFont (laf->getValueFont ());
+            drawStatus (g, line, kMargin + titleWidth, width - titleWidth - 2 * kMargin, height);
             break;
         }
         case Line::Kind::note:
@@ -394,18 +401,38 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
             g.setFont (laf->getValueFont ());
             g.setColour (palette.defaultText.get ());
             const int room      = width - nameX - kMargin;
-            const int nameWidth = line.status.isEmpty () ? room
-                                                        : juce::jmin (room,
-                                                                      juce::GlyphArrangement::getStringWidthInt (laf->getValueFont (), line.text) + 8);
+            const bool hasStatusOrWarning  = line.status.isNotEmpty () || !line.specProblems.isEmpty ();
+            const int nameWidth = !hasStatusOrWarning ? room
+                                           : juce::jmin (room,
+                                                         juce::GlyphArrangement::getStringWidthInt (laf->getValueFont (), line.text) + 8);
             g.drawText (line.text, nameX, 0, nameWidth, height, juce::Justification::centredLeft, true);
-            if (line.status.isNotEmpty ())
-            {
-                g.setColour (palette.statusColour (line.level, palette.secondaryText.get ()));
-                g.drawText (line.status, nameX + nameWidth, 0, room - nameWidth, height,
-                            juce::Justification::centredLeft, true);
-            }
+            drawStatus (g, line, nameX + nameWidth, room - nameWidth, height);
             break;
         }
+    }
+}
+
+void PropertiesView::drawStatus (juce::Graphics& g, const Line& line, int x, int width, int height)
+{
+    auto* laf = _10PinLookAndFeel::getFrom (*this);
+    if (laf == nullptr)
+        return;
+    const auto& palette = laf->getPalette ();
+    const auto& font    = g.getCurrentFont ();
+    // the warning goes after the status, never in its place
+    if (line.status.isNotEmpty ())
+    {
+        const int statusWidth = juce::jmin (width, juce::GlyphArrangement::getStringWidthInt (font, line.status) + 8);
+        g.setColour (palette.statusColour (line.level, palette.secondaryText.get ()));
+        g.drawText (line.status, x, 0, statusWidth, height, juce::Justification::centredLeft, true);
+        x += statusWidth;
+        width -= statusWidth;
+    }
+    const auto warning = line.specProblemWarning ();
+    if (warning.isNotEmpty () && width > 0)
+    {
+        g.setColour (palette.warningText.get ());
+        g.drawText (warning, x, 0, width, height, juce::Justification::centredLeft, true);
     }
 }
 
@@ -437,17 +464,7 @@ juce::String PropertiesView::getNameForRow (int rowIndex)
 {
     if (rowIndex < 0 || rowIndex >= static_cast<int> (shown.lines.size ()))
         return {};
-    const auto& line = shown.lines[static_cast<size_t> (rowIndex)];
-    juce::StringArray parts { line.text };
-    if (line.expandable)
-        parts.add (line.expanded ? "open" : "closed");
-    if (line.subscribed)
-        parts.add ("subscribed");
-    else if (line.suspended)
-        parts.add ("subscription suspended");
-    parts.add (line.status);
-    parts.removeEmptyStrings ();
-    return parts.joinIntoString (", ");
+    return shown.lines[static_cast<size_t> (rowIndex)].accessibleText ();
 }
 
 void PropertiesView::returnKeyPressed (int rowIndex)
