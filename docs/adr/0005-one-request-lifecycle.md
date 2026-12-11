@@ -25,6 +25,14 @@ in time read as no reply.
     is given up, never sent late, holds no request ID, and no reply answers it, since nothing went out. Whether it
     went out (`wentOut`) is what tells it from no reply.
 
+  Besides these, a function block can read as **left MIDI-CI**: the device sent an Invalidate MUID for the MUID the
+  block answered Discovery with (MIDI-CI §5.9). That ends every transaction with that MUID at once, so the block's
+  requests are not given an ending one by one: they are forgotten with what the block said through MIDI-CI, and its
+  subscriptions are lost with nothing sent. It is distinct from no reply and failed, since the device did answer and
+  refused nothing; most often it was simply switched off. It is not asked again (no Discovery is sent) until the
+  device's own Discovery brings it back under a new MUID, or the user presses Refresh. The app's own MUID changing
+  ends every transaction too, but every block is then asked Discovery again at once.
+
   It is one cello object, `Request`, held as a **child tree** of what it is about (a resource has a Get and a Set, a
   profile a switch, and so on), not as prefixed properties on that tree.
 - **A late reply is the answer.** A request that was sent and read as no reply is still answered by a reply that
@@ -57,6 +65,8 @@ in time read as no reply.
   reader. It never goes back from not sent.
 - Each tab's own status (Discovery, a feature, a switch, a Set, a resource's Get) has a not-sent value, worded "Not
   sent" at warning level.
+- Each tab's Discovery status and the screen reader's statuses have a left-MIDI-CI value, worded "Left MIDI-CI" (or
+  "The device left MIDI-CI") at warning level.
 - Every queued message carries what to do if the send path refuses it: mark its request not sent. A one-time inquiry
   (Discovery, the Profile and PE Capabilities inquiries, the ResourceList Get) is sent only while it was never asked,
   so one that was refused is not sent again on every tick; a Refresh or a reconnect asks it again.

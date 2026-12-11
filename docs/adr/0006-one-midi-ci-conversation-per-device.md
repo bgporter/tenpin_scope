@@ -24,7 +24,8 @@ a MIDI 1.0 device the conversation was split across its two endpoints.
   sends them in order. Sending flushes every endpoint's received packets, which can update the same `DeviceInfo`; by
   then nothing is half-marked.
 - **A closing send.** The send path has an ordinary send, which obeys "can send", and a closing send that goes out as
-  the path closes, used only for subscription ends at pause and close.
+  the path closes, used only for subscription ends at pause and close, and, as the app quits, the Invalidate MUID
+  that tells each device the app's MUID is no longer in use (#81).
 
 ## Considered options
 
