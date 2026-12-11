@@ -52,7 +52,7 @@ ProfilesSnapshot profilesSnapshot (DeviceInfo& info, SendReason sendReason, doub
             entry.profileId      = profile.profileId.get ();
             entry.address        = profile.address.get ();
             entry.switchLabel    = deviceInfoText::profileSwitchLabel (profile, now);
-            entry.note           = requestStatus::profileSwitch (profile, now);
+            entry.note           = requestStatus::profileSwitchLine (profile, now);
             entry.switchUsable   = canSend && profile.canRequestSwitch (now);
             entry.disabledReason = sendReasonText (sendReason);
             entry.switchDescription = entry.disabledReason.isNotEmpty () ? entry.disabledReason : entry.note.text;

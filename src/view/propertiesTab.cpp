@@ -174,7 +174,7 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
             line.resource    = resource.resource.get ();
             line.resId       = resource.resId.get ();
             line.text        = deviceInfoText::resourceRowText (resource);
-            const auto read = requestStatus::read (resource, now);
+            const auto read = requestStatus::readLine (resource, now);
             line.status      = read.text;
             line.level       = read.level;
             line.specProblems = resource.allSpecProblems ();
@@ -210,7 +210,7 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
             settable    = resource.isSettable ();
             editable    = canStartEdit (resource, sendReason, now);
             editNote    = deviceInfoText::editUnavailableText (resource);
-            setLine     = requestStatus::set (resource, now);
+            setLine     = requestStatus::setLine (resource, now);
             setBusy     = !resource.canRequestSet (now);
             fullSetNote = deviceInfoText::fullSetUnavailableText (resource);
 
@@ -223,7 +223,7 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
                                         .text    = line.suspended    ? "Suspended"
                                                    : line.subscribed ? "Unsubscribe"
                                                                      : "Subscribe" };
-            subscribeLine = requestStatus::subscribe (resource, now);
+            subscribeLine = requestStatus::subscribeLine (resource, now);
 
             if (edit)
             {

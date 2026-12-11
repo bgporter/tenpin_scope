@@ -86,7 +86,7 @@ juce::String propertiesStatusText (FeatureStatus status);
 juce::String resIdCountText (ResourceInfo& resource);
 /// A resource's ResourceList schema, pretty-printed under a "Schema:" line; empty if it has none.
 juce::String resourceSchemaText (ResourceInfo& resource);
-/// A warning when a block's Profiles or Properties status is that it did not answer; none otherwise.
+/// A warning when a block's Profiles or Properties status is that it did not answer or was not sent; none otherwise.
 StatusLevel featureStatusLevel (FeatureStatus status);
 /// A resource's name in the list: its name, with how many resIds it has if it needs one ("X-Program  (16)"); a
 /// resId reads as itself and its link's title ("p01  Warm Pad").

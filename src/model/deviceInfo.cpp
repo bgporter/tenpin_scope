@@ -148,7 +148,7 @@ int DeviceInfo::specProblemCount (double at)
 int DeviceInfo::countTimedOut (double at)
 {
     int count = status (at) == Status::noReply ? 1 : 0;
-    forEachRequest (*this, [&] (const juce::ValueTree& r) { count += Request::readsNoReply (r, at) ? 1 : 0; });
+    forEachRequest (*this, [&] (const juce::ValueTree& r) { count += Request::readsTimedOut (r, at) ? 1 : 0; });
     return count;
 }
 
@@ -159,7 +159,7 @@ void DeviceInfo::recordTimeouts (double at)
     forEachRequest (*this,
                     [&] (const juce::ValueTree& r)
                     {
-                        if (Request::canTimeOut (r) && Request::readsNoReply (r, at))
+                        if (Request::canTimeOut (r) && Request::readsTimedOut (r, at))
                             due.push_back (r);
                     });
     for (const auto& r : due)
@@ -200,6 +200,7 @@ FeatureStatus featureStatusOf (Request request, double at)
         case RequestStatus::waiting: return FeatureStatus::waiting;
         case RequestStatus::noReply:
         case RequestStatus::failed: return FeatureStatus::noReply;
+        case RequestStatus::notSent: return FeatureStatus::notSent;
         case RequestStatus::answered: break;
     }
     return FeatureStatus::data;
@@ -217,6 +218,7 @@ CiStatus FunctionBlockInfo::ciStatus (double at)
         case RequestStatus::none: return CiStatus::notAsked;
         case RequestStatus::pending:
         case RequestStatus::waiting: return CiStatus::waiting;
+        case RequestStatus::notSent: return CiStatus::notSent;
         case RequestStatus::noReply:
         case RequestStatus::failed:
         case RequestStatus::answered: break;
@@ -289,6 +291,7 @@ FeatureStatus FunctionBlockInfo::profileStatus (double at)
         case CiStatus::notAsked:
         case CiStatus::waiting: return FeatureStatus::discoveryWaiting;
         case CiStatus::noReply: return FeatureStatus::discoveryNoReply;
+        case CiStatus::notSent: return FeatureStatus::discoveryNotSent;
         case CiStatus::replied: break;
     }
     if (!supportsProfiles ())
@@ -308,6 +311,7 @@ SwitchStatus switchStatusOf (Request request, double at)
         case RequestStatus::pending: return SwitchStatus::pending;
         case RequestStatus::waiting: return SwitchStatus::waiting;
         case RequestStatus::noReply: return SwitchStatus::noReply;
+        case RequestStatus::notSent: return SwitchStatus::notSent;
         case RequestStatus::failed: return SwitchStatus::rejected;
         case RequestStatus::none:
         case RequestStatus::answered: break;
@@ -321,17 +325,18 @@ SwitchStatus ProfileInfo::switchStatus (double at)
     return switchStatusOf (switchRequest (), at);
 }
 
-void ProfileInfo::keepSwitch (const juce::ValueTree& request)
+void ProfileInfo::keepSwitch (const Request& request)
 {
     auto tree = static_cast<juce::ValueTree> (*this);
     tree.removeChild (switchRequest (), nullptr);
-    tree.appendChild (request, nullptr);
+    tree.appendChild (static_cast<juce::ValueTree> (request), nullptr);
 }
 
 bool ProfileInfo::canRequestSwitch (double at)
 {
     const auto status = switchStatus (at);
-    return status == SwitchStatus::idle || status == SwitchStatus::noReply || status == SwitchStatus::rejected;
+    return status == SwitchStatus::idle || status == SwitchStatus::noReply || status == SwitchStatus::notSent
+           || status == SwitchStatus::rejected;
 }
 
 bool ProfileInfo::requestSwitch (bool on, double at)
@@ -362,8 +367,14 @@ juce::String ResourceInfo::readMoreError (double at)
     if (pageError.get ().isNotEmpty ())
         return pageError.get ();
     // a later page that did not come: what was read before it stays
-    if (askedForLaterPage () && getRequest ().status (at) == RequestStatus::noReply)
-        return "No reply";
+    if (askedForLaterPage ())
+    {
+        const auto get = getRequest ().status (at);
+        if (get == RequestStatus::noReply)
+            return "No reply";
+        if (get == RequestStatus::notSent)
+            return "Not sent";
+    }
     return {};
 }
 
@@ -386,7 +397,8 @@ bool ResourceInfo::isPartlyRead ()
 bool ResourceInfo::canReadMore ()
 {
     auto get = getRequest ();
-    return isPartlyRead () && get.wentOut () && !get.isOpen () && !readMoreWanted.get ();
+    // one whose Get could not be sent can be asked again: a Get is not given up on until it is asked
+    return isPartlyRead () && !Request::isNotAsked (get) && !get.isOpen () && !readMoreWanted.get ();
 }
 
 bool ResourceInfo::requestReadMore ()
@@ -448,13 +460,14 @@ void ResourceInfo::readWholeFromNowOn ()
 
 SetStatus ResourceInfo::setStatus (double at)
 {
-    // a request that nothing sends (the block cannot be asked now) reads as no reply: it must not hold the resource
+    // a request that nothing sends (the block cannot be asked now) reads as not sent: it must not hold the resource
     switch (setRequest ().status (at))
     {
         case RequestStatus::none: return SetStatus::idle;
         case RequestStatus::pending: return SetStatus::pending;
         case RequestStatus::waiting: return SetStatus::waiting;
         case RequestStatus::noReply: return SetStatus::noReply;
+        case RequestStatus::notSent: return SetStatus::notSent;
         case RequestStatus::answered: return SetStatus::ok;
         case RequestStatus::failed: break;
     }
@@ -511,6 +524,7 @@ ResourceStatus ResourceInfo::state (double at)
     {
         case RequestStatus::waiting: return ResourceStatus::waiting;
         case RequestStatus::noReply: return ResourceStatus::noReply;
+        case RequestStatus::notSent: return ResourceStatus::notSent;
         case RequestStatus::none:
         case RequestStatus::pending:
         case RequestStatus::answered:
@@ -704,24 +718,12 @@ std::optional<Request> PeRequests::find (int requestId)
     return std::nullopt;
 }
 
-void PeRequests::releaseTimedOut (double at)
+std::optional<Request> PeRequests::find (int requestId, const juce::Identifier& kind)
 {
-    std::vector<juce::ValueTree> due;
-    forEach (
-        [&] (const juce::ValueTree& r)
-        {
-            if (Request::canTimeOut (r) && Request::readsNoReply (r, at))
-                due.push_back (r);
-        });
-    for (const auto& r : due)
-        Request { r }.releaseIfTimedOut (at);
-}
-
-int PeRequests::countTimedOut (double at)
-{
-    int count = 0;
-    forEach ([&] (const juce::ValueTree& r) { count += Request::readsNoReply (r, at) ? 1 : 0; });
-    return count;
+    auto request = find (requestId);
+    if (request && request->kind () == kind)
+        return request;
+    return std::nullopt;
 }
 
 bool FunctionBlockInfo::showsResources (double at)
@@ -737,6 +739,7 @@ FeatureStatus FunctionBlockInfo::propertiesStatus (double at)
         case CiStatus::notAsked:
         case CiStatus::waiting: return FeatureStatus::discoveryWaiting;
         case CiStatus::noReply: return FeatureStatus::discoveryNoReply;
+        case CiStatus::notSent: return FeatureStatus::discoveryNotSent;
         case CiStatus::replied: break;
     }
     if (!supportsPropertyExchange ())

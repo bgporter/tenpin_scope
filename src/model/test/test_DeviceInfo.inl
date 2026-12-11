@@ -50,7 +50,7 @@ public:
                   props.deviceInfo.markQueried (10.0);
                   expect (props.deviceInfo.queried.get ());
                   expect (props.deviceInfo.status (10.5) == DeviceInfo::Status::waiting);
-                  expect (props.deviceInfo.status (10.0 + kDeviceInfoNoReplySeconds + 0.1)
+                  expect (props.deviceInfo.status (10.0 + kNoReplySeconds + 0.1)
                           == DeviceInfo::Status::noReply);
               });
 
@@ -133,7 +133,7 @@ public:
 
                   block.discoveryRequest ().sent (10.0);
                   expect (block.ciStatus (10.5) == CiStatus::waiting);
-                  expect (block.ciStatus (10.0 + kDeviceInfoNoReplySeconds + 0.1) == CiStatus::noReply);
+                  expect (block.ciStatus (10.0 + kNoReplySeconds + 0.1) == CiStatus::noReply);
 
                   block.hasCiReply = true;
                   expect (block.ciStatus (99.0) == CiStatus::replied);
@@ -205,7 +205,7 @@ public:
                   expectEquals ((int) props.deviceInfo.functionBlocks ().size (), 1);
               });
 
-        test ("a profile's switch is asked once at a time, and asked again after no reply or a rejection",
+        test ("a profile's switch is asked once at a time, and asked again after not sent, no reply or a rejection",
               [&] ()
               {
                   MidiEndpointProperties props { juce::ump::EndpointId {} };
@@ -218,13 +218,13 @@ public:
                   expect (p.switchRequest ().on ());
 
                   // a request nothing sends does not hold the switch for good
-                  expect (p.switchStatus (1.0 + kDeviceInfoNoReplySeconds + 1.0) == SwitchStatus::noReply);
-                  expect (p.canRequestSwitch (1.0 + kDeviceInfoNoReplySeconds + 1.0));
+                  expect (p.switchStatus (1.0 + kNoReplySeconds + 1.0) == SwitchStatus::notSent);
+                  expect (p.canRequestSwitch (1.0 + kNoReplySeconds + 1.0));
 
                   p.switchRequest ().sent (2.0);
                   expect (p.switchStatus (3.0) == SwitchStatus::waiting);
                   expect (!p.canRequestSwitch (3.0));
-                  expect (p.canRequestSwitch (2.0 + kDeviceInfoNoReplySeconds + 1.0));
+                  expect (p.canRequestSwitch (2.0 + kNoReplySeconds + 1.0));
 
                   p.switchRequest ().failed ("Busy");
                   expect (p.switchStatus (3.0) == SwitchStatus::rejected);
@@ -264,7 +264,7 @@ public:
                   expect (block.profileStatus (100.0) == FeatureStatus::notAsked);
                   block.profileRequest ().sent (50.0);
                   expect (block.profileStatus (50.5) == FeatureStatus::waiting);
-                  expect (block.profileStatus (50.0 + kDeviceInfoNoReplySeconds + 1) == FeatureStatus::noReply);
+                  expect (block.profileStatus (50.0 + kNoReplySeconds + 1) == FeatureStatus::noReply);
 
                   block.hasProfileReply = true;
                   expect (block.profileStatus (100.0) == FeatureStatus::data);
@@ -345,7 +345,7 @@ public:
                   expect (r.state (1.0) == ResourceStatus::notAsked);
                   r.ask (10.0, 1);
                   expect (r.state (11.0) == ResourceStatus::waiting);
-                  expect (r.state (10.0 + kDeviceInfoNoReplySeconds + 1.0) == ResourceStatus::noReply);
+                  expect (r.state (10.0 + kNoReplySeconds + 1.0) == ResourceStatus::noReply);
                   r.hasReply = true;
                   r.status   = 200;
                   expect (r.state (11.0) == ResourceStatus::data);
@@ -361,7 +361,7 @@ public:
                   block.ciMuid = 0x42;
                   auto requests  = block.peRequests ();
                   const double t = 10.0;
-                  const double late = t + kDeviceInfoNoReplySeconds + 1.0;
+                  const double late = t + kNoReplySeconds + 1.0;
 
                   block.listRequest ().sent (t + 2.0, 15); // the ResourceList Get out now
                   auto getFresh = block.resource ("GetFresh"); // a Get out now
@@ -411,19 +411,19 @@ public:
                   expectEquals ((int) taken.size (), 128 - 8, "every other ID, once each");
 
                   // half a second past the timeout of those asked at t: the ones sent at t + 2 are still in time
-                  const double mid = t + kDeviceInfoNoReplySeconds + 0.5;
+                  const double mid = t + kNoReplySeconds + 0.5;
                   expectEquals (requests.inFlight (mid), 6);
                   props.deviceInfo.recordTimeouts (mid);
                   expect (!getOld.getRequest ().isOut () && getOld.state (mid) == ResourceStatus::noReply);
                   expect (!resOld.getRequest ().isOut () && resOld.state (mid) == ResourceStatus::noReply);
                   expect (getFresh.getRequest ().isOut () && resGet.getRequest ().isOut () && setOut.setRequest ().isOut ());
                   expectEquals (props.deviceInfo.timedOut.get (), 4, "two Gets just now, a Get and a Set before");
-                  expectEquals (requests.countTimedOut (mid), 4);
+                  expectEquals (props.deviceInfo.countTimedOut (mid), 4);
 
                   props.deviceInfo.recordTimeouts (late + 2.0);
                   expectEquals (requests.inFlight (late + 2.0), 0);
                   expect (!setWaiting.setRequest ().isPending (), "never sent: given up");
-                  expect (setWaiting.setStatus (late + 2.0) == SetStatus::noReply);
+                  expect (setWaiting.setStatus (late + 2.0) == SetStatus::notSent);
                   expectEquals (props.deviceInfo.timedOut.get (), 11, "the list's, the nine resources' and the subscription's");
                   expect (idle.state (late + 2.0) == ResourceStatus::data);
               });
@@ -440,9 +440,9 @@ public:
                   expectEquals (requests.inFlight (10.5), 1);
                   expect (requests.takeRequestId () != id);
                   expect (requests.find (id).has_value ());
-                  props.deviceInfo.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  props.deviceInfo.recordTimeouts (10.0 + kNoReplySeconds + 1.0);
                   expect (!future.isOut ());
-                  expectEquals (requests.countTimedOut (20.0), 1);
+                  expectEquals (props.deviceInfo.countTimedOut (20.0), 1);
               });
 
         test ("discovery inquiries and profile switches take no request ID and are not in the PE record",
@@ -456,7 +456,6 @@ public:
                   block.profile ({ 0x7E, 0, 1, 2, 3 }, 1).switchRequest ().sent (10.0);
                   auto requests = block.peRequests ();
                   expectEquals (requests.inFlight (10.5), 0);
-                  expectEquals (requests.countTimedOut (20.0), 0);
                   expectEquals (requests.takeRequestId (), 0);
                   expectEquals (props.deviceInfo.countTimedOut (20.0), 4, "they still time out");
               });
@@ -467,7 +466,7 @@ public:
                   MidiEndpointProperties props { juce::ump::EndpointId {} };
                   auto block      = props.deviceInfo.functionBlock (0);
                   auto requests   = block.peRequests ();
-                  const double late = 10.0 + kDeviceInfoNoReplySeconds + 1.0;
+                  const double late = 10.0 + kNoReplySeconds + 1.0;
                   auto a = block.resource ("A");
                   a.ask (10.0, 5);
                   props.deviceInfo.recordTimeouts (late);
@@ -493,7 +492,7 @@ public:
                   MidiEndpointProperties props { juce::ump::EndpointId {} };
                   auto block        = props.deviceInfo.functionBlock (0);
                   auto requests     = block.peRequests ();
-                  const double late = 10.0 + kDeviceInfoNoReplySeconds + 1.0;
+                  const double late = 10.0 + kNoReplySeconds + 1.0;
                   block.resource ("A").ask (10.0, 5);
                   props.deviceInfo.recordTimeouts (late);
                   auto b = block.resource ("B");
@@ -537,6 +536,9 @@ public:
                   props.deviceInfo.forgetWhatWeKnow ();
                   auto found = props.deviceInfo.peRequests (0x42).find (3);
                   expect (found.has_value () && found->kind () == SubscriptionInfo::subscribeKind);
+                  expect (props.deviceInfo.peRequests (0x42).find (3, SubscriptionInfo::subscribeKind).has_value ());
+                  expect (!props.deviceInfo.peRequests (0x42).find (3, ResourceInfo::setKind).has_value (),
+                          "a reply of another kind does not answer it");
               });
 
         test ("the resources to read are those that want a read, in the block's order; those to set have a Set waiting",
@@ -590,7 +592,7 @@ public:
                   const int rId = r.getRequest ().requestId ();
                   expectEquals (requests.inFlight (11.0), 2);
 
-                  const double late = 10.0 + kDeviceInfoNoReplySeconds + 1.0;
+                  const double late = 10.0 + kNoReplySeconds + 1.0;
                   expectEquals (requests.inFlight (late), 0, "not in flight once they read as no reply");
                   props.deviceInfo.recordTimeouts (late);
                   expect (!r.getRequest ().isOut ());
@@ -731,17 +733,33 @@ public:
                   expect (r.requestSubscribe (true, 21.0));
               });
 
-        test ("a NAK or a send that fails: the request is over and says why",
+        test ("a NAK: the request is over and says why",
               [&] ()
               {
                   MidiEndpointProperties props { juce::ump::EndpointId {} };
                   auto r = subscribable (props);
                   r.requestSubscribe (true, 10.0);
                   auto sub = *r.subscription ();
-                  sub.failed ("Could not be sent");
+                  sub.sent (10.0, 1);
+                  sub.failed ("Busy");
                   expect (sub.status (10.5) == SwitchStatus::rejected);
                   expect (!sub.subscribeRequest ().isPending ());
                   expect (!r.isSubscribed ());
+              });
+
+        test ("a start the send path refused is not sent, is over, and can be asked again",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto r = subscribable (props);
+                  r.requestSubscribe (true, 10.0);
+                  auto sub = *r.subscription ();
+                  sub.sent (10.0, 1);
+                  sub.subscribeRequest ().notSent ();
+                  expect (sub.status (10.5) == SwitchStatus::notSent);
+                  expect (!sub.subscribeRequest ().isOpen ());
+                  expect (!r.isSubscribed ());
+                  expect (r.requestSubscribe (true, 11.0));
               });
 
         test ("subscriptions outlast forgetWhatWeKnow, and the resource finds its own again once it is back",
@@ -1055,16 +1073,16 @@ public:
                   TreeChangeWatcher watcher { [&] { ++heard; } };
                   watcher.watch (info);
 
-                  info.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds - 1.0);
+                  info.recordTimeouts (10.0 + kNoReplySeconds - 1.0);
                   expectEquals (heard, 0);
                   expectEquals (info.timedOut.get (), 0);
 
-                  info.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  info.recordTimeouts (10.0 + kNoReplySeconds + 1.0);
                   expectEquals (heard, 1);
                   expectEquals (info.timedOut.get (), 1);
 
                   // nothing new has timed out: nothing is written
-                  info.recordTimeouts (10.0 + kDeviceInfoNoReplySeconds + 2.0);
+                  info.recordTimeouts (10.0 + kNoReplySeconds + 2.0);
                   expectEquals (heard, 1);
               });
 
@@ -1484,7 +1502,7 @@ public:
                   list.recordPage (50, 128);
                   list.requestReadMore ();
                   list.ask (2.0, 4);
-                  props.deviceInfo.recordTimeouts (2.0 + kDeviceInfoNoReplySeconds + 1.0);
+                  props.deviceInfo.recordTimeouts (2.0 + kNoReplySeconds + 1.0);
                   expectEquals (list.readMoreError (10.0), juce::String ("No reply"));
                   expect (list.state (10.0) == ResourceStatus::data, "what was read stays");
                   expectEquals (list.entriesRead.get (), 50);

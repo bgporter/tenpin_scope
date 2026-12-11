@@ -542,7 +542,7 @@ public:
                       {
                           expect (p->requestSwitch (on, DeviceInfo::now ()));
                           tick (5);
-                          expect (p->switchStatus (DeviceInfo::now ()) == SwitchStatus::idle, requestStatus::profileSwitch (*p, DeviceInfo::now ()).text);
+                          expect (p->switchStatus (DeviceInfo::now ()) == SwitchStatus::idle, requestStatus::profileSwitchLine (*p, DeviceInfo::now ()).text);
                           expect (p->enabled.get () == on);
                       }
                   }
@@ -552,7 +552,7 @@ public:
                   expect (fixed.requestSwitch (true, DeviceInfo::now ()));
                   tick (5);
                   expect (fixed.switchStatus (DeviceInfo::now ()) == SwitchStatus::rejected);
-                  expectEquals (requestStatus::profileSwitch (fixed, DeviceInfo::now ()).text, juce::String ("Rejected: the device kept it off"));
+                  expectEquals (requestStatus::profileSwitchLine (fixed, DeviceInfo::now ()).text, juce::String ("Rejected: the device kept it off"));
                   expect (!fixed.enabled.get ());
                   expectEquals ((int) block->profiles ().size (), 3, "every report came from a profile's own address");
               });

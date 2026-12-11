@@ -141,6 +141,7 @@ std::vector<juce::String> functionBlockRow (FunctionBlockInfo& block, double now
         case CiStatus::notAsked: muid = "Not asked"; break;
         case CiStatus::waiting: muid = "Waiting..."; break;
         case CiStatus::noReply: muid = noReply; break;
+        case CiStatus::notSent: muid = "Not sent"; break;
         case CiStatus::replied:
             muid     = muidText (block.ciMuid.get ());
             supports = ciCategoriesText (block.ciCategories.get ());
@@ -221,6 +222,7 @@ juce::String profileSwitchLabel (ProfileInfo& profile, double now)
         case SwitchStatus::pending: return "Sending...";
         case SwitchStatus::waiting: return "Waiting...";
         case SwitchStatus::noReply:
+        case SwitchStatus::notSent:
         case SwitchStatus::rejected: return "Retry";
         case SwitchStatus::idle: break;
     }
@@ -236,10 +238,12 @@ juce::String featureStatusText (FeatureStatus status, const juce::String& notSup
         case FeatureStatus::noCi: return "No MIDI-CI";
         case FeatureStatus::discoveryWaiting: return "Waiting for MIDI-CI Discovery...";
         case FeatureStatus::discoveryNoReply: return "No reply to MIDI-CI Discovery";
+        case FeatureStatus::discoveryNotSent: return "MIDI-CI Discovery not sent";
         case FeatureStatus::notSupported: return notSupported;
         case FeatureStatus::notAsked: return "Not asked yet";
         case FeatureStatus::waiting: return "Waiting for a reply...";
         case FeatureStatus::noReply: return "No reply";
+        case FeatureStatus::notSent: return "Not sent";
         case FeatureStatus::data: break;
     }
     return {};
@@ -279,8 +283,20 @@ juce::String specProblemCountText (int count)
 
 StatusLevel featureStatusLevel (FeatureStatus status)
 {
-    return status == FeatureStatus::noReply || status == FeatureStatus::discoveryNoReply ? StatusLevel::warning
-                                                                                         : StatusLevel::none;
+    switch (status)
+    {
+        case FeatureStatus::noReply:
+        case FeatureStatus::discoveryNoReply:
+        case FeatureStatus::notSent:
+        case FeatureStatus::discoveryNotSent: return StatusLevel::warning;
+        case FeatureStatus::noCi:
+        case FeatureStatus::discoveryWaiting:
+        case FeatureStatus::notSupported:
+        case FeatureStatus::notAsked:
+        case FeatureStatus::waiting:
+        case FeatureStatus::data: break;
+    }
+    return StatusLevel::none;
 }
 
 juce::String resourceRowText (ResourceInfo& resource)

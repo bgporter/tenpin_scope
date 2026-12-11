@@ -159,6 +159,7 @@ void CiConversation::sendAll (std::vector<CiOutgoing> messages, Path path)
 #include "midi/ci/propertyExchange.h"
 #include "midi/ump/sysex7.h"
 #include "model/midiEndpointProperties.h"
+#include "model/requestStatus.h"
 
 #include "test/test_CiConversation.inl"
 #include "test/test_CiConversationWire.inl"

@@ -134,7 +134,7 @@ public:
 
                   block.discoveryRequest ().sent (10.0);
                   expectEquals (functionBlockRow (block, 10.5)[8], juce::String ("Waiting..."));
-                  expectEquals (functionBlockRow (block, 10.0 + kDeviceInfoNoReplySeconds + 1)[8], noReply);
+                  expectEquals (functionBlockRow (block, 10.0 + kNoReplySeconds + 1)[8], noReply);
 
                   block.hasCiReply   = true;
                   block.ciMuid       = 0x0ABCDEF;
