@@ -32,23 +32,6 @@
 #include "model/filterToggles.h"
 #include "utility/logger.h"
 
-int lastRowShown (const std::vector<int>& positions, int contentHeight, int top, int bottom)
-{
-    if (positions.empty ())
-        return -1;
-    // the row at the bottom edge, then up from it until a row starts above the view
-    const auto after = std::upper_bound (positions.begin (), positions.end (), bottom - 1);
-    const int edge   = std::max (0, static_cast<int> (std::distance (positions.begin (), after)) - 1);
-    for (int row = edge; row >= 0 && positions[static_cast<size_t> (row)] >= top; --row)
-    {
-        const auto next = static_cast<size_t> (row) + 1;
-        const int end   = next < positions.size () ? positions[next] : contentHeight;
-        if (end <= bottom)
-            return row;
-    }
-    return edge;
-}
-
 EventListView::EventListView (AppContext& theAppContext)
 : appContext { theAppContext }
 , runtimeContext { appContext }
@@ -111,17 +94,17 @@ EventListView::~EventListView ()
 
 void EventListView::rowsAppended (size_t firstRow, size_t count)
 {
-    lastAppendMs = juce::Time::getMillisecondCounter ();
-    // first: whether the list follows these rows depends on where the selection is. A selection on the last row
-    // moves on with the newest only while the list follows; scrolled away, it stays on its record.
-    const auto wasSelected = selectedRow.record ();
-    if (followHeld || (viewport != nullptr && showsLastRow (viewport->getViewArea ())))
-        selectedRow.rowsAppended (firstRow);
-    for (auto row = firstRow; row < firstRow + count; ++row)
-        addRow (static_cast<int> (row));
+    lastAppendMs     = juce::Time::getMillisecondCounter ();
+    const int first  = static_cast<int> (firstRow);
+    const auto added = rows.rowsAppended (first, measureRows (first, first + static_cast<int> (count)), viewArea ());
+    setSize (getWidth (), rows.contentHeight ());
+    if (added.scrollToBottom)
+        scrollToBottom ();
+    // at once, not when the scroll bar's move comes round: a stream of rows would otherwise pile up views
+    visibleAreaChanged (viewArea ());
     // drawn and told to assistive technology; the screen reader's focus is left where it is, or it would read
     // every new row as it streams in
-    if (selectedRow.record () != wasSelected)
+    if (added.selectionMoved)
         selectionChanged (false);
     structureChangedSoon ();
 }
@@ -136,19 +119,6 @@ void EventListView::rowsReset ()
         selectionChanged ();
     else
         showSelectedRow ();
-}
-
-void EventListView::clear ()
-{
-    TRACE_ ("EventListView::clear");
-    while (!visibleEventViews.empty ())
-    {
-        returnToPool (std::move (visibleEventViews.front ()));
-        visibleEventViews.pop_front ();
-    }
-    visibleEventRange = juce::Range<int> ();
-    eventPositions.clear ();
-    setSize (getWidth (), 0);
 }
 
 std::unique_ptr<EventView> EventListView::createEventView (int row, int width)
@@ -198,18 +168,17 @@ void EventListView::revealDetailRecord ()
         return;
 
     const auto row = capture->view.rowOf (sequence);
-    if (!row || *row >= eventPositions.size ())
+    if (!row || static_cast<int> (*row) >= rows.size ())
         return;
-    const auto next   = *row + 1;
-    const int bottom  = next < eventPositions.size () ? eventPositions[next] : getHeight ();
     // the viewport keeps the position within the list
-    viewport->setViewPosition (0, juce::jmax (0, bottom - viewport->getMaximumVisibleHeight ()));
+    viewport->setViewPosition (
+        0, juce::jmax (0, rows.bottom (static_cast<int> (*row)) - viewport->getMaximumVisibleHeight ()));
     visibleAreaChanged (viewport->getViewArea ());
 }
 
 void EventListView::updateDetailHighlights ()
 {
-    // each view knows its own record: the visible range can run ahead of the views while rows are added
+    // each view knows its own record
     const DetailChoice choice { appContext };
     for (auto& eventView : visibleEventViews)
         if (eventView->sequence != 0)
@@ -228,96 +197,65 @@ Row EventListView::renderRow (int row)
     return renderer.render (sequenceOf (row), renderSettings);
 }
 
-int EventListView::measureRow (int row, int width, const RowMeasure& measure, const rowLayout::Columns& columns)
+std::vector<int> EventListView::measureRows (int first, int end)
 {
-    return measure.height (renderRow (row), width, columns);
+    const auto measure = rowMeasure ();
+    const auto columns = rowLayout::Columns::from (runtimeContext);
+    std::vector<int> heights;
+    heights.reserve (static_cast<size_t> (std::max (0, end - first)));
+    for (int row = first; row < end; ++row)
+        heights.push_back (measure.height (renderRow (row), getWidth (), columns));
+    return heights;
 }
 
-void EventListView::addRow (int index)
+bool EventListView::applyPlan (const EventListRows::Plan& plan)
 {
+    for (int i = 0; i < plan.dropTop && !visibleEventViews.empty (); ++i)
+        dropTopView ();
+    for (int i = 0; i < plan.dropBottom && !visibleEventViews.empty (); ++i)
+        dropBottomView ();
 
-    // we always need to know where this new view should be positioned, and we
-    // always need to grow the component to hold it, whether we are about to actually
-    // display it or not.
-    // When we add a new event, it always begins at the current height
-    // of this view.
-
-    const auto row           = renderRow (index);
-    const auto eventPosition = getHeight ();
-    const auto eventHeight   = rowMeasure ().height (row, getWidth (), rowLayout::Columns::from (runtimeContext));
-    eventPositions.push_back (eventPosition);
-
-    // Always grow the content to include this event, even if we won't display it.
-    setSize (getWidth (), eventPosition + eventHeight);
-
-
-    // Decide whether the viewport was following the bottom before this event.
-    // "At bottom" means the previous last event was visible; we check against
-    // its top pixel rather than the exact content-bottom to avoid a permanent
-    // failure from a small rounding/scrollbar discrepancy (observed ~8 px
-    // in practice).
-    const auto viewportHeight = viewport->getMaximumVisibleHeight ();
-    const auto viewPosY       = viewport->getViewPositionY ();
-    const bool wasAtBottom    = followHeld || (viewportHeight == 0) || (index == 0)
-                             || (viewPosY + viewportHeight > eventPositions[index - 1]);
-
-    // A selected row other than the last holds the list where it is, as if the user had scrolled up, until the
-    // selection goes or reaches the last row. A new row inside the visible area still gets its view.
-    if (wasAtBottom && !selectedRow.letsListFollow ())
+    const auto place = [this] (int row)
     {
-        followHeld  = true;
-        visibleArea = {};
-        visibleAreaChanged (viewport->getViewArea ());
-        return;
+        auto view = createEventView (row, getWidth ());
+        if (view != nullptr)
+        {
+            view->setTopLeftPosition (0, rows.top (row));
+            addAndMakeVisible (view.get ());
+        }
+        return view;
+    };
+    for (int row = plan.addTop.getEnd () - 1; row >= plan.addTop.getStart (); --row)
+    {
+        auto view = place (row);
+        if (view == nullptr)
+            break;
+        visibleEventViews.push_front (std::move (view));
+        firstViewRow = row;
     }
-    followHeld = false;
-
-    // New event is below the visible area: no EventView. visibleAreaChanged will build one when the user
-    // scrolls there.
-    if (!wasAtBottom)
-        return;
-
-    // We are following the bottom: display the new event, scroll to it, then
-    // immediately trim any views that have scrolled off the top.  We call
-    // visibleAreaChanged directly here rather than waiting for the async
-    // scrollBarMoved notification -- without this, many events accumulate in
-    // the deque between message-loop cycles before a single batch trim fires.
-    // After a hold the rows before this one may have no views: visibleAreaChanged builds them, in order.
-    if (visibleEventRange.isEmpty () || visibleEventRange.getEnd () == index)
-        displayEvent (createEventView (index, row, getWidth ()), index, InsertionPoint::bottom);
-    scrollToBottom ();
-    visibleAreaChanged (viewport->getViewArea ());
+    for (int row = plan.addBottom.getStart (); row < plan.addBottom.getEnd (); ++row)
+    {
+        auto view = place (row);
+        if (view == nullptr)
+            break;
+        if (visibleEventViews.empty ())
+            firstViewRow = row;
+        visibleEventViews.push_back (std::move (view));
+    }
+    return !plan.isEmpty ();
 }
 
-void EventListView::displayEvent (std::unique_ptr<EventView> eventView, int index, InsertionPoint insertionPoint)
+void EventListView::dropTopView ()
 {
-    if (eventView == nullptr)
-    {
-        ERROR_ ("EventListView::displayEvent: eventView is nullptr");
-        return;
-    }
-    if (index < 0 || index >= static_cast<int> (eventPositions.size ()))
-    {
-        ERROR_ ("EventListView::displayEvent: index is out of bounds");
-        return;
-    }
-    eventView->setTopLeftPosition (0, eventPositions[index]);
-    addAndMakeVisible (eventView.get ());
+    returnToPool (std::move (visibleEventViews.front ()));
+    visibleEventViews.pop_front ();
+    ++firstViewRow;
+}
 
-    switch (insertionPoint)
-    {
-        case InsertionPoint::top:
-            visibleEventViews.push_front (std::move (eventView));
-            visibleEventRange.setStart (visibleEventRange.isEmpty () ? index
-                                                                     : std::min (visibleEventRange.getStart (), index));
-            break;
-        case InsertionPoint::bottom:
-            visibleEventViews.push_back (std::move (eventView));
-            if (visibleEventRange.isEmpty ())
-                visibleEventRange.setStart (index);
-            visibleEventRange.setEnd (index + 1);
-            break;
-    }
+void EventListView::dropBottomView ()
+{
+    returnToPool (std::move (visibleEventViews.back ()));
+    visibleEventViews.pop_back ();
 }
 
 void EventListView::returnToPool (std::unique_ptr<EventView> eventView)
@@ -326,27 +264,6 @@ void EventListView::returnToPool (std::unique_ptr<EventView> eventView)
         handler->giveAwayFocus ();
     removeChildComponent (eventView.get ());
     eventViewPool.returnEventView (std::move (eventView));
-}
-
-void EventListView::hideEvent (InsertionPoint insertionPoint)
-{
-    switch (insertionPoint)
-    {
-        case InsertionPoint::top:
-        {
-            returnToPool (std::move (visibleEventViews.front ()));
-            visibleEventViews.pop_front ();
-            visibleEventRange.setStart (visibleEventRange.getStart () + 1);
-            break;
-        }
-        case InsertionPoint::bottom:
-        {
-            returnToPool (std::move (visibleEventViews.back ()));
-            visibleEventViews.pop_back ();
-            visibleEventRange.setEnd (visibleEventRange.getEnd () - 1);
-            break;
-        }
-    }
 }
 
 void EventListView::widthChanged (int newWidth)
@@ -375,7 +292,7 @@ void EventListView::resizeViewport (juce::Rectangle<int> viewportBounds, int lis
         return;
 
     // ask before resizing: the viewport reports its new area while it is being resized
-    const bool following    = showsLastRow (viewport->getViewArea ());
+    const bool following    = rows.isFollowing ();
     const bool widthChanges = listWidth != getWidth ();
     viewport->setBounds (viewportBounds);
     widthChanged (listWidth);
@@ -383,11 +300,6 @@ void EventListView::resizeViewport (juce::Rectangle<int> viewportBounds, int lis
     if (following && widthChanges)
         scrollToBottom ();
     visibleAreaChanged (viewport->getViewArea ());
-}
-
-bool EventListView::showsLastRow (const juce::Rectangle<int>& area) const
-{
-    return !area.isEmpty () && !eventPositions.empty () && area.getBottom () > eventPositions.back ();
 }
 
 void EventListView::select (uint64_t sequence, bool reveal)
@@ -447,23 +359,14 @@ void EventListView::selectForScreenReader ()
         return;
     if (const auto row = selectedRow.row (); row && viewForRow (static_cast<int> (*row)))
         return;
-    const auto area = viewport->getViewArea ();
-    const int row   = lastRowShown (eventPositions, getHeight (), area.getY (), area.getBottom ());
+    const int row = rows.lastRowShown (viewArea ());
     if (row >= 0)
         select (sequenceOf (row));
 }
 
 SelectedRow::OnScreen EventListView::rowsOnScreen () const
 {
-    if (viewport == nullptr || eventPositions.empty ())
-        return {};
-    const auto area = viewport->getViewArea ();
-    const int last  = lastRowShown (eventPositions, getHeight (), area.getY (), area.getBottom ());
-    // the row at the top edge, or the one after it if it starts above the view
-    int first = findEventAtYPosition (area.getY ());
-    if (eventPositions[static_cast<size_t> (first)] < area.getY () && first < last)
-        ++first;
-    return { first, last };
+    return viewport != nullptr ? rows.rowsShown (viewArea ()) : SelectedRow::OnScreen {};
 }
 
 bool EventListView::handleKey (const juce::KeyPress& key)
@@ -540,27 +443,25 @@ void EventListView::RowClicks::mouseDown (const juce::MouseEvent& e)
 
 EventView* EventListView::viewForRow (int row) const
 {
-    const auto first = visibleEventRange.getStart ();
-    if (row < first || row - first >= static_cast<int> (visibleEventViews.size ()))
+    if (!viewedRows ().contains (row))
         return nullptr;
-    return visibleEventViews[static_cast<size_t> (row - first)].get ();
+    return visibleEventViews[static_cast<size_t> (row - firstViewRow)].get ();
 }
 
 int EventListView::rowOfView (const juce::Component& view) const
 {
     for (size_t i = 0; i < visibleEventViews.size (); ++i)
         if (visibleEventViews[i].get () == &view)
-            return visibleEventRange.getStart () + static_cast<int> (i);
+            return firstViewRow + static_cast<int> (i);
     return -1;
 }
 
 void EventListView::showRow (int row)
 {
-    if (viewport == nullptr || row < 0 || row >= static_cast<int> (eventPositions.size ()))
+    if (viewport == nullptr || row < 0 || row >= rows.size ())
         return;
-    const auto next   = static_cast<size_t> (row) + 1;
-    const int top     = eventPositions[static_cast<size_t> (row)];
-    const int bottom  = next < eventPositions.size () ? eventPositions[next] : getHeight ();
+    const int top     = rows.top (row);
+    const int bottom  = rows.bottom (row);
     const int viewTop = viewport->getViewPositionY ();
     const int height  = viewport->getMaximumVisibleHeight ();
     if (top < viewTop || bottom - top > height)
@@ -657,27 +558,20 @@ void EventListView::forceRebuild ()
     // viewport back to the top, losing where the user was.
     const int savedViewY = (viewport != nullptr) ? viewport->getViewPositionY () : 0;
     const int oldHeight  = getHeight ();
-    const bool following = viewport != nullptr && showsLastRow (viewport->getViewArea ());
+    const bool following = rows.isFollowing ();
 
     renderSettings = RenderSettings::from (persistentContext);
 
     isRecalculating = true;
-    int newHeight { 0 };
-    clear ();
+    while (!visibleEventViews.empty ())
+        dropBottomView ();
     setSize (newWidth, 0);
-
-    const auto measure = rowMeasure ();
-    const auto columns = rowLayout::Columns::from (runtimeContext);
-    for (int i = 0; i < numRows (); ++i)
-    {
-        eventPositions.push_back (newHeight);
-        newHeight += measureRow (i, newWidth, measure, columns);
-    }
+    rows.rebuild (measureRows (0, numRows ()));
+    const int newHeight = rows.contentHeight ();
 
     // Keep isRecalculating = true through setSize so the scrollBarMoved notification
     // that fires when content grows back from 0 doesn't trigger visibleAreaChanged
     // prematurely at the wrong (top) position.
-    visibleArea = {};
     setSize (newWidth, newHeight);
     isRecalculating = false;
 
@@ -701,7 +595,7 @@ void EventListView::forceRebuild ()
 
 void EventListView::restyleVisibleViews ()
 {
-    const int first = visibleEventRange.getStart ();
+    const int first = firstViewRow;
     if (visibleEventViews.empty () || first + static_cast<int> (visibleEventViews.size ()) > numRows ())
     {
         // nothing on screen, or rows that are no longer there: the rebuild sorts it out
@@ -742,106 +636,9 @@ void EventListView::visibleAreaChanged (const juce::Rectangle<int>& newVisibleAr
 {
     if (isRecalculating)
         return;
-
-    if (visibleArea == newVisibleArea)
-        return;
-
-    visibleArea = newVisibleArea;
-
-    DBG ("visibleAreaChanged: " << newVisibleArea.toString ());
-
-    int firstVisible    = findEventAtYPosition (newVisibleArea.getY ());
-    const auto newStart = std::max (firstVisible - 2, 0);
-    int lastVisible     = findEventAtYPosition (newVisibleArea.getBottom ());
-    // Only rows already added have a position: while rowsAppended adds a batch one row at a time, numRows ()
-    // already counts the rest of the batch, and each of those rows is displayed by its own addRow.
-    const auto newEnd   = std::min (lastVisible + 2, static_cast<int> (eventPositions.size ()));
-
-    DBG ("firstVisible: " << newStart << " lastVisible: " << newEnd);
-    juce::Range<int> newVisibleRange (newStart, newEnd);
-    if (newVisibleRange == visibleEventRange)
-        return;
-
-    const auto currentStart = visibleEventRange.getStart ();
-    const auto currentEnd   = visibleEventRange.getEnd ();
-
-    // case 1: there's no overlap between the new visible range and the current visible range
-    if (!newVisibleRange.intersects (visibleEventRange))
-    {
-        DBG ("***************** NO OVERLAP *****************");
-        // clear all visible event views
-        while (!visibleEventViews.empty ())
-            hideEvent (InsertionPoint::bottom);
-        // ensure clean state -- hideEvent decrements the range end but may leave
-        // a non-empty start behind (e.g. [5,5)), reset to truly empty so that
-        // the first displayEvent call below correctly reinitialises it.
-        visibleEventRange = {};
-        // add the new visible event views
-        for (auto i { newStart }; i < newEnd; ++i)
-        {
-            auto eventView { createEventView (i, getWidth ()) };
-            if (eventView == nullptr)
-                continue;
-            displayEvent (std::move (eventView), i, InsertionPoint::bottom);
-        }
-    }
-    else
-    {
-        // case 2: changes at the beginning of the current visible range
-        if (newStart > currentStart)
-        {
-            DBG ("*****DELETE EVENTS " << currentStart << ".." << newStart << " ABOVE THE CURRENT VISIBLE RANGE*****");
-            const auto toRemove = std::min (newStart - currentStart, static_cast<int> (visibleEventViews.size ()));
-            for (auto i = 0; i < toRemove; ++i)
-                hideEvent (InsertionPoint::top);
-        }
-        else if (newStart < currentStart)
-        {
-            DBG ("*****ADD EVENTS " << newStart << ".." << currentStart << " ABOVE THE CURRENT VISIBLE RANGE*****");
-            // add events above the current visible range (reverse order so front = newStart)
-            for (auto i = currentStart - 1; i >= newStart; --i)
-            {
-                if (auto eventView { createEventView (i, getWidth ()) })
-                    displayEvent (std::move (eventView), i, InsertionPoint::top);
-            }
-        }
-        // case 3: changes at the end of the current visible range
-        if (newEnd < currentEnd)
-        {
-            DBG ("*****DELETE EVENTS " << newEnd << ".." << currentEnd << " BELOW THE CURRENT VISIBLE RANGE*****");
-            const auto toRemove = std::min (currentEnd - newEnd, static_cast<int> (visibleEventViews.size ()));
-            for (auto i = 0; i < toRemove; ++i)
-                hideEvent (InsertionPoint::bottom);
-        }
-        else if (newEnd > currentEnd)
-        {
-            DBG ("*****ADD EVENTS " << currentEnd << ".." << newEnd << " BELOW THE CURRENT VISIBLE RANGE*****");
-            // add 1..n events below the current visible range
-            for (auto i { currentEnd }; i < newEnd; ++i)
-            {
-                if (auto eventView { createEventView (i, getWidth ()) })
-                    displayEvent (std::move (eventView), i, InsertionPoint::bottom);
-            }
-        }
-    }
-    structureChangedSoon ();
-    // visibleEventRange is maintained incrementally by displayEvent/hideEvent;
-    // do NOT override it here with newVisibleRange, which could claim a range
-    // larger than what was actually populated (e.g. if any createEventView calls
-    // returned nullptr, the deque would be shorter than the range implies).
-}
-
-int EventListView::findEventAtYPosition (int yPos) const
-{
-    if (eventPositions.empty ())
-        return 0;
-
-    // eventPositions[i] is the top-y of event i, in ascending order.
-    // Find the last event whose top is <= yPos (i.e. the event that owns yPos).
-    auto it = std::upper_bound (eventPositions.begin (), eventPositions.end (), yPos);
-    if (it == eventPositions.begin ())
-        return 0;
-    return static_cast<int> (std::distance (eventPositions.begin (), std::prev (it)));
+    rows.visibleAreaChanged (newVisibleArea);
+    if (applyPlan (rows.plan (viewedRows (), newVisibleArea)))
+        structureChangedSoon ();
 }
 
 #include "test/test_EventListView.inl"

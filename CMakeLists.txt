@@ -275,6 +275,8 @@ set(SOURCES_VIEW
     src/view/eventView.cpp
     src/view/eventListView.h
     src/view/eventListView.cpp
+    src/view/eventListRows.h
+    src/view/eventListRows.cpp
     src/view/selectedRow.h
     src/view/selectedRow.cpp
     src/view/eventListSettingsView.h

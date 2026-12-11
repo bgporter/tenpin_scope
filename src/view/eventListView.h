@@ -26,6 +26,7 @@
 
 #include <JuceHeader.h>
 
+#include "eventListRows.h"
 #include "eventView.h"
 #include "recordRenderer.h"
 #include "rowLayout.h"
@@ -33,13 +34,6 @@
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
-
-/**
- * @brief The last row wholly inside the visible span from \c top to \c bottom of a list whose rows start at
- * \c positions and whose last row ends at \c contentHeight. If no row is wholly inside (one is taller than the
- * view), the row at the bottom edge; -1 when there are no rows.
- */
-int lastRowShown (const std::vector<int>& positions, int contentHeight, int top, int bottom);
 
 class EventListView : public juce::Component,
                       private scope::FilteredView::Listener,
@@ -56,19 +50,8 @@ public:
     static constexpr int rebuildDelayMs { 100 };
 
     /**
-     * @brief Removes all EventViews from the list/display, returning them to the pool
-     * and clears the event positions.
-     *
-     */
-    void clear ();
-
-    /**
-     * @brief Called when viewport scrolls to update visible views.
-     * We need to:
-     * - map from the visible area to the event indices
-     * - remove any views that are no longer needed
-     * - create any views that are needed, and add them to the visible event views
-     * - position the views
+     * @brief The viewport scrolled or changed size: decides again whether the list follows new rows, and gives
+     * EventViews to the rows now in view (and a margin), taking them from the rows no longer there.
      */
     void visibleAreaChanged (const juce::Rectangle<int>& newVisibleArea);
 
@@ -94,7 +77,7 @@ public:
 
     /**
      * @brief Reflow only the currently-visible EventViews. Called during column
-     * drag for a fast O(visible) preview. eventPositions is not updated; the
+     * drag for a fast O(visible) preview. The row positions are not updated; the
      * full forceRebuild() corrects everything on mouseUp.
      */
     void refreshVisibleViews ();
@@ -127,9 +110,6 @@ public:
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EventListView)
 
-    int findEventAtYPosition (int yPos) const;
-    void createViewsInRange (const juce::Range<int>& range);
-
     /**
      * @brief Called when the parent hierarchy changes, so we can find the
      * viewport that owns us.
@@ -149,9 +129,7 @@ private:
      */
     void restyleVisibleViews ();
 
-    /**
-     * @brief Determine if the new event should be displayed.
-     */
+    /// Places the new rows, and scrolls to them, moves the selection on, or neither, as rows says.
     void rowsAppended (size_t firstRow, size_t count) override;
     void rowsReset () override;
 
@@ -159,12 +137,6 @@ private:
     void rebuildSoon () { triggerAsyncUpdate (); }
     void handleAsyncUpdate () override { forceRebuild (); }
     void timerCallback () override { forceRebuild (); }
-
-    /// Does this area reach past the top of the last row? If so, the list stays at the bottom.
-    bool showsLastRow (const juce::Rectangle<int>& area) const;
-    /// The selected row stopped the list following new rows; it follows them again once the selection lets it (see
-    /// SelectedRow::letsListFollow ()).
-    bool followHeld { false };
 
     /**
      * @brief Makes the row showing this record the selected row (see GLOSSARY.md), brought into view unless
@@ -184,6 +156,8 @@ private:
     void selectForScreenReader ();
     /// The rows wholly in view, for the keys that move the selection.
     SelectedRow::OnScreen rowsOnScreen () const;
+    /// The area of the list in view: empty without a viewport.
+    juce::Rectangle<int> viewArea () const { return viewport != nullptr ? viewport->getViewArea () : juce::Rectangle<int> {}; }
 
     /// Selects the row a click lands on; a click on a row's icon only does what the icon does.
     struct RowClicks : public juce::MouseListener
@@ -213,21 +187,25 @@ private:
     RowMeasure rowMeasure ();
     /// The Row for a row of the filtered view, in the current display settings.
     Row renderRow (int row);
-    /// The height of one row at this width, without building an EventView.
-    int measureRow (int row, int width, const RowMeasure& measure, const rowLayout::Columns& columns);
-    void addRow (int row);
+    /// The heights of the rows from \c first to \c end (exclusive) at the list's width.
+    std::vector<int> measureRows (int first, int end);
     int numRows () const { return static_cast<int> (capture->view.size ()); }
-    enum class InsertionPoint
-    {
-        top,
-        bottom
-    };
 
-    void displayEvent (std::unique_ptr<EventView> eventView, int index, InsertionPoint insertionPoint);
+    /// The rows that have an EventView: those in visibleEventViews, in order from firstViewRow.
+    juce::Range<int> viewedRows () const
+    {
+        return { firstViewRow, firstViewRow + static_cast<int> (visibleEventViews.size ()) };
+    }
+    /// Drops and adds EventViews as the plan says; a row whose view can't be made stops the adding at that end.
+    /// @return true if any view was dropped or added.
+    bool applyPlan (const EventListRows::Plan& plan);
+    /// Takes the view of the first row with one off the list.
+    void dropTopView ();
+    /// Takes the view of the last row with one off the list.
+    void dropBottomView ();
     /// Takes an EventView off the list and back to the pool. A screen reader on it loses its place first: a view
     /// taken off the list has no handler, and the pool gives it another record.
     void returnToPool (std::unique_ptr<EventView> eventView);
-    void hideEvent (InsertionPoint insertionPoint);
 
     std::unique_ptr<EventView> createEventView (int row, int width);
     /// An EventView showing \c rendered, the Row for row \c row; an expandable one's icon asks for its record.
@@ -285,19 +263,17 @@ private:
     std::shared_ptr<scope::Capture> capture;
     /// The selected row, if there is one.
     SelectedRow selectedRow { capture->view, capture->log };
+    /// Where each row is, and whether the list follows new rows.
+    EventListRows rows { selectedRow };
 
     juce::Viewport* viewport { nullptr };
     RecordRenderer renderer;
     /// Display settings used for every row; taken again on each full rebuild.
     RenderSettings renderSettings;
     EventViewPool eventViewPool;
+    /// The EventViews on the list, for consecutive rows from firstViewRow: the only record of which rows have one.
     std::deque<std::unique_ptr<EventView>> visibleEventViews;
-    juce::Range<int> visibleEventRange;
-    juce::Rectangle<int> visibleArea;
-
-    // upper-left y-position metadata (persistent for ALL events),
-    // recalculated as needed.
-    std::vector<int> eventPositions;
+    int firstViewRow { 0 };
 
     // Guard against visibleAreaChanged firing mid-rebuild in widthChanged
     bool isRecalculating { false };
