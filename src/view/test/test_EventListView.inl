@@ -67,18 +67,6 @@ public:
                 context     = nullptr;
             });
 
-        test ("a screen reader arriving with no row selected starts at the last row wholly in view",
-              [&] ()
-              {
-                  // rows 20 px tall, starting at 0, 20, 40, 60; the list is 80 px tall
-                  const std::vector<int> positions { 0, 20, 40, 60 };
-                  expectEquals (lastRowShown (positions, 80, 10, 55), 1);
-                  expectEquals (lastRowShown (positions, 80, 0, 80), 3);
-                  // no row wholly in view: the one at the bottom edge
-                  expectEquals (lastRowShown (positions, 80, 25, 35), 1);
-                  expectEquals (lastRowShown ({}, 0, 0, 80), -1);
-              });
-
         test ("the first width is measured at once",
               [&] ()
               {
@@ -131,51 +119,60 @@ public:
                   expectEquals (list->getHeight (), heightAt (narrow));
               });
 
-        test ("a row selected away from the bottom holds the list as rows arrive; End selects the newest and follows",
+        test ("the rows in view, and only those near them, have views placed where their rows are",
+              [&] ()
+              {
+                  // down, a little up (views added above), to the bottom, and a jump up
+                  const int h = list->getHeight ();
+                  for (const int y : { 0, h / 2, h / 2 - 30, h, h / 3 })
+                  {
+                      scrollTo (y);
+                      const auto area = viewport->getViewArea ();
+                      std::vector<int> tops;
+                      int lowest = 0;
+                      for (auto* child : list->getChildren ())
+                      {
+                          tops.push_back (child->getY ());
+                          lowest = std::max (lowest, child->getBottom ());
+                      }
+                      std::sort (tops.begin (), tops.end ());
+                      expect (!tops.empty () && tops.front () <= area.getY (), "from the top edge");
+                      if (area.getY () > 200)
+                          expect (std::count_if (tops.begin (), tops.end (), [&] (int t) { return t <= area.getY (); })
+                                      >= 1 + EventListRows::margin,
+                                  "and the margin above it");
+                      expect (lowest >= std::min (area.getBottom (), list->getHeight ()), "to the bottom edge");
+                      expect (tops.size () < 40, "not every row");
+                      for (size_t i = 1; i < tops.size (); ++i)
+                          expect (tops[i] > tops[i - 1], "one view a row, one under the other");
+                  }
+              });
+
+        test ("new rows scroll the list to the bottom while it follows; held or scrolled away, it stays",
               [&] ()
               {
                   scrollTo (list->getHeight ());
-                  // up selects the last row on screen, the last row: the list still follows
-                  expect (list->handleKey (juce::KeyPress (juce::KeyPress::upKey)));
-                  addRows (3);
-                  expect (isAtBottom (), "the last row selected: still following");
+                  addRows (10);
+                  expect (isAtBottom ());
 
+                  list->handleKey (juce::KeyPress (juce::KeyPress::upKey));
                   list->handleKey (juce::KeyPress (juce::KeyPress::upKey));
                   const int held = viewport->getViewPositionY ();
                   addRows (10);
-                  expectEquals (viewport->getViewPositionY (), held, "a row above the last holds the list");
-                  expect (!isAtBottom ());
+                  expectEquals (viewport->getViewPositionY (), held, "a selected row above the last holds it");
 
-                  list->handleKey (juce::KeyPress (juce::KeyPress::endKey));
-                  expect (isAtBottom ());
-                  addRows (10);
-                  expect (isAtBottom (), "following again");
-              });
-
-        test ("the last row selected stays on its record when new rows come while the list is scrolled away",
-              [&] ()
-              {
-                  scrollTo (list->getHeight ());
-                  list->handleKey (juce::KeyPress (juce::KeyPress::endKey));
-                  const auto selected = context->capture->view.sequence (context->capture->view.size () - 1);
+                  list->handleKey (juce::KeyPress (juce::KeyPress::escapeKey));
                   scrollTo (0);
                   addRows (10);
-                  list->handleKey (juce::KeyPress (juce::KeyPress::returnKey));
-                  expect (DetailChoice { *context }.showsRecord (selected));
-                  list->handleKey (juce::KeyPress (juce::KeyPress::returnKey));
+                  expectEquals (viewport->getViewPositionY (), 0, "scrolled away");
               });
 
-        test ("Esc leaves no row selected, and the list follows new rows again",
+        test ("Esc leaves no row selected",
               [&] ()
               {
                   scrollTo (list->getHeight ());
                   list->handleKey (juce::KeyPress (juce::KeyPress::upKey));
-                  list->handleKey (juce::KeyPress (juce::KeyPress::upKey));
-                  addRows (10);
-                  expect (!isAtBottom ());
                   expect (list->handleKey (juce::KeyPress (juce::KeyPress::escapeKey)));
-                  addRows (10);
-                  expect (isAtBottom ());
                   expect (!list->handleKey (juce::KeyPress (juce::KeyPress::escapeKey)), "nothing to clear");
               });
 
