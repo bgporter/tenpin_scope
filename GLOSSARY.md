@@ -24,7 +24,8 @@ _Avoid_: isReceived, input/output
 **Pause**:
 Stopping the capture from growing, for all endpoints or one. Traffic still flows in both directions; it is just
 not recorded. Because what arrives is not heard either, each Property Exchange subscription is ended as recording
-pauses (it is **suspended**) and started again when it resumes.
+pauses (it is **suspended**) and started again when it resumes. The app still answers MIDI-CI while paused, as a
+**Responder** must: its replies go out unrecorded, and an Invalidate MUID still takes effect.
 _Avoid_: mute, stop, hold
 
 **Hide**:
@@ -95,6 +96,22 @@ Everything the app, as MIDI-CI Initiator, says to one Device and hears back: ask
 and its Property Exchange resources, and keeping its device info up to date from the answers. One per device,
 however many endpoints the device has; its device info is the record of it.
 _Avoid_: session (the JUCE MIDI session is something else), connection
+
+**Responder**:
+The app's other MIDI-CI role, which the spec requires of every MIDI-CI device: answering what other devices send it.
+The app answers a Discovery with its own identity (manufacturer 00 03 06), claims no Profiles, Property Exchange or
+Process Inquiry, and answers any inquiry it does not support with a NAK. It answers through the device's asking
+endpoint, and only devices that can be asked can be answered. It also handles Invalidate MUID: for the app's own
+MUID, the app takes a new one and asks every device again; for a device's MUID, that device has **left MIDI-CI**.
+Unlike a **MIDI-CI conversation**, it holds nothing per device.
+_Avoid_: server, slave
+
+**Left MIDI-CI**:
+What a function block reads as once the device has invalidated the MUID the block answered Discovery with: every
+transaction with it is over, what it said through MIDI-CI is forgotten, and the app does not ask it again. The
+device most often was simply switched off. It comes back when the device sends its own Discovery, or when the user
+presses Refresh.
+_Avoid_: no reply, failed (the device refused nothing), disconnected (that is the endpoint)
 
 **Synthetic endpoint**:
 A fake endpoint, in debug builds only, that plays scripted traffic for testing. Anything sent to it is recorded
