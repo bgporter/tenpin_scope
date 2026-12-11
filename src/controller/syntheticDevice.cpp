@@ -155,6 +155,8 @@ public:
         subscriptions.clear ();
         nextSubscribeId = 1;
         nextRequestId   = 0;
+        app             = 0;
+        askedApp        = false;
     }
 
     // ---- UMP Stream
@@ -197,17 +199,37 @@ public:
     {
         if (inquiry.destMuid () != scope::ciBroadcastMuid && inquiry.destMuid () != device.deviceMuid)
             return HandlerResult::ok;
-        scope::CiDeviceIdentity identity;
-        identity.manufacturer = { 0x7D, 0, 0 };
-        identity.family       = 1;
-        identity.model        = 1;
-        identity.revision     = { 1, 0, 0, 0 };
         sendCi (inquiry.group, scope::CiDiscoveryReply::make (formatFor (inquiry.messageFormat ()), device.deviceMuid,
-                                                              inquiry.sourceMuid (), identity,
-                                                              scope::CiCategory::profileConfiguration
-                                                                  | scope::CiCategory::propertyExchange,
+                                                              inquiry.sourceMuid (), identity (), kCategories,
                                                               kMaxSysex));
+        // as an Initiator too: an app it has not discovered is, once it has had its answer
+        if (inquiry.sourceMuid () != app)
+        {
+            app      = inquiry.sourceMuid ();
+            askedApp = false;
+            sendCi (inquiry.group, discovery (), now + 2 * kReplyDelay);
+        }
         return HandlerResult::ok;
+    }
+
+    /// The app's Reply to our Discovery: it is asked about its Profiles and Property Exchange, once.
+    HandlerResult discoveryReply (const scope::CiDiscoveryReply& reply)
+    {
+        if (reply.destMuid () != device.deviceMuid || askedApp)
+            return HandlerResult::ok;
+        app      = reply.sourceMuid ();
+        askedApp = true;
+        sendCi (reply.group, scope::CiProfileInquiry::make (2, device.deviceMuid, app));
+        sendCi (reply.group, scope::CiPeCapabilitiesInquiry::make (2, device.deviceMuid, app, kSimultaneousRequests, 1, 0));
+        return HandlerResult::ok;
+    }
+
+    /// Switched off and on: its old MUID is invalidated, then its new one announced with a Discovery, as a device
+    /// does after power-up (MIDI-CI 5.5), both due now.
+    void announceRestart (int oldMuid)
+    {
+        sendCi (0, scope::CiInvalidateMuid::make (2, oldMuid, oldMuid), now);
+        sendCi (0, discovery (), now);
     }
 
     HandlerResult peCapabilitiesInquiry (const scope::CiPeCapabilitiesInquiry& inquiry)
@@ -345,6 +367,29 @@ private:
         /// How many times it has changed by itself.
         int changes { 0 };
     };
+
+    /// What it supports, as its Discovery and its Reply to Discovery say.
+    static constexpr int kCategories { scope::CiCategory::profileConfiguration | scope::CiCategory::propertyExchange };
+
+    static scope::CiDeviceIdentity identity ()
+    {
+        scope::CiDeviceIdentity id;
+        id.manufacturer = { 0x7D, 0, 0 };
+        id.family       = 1;
+        id.model        = 1;
+        id.revision     = { 1, 0, 0, 0 };
+        return id;
+    }
+
+    /// Its own Discovery, to everyone.
+    std::vector<uint8_t> discovery () const
+    {
+        return scope::CiDiscoveryInquiry::make (2, device.deviceMuid, identity (), kCategories, kMaxSysex);
+    }
+
+    /// The MUID of the app it has discovered (or is discovering), or 0; and whether it has asked it about itself.
+    int app { 0 };
+    bool askedApp { false };
 
     /// The Reply to Profile Inquiry for the profiles at this address.
     void profileInquiryReply (const scope::CiMessage& inquiry, int address)
@@ -696,6 +741,7 @@ public:
 
 protected:
     HandlerResult onCiDiscoveryInquiry (const scope::CiDiscoveryInquiry& m) override { return responder.discoveryInquiry (m); }
+    HandlerResult onCiDiscoveryReply (const scope::CiDiscoveryReply& m) override { return responder.discoveryReply (m); }
     HandlerResult onCiPeCapabilitiesInquiry (const scope::CiPeCapabilitiesInquiry& m) override
     {
         return responder.peCapabilitiesInquiry (m);
@@ -749,9 +795,11 @@ std::vector<scope::Packet> SyntheticDevice::take (double at)
 
 void SyntheticDevice::restart (int newMuid)
 {
-    deviceMuid = newMuid != 0 ? newMuid : scope::randomMuid ();
+    const int oldMuid = deviceMuid;
+    deviceMuid        = newMuid != 0 ? newMuid : scope::randomMuid ();
     outbox.clear ();
     responder->reset ();
+    responder->announceRestart (oldMuid);
 }
 
 void SyntheticDevice::queue (std::span<const scope::Packet> packets, double due)

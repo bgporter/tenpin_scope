@@ -28,6 +28,7 @@
 
 #include "eventFilter.h"
 #include "controller/announcer.h"
+#include "controller/appResponder.h"
 #include "controller/ciConversations.h"
 #include "controller/endpoint.h"
 #include "controller/pendingPackets.h"
@@ -82,8 +83,9 @@ public:
     bool send (int endpointIndex, const scope::PeMessage& message, int maxChunkBytes);
 
     /// Closes the MIDI-CI conversation with every device: "end" goes out for each Property Exchange subscription,
-    /// without waiting for replies. For quitting: call it before this controller is destroyed.
-    void endSubscriptions ();
+    /// without waiting for replies, then an Invalidate MUID for the app's MUID to every device that can be asked.
+    /// For quitting: call it before this controller is destroyed.
+    void quitCi ();
 
 private:
     /// Adds an endpoint for a device the session can see, and connects it.
@@ -104,6 +106,9 @@ private:
     /// Pairs up the two halves of each MIDI 1.0 device (see endpointPairing) in the endpoints' properties, and keeps
     /// one MIDI-CI conversation for each device there is then.
     void updatePairings ();
+    /// Sends the app's answer to a MIDI-CI message that arrived at this endpoint, through the asking endpoint of its
+    /// device (while recording is paused too, unrecorded). False if nothing can ask the device.
+    bool sendReply (int endpointIndex, const scope::Message& message);
     /// Starts the MIDI-CI conversation with a device, reaching it through its asking endpoint.
     std::unique_ptr<CiConversation> startConversation (const Device& device);
     /// True while recording is paused for this endpoint (or for every one).
@@ -151,4 +156,6 @@ private:
     std::vector<std::unique_ptr<AnnouncedEndpoint>> announcedEndpoints;
     /// The MIDI-CI conversation with each device.
     CiConversations conversations;
+    /// The app as a MIDI-CI Responder: hears every endpoint, paused or not, through its tap.
+    AppResponder responder;
 };

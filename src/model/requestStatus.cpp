@@ -159,6 +159,8 @@ std::vector<StatusItem> DeviceInfo::statuses (double at)
             add (key + "ci", { "MIDI-CI Discovery, no reply", StatusLevel::warning }, prefix);
         if (ci == CiStatus::notSent)
             add (key + "ci", { "MIDI-CI Discovery, not sent", StatusLevel::warning }, prefix);
+        if (ci == CiStatus::left)
+            add (key + "ci", { "Left MIDI-CI", StatusLevel::warning }, prefix);
         // after a Discovery with no reply the features have nothing more to say: that is said once, above
         const auto feature = [&] (const juce::String& id, const juce::String& name, FeatureStatus status)
         {

@@ -231,6 +231,7 @@ juce::String midi1Status (DeviceInfo& info)
         case CiStatus::waiting: status += " Waiting for a reply..."; break;
         case CiStatus::noReply: status += " No reply: the device may not support MIDI-CI."; break;
         case CiStatus::notSent: status += " Not sent."; break;
+        case CiStatus::left: status += " The device left MIDI-CI."; break;
         default: break;
     }
     if (info.status () == DeviceInfo::Status::stale)

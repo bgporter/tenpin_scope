@@ -26,6 +26,9 @@
 #include "ciConversation.h"
 
 #include <array>
+#include <set>
+
+#include "midi/ci/management.h"
 
 #include "midi/ump/stream.h"
 
@@ -35,7 +38,7 @@ CiConversation::CiConversation (DeviceInfo theInfo, int receivingEndpoint, bool 
 , answersStream { theAnswersStream }
 , outbound { std::move (theOutbound) }
 , updater { theInfo, receivingEndpoint }
-, initiator { theInfo, appMuid () }
+, initiator { theInfo }
 {
     // Refresh: asked again now
     info.refresh.onPropertyChange ([this] (const juce::Identifier&) { refresh (); });
@@ -118,6 +121,39 @@ void CiConversation::reconnect ()
 void CiConversation::close ()
 {
     sendAll (initiator.endSubscriptions (false), Path::closing);
+}
+
+void CiConversation::leave ()
+{
+    std::set<int> groups;
+    for (auto& block : info.functionBlocks ())
+        if (block.claimsCi ())
+            groups.insert (block.firstGroup.get ());
+    if (groups.empty ())
+        groups.insert (0);
+    const auto self = appDescription ();
+    const auto bytes = scope::CiInvalidateMuid::make (self.format, appMuid (), appMuid ());
+    for (int group : groups)
+        if (outbound.closing)
+            outbound.closing (scope::Message { scope::MessageType::ci, group, bytes });
+}
+
+void CiConversation::muidChanged ()
+{
+    info.forgetCiTransactions ();
+    // they answer messages to the MUID that is gone
+    updater.takeSubscriptionReplies ();
+}
+
+void CiConversation::deviceLeft (int muid)
+{
+    info.leaveCi (muid);
+}
+
+void CiConversation::deviceDiscovered (const scope::CiDiscoveryInquiry& discovery)
+{
+    info.deviceDiscovered (discovery.group, discovery.sourceMuid (), discovery.messageFormat (),
+                           discovery.ciCategories (), discovery.maxSysexSize ());
 }
 
 void CiConversation::sendAll (std::vector<CiOutgoing> messages, Path path)

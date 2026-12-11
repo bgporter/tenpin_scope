@@ -265,7 +265,7 @@ private:
 
     /**
      * The device's own Subscription message (PE 11): an update, a notify or an end. Every one addressed to us is
-     * answered, by a reply queued for the CiInitiator to send. It is found by the device's MUID and the
+     * answered (except a start, which the CiResponder refuses), by a reply queued for the CiInitiator to send. It is found by the device's MUID and the
      * subscribeId, not by its block, so one that comes while the blocks are being read again is still answered.
      */
     Result onSubscriptionMessage (const scope::PeMessage& message)
@@ -274,6 +274,9 @@ private:
             return Result::notHandled;
         const auto parsed  = scope::PeSubscription::parse (message.header ());
         const auto command = parsed.value.command;
+        // a device asking to subscribe to us is the responder's to refuse: we have no resources
+        if (command == scope::PeCommand::start)
+            return Result::notHandled;
         const auto& id     = parsed.value.subscribeId;
         SubscriptionReply reply { message.group, message.messageFormat (), message.sourceMuid (), message.requestId (),
                                   200, {}, id };
@@ -579,13 +582,7 @@ protected:
         auto block = info.functionBlockForGroup (reply.group);
         if (!block)
             return Result::notHandled;
-        block->hasCiReply   = true;
-        // whoever asked, the block has answered: ours has nothing more to wait for
-        block->discoveryRequest ().answered ();
-        block->ciMuid       = reply.sourceMuid ();
-        block->ciFormat     = reply.messageFormat ();
-        block->ciCategories = reply.ciCategories ();
-        block->ciMaxSysex   = reply.maxSysexSize ();
+        block->recordDiscovery (reply.sourceMuid (), reply.messageFormat (), reply.ciCategories (), reply.maxSysexSize ());
         info.gotReply ();
         return Result::ok;
     }

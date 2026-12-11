@@ -35,10 +35,8 @@
 
 namespace
 {
-/// The sysex ID for educational or development use: this app has no manufacturer ID of its own.
-constexpr uint8_t kDevelopmentManufacturerId { 0x7D };
-/// The largest sysex message the app says it can take. Profiles and Property Exchange need at least 512.
-constexpr int kMaxSysexSize { 512 };
+/// The least sysex message size MIDI-CI allows a device that does Property Exchange to take.
+constexpr int kLeastPeSysexSize { 512 };
 
 /// What a queued message does if the send path cannot send it: its request reads as not sent.
 std::function<void ()> notSent (Request request)
@@ -47,15 +45,8 @@ std::function<void ()> notSent (Request request)
 }
 } // namespace
 
-int appMuid ()
-{
-    static const int muid = scope::randomMuid ();
-    return muid;
-}
-
-CiInitiator::CiInitiator (DeviceInfo theInfo, int muid)
+CiInitiator::CiInitiator (DeviceInfo theInfo)
 : info { theInfo }
-, sourceMuid { muid }
 {
 }
 
@@ -74,10 +65,12 @@ std::vector<CiOutgoing> CiInitiator::due (double now, std::span<const Subscripti
 
     for (auto& block : info.functionBlocks ())
     {
-        if (!block.hasInfo.get () || !block.active.get () || !block.claimsCi ())
+        // one that has left MIDI-CI is not asked again until it comes back (or the user presses Refresh)
+        if (!block.hasInfo.get () || !block.active.get () || !block.claimsCi () || block.leftCi.get ())
             continue;
-        // each inquiry is sent once: one the send path refused reads as not sent and is not sent again
-        if (Request::isNotAsked (block.discoveryRequest ()))
+        // each inquiry is sent once: one the send path refused reads as not sent and is not sent again; one that
+        // has answered someone (or announced itself) needs no Discovery of ours
+        if (!block.hasCiReply.get () && Request::isNotAsked (block.discoveryRequest ()))
             ask (block, now);
         // once it has answered Discovery, and said it does Profiles
         else
@@ -108,18 +101,18 @@ void CiInitiator::queueProfileSwitches (FunctionBlockInfo& block, double now)
         // multi-channel profile asks for the channels it was last reported on, at least 1; negotiating a number
         // with the device (Profile Details) is not done here.
         const int address = profile.address.get ();
-        const int fmt     = format (block);
-        const auto bytes  = on ? scope::CiProfileSetOn::make (fmt, sourceMuid, block.ciMuid.get (), profile.id (),
+        const int fmt     = format ();
+        const auto bytes  = on ? scope::CiProfileSetOn::make (fmt, appMuid (), block.ciMuid.get (), profile.id (),
                                                               std::max (1, profile.channels.get ()), address)
-                               : scope::CiProfileSetOff::make (fmt, sourceMuid, block.ciMuid.get (), profile.id (), address);
+                               : scope::CiProfileSetOff::make (fmt, appMuid (), block.ciMuid.get (), profile.id (), address);
         queue (block.firstGroup.get (), bytes, notSent (request));
     }
 }
 
-int CiInitiator::format (FunctionBlockInfo& block) const
+int CiInitiator::format () const
 {
-    // in the format it answered Discovery in, which is one it understands
-    return std::clamp (block.ciFormat.get (), scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
+    // §5.4: a device sends everything in the one format it gave in Discovery, whatever the other device's
+    return appDescription ().format;
 }
 
 void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
@@ -129,7 +122,7 @@ void CiInitiator::askProperties (FunctionBlockInfo& block, double now)
         auto request = block.capabilitiesRequest ();
         request.sent (now);
         // we work on one request at a time, and say PE 1.0
-        const auto bytes = scope::CiPeCapabilitiesInquiry::make (format (block), sourceMuid, block.ciMuid.get (), 1, 1, 0);
+        const auto bytes = scope::CiPeCapabilitiesInquiry::make (format (), appMuid (), block.ciMuid.get (), 1, 1, 0);
         queue (block.firstGroup.get (), bytes, notSent (request));
         return;
     }
@@ -196,7 +189,7 @@ void CiInitiator::queueSets (FunctionBlockInfo& block, double now)
 
         // the first chunk carries the header too, and must still have room for data; a block that did not say how
         // much it takes gets the least MIDI-CI allows for Property Exchange
-        const int maxSysex  = block.ciMaxSysex.get () > 0 ? block.ciMaxSysex.get () : kMaxSysexSize;
+        const int maxSysex  = block.ciMaxSysex.get () > 0 ? block.ciMaxSysex.get () : kLeastPeSysexSize;
         const int chunkSize = maxSysex - scope::kPeChunkOverhead - static_cast<int> (header.getNumBytesAsUTF8 ());
         if (chunkSize < 1)
         {
@@ -208,8 +201,8 @@ void CiInitiator::queueSets (FunctionBlockInfo& block, double now)
         resource.setSent (now, id);
         const auto payload = scope::PeMessage::make (header.toStdString (), body.bytes, encoding);
         const scope::PeMessage message { block.firstGroup.get (),
-                                         { scope::CiType::peSetPropertyDataInquiry, format (block),
-                                           scope::CiDeviceId::functionBlock, sourceMuid, block.ciMuid.get (), id },
+                                         { scope::CiType::peSetPropertyDataInquiry, format (),
+                                           scope::CiDeviceId::functionBlock, appMuid (), block.ciMuid.get (), id },
                                          payload };
 
         outgoing.push_back ({ .group   = message.group,
@@ -234,7 +227,7 @@ void CiInitiator::queueSubscriptions (FunctionBlockInfo& block, double now)
         const bool start = request.on ();
         sub.sent (now, requests.takeRequestId ());
         sub.group  = block.firstGroup.get ();
-        sub.format = format (block);
+        sub.format = format ();
         auto message    = subscriptionMessage (sub, start);
         message.notSent = notSent (request);
         // its resource is gone: once the end is out there is nothing left to show
@@ -249,8 +242,7 @@ CiOutgoing CiInitiator::subscriptionMessage (SubscriptionInfo& sub, bool start) 
     const auto header = start ? scope::PeSubscription::start (sub.resource.get (), sub.resId.get ())
                               : scope::PeSubscription::end (sub.subscribeId.get ());
     const auto text   = header.encode ().toStdString ();
-    const int fmt    = std::clamp (sub.format.get (), scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
-    const auto bytes = scope::CiPeSubscriptionInquiry::make (fmt, sourceMuid, sub.muid.get (),
+    const auto bytes = scope::CiPeSubscriptionInquiry::make (format (), appMuid (), sub.muid.get (),
                                                              std::max (0, sub.subscribeRequest ().requestId ()), text,
                                                              1, 1, {});
     return { .group = sub.group.get (), .bytes = bytes };
@@ -288,8 +280,7 @@ void CiInitiator::queueSubscriptionReplies (std::span<const SubscriptionReply> r
         header.message     = reply.message;
         header.subscribeId = reply.subscribeId;
         const auto text    = header.encode ().toStdString ();
-        const int fmt    = std::clamp (reply.format, scope::ciMessageFormatMin, scope::ciMessageFormatLatest);
-        queue (reply.group, scope::CiPeSubscriptionReply::make (fmt, sourceMuid, reply.muid, reply.requestId, text, 1, 1, {}));
+        queue (reply.group, scope::CiPeSubscriptionReply::make (format (), appMuid (), reply.muid, reply.requestId, text, 1, 1, {}));
     }
 }
 
@@ -301,7 +292,7 @@ void CiInitiator::queueGet (FunctionBlockInfo& block, const juce::String& resour
         header.page = scope::PePage { page->offset, page->limit };
     const auto text = header.encode ().toStdString ();
     queue (block.firstGroup.get (),
-           scope::CiPeGetPropertyDataInquiry::make (format (block), sourceMuid, block.ciMuid.get (), requestId, text),
+           scope::CiPeGetPropertyDataInquiry::make (format (), appMuid (), block.ciMuid.get (), requestId, text),
            std::move (notSent));
 }
 
@@ -310,7 +301,7 @@ void CiInitiator::askProfiles (FunctionBlockInfo& block, double now)
     auto request = block.profileRequest ();
     request.sent (now);
 
-    queue (block.firstGroup.get (), scope::CiProfileInquiry::make (format (block), sourceMuid, block.ciMuid.get ()),
+    queue (block.firstGroup.get (), scope::CiProfileInquiry::make (format (), appMuid (), block.ciMuid.get ()),
            notSent (request));
 }
 
@@ -319,10 +310,9 @@ void CiInitiator::ask (FunctionBlockInfo& block, double now)
     auto request = block.discoveryRequest ();
     request.sent (now);
 
-    scope::CiDeviceIdentity identity;
-    identity.manufacturer = { kDevelopmentManufacturerId, 0, 0 };
-    // nothing yet that the app answers, so it claims no categories
+    // the app as it answers others (CiResponder): the same identity everywhere
+    const auto self = appDescription ();
     queue (block.firstGroup.get (),
-           scope::CiDiscoveryInquiry::make (scope::ciMessageFormatLatest, sourceMuid, identity, 0, kMaxSysexSize),
+           scope::CiDiscoveryInquiry::make (self.format, appMuid (), self.identity, self.categories, self.maxSysex),
            notSent (request));
 }

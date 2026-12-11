@@ -72,6 +72,8 @@ void Endpoint::processPackets ()
     source->poll (
         [this] (const scope::Packet& received, double arrivalTime)
         {
+            if (tap)
+                tap (endpointIndex, received);
             // dropped before it is timed, so packets that arrive while paused do not start the capture clock
             if (isPaused ())
                 return;
@@ -91,5 +93,8 @@ void Endpoint::updateCounts ()
 }
 
 #if RUN_UNIT_TESTS
+#include "controller/appResponder.h"
+#include "midi/ci/discovery.h"
+#include "midi/ump/sysex7.h"
 #include "test/test_Endpoint.inl"
 #endif

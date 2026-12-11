@@ -125,6 +125,20 @@ public:
             return *r.subscription ();
         }
 
+        /// How many messages of this CI type went out through this endpoint as the path closed.
+        int closingOfType (int endpoint, int ciType) const
+        {
+            return (int) std::count_if (sent.begin (), sent.end (), [&] (const Sent& s)
+                                        { return s.endpoint == endpoint && s.closing && s.ciType == ciType; });
+        }
+
+        /// How many Discovery Inquiries went out through this endpoint.
+        int discoveries (int endpoint) const
+        {
+            return (int) std::count_if (sent.begin (), sent.end (), [&] (const Sent& s)
+                                        { return s.endpoint == endpoint && s.ciType == scope::CiType::discoveryInquiry; });
+        }
+
         int closingEnds (int endpoint) const
         {
             return (int) std::count_if (sent.begin (), sent.end (), [&] (const Sent& s)
@@ -230,6 +244,65 @@ public:
                   expectEquals (rig.closingEnds (1), 1);
                   expectEquals (rig.closingEnds (3), 1);
                   expectEquals ((int) rig.conversations.size (), 0);
+              });
+
+        test ("quitting sends one Invalidate MUID for the app's MUID to every device that can be asked, after its ends",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.pairIn () });
+                  rig.subscribe (2);
+                  rig.conversations.quit ();
+                  expectEquals (rig.closingOfType (3, scope::CiType::invalidateMuid), 1);
+                  expect (!rig.sent.empty () && rig.sent.back ().ciType == scope::CiType::invalidateMuid,
+                          "after the subscription ends, which use the MUID");
+                  expectEquals ((int) rig.conversations.size (), 0);
+
+                  Rig unasked;
+                  unasked.conversations.update ({ unasked.device (1, -1) });
+                  unasked.conversations.quit ();
+                  expect (unasked.sent.empty (), "nothing for a device nothing can ask");
+              });
+
+        test ("the app's MUID changing ends every transaction, and every device is asked Discovery again",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump (), rig.pairIn () });
+                  auto sub = rig.subscribe (1);
+                  rig.subscribe (2);
+                  rig.info (1).functionBlock (0).midiCiVersion = 2;
+                  rig.info (2).functionBlock (0).ciAssumed     = true;
+                  rig.conversations.muidChanged ();
+                  expect (sub.lost.get (), "the device has forgotten it");
+                  rig.tick ();
+                  expectEquals (rig.discoveries (1), 1);
+                  expectEquals (rig.discoveries (3), 1);
+              });
+
+        test ("a device's MUID invalidated: whichever device answered with it has left MIDI-CI",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump (), rig.pairIn () });
+                  rig.subscribe (1);
+                  rig.conversations.deviceLeft (0x42);
+                  expect (rig.info (1).functionBlock (0).ciStatus (1.0) == CiStatus::left);
+              });
+
+        test ("a device's own Discovery reaches the device whose endpoint it arrived at: the input of a pair",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump (), rig.pairIn () });
+                  rig.subscribe (2);
+                  auto block       = rig.info (2).functionBlock (0);
+                  block.ciAssumed  = true;
+                  block.numGroups  = 1;
+                  const auto bytes = scope::CiDiscoveryInquiry::make (2, 0x77, {}, scope::CiCategory::propertyExchange, 512);
+                  rig.conversations.deviceDiscovered (2, scope::CiDiscoveryInquiry { scope::Message { scope::MessageType::ci, 0, bytes } });
+                  expectEquals (block.ciMuid.get (), 0x77);
+                  expectEquals (rig.info (1).functionBlocks ().size (), (size_t) 0, "the other device is not touched");
               });
     }
 };

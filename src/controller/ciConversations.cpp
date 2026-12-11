@@ -103,6 +103,35 @@ void CiConversations::close ()
     entries.clear ();
 }
 
+void CiConversations::quit ()
+{
+    for (auto& entry : entries)
+    {
+        entry.conversation->close ();
+        if (entry.askingEndpoint >= 0)
+            entry.conversation->leave ();
+    }
+    entries.clear ();
+}
+
+void CiConversations::muidChanged ()
+{
+    for (auto& entry : entries)
+        entry.conversation->muidChanged ();
+}
+
+void CiConversations::deviceLeft (int muid)
+{
+    for (auto& entry : entries)
+        entry.conversation->deviceLeft (muid);
+}
+
+void CiConversations::deviceDiscovered (int endpointIndex, const scope::CiDiscoveryInquiry& discovery)
+{
+    if (auto* conversation = find (endpointIndex))
+        conversation->deviceDiscovered (discovery);
+}
+
 CiConversation* CiConversations::find (int endpointIndex)
 {
     for (auto& entry : entries)

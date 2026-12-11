@@ -68,7 +68,10 @@ enum class CiStatus
     /// Ours never reached the device (see "Not sent" in the glossary).
     notSent,
     /// A Discovery Reply arrived.
-    replied
+    replied,
+    /// The device invalidated the MUID it answered with: it has left MIDI-CI (see the glossary), and is not asked
+    /// again until it comes back or the user presses Refresh.
+    left
 };
 
 /// How one MIDI-CI feature (Profiles, later Property Exchange) stands for a function block, for the tab that shows it.
@@ -82,6 +85,8 @@ enum class FeatureStatus
     discoveryNoReply,
     /// It claims MIDI-CI and our Discovery never reached it.
     discoveryNotSent,
+    /// It answered Discovery, then left MIDI-CI.
+    discoveryLeft,
     /// It answered Discovery and does not support this feature.
     notSupported,
     /// It supports the feature and we have not asked yet.
@@ -691,6 +696,16 @@ public:
     MAKE_VALUE_MEMBER (int, ciCategories, 0);
     /// The largest sysex message it said it can receive.
     MAKE_VALUE_MEMBER (int, ciMaxSysex, 0);
+    /// The device invalidated the MUID the block answered with: it has left MIDI-CI. Cleared when it answers
+    /// again.
+    MAKE_VALUE_MEMBER (bool, leftCi, false);
+
+    /// Records what a Discovery Reply, or the device's own Discovery, says: the block's MUID, the message format it
+    /// sent, the CiCategory bits it supports and the largest sysex message it takes. Our Discovery is answered.
+    void recordDiscovery (int muid, int format, int categories, int maxSysex);
+    /// Forgets everything the block said through MIDI-CI, and every request of ours to it, so each is asked again:
+    /// its Discovery, profiles and Property Exchange.
+    void forgetCi ();
     ///@}
 
     /// @name Profile Configuration
@@ -873,6 +888,27 @@ public:
     /// Forgets everything the device told us (not the query state, our subscriptions or what we keep about
     /// resources), so a new answer starts from nothing and a block that has gone away does not linger.
     void forgetWhatWeKnow ();
+
+    /// @name The MIDI-CI connection
+    ///@{
+    /**
+     * @brief An Invalidate MUID for this MUID: each block that answered with it has left MIDI-CI. Every transaction
+     * with it ends (§5.9): the block forgets what it said through MIDI-CI and our requests to it, and our
+     * subscriptions to it are lost, with nothing sent. It is not asked again. False if no block has this MUID.
+     */
+    bool leaveCi (int muid);
+    /**
+     * @brief The device's own Discovery, from this MUID, on this group: if it is the first group of a block we are
+     * following (the device has been asked about itself, and the block claims MIDI-CI) and the block did not answer
+     * with this MUID, the device has come back, or started again. The block forgets the old MUID's details and
+     * records the Discovery's, as a Discovery Reply's, and is asked about its profiles and Property Exchange again.
+     * False if it tells us nothing new.
+     */
+    bool deviceDiscovered (int group, int muid, int format, int categories, int maxSysex);
+    /// Our MUID changed, which ended every transaction with us: each block forgets what it said through MIDI-CI and
+    /// is asked Discovery again, and our subscriptions are lost, with nothing sent.
+    void forgetCiTransactions ();
+    ///@}
     /// What the panel should say, given the current time.
     Status status (double at = now ());
     /// How many requests (the endpoint inquiries, and every Request in it) have timed out at this time: those that

@@ -97,6 +97,10 @@ set (SOURCES_CONTROLLER
     src/controller/ciConversations.cpp
     src/controller/ciInitiator.h
     src/controller/ciInitiator.cpp
+    src/controller/ciResponder.h
+    src/controller/ciResponder.cpp
+    src/controller/appResponder.h
+    src/controller/appResponder.cpp
     src/controller/deviceInfoUpdater.h
     src/controller/deviceInfoUpdater.cpp
     src/controller/announcer.h

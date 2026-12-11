@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "controller/ciConversation.h"
+#include "midi/ci/discovery.h"
 #include "model/device.h"
 
 /**
@@ -67,8 +68,21 @@ public:
     /// and was not pauses its conversation, and the other way round it resumes.
     void pauseChanged (double now);
 
-    /// Closes every conversation and drops it: for quitting.
+    /// Closes every conversation and drops it.
     void close ();
+    /// The app is quitting: closes every conversation, then tells each device that can be asked that the app's MUID
+    /// is no longer in use (Invalidate MUID, as the path closes), and drops every conversation.
+    void quit ();
+
+    /// @name What the app hears as a MIDI-CI Responder (AppResponder)
+    ///@{
+    /// The app took a new MUID: every transaction with the old one is over, and every device is asked again.
+    void muidChanged ();
+    /// This MUID was invalidated: whichever device answered with it has left MIDI-CI.
+    void deviceLeft (int muid);
+    /// A device's own Discovery to everyone arrived at this endpoint: it may be the device coming back.
+    void deviceDiscovered (int endpointIndex, const scope::CiDiscoveryInquiry& discovery);
+    ///@}
 
     /// The conversation with the device this endpoint is part of; null if there is none.
     CiConversation* find (int endpointIndex);

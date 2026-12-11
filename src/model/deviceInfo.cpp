@@ -54,27 +54,91 @@ void DeviceInfo::markReconnected ()
     awaiting = false;
     // a block may answer differently now (a new MUID, say), so each is asked again once we are
     for (auto& block : functionBlocks ())
-    {
-        block.discoveryRequest ().reset ();
-        block.profileRequest ().reset ();
-        block.capabilitiesRequest ().reset ();
-        block.listRequest ().reset ();
-        block.hasCiReply      = false;
-        block.hasProfileReply = false;
-        block.hasPeReply      = false;
-        block.hasResourceList = false;
-        block.listError       = "";
-        block.nextRequestId   = 0;
-        block.clearResources ();
-        // what it had before is not to be shown as what it has now
-        block.clearProfiles ();
-    }
+        block.forgetCi ();
     // the device has forgotten our subscriptions; what was typed and opened was for the device as it was
     for (int i = getNumChildren () - 1; i >= 0; --i)
         if ((*this)[i].hasType (SubscriptionInfo::type) || (*this)[i].hasType (ResourceNotes::type))
             remove (i);
     if (hasEndpointInfo.get () || hasDeviceIdentity.get () || !functionBlocks ().empty ())
         stale = true;
+}
+
+void FunctionBlockInfo::recordDiscovery (int muid, int format, int categories, int maxSysex)
+{
+    hasCiReply   = true;
+    leftCi       = false;
+    ciMuid       = muid;
+    ciFormat     = format;
+    ciCategories = categories;
+    ciMaxSysex   = maxSysex;
+    // whoever asked, the block has answered: ours has nothing more to wait for
+    discoveryRequest ().answered ();
+}
+
+void FunctionBlockInfo::forgetCi ()
+{
+    discoveryRequest ().reset ();
+    profileRequest ().reset ();
+    capabilitiesRequest ().reset ();
+    listRequest ().reset ();
+    hasCiReply      = false;
+    leftCi          = false;
+    hasProfileReply = false;
+    hasPeReply      = false;
+    hasResourceList = false;
+    listError       = "";
+    nextRequestId   = 0;
+    clearResources ();
+    // what it had before is not to be shown as what it has now
+    clearProfiles ();
+}
+
+bool DeviceInfo::leaveCi (int muid)
+{
+    bool left = false;
+    for (auto& block : functionBlocks ())
+    {
+        if (!block.hasCiReply.get () || block.ciMuid.get () != muid)
+            continue;
+        block.forgetCi ();
+        // kept, so its subscriptions are still known by it, and it reads as gone
+        block.ciMuid = muid;
+        block.leftCi = true;
+        left         = true;
+    }
+    // the device has forgotten them: nothing is sent to end them
+    for (auto& sub : subscriptions ())
+        if (sub.muid.get () == muid)
+            sub.lose (muid);
+    return left;
+}
+
+bool DeviceInfo::deviceDiscovered (int group, int muid, int format, int categories, int maxSysex)
+{
+    if (!queried.get ())
+        return false;
+    auto block = functionBlockForGroup (group);
+    if (!block || block->firstGroup.get () != group || !block->claimsCi () || !block->active.get ())
+        return false;
+    if (block->hasCiReply.get () && block->ciMuid.get () == muid)
+        return false;
+    // a device that started again without saying so has forgotten what we held under its old MUID
+    if (block->hasCiReply.get () || block->leftCi.get ())
+        for (auto& sub : subscriptions ())
+            if (sub.muid.get () == block->ciMuid.get ())
+                sub.lose (sub.muid.get ());
+    block->forgetCi ();
+    block->recordDiscovery (muid, format, categories, maxSysex);
+    gotReply ();
+    return true;
+}
+
+void DeviceInfo::forgetCiTransactions ()
+{
+    for (auto& block : functionBlocks ())
+        block.forgetCi ();
+    for (auto& sub : subscriptions ())
+        sub.lose (sub.muid.get ());
 }
 
 void DeviceInfo::forgetWhatWeKnow ()
@@ -211,6 +275,8 @@ CiStatus FunctionBlockInfo::ciStatus (double at)
 {
     if (hasCiReply.get ())
         return CiStatus::replied;
+    if (leftCi.get ())
+        return CiStatus::left;
     if (!claimsCi ())
         return CiStatus::none;
     switch (discoveryRequest ().status (at))
@@ -292,6 +358,7 @@ FeatureStatus FunctionBlockInfo::profileStatus (double at)
         case CiStatus::waiting: return FeatureStatus::discoveryWaiting;
         case CiStatus::noReply: return FeatureStatus::discoveryNoReply;
         case CiStatus::notSent: return FeatureStatus::discoveryNotSent;
+        case CiStatus::left: return FeatureStatus::discoveryLeft;
         case CiStatus::replied: break;
     }
     if (!supportsProfiles ())
@@ -740,6 +807,7 @@ FeatureStatus FunctionBlockInfo::propertiesStatus (double at)
         case CiStatus::waiting: return FeatureStatus::discoveryWaiting;
         case CiStatus::noReply: return FeatureStatus::discoveryNoReply;
         case CiStatus::notSent: return FeatureStatus::discoveryNotSent;
+        case CiStatus::left: return FeatureStatus::discoveryLeft;
         case CiStatus::replied: break;
     }
     if (!supportsPropertyExchange ())
@@ -1095,7 +1163,8 @@ void SubscriptionInfo::lose (int newMuid)
     suspended     = false;
     dropWhenEnded = false;
     subscribeId   = "";
-    lost          = wasOn;
+    // lost once is lost until it is asked for again, whatever happens to the device in between
+    lost          = wasOn || lost.get ();
     req.reset ();
 }
 
