@@ -267,58 +267,6 @@ public:
     void endAndForget (double at);
 };
 
-/// A reply to one of the device's Subscription messages, waiting for the CiInitiator to send it.
-struct SubscriptionReply
-{
-    /// The group the device's message came on, and its message format.
-    int group { 0 };
-    int format { 0 };
-    /// The device's MUID, which the reply goes to.
-    int muid { 0 };
-    /// The request ID of the device's message, which the reply carries back.
-    int requestId { 0 };
-    int status { 200 };
-    juce::String message;
-    juce::String subscribeId;
-};
-
-class SubscriptionReplyInfo : public cello::Object
-{
-public:
-    static const inline juce::Identifier type { "SubscriptionReply" };
-
-    SubscriptionReplyInfo (const SubscriptionReply& reply)
-    : cello::Object { type.toString (), nullptr }
-    {
-        group       = reply.group;
-        format      = reply.format;
-        muid        = reply.muid;
-        requestId   = reply.requestId;
-        status      = reply.status;
-        message     = reply.message;
-        subscribeId = reply.subscribeId;
-    }
-
-    SubscriptionReplyInfo (const juce::ValueTree& valueTree)
-    : cello::Object { type.toString (), valueTree }
-    {
-    }
-
-    MAKE_VALUE_MEMBER (int, group, 0);
-    MAKE_VALUE_MEMBER (int, format, 0);
-    MAKE_VALUE_MEMBER (int, muid, 0);
-    MAKE_VALUE_MEMBER (int, requestId, 0);
-    MAKE_VALUE_MEMBER (int, status, 200);
-    MAKE_VALUE_MEMBER (juce::String, message, "");
-    MAKE_VALUE_MEMBER (juce::String, subscribeId, "");
-
-    SubscriptionReply reply () const
-    {
-        return { group.get (), format.get (), muid.get (), requestId.get (), status.get (), message.get (),
-                 subscribeId.get () };
-    }
-};
-
 /// How one resource's Get Property Data stands.
 enum class ResourceStatus
 {
@@ -748,8 +696,8 @@ public:
     MAKE_VALUE_MEMBER (bool, hasResourceList, false);
     /// What a ResourceList reply that was not a list said, or empty.
     MAKE_VALUE_MEMBER (juce::String, listError, "");
-    /// Where the search for the next free request ID starts (0 to 127). Kept here, not in the CiInitiator, which is
-    /// made afresh for each tick; only PeRequests changes it.
+    /// Where the search for the next free request ID starts (0 to 127). Kept here, with the rest of the record of
+    /// the conversation with the device (see CiConversation); only PeRequests changes it.
     MAKE_VALUE_MEMBER (int, nextRequestId, 0);
     ///@}
 
@@ -881,8 +829,8 @@ public:
     /// When the inquiries went out, in seconds on juce::Time::getMillisecondCounterHiRes () * 0.001.
     MAKE_VALUE_MEMBER (double, queryTime, 0.0);
 
-    /// True once a view wants this device's info: the endpoint that asks sends the inquiries if they have not gone out
-    /// on this connection, now and after a reconnect or an unpause. State, set and never counted.
+    /// True once a view wants this device's info: its CiConversation sends the inquiries on its next tick if they have
+    /// not gone out on this connection, and again after a reconnect or an unpause. State, set and never counted.
     MAKE_VALUE_MEMBER (bool, wanted, false);
     /// Increment to have the device asked again now (Refresh). A command: only the change means anything.
     MAKE_VALUE_MEMBER (int, refresh, 0);
@@ -899,8 +847,8 @@ public:
     void markQueried (double at = now ());
     /// The device connected again: what is here may be out of date, and the inquiries need sending again.
     void markReconnected ();
-    /// Forgets everything the device told us (not the query state, our subscriptions, what we keep about resources or
-    /// the replies still to send), so a new answer starts from nothing and a block that has gone away does not linger.
+    /// Forgets everything the device told us (not the query state, our subscriptions or what we keep about
+    /// resources), so a new answer starts from nothing and a block that has gone away does not linger.
     void forgetWhatWeKnow ();
     /// What the panel should say, given the current time.
     Status status (double at = now ());
@@ -965,14 +913,6 @@ public:
      * are the resIds the user selected. A selected one comes back wanted when its row does (a link, or typed).
      */
     void restoreResIds (FunctionBlockInfo block);
-    ///@}
-
-    /// @name Replies to the device's Subscription messages
-    /// The DeviceInfoUpdater queues them; the CiInitiator sends them, so the receive path never sends.
-    ///@{
-    void queueSubscriptionReply (const SubscriptionReply& reply);
-    /// The queued replies, oldest first, taken off the queue.
-    std::vector<SubscriptionReply> takeSubscriptionReplies ();
     ///@}
 };
 

@@ -69,11 +69,9 @@ void DeviceInfo::markReconnected ()
         // what it had before is not to be shown as what it has now
         block.clearProfiles ();
     }
-    // the device has forgotten our subscriptions, and the replies were to messages from before; what was typed and
-    // opened was for the device as it was
+    // the device has forgotten our subscriptions; what was typed and opened was for the device as it was
     for (int i = getNumChildren () - 1; i >= 0; --i)
-        if ((*this)[i].hasType (SubscriptionInfo::type) || (*this)[i].hasType (SubscriptionReplyInfo::type)
-            || (*this)[i].hasType (ResourceNotes::type))
+        if ((*this)[i].hasType (SubscriptionInfo::type) || (*this)[i].hasType (ResourceNotes::type))
             remove (i);
     if (hasEndpointInfo.get () || hasDeviceIdentity.get () || !functionBlocks ().empty ())
         stale = true;
@@ -81,7 +79,7 @@ void DeviceInfo::markReconnected ()
 
 void DeviceInfo::forgetWhatWeKnow ()
 {
-    // the subscriptions, and replies still to send, are ours, not something the device told us
+    // the subscriptions are ours, not something the device told us
     for (int i = getNumChildren () - 1; i >= 0; --i)
         if ((*this)[i].hasType (FunctionBlockInfo::type))
             remove (i);
@@ -1247,29 +1245,6 @@ void DeviceInfo::removeSubscription (const SubscriptionInfo& sub)
     for (int i = getNumChildren () - 1; i >= 0; --i)
         if ((*this)[i] == tree)
             remove (i);
-}
-
-void DeviceInfo::queueSubscriptionReply (const SubscriptionReply& reply)
-{
-    SubscriptionReplyInfo added { reply };
-    append (&added);
-}
-
-std::vector<SubscriptionReply> DeviceInfo::takeSubscriptionReplies ()
-{
-    std::vector<SubscriptionReply> replies;
-    for (int i = 0; i < getNumChildren ();)
-    {
-        const auto child = (*this)[i];
-        if (!child.hasType (SubscriptionReplyInfo::type))
-        {
-            ++i;
-            continue;
-        }
-        replies.push_back (SubscriptionReplyInfo { child }.reply ());
-        remove (i);
-    }
-    return replies;
 }
 
 #if RUN_UNIT_TESTS

@@ -35,8 +35,12 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   status for both the tabs and the screen reader (`DeviceInfo::statuses`); `filterToggles.h` is the one table of
   event list filter toggles (saved id, label, parent, panel section) and `FilterSettings`, the plain copy `EventFilter`
   reads
-- `src/controller/` — `MidiController` (session, the list of endpoints), `Endpoint` (one recorded endpoint: capture
-  registration, timestamps, pause, `SendPath`, counts) over a `TrafficSource`: `DeviceSource` (a real device's
+- `src/controller/` — `MidiController` (session, the list of endpoints, and `CiConversations`, one `CiConversation`
+  per device); `CiConversation` is the MIDI-CI conversation with one device: each tick it applies the device's
+  answers (`DeviceInfoUpdater`), then sends what `CiInitiator` marked as due, then records timeouts; `MidiController`
+  pauses, resumes, reconnects and closes it, and `DeviceInfo` stays its record; `Endpoint` (one recorded endpoint:
+  capture registration, timestamps, pause, `SendPath` with its ordinary and closing sends, counts) over a
+  `TrafficSource`: `DeviceSource` (a real device's
   juce::ump input and output), `ScriptSource` (plays `syntheticScript ()`, the scripted test traffic) or
   `SyntheticDeviceSource` (a `SyntheticDevice`, a made-up MIDI 2.0 device that answers Profile Configuration and
   Property Exchange); only the Debug build adds the scripted and Synthetic Device endpoints, `EventFilter`,

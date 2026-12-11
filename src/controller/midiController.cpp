@@ -42,6 +42,8 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
 , capture { appContext.capture }
 , endpoints { juce::ump::Endpoints::getInstance () }
 , session { endpoints->makeSession (sessionName) }
+, conversations { [this] (const Device& device) { return startConversation (device); },
+                  [this] (int endpointIndex) { return isPaused (endpointIndex); } }
 {
     if (!endpoints)
     {
@@ -107,6 +109,7 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
             if (paused != wasPaused)
                 announcer.say (paused ? "Capture paused" : "Capture resumed", Announcer::Priority::low);
             wasPaused = paused;
+            conversations.pauseChanged (DeviceInfo::now ());
         });
 
     // the endpoints found so far were there when the app started: only what comes and goes from here on is news
@@ -124,8 +127,7 @@ MidiController::~MidiController ()
 
 void MidiController::endSubscriptions ()
 {
-    for (auto& endpoint : recordedEndpoints)
-        endpoint->endSubscriptions ();
+    conversations.close ();
 }
 
 void MidiController::endpointsChanged ()
@@ -154,6 +156,7 @@ void MidiController::endpointsChanged ()
     }
 
     // a device was added, or one we know about was modified
+    std::vector<int> connected;
     for (const auto& endpointId : available)
     {
         const auto known = std::find_if (recordedEndpoints.begin (), recordedEndpoints.end (),
@@ -163,13 +166,18 @@ void MidiController::endpointsChanged ()
                                              return device != nullptr && device->getEndpointId () == endpointId;
                                          });
         if (known != recordedEndpoints.end ())
-            connect (**known, *deviceOf (**known));
+        {
+            if (connect (**known, *deviceOf (**known)))
+                connected.push_back ((*known)->getEndpointIndex ());
+        }
         else
             addDeviceEndpoint (endpointId);
     }
 
     // endpoints came and went, so who is paired with whom may have changed
     updatePairings ();
+    // what each device told us before may no longer hold, and it has not been asked on this connection
+    conversations.reconnect (connected);
 }
 
 DeviceSource* MidiController::deviceOf (Endpoint& endpoint)
@@ -184,7 +192,13 @@ Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, co
                                                 [this] { processPackets (); });
     watchHide (endpoint->getMidiEndpointProperties (), endpoint->getEndpointIndex ());
     announcedEndpoints.push_back (std::make_unique<AnnouncedEndpoint> (announcer, midiProperties, endpoint->getMidiEndpointProperties ()));
+    // a device's conversation pauses with its asking endpoint
+    auto& properties = endpoint->getMidiEndpointProperties ();
+    properties.pause.onPropertyChange ([this] (const juce::Identifier&)
+                                       { conversations.pauseChanged (DeviceInfo::now ()); });
     recordedEndpoints.push_back (std::move (endpoint));
+    // a new endpoint may be a device of its own, or the other half of one
+    updatePairings ();
     return *recordedEndpoints.back ();
 }
 
@@ -202,14 +216,19 @@ void MidiController::addDeviceEndpoint (juce::ump::EndpointId endpointId)
     auto source  = std::make_unique<DeviceSource> (endpointId);
     auto& device = *source;
     auto& endpoint = addEndpoint (std::move (source), { endpointId, name });
-    connect (endpoint, device);
+    if (connect (endpoint, device))
+    {
+        // the name may have changed, and a port may have just appeared: paired again before its device is asked
+        updatePairings ();
+        conversations.reconnect ({ endpoint.getEndpointIndex () });
+    }
 }
 
-void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
+bool MidiController::connect (Endpoint& endpoint, DeviceSource& device)
 {
     const auto found = device.connect (session);
     if (!found)
-        return;
+        return false;
     const auto& connection = *found;
     auto& properties       = endpoint.getMidiEndpointProperties ();
     const bool wasAlive    = properties.isAlive.get ();
@@ -220,22 +239,6 @@ void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
     // connect () runs for every known device whenever the list changes: only one that was not there is news
     if (announcing && !wasAlive && properties.isAlive.get ())
         announcer.say (properties.name.get () + " connected", Announcer::Priority::low);
-    // the name may have changed, and a port may have just appeared: pair before asking which device this is
-    updatePairings ();
-    // what the device told us before may no longer hold, and it has not been asked on this connection
-    properties.deviceInfo.markReconnected ();
-    if (auto device = deviceFor (midiProperties, endpoint.getEndpointIndex ()))
-    {
-        // the two ports of a MIDI 1.0 device share one DeviceInfo, kept on the input
-        if (device->info && device->infoEndpoint != endpoint.getEndpointIndex ())
-            device->info->markReconnected ();
-        if (device->canBeAsked ())
-            withEndpoint (device->askingEndpoint, [] (Endpoint& asker)
-                          {
-                              asker.deviceReconnected ();
-                              return true;
-                          });
-    }
 
     INFO_ ({
         {   "msg",                       "Connected endpoint"},
@@ -244,6 +247,7 @@ void MidiController::connect (Endpoint& endpoint, DeviceSource& device)
         { "input",  connection.inputAlive ? "alive" : "dead"},
         {"output", connection.outputAlive ? "alive" : "dead"}
     });
+    return true;
 }
 
 void MidiController::updatePairings ()
@@ -264,9 +268,49 @@ void MidiController::updatePairings ()
         properties.deviceKind      = static_cast<int> (result.kind);
         properties.partnerEndpoint = result.partner;
     }
-    // every endpoint's pairing is stored before any looks up its device
+    // every endpoint's pairing is stored before any device is looked up
+    std::vector<Device> devices;
     for (auto& endpoint : recordedEndpoints)
-        endpoint->pairingChanged ();
+        if (auto device = deviceFor (midiProperties, endpoint->getEndpointIndex ()))
+            devices.push_back (std::move (*device));
+    conversations.update (devices);
+}
+
+std::unique_ptr<CiConversation> MidiController::startConversation (const Device& device)
+{
+    jassert (device.info);
+    const int asking = device.askingEndpoint;
+    const int holder = device.infoEndpoint;
+    CiConversation::Outbound outbound {
+        [this, asking] (std::span<const scope::Packet> packets) { return send (asking, packets); },
+        [this, asking] (const scope::Message& message) { return send (asking, message); },
+        [this, asking] (const scope::PeMessage& message, int maxChunkBytes)
+        { return send (asking, message, maxChunkBytes); },
+        [this, asking] (const scope::Message& message)
+        { return withEndpoint (asking, [&] (Endpoint& endpoint) { return endpoint.sendClosing (message); }); },
+        [this, holder]
+        {
+            const auto found = deviceFor (midiProperties, holder);
+            return found && found->canSend ();
+        }
+    };
+    // a MIDI 1.0 device has no Stream messages to be asked with
+    return std::make_unique<CiConversation> (*device.info, holder, device.kind != DeviceKind::midi1Paired,
+                                             std::move (outbound));
+}
+
+bool MidiController::isPaused (int endpointIndex)
+{
+    auto* endpoint = findEndpoint (endpointIndex);
+    return endpoint != nullptr && endpoint->isPaused ();
+}
+
+Endpoint* MidiController::findEndpoint (int endpointIndex)
+{
+    for (auto& endpoint : recordedEndpoints)
+        if (endpoint->getEndpointIndex () == endpointIndex)
+            return endpoint.get ();
+    return nullptr;
 }
 
 void MidiController::addScriptEndpoint ()
@@ -316,9 +360,8 @@ void MidiController::processPackets ()
 template <typename Fn> bool MidiController::withEndpoint (int endpointIndex, Fn&& fn)
 {
     jassert (juce::MessageManager::getInstance ()->isThisTheMessageThread ());
-    for (auto& endpoint : recordedEndpoints)
-        if (endpoint->getEndpointIndex () == endpointIndex)
-            return fn (*endpoint);
+    if (auto* endpoint = findEndpoint (endpointIndex))
+        return fn (*endpoint);
     WARN_ ({
         {     "msg", "Send to an unknown endpoint"},
         {"endpoint",                 endpointIndex}
@@ -344,6 +387,8 @@ bool MidiController::send (int endpointIndex, const scope::PeMessage& message, i
 void MidiController::timerCallback ()
 {
     processPackets ();
+    // after what came in is recorded, so each conversation hears it this tick
+    conversations.tick (capture->log, DeviceInfo::now ());
 
     // once per tick: counts into the endpoint properties, new rows to the filtered view
     for (auto& endpoint : recordedEndpoints)

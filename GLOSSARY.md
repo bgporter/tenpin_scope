@@ -84,6 +84,17 @@ single MIDI 1.0 port (a MIDI In or a MIDI Out). Narrower than the spec's MIDI En
 MIDI 1.0 device appears as two endpoints.
 _Avoid_: connection
 
+**Asking endpoint**:
+The endpoint that sends to a Device: a UMP Endpoint itself, or the MIDI Out of a MIDI 1.0 In/Out Pair. Its pause
+and its output decide whether the device can be sent to. A device that can't be asked has none.
+_Avoid_: sender, output endpoint
+
+**MIDI-CI conversation**:
+Everything the app, as MIDI-CI Initiator, says to one Device and hears back: asking it about itself, its Profiles
+and its Property Exchange resources, and keeping its device info up to date from the answers. One per device,
+however many endpoints the device has; its device info is the record of it.
+_Avoid_: session (the JUCE MIDI session is something else), connection
+
 **Synthetic endpoint**:
 A fake endpoint, in debug builds only, that plays scripted traffic for testing. Anything sent to it is recorded
 and then dropped.

@@ -60,6 +60,13 @@ public:
     /// Splits a message into packets by type and sends them. False if it was incomplete or did not go out.
     bool send (const scope::Message& message);
 
+    /**
+     * @brief Sends a message as the path closes: recorded even while recording is paused, since it is what the
+     * pause (or quitting) sends on its way out, such as the end of a Property Exchange subscription. False as for
+     * send ().
+     */
+    bool sendClosing (const scope::Message& message);
+
     /// A raw send: the packets go out unchanged and are recorded as packets only. False if they did not go out.
     bool send (std::span<const scope::Packet> packets);
 
@@ -73,15 +80,17 @@ public:
     bool send (const scope::PeMessage& message, int maxChunkBytes);
 
 private:
-    bool sendAndRecord (std::span<const scope::Packet> packets, const scope::Message* message);
+    bool sendMessage (const scope::Message& message, bool closing);
+    bool sendAndRecord (std::span<const scope::Packet> packets, const scope::Message* message, bool closing = false);
     struct Outcome
     {
         bool sent { false };
         /// The capture time to record the send at; nothing if it is not to be recorded (not sent, or paused).
         std::optional<double> recordAt;
     };
-    /// Hands packets to the output, after recording what was received before them.
-    Outcome output (std::span<const scope::Packet> packets);
+    /// Hands packets to the output, after recording what was received before them. A closing send is recorded
+    /// even while paused.
+    Outcome output (std::span<const scope::Packet> packets, bool closing = false);
     /// Sets the time and endpoint of each record.
     std::vector<scope::Packet> stamp (std::span<const scope::Packet> packets, double time) const;
 

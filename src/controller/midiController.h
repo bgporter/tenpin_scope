@@ -28,6 +28,7 @@
 
 #include "eventFilter.h"
 #include "controller/announcer.h"
+#include "controller/ciConversations.h"
 #include "controller/endpoint.h"
 #include "controller/pendingPackets.h"
 #include "midi/message/message.h"
@@ -80,15 +81,16 @@ public:
      */
     bool send (int endpointIndex, const scope::PeMessage& message, int maxChunkBytes);
 
-    /// Sends "end" for every Property Exchange subscription on every endpoint, without waiting for replies. For
-    /// quitting: call it before this controller is destroyed.
+    /// Closes the MIDI-CI conversation with every device: "end" goes out for each Property Exchange subscription,
+    /// without waiting for replies. For quitting: call it before this controller is destroyed.
     void endSubscriptions ();
 
 private:
     /// Adds an endpoint for a device the session can see, and connects it.
     void addDeviceEndpoint (juce::ump::EndpointId endpointId);
-    /// (Re)connects a device endpoint, and updates its properties with what the connection found.
-    void connect (Endpoint& endpoint, DeviceSource& device);
+    /// (Re)connects a device endpoint, and updates its properties with what the connection found. False if the
+    /// device was not found.
+    bool connect (Endpoint& endpoint, DeviceSource& device);
     /// Adds an endpoint on this source to the list, keeping the filter in step with its hide flag.
     Endpoint& addEndpoint (std::unique_ptr<TrafficSource> source, const Endpoint::Identity& identity);
     /// Adds the synthetic endpoint, which plays syntheticScript () when its Play button is pressed. Debug builds
@@ -99,8 +101,15 @@ private:
     void addSyntheticDeviceEndpoint ();
     /// The device source of an endpoint; null for one that is not a device.
     static DeviceSource* deviceOf (Endpoint& endpoint);
-    /// Pairs up the two halves of each MIDI 1.0 device (see endpointPairing) in the endpoints' properties.
+    /// Pairs up the two halves of each MIDI 1.0 device (see endpointPairing) in the endpoints' properties, and keeps
+    /// one MIDI-CI conversation for each device there is then.
     void updatePairings ();
+    /// Starts the MIDI-CI conversation with a device, reaching it through its asking endpoint.
+    std::unique_ptr<CiConversation> startConversation (const Device& device);
+    /// True while recording is paused for this endpoint (or for every one).
+    bool isPaused (int endpointIndex);
+    /// The endpoint with this index; null if there is none.
+    Endpoint* findEndpoint (int endpointIndex);
     /// Records the waiting received packets of every endpoint.
     void processPackets ();
     /// Calls `fn` with the endpoint for an endpoint index; false if there is none.
@@ -140,4 +149,6 @@ private:
     std::vector<std::unique_ptr<Endpoint>> recordedEndpoints;
     /// One for each of recordedEndpoints, in the same order.
     std::vector<std::unique_ptr<AnnouncedEndpoint>> announcedEndpoints;
+    /// The MIDI-CI conversation with each device.
+    CiConversations conversations;
 };

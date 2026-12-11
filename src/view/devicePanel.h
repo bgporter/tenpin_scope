@@ -44,8 +44,8 @@
  *
  * It shows the device the selected endpoint means (see deviceFor), reads only its DeviceInfo, and rebuilds when that
  * changes (there is no timer). It asks for the device's info through the DeviceInfo, never through an endpoint: it
- * wants it while the panel is showing, and asks again when Refresh is pressed. The endpoint that asks does so again by
- * itself after a reconnect or an unpause.
+ * wants it while the panel is showing, and asks again when Refresh is pressed. The device's CiConversation asks again
+ * by itself after a reconnect or an unpause.
  */
 class DevicePanel : public juce::Component,
                     private juce::AsyncUpdater
