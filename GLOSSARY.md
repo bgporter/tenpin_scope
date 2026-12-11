@@ -123,7 +123,13 @@ _Avoid_: chunk (that is a piece of one message), batch
 **No reply**:
 What a request the app sent to a device reads as once it has waited three seconds without an answer. It is not
 final: if the answer comes later, while no newer request holds its request ID, it is taken as the answer.
-_Avoid_: timeout, failed (a failure is an answer)
+_Avoid_: timeout, failed (a failure is an answer), not sent (that one never reached the device)
+
+**Not sent**:
+What a request the app asked for reads as when it never reached the device: it could not be sent, or it had not
+gone out three seconds after it was asked for. It is the app's doing, not the device's, and it is final: the app
+gives it up and does not send it late.
+_Avoid_: no reply, timeout, failed, rejected (both mean the device refused it)
 
 ## Display
 
