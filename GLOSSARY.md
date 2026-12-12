@@ -100,7 +100,8 @@ _Avoid_: session (the JUCE MIDI session is something else), connection
 **Responder**:
 The app's other MIDI-CI role, which the spec requires of every MIDI-CI device: answering what other devices send it.
 The app answers a Discovery with its own identity (manufacturer 00 03 06), claims no Profiles, Property Exchange or
-Process Inquiry, and answers any inquiry it does not support with a NAK. It answers through the device's asking
+Process Inquiry, answers Inquiry: Endpoint Information with its **Product Instance ID**, and answers any inquiry it
+does not support with a NAK. It answers through the device's asking
 endpoint, and only devices that can be asked can be answered. It also handles Invalidate MUID: for the app's own
 MUID, the app takes a new one and asks every device again; for a device's MUID, that device has **left MIDI-CI**.
 Unlike a **MIDI-CI conversation**, it holds nothing per device.
@@ -112,6 +113,30 @@ transaction with it is over, what it said through MIDI-CI is forgotten, and the 
 device most often was simply switched off. It comes back when the device sends its own Discovery, or when the user
 presses Refresh.
 _Avoid_: no reply, failed (the device refused nothing), disconnected (that is the endpoint)
+
+**App's own endpoint**:
+The UMP Endpoint the app **publishes** for other MIDI 2.0 apps and devices to find: one static Function Block over
+groups 1 to 16, MIDI 2.0 protocol only, with the app's identity and **Product Instance ID**. Its row is always first
+in the endpoint list, as "*name* (this app)", and records what other apps send it and what the app sends back. The
+app answers its Stream discovery and its MIDI-CI itself, as that block's Responder, but never starts a **MIDI-CI
+conversation** with it. It is not a **Device**: the app is.
+_Avoid_: virtual device, virtual port (MIDI 1.0 virtual ports are something else)
+
+**Publish**:
+To make the **app's own endpoint** exist on the system, so other apps can list and open it. Off by default, since a
+published endpoint shows in every MIDI app's port list; a saved setting turns it on, also at launch. Where the system
+can't (macOS before 15, Windows without Windows MIDI Services, its virtual MIDI 2.0 service not running) the switch
+is greyed out with the reason. Losing the service unpublishes it with the setting left on, and it is published again
+when the service returns. Its name can change only while it is not published.
+_Avoid_: share, advertise, open
+
+**Product Instance ID**:
+The spec's per-unit identifier, "where possible, the same as the Serial Number of the Device", unique per
+manufacturer, family and model, and kept across power cycles (M2-104-UM §7.1.5, MIDI-CI §5.8.3.1): ASCII 32 to 126,
+at most 42 bytes. The app's is 16 random hex digits, chosen on its first publish and saved. An instance that finds the
+saved one taken, when it publishes or later through its own discovery of an endpoint listed before its own, uses a
+fresh one for that run, unsaved: the newcomer yields.
+_Avoid_: serial number, UUID
 
 **Synthetic endpoint**:
 A fake endpoint, in debug builds only, that plays scripted traffic for testing. Anything sent to it is recorded
