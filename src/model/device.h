@@ -68,7 +68,12 @@ struct Device
     SendReason sendReason { SendReason::cantBeAsked };
     /// For an unpaired MIDI 1.0 port: true if the port found is the input (it hears the device), false for the output.
     bool foundInput { false };
+    /// A MIDI 1.0 pair that answered Stream discovery: it is a UMP Endpoint listed as two halves.
+    bool answeredStream { false };
 
+    /// A UMP Endpoint: listed as one, or a MIDI 1.0 pair that answered Stream discovery (a MIDI 2.0 endpoint the
+    /// system lists as two one-way halves). Its endpoint info is worth showing.
+    bool isUmpEndpoint () const { return kind == DeviceKind::ump || answeredStream; }
     /// It can be sent to now.
     bool canSend () const { return sendReason == SendReason::canSend; }
     /// Something can ask it (now or once recording resumes and its output is there).

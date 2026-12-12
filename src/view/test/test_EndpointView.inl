@@ -44,8 +44,45 @@ public:
         jassertfalse;
     }
 
+    /// True if some visible label in the view shows this text.
+    static bool shows (EndpointView& view, const juce::String& text)
+    {
+        for (auto* c : view.getChildren ())
+            if (auto* l = dynamic_cast<juce::Label*> (c); l != nullptr && l->isVisible () && l->getText () == text)
+                return true;
+        return false;
+    }
+
     void runTest () override
     {
+        test ("the app's own row says it is not published, in place of its counts, until it is", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  MidiEndpointProperties own { juce::ump::EndpointId {} };
+                  own.endpointIndex = 0;
+                  own.isAppEndpoint = true;
+                  EndpointView view { context, own };
+                  expect (shows (view, "not published"));
+                  expect (!shows (view, "Rx:"));
+                  // made directly: JUCE makes one for a view only once it is on screen
+                  const auto handler = view.createAccessibilityHandler ();
+                  expect (handler != nullptr && handler->getDescription ().contains ("Not published"));
+
+                  own.isInputAlive  = true;
+                  own.isOutputAlive = true;
+                  expect (!shows (view, "not published"));
+                  expect (shows (view, "Rx:"));
+              });
+
+        test ("another endpoint's row never says it is not published", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  MidiEndpointProperties other { juce::ump::EndpointId {} };
+                  EndpointView view { context, other };
+                  expect (!shows (view, "not published"));
+                  expect (shows (view, "Rx:"));
+              });
+
         test ("an endpoint's info button shows its device, replaces another's, and hides the panel when it shows it already",
               [&] ()
               {

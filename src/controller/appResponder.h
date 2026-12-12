@@ -63,6 +63,11 @@ public:
     /// Answers each MIDI-CI message that has arrived since the last call, oldest first.
     void answerAll ();
 
+    /// The endpoint index of the app's own endpoint, whose one Function Block (block 0) is the app; -1 for none.
+    void setOwnEndpoint (int endpointIndex) { ownEndpoint = endpointIndex; }
+    /// What a Reply to Endpoint Information carries; empty for none (the inquiry gets a NAK).
+    void setProductInstanceId (const juce::String& id) { responder.setProductInstanceId (id); }
+
 private:
     struct Arrived
     {
@@ -76,4 +81,5 @@ private:
     /// One per endpoint, as each endpoint's sysex comes on its own.
     std::map<int, scope::Sysex7Assembler> assemblers;
     std::vector<Arrived> arrived;
+    int ownEndpoint { -1 };
 };

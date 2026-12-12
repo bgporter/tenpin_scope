@@ -55,6 +55,8 @@ struct CiDescription
     int categories { 0 };
     int maxSysex { 512 };
     int format { scope::ciMessageFormatLatest };
+    /// What a Reply to Endpoint Information carries (MIDI-CI §5.8); empty for none, and the inquiry gets a NAK.
+    juce::String productInstanceId;
 };
 
 /// The app's Device Identity: manufacturer 00 03 06, family 1, model 1 (10-Pin Scope), and the software revision
@@ -63,7 +65,8 @@ scope::CiDeviceIdentity appIdentity (const juce::String& version = JUCE_APPLICAT
 
 /**
  * @brief What the app is to MIDI-CI: its identity, no Profile Configuration, Property Exchange or Process Inquiry,
- * a 512 byte sysex limit (it starts Profile and PE transactions, which need that much) and message format 2.
+ * a 512 byte sysex limit (it starts Profile and PE transactions, which need that much) and message format 2. No
+ * Product Instance ID: the app's own endpoint chooses one (see AppEndpoint).
  */
 CiDescription appDescription ();
 
@@ -71,7 +74,8 @@ CiDescription appDescription ();
  * @brief The app as a MIDI-CI Responder: the answer to one MIDI-CI message another device sent.
  *
  * It answers Discovery and Invalidate MUID sent to the broadcast MUID, and every inquiry sent to the app's MUID:
- * a Reply to Discovery, an empty Reply to Profile Inquiry, and a NAK for anything else it does not support. It never
+ * a Reply to Discovery, an empty Reply to Profile Inquiry, a Reply to Endpoint Information with the Product Instance
+ * ID if it has one, and a NAK for anything else it does not support. It never
  * answers replies, reports, ACKs or NAKs, messages to another MUID, other broadcasts, or a device's Subscription
  * message about one of the app's own subscriptions (the DeviceInfoUpdater's). It also says what the message means
  * for the app's MUID and the devices it knows; doing that is the caller's. It holds no state, so it answers the same
@@ -106,10 +110,14 @@ public:
     /**
      * @param message A complete MIDI-CI message as it arrived (its group is the one replies go out on).
      * @param ourMuid The app's MUID now.
+     * @param functionBlock The Function Block the message reached, named in a Reply to Discovery: 0 on the app's own
+     * endpoint, or 0x7F (none) where the app only opened another device's endpoint.
      */
-    Answer answer (const scope::Message& message, int ourMuid) const;
+    Answer answer (const scope::Message& message, int ourMuid, int functionBlock = scope::CiDeviceId::functionBlock) const;
 
     const CiDescription& description () const { return self; }
+    /// Sets what a Reply to Endpoint Information carries; empty for none.
+    void setProductInstanceId (const juce::String& id) { self.productInstanceId = id; }
 
 private:
     /// True if a Discovery with our MUID says what ours says about us: our own, handed back.

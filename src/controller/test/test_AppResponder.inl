@@ -94,6 +94,37 @@ public:
                   expectEquals ((int) rig.sent.size (), 1, "answered once");
               });
 
+        test ("a Discovery at the app's own endpoint gets a Reply naming its Function Block 0; elsewhere, none (0x7F)",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.responder.setOwnEndpoint (3);
+                  rig.arrive (3, CiDiscoveryInquiry::make (2, them, {}, 0, 512));
+                  rig.arrive (4, CiDiscoveryInquiry::make (2, them + 1, {}, 0, 512));
+                  rig.responder.answerAll ();
+                  expectEquals ((int) rig.sent.size (), 2);
+                  if (rig.sent.size () < 2)
+                      return;
+                  const auto block = [] (const Rig::Sent& s)
+                  { return CiDiscoveryReply { scope::Message { MessageType::ci, 0, s.bytes } }.functionBlock (); };
+                  expectEquals (block (rig.sent[0]), 0);
+                  expectEquals (block (rig.sent[1]), 0x7F);
+              });
+
+        test ("once it has a Product Instance ID, Inquiry: Endpoint Information gets a Reply carrying it", [&] ()
+              {
+                  Rig rig;
+                  rig.responder.setProductInstanceId ("FEDCBA9876543210");
+                  rig.arrive (2, CiEndpointInquiry::make (2, them, appMuid (), 0));
+                  rig.responder.answerAll ();
+                  expectEquals ((int) rig.sent.size (), 1);
+                  if (rig.sent.empty ())
+                      return;
+                  const CiEndpointReply reply { scope::Message { MessageType::ci, 0, rig.sent[0].bytes } };
+                  expectEquals (reply.ciType (), CiType::endpointReply);
+                  expectEquals (juce::String (reply.productInstanceId ()), juce::String ("FEDCBA9876543210"));
+              });
+
         test ("each endpoint's packets are joined on their own, however they interleave",
               [&] ()
               {

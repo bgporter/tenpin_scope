@@ -33,16 +33,23 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   `request.h` is the one lifecycle of every request the app makes to a device (`Request`, a child tree of what it is
   about; see `docs/adr/0005-one-request-lifecycle.md`), and `PeRequests` in `deviceInfo.h` the per-block record of
   Property Exchange requests (request IDs, in-flight count, reply matching); `requestStatus.h` words each request's
-  status for both the tabs and the screen reader (`DeviceInfo::statuses`); `filterToggles.h` is the one table of
+  status for both the tabs and the screen reader (`DeviceInfo::statuses`); `appEndpointSettings.h` and `appEndpointState.h` are
+  the app's own endpoint's saved settings (publish, name and its byte limits, Product Instance ID) and its state this
+  run (published, `PublishReason` worded once in `publishReasonText`, identity, MUID); `filterToggles.h` is the one table of
   event list filter toggles (saved id, label, parent, panel section) and `FilterSettings`, the plain copy `EventFilter`
   reads
-- `src/controller/` — `MidiController` (session, the list of endpoints, and `CiConversations`, one `CiConversation`
-  per device); `CiConversation` is the MIDI-CI conversation with one device: each tick it applies the device's
+- `src/controller/` — `MidiController` (session, the list of endpoints, applied only once it has settled
+  (`Settling`: a new virtual endpoint is listed half-built for its first few changes), and `CiConversations`, one
+  `CiConversation` per device); `CiConversation` is the MIDI-CI conversation with one device: each tick it applies the device's
   answers (`DeviceInfoUpdater`), then sends what `CiInitiator` marked as due, then records timeouts; `MidiController`
   pauses, resumes, reconnects and closes it, and `DeviceInfo` stays its record; the app is also a MIDI-CI Responder:
   `CiResponder` (`ciResponder.h`, with `appMuid ()` and the app's `CiDescription`) answers one message, and
   `AppResponder` hears every endpoint through `Endpoint::setTap`, ahead of the pause, and answers each tick through
-  the device's asking endpoint, telling `CiConversations` when a MUID changes or a device leaves; `Endpoint` (one recorded endpoint:
+  the device's asking endpoint, telling `CiConversations` when a MUID changes or a device leaves; the app's own
+  endpoint: `AppEndpoint` publishes it (the saved setting, the Product Instance ID, availability, what is announced)
+  through a `Publisher`, which `AppEndpointSource` is on the system (the `juce::ump::VirtualEndpoint`, and the source
+  of the app's own row); `StreamResponder` answers the UMP Stream messages that reach it, and `AppResponder` its
+  MIDI-CI as Function Block 0; `Endpoint` (one recorded endpoint:
   capture registration, timestamps, pause, `SendPath` with its ordinary and closing sends, counts) over a
   `TrafficSource`: `DeviceSource` (a real device's
   juce::ump input and output), `ScriptSource` (plays `syntheticScript ()`, the scripted test traffic) or
@@ -56,7 +63,7 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   fields and measures its height without an `EventView`, so only visible rows get one; `SelectedRow` is the list's
   selected row, held by record and found in the filtered view (keys move it; it says whether it lets the list follow
   new rows); `DetailPanel` under the list
-  shows a device (`DevicePanel`) or one record in full (`RecordPanel`), as chosen through `model/detailChoice.h`;
+  shows a device (`DevicePanel`), the app's own endpoint (`AppEndpointPanel`) or one record in full (`RecordPanel`), as chosen through `model/detailChoice.h`;
   `PropertiesTab` is the Properties tab without widgets (selection, edit, `sync` / `snapshot` / commands), which
   `PropertiesView` only draws; `profilesTab.h` is the Profiles tab's `profilesSnapshot` and `requestProfileSwitch`,
   which `ProfilesView` draws and calls;

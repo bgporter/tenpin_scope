@@ -56,6 +56,9 @@ private:
     bool isSelected () const;
     /// Names the buttons for this endpoint.
     void updateButtonTitles ();
+    /// The app's own row says it is not published, in place of its counts, while it isn't.
+    void updatePublished ();
+    bool isUnpublished () const;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EndpointView)
     AppContext appContext;
     RuntimeContext runtimeContext;
@@ -66,6 +69,8 @@ private:
     juce::Label rxValueLabel;
     juce::Label txTitleLabel;
     juce::Label txValueLabel;
+    /// The app's own row, while it is not published.
+    juce::Label unpublishedLabel { {}, "not published" };
     juce::TextButton  playButton { ">" };
     /// Switches the Synthetic Device off and on.
     juce::TextButton  restartButton { "R", "Restart: a new MUID, starting values, no subscriptions" };

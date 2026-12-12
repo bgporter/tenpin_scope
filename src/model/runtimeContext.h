@@ -26,6 +26,7 @@
 
 #include <cello/cello.h>
 
+#include "appEndpointState.h"
 #include "midiProperties.h"
 
 class RuntimeContext : public cello::Object
@@ -78,4 +79,6 @@ public:
     MAKE_VALUE_MEMBER (int, totalRecords, 0);
 
     MidiProperties midiProperties { *this };
+    /// The app's own endpoint as it stands this run.
+    AppEndpointState appEndpoint { *this };
 };

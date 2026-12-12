@@ -123,6 +123,8 @@ protected:
         block.numGroups         = n.numGroups ();
         block.maxSysex8Streams  = n.maxSysex8Streams ();
         block.midiCiVersion     = n.midiCiVersion ();
+        // what the block says, in place of what was assumed for a MIDI 1.0 pair
+        block.ciAssumed = false;
         info.gotReply ();
         return Result::ok;
     }

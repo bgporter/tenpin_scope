@@ -172,7 +172,7 @@ bool CiResponder::isEcho (const scope::CiDiscoveryInquiry& discovery) const
            && discovery.ciCategories () == self.categories && discovery.maxSysexSize () == self.maxSysex;
 }
 
-CiResponder::Answer CiResponder::answer (const scope::Message& message, int ourMuid) const
+CiResponder::Answer CiResponder::answer (const scope::Message& message, int ourMuid, int functionBlock) const
 {
     Answer result;
     if (!scope::CiMessage::isCi (message.payload))
@@ -207,7 +207,7 @@ CiResponder::Answer CiResponder::answer (const scope::Message& message, int ourM
         }
         reply (scope::CiDiscoveryReply::make (self.format, ourMuid, discovery.sourceMuid (), self.identity,
                                               self.categories, self.maxSysex, discovery.outputPathId (),
-                                              scope::CiDeviceId::functionBlock));
+                                              functionBlock));
         result.deviceDiscovery = ci.isBroadcast ();
         return result;
     }
@@ -247,6 +247,15 @@ CiResponder::Answer CiResponder::answer (const scope::Message& message, int ourM
         case scope::CiType::profileInquiry:
             // no profiles, at whatever address it asked about (§7.13)
             reply (scope::CiProfileInquiryReply::make (self.format, ourMuid, ci.sourceMuid (), {}, {}, ci.deviceId ()));
+            break;
+        case scope::CiType::endpointInquiry:
+            // status 0 asks for the Product Instance ID, the only status MIDI-CI defines (§5.8)
+            if (const scope::CiEndpointInquiry inquiry { message };
+                inquiry.status () == 0 && self.productInstanceId.isNotEmpty ())
+                reply (scope::CiEndpointReply::make (self.format, ourMuid, ci.sourceMuid (), 0,
+                                                     self.productInstanceId.toStdString ()));
+            else
+                reply (nak (message, scope::CiNakStatus::messageNotSupported, ourMuid));
             break;
         case scope::CiType::peSubscriptionInquiry:
             // only a "start" asks us for something; the rest are about our own subscriptions

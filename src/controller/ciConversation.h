@@ -67,8 +67,8 @@ public:
     /**
      * @param info The device's DeviceInfo.
      * @param receivingEndpoint The endpoint index whose received records are the device's answers.
-     * @param answersStream False for a device with no UMP Stream messages (MIDI 1.0): asking it makes up the one
-     * function block MIDI-CI is tried on.
+     * @param answersStream False for a MIDI 1.0 pair: asking it makes up the one function block MIDI-CI is tried on,
+     * and sends Stream discovery too, which only a UMP Endpoint listed as two halves answers.
      * @param outbound How to reach the device.
      */
     CiConversation (DeviceInfo info, int receivingEndpoint, bool answersStream, Outbound outbound);

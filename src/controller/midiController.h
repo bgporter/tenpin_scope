@@ -24,14 +24,18 @@
 
 #pragma once
 
+#include <set>
+
 #include <JuceHeader.h>
 
 #include "eventFilter.h"
 #include "controller/announcer.h"
+#include "controller/appEndpoint.h"
 #include "controller/appResponder.h"
 #include "controller/ciConversations.h"
 #include "controller/endpoint.h"
 #include "controller/pendingPackets.h"
+#include "controller/settling.h"
 #include "midi/message/message.h"
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
@@ -39,6 +43,7 @@
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 
+class AppEndpointSource;
 class DeviceSource;
 
 class MidiController : public juce::ump::EndpointsListener,
@@ -58,9 +63,11 @@ public:
      */
     juce::ump::Session* getSession () { return &session; }
 
+    /// The endpoint list changed: it is looked at once it has settled (see applyEndpointList).
     void endpointsChanged () override;
 
-    void virtualMidiServiceActiveChanged () override {}
+    /// The system's virtual MIDI 2.0 service started or stopped: the app's own endpoint is published or not to match.
+    void virtualMidiServiceActiveChanged () override;
 
     void timerCallback () override;
 
@@ -88,6 +95,20 @@ public:
     void quitCi ();
 
 private:
+    /// Marks devices the session no longer lists as disconnected, (re)connects those it lists, and adds new ones.
+    /// Called once the list has been quiet for Settling::kQuietPeriod, including the first time.
+    void applyEndpointList ();
+    /// Tells the app's endpoint the identity and Product Instance ID each device told us, so it can tell when one
+    /// listed before ours was published has both (see AppEndpoint::heardOf).
+    void checkForOurIdentity ();
+    /// Adds the app's own endpoint's row, always listed, and what publishes it (not yet: see AppEndpoint::start).
+    void addAppEndpoint ();
+    /// The name the app's own row shows: the endpoint's, as other apps see it, with " (this app)".
+    juce::String appRowName () const;
+    /// True for the app's own published endpoint, as the system lists it: never a device to open and ask.
+    bool isOwnEndpoint (juce::ump::EndpointId endpointId) const;
+    /// Answers the UMP Stream messages that reached the app's own endpoint, through it.
+    void answerStream ();
     /// Adds an endpoint for a device the session can see, and connects it.
     void addDeviceEndpoint (juce::ump::EndpointId endpointId);
     /// (Re)connects a device endpoint, and updates its properties with what the connection found. False if the
@@ -134,8 +155,12 @@ private:
     AppContext appContext;
     /// Speaks to a screen reader; outlives the endpoints, whose changes it is told about.
     Announcer announcer;
-    /// False while the constructor adds the endpoints there already are, which are not news.
+    /// False until the first settled endpoint list is applied: the endpoints there already are, which are not news.
     bool announcing { false };
+    /// The endpoints listed when the app's endpoint was last published.
+    std::set<int> listedBeforePublish;
+    /// Waits for each burst of endpoint list changes to end.
+    Settling endpointList { DeviceInfo::now () };
     /// How often, in seconds, the device statuses are looked at: a status is news to a listener, not to a tick.
     static constexpr double statusCheckInterval { 0.5 };
     /// When the device statuses were last looked at, on DeviceInfo::now ().
@@ -158,4 +183,12 @@ private:
     CiConversations conversations;
     /// The app as a MIDI-CI Responder: hears every endpoint, paused or not, through its tap.
     AppResponder responder;
+    /// The app's own endpoint: its row's source, which publishes it (owned by the row's Endpoint), and what decides
+    /// when it is published.
+    AppEndpointSource* appSource { nullptr };
+    std::unique_ptr<AppEndpoint> appEndpoint;
+    /// The endpoint index of the app's own row.
+    int ownIndex { -1 };
+    /// The UMP Stream messages that reached the app's own endpoint since the last tick, to answer.
+    std::vector<scope::Packet> streamArrived;
 };

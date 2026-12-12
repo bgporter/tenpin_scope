@@ -78,7 +78,9 @@ std::optional<Device> deviceFor (MidiProperties& midiProperties, int endpointInd
     switch (device.kind)
     {
         case DeviceKind::ump:
-            holder = self;
+            // the app's own endpoint is the app: there is nothing to find out, but MIDI-CI is answered through it
+            if (!static_cast<bool> (self.getProperty (Props::isAppEndpointId, false)))
+                holder = self;
             // the script plays to the capture; nothing answers it
             if (!static_cast<bool> (self.getProperty (Props::isSyntheticId, false)))
                 asker = self;
@@ -104,12 +106,13 @@ std::optional<Device> deviceFor (MidiProperties& midiProperties, int endpointInd
         case DeviceKind::midi1Unpaired: device.foundInput = isInput (self); break;
     }
 
-    device.title = device.kind == DeviceKind::ump ? name : name + " (MIDI 1.0)";
     if (holder.isValid ())
     {
         device.infoEndpoint = holder.getProperty (Props::endpointIndexId);
         device.info.emplace (cello::Object { Props::type.toString (), holder });
+        device.answeredStream = device.kind == DeviceKind::midi1Paired && device.info->hasEndpointInfo.get ();
     }
+    device.title = device.isUmpEndpoint () ? name : name + " (MIDI 1.0)";
     if (asker.isValid ())
     {
         device.askingEndpoint = asker.getProperty (Props::endpointIndexId);

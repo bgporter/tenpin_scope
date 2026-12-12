@@ -71,9 +71,14 @@ bool CiConversation::refresh ()
 
 bool CiConversation::ask ()
 {
+    // every block (0xFF), asking for both its info and its name
+    const std::array<scope::Packet, 2> inquiries { scope::EndpointDiscovery (1, 1, true, true, true, true, true),
+                                                   scope::FunctionBlockDiscovery (0xFF, true, true) };
     if (!answersStream)
     {
-        // MIDI 1.0: no Stream messages. Make up the one block it has, for MIDI-CI to be tried on.
+        // A MIDI 1.0 pair. Make up the one block it has, for MIDI-CI to be tried on. It is also asked as a UMP
+        // Endpoint would be, in case it is one: a MIDI 2.0 endpoint another process published is listed to us as two
+        // one-way halves (macOS), and only its answers tell it apart. Its Stream answers replace the made-up block.
         info.forgetWhatWeKnow ();
         auto block       = info.functionBlock (0);
         block.hasInfo    = true;
@@ -84,12 +89,11 @@ bool CiConversation::ask ()
         block.numGroups  = 1;
         block.ciAssumed  = true;
         info.markQueried ();
+        if (canSend () && outbound.packets)
+            outbound.packets (inquiries);
         return true;
     }
 
-    // every block (0xFF), asking for both its info and its name
-    const std::array<scope::Packet, 2> inquiries { scope::EndpointDiscovery (1, 1, true, true, true, true, true),
-                                                   scope::FunctionBlockDiscovery (0xFF, true, true) };
     if (!canSend () || !outbound.packets || !outbound.packets (inquiries))
         return false;
     // start from nothing: a block that has gone away, or a changed name, must not survive the new answer
@@ -185,8 +189,11 @@ void CiConversation::sendAll (std::vector<CiOutgoing> messages, Path path)
 }
 
 #if RUN_UNIT_TESTS
+#include "controller/ciResponder.h"
 #include "controller/sendPath.h"
+#include "controller/streamResponder.h"
 #include "controller/syntheticDeviceSource.h"
+#include "midi/assembly/sysex7Assembler.h"
 #include "midi/capture/ingest.h"
 #include "midi/ci/discovery.h"
 #include "midi/ci/peHeader.h"
