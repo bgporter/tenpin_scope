@@ -1,0 +1,230 @@
+/*
+ MIT License
+
+ Copyright (c) 2026 Brett g Porter
+
+ Permission is hereby granted, free of charge, to any person obtaining a copy
+ of this software and associated documentation files (the "Software"), to deal
+ in the Software without restriction, including without limitation the rights
+ to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ copies of the Software, and to permit persons to whom the Software is
+ furnished to do so, subject to the following conditions:
+
+ The above copyright notice and this permission notice shall be included in all
+ copies or substantial portions of the Software.
+
+ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ SOFTWARE.
+ */
+
+#include <juce_core/juce_core.h>
+
+class Test_DeviceView : public TestSuite
+{
+public:
+    Test_DeviceView ()
+    : TestSuite ("DeviceView", "view")
+    {
+    }
+
+    /// The viewport the endpoint rows scroll in.
+    juce::Viewport& viewport ()
+    {
+        for (auto* c : view->getChildren ())
+            if (auto* v = dynamic_cast<juce::Viewport*> (c))
+                return *v;
+        jassertfalse;
+        static juce::Viewport none;
+        return none;
+    }
+
+    /// The endpoint rows, top to bottom.
+    std::vector<EndpointView*> rows ()
+    {
+        std::vector<EndpointView*> found;
+        if (auto* content = viewport ().getViewedComponent ())
+            for (auto* c : content->getChildren ())
+                if (auto* row = dynamic_cast<EndpointView*> (c))
+                    found.push_back (row);
+        std::sort (found.begin (), found.end (), [] (auto* a, auto* b) { return a->getY () < b->getY (); });
+        return found;
+    }
+
+    /// Lists another endpoint, as MidiController does.
+    void addEndpoint ()
+    {
+        auto endpoint           = std::make_unique<MidiEndpointProperties> (juce::ump::EndpointId {});
+        endpoint->endpointIndex = static_cast<int> (endpoints.size ());
+        endpoint->name          = "Endpoint " + juce::String (endpoints.size ());
+        MidiProperties { RuntimeContext { *context } }.endpoints.append (endpoint.get ());
+        endpoints.push_back (std::move (endpoint));
+    }
+
+    /// Expects the rows one under the next from the top, each as tall as it needs; returns how tall they are together.
+    int expectStacked (const std::vector<EndpointView*>& all)
+    {
+        int y = 0;
+        for (auto* row : all)
+        {
+            expectEquals (row->getY (), y);
+            expectEquals (row->getHeight (), row->getIdealHeight ());
+            y += row->getHeight ();
+        }
+        return y;
+    }
+
+    void select (int endpointIndex) { RuntimeContext { *context }.selectedEndpoint = endpointIndex; }
+
+    /// True if the whole row shows in the viewport.
+    bool fullyShows (EndpointView* row)
+    {
+        return viewport ().getViewArea ().contains (row->getBounds ());
+    }
+
+    void runTest () override
+    {
+        // a sidebar with room for about three rows at the starting text size
+        static constexpr int listW = 200;
+        static constexpr int listH = 150;
+        static constexpr int numEndpoints = 10;
+
+        setup (
+            [this] ()
+            {
+                context     = std::make_unique<AppContext> (juce::File ());
+                lookAndFeel = std::make_unique<_10PinLookAndFeel> (*context, juce::File {});
+                juce::LookAndFeel::setDefaultLookAndFeel (lookAndFeel.get ());
+                for (int i = 0; i < numEndpoints; ++i)
+                    addEndpoint ();
+                view = std::make_unique<DeviceView> (*context);
+                view->setSize (listW, listH);
+            });
+
+        tearDown (
+            [this] ()
+            {
+                view = nullptr;
+                endpoints.clear ();
+                juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+                lookAndFeel = nullptr;
+                context     = nullptr;
+            });
+
+        test ("the rows are stacked in a scrolling list, each as tall as it needs", [&] ()
+              {
+                  const auto all = rows ();
+                  expectEquals (static_cast<int> (all.size ()), numEndpoints);
+                  const int y = expectStacked (all);
+                  expectEquals (viewport ().getViewedComponent ()->getHeight (), y);
+                  expectEquals (viewport ().getHeight (), listH);
+                  expect (y > listH, "the list is longer than the sidebar, so it scrolls");
+              });
+
+        test ("selecting an endpoint scrolls the list just enough to show its whole row", [&] ()
+              {
+                  const auto all = rows ();
+                  expectEquals (viewport ().getViewPositionY (), 0);
+                  select (6);
+                  expect (fullyShows (all[6]));
+                  expectEquals (viewport ().getViewArea ().getBottom (), all[6]->getBottom (), "scrolled down to it");
+                  select (2);
+                  expectEquals (viewport ().getViewPositionY (), all[2]->getY (), "scrolled up to it");
+                  select (3);
+                  expectEquals (viewport ().getViewPositionY (), all[2]->getY (), "a row in view moves nothing");
+              });
+
+        test ("the keyboard focus moving onto a row, or one of its buttons, scrolls that row into view", [&] ()
+              {
+                  // as JUCE tells the view once the focus has moved: a test can't give a component the focus
+                  const auto all = rows ();
+                  juce::Component* button = nullptr;
+                  for (auto* c : all[7]->getChildren ())
+                      if (dynamic_cast<juce::Button*> (c) != nullptr && c->isVisible ())
+                          button = c;
+                  expect (button != nullptr);
+                  view->globalFocusChanged (button);
+                  expect (fullyShows (all[7]));
+                  view->globalFocusChanged (all[1]);
+                  expectEquals (viewport ().getViewPositionY (), all[1]->getY ());
+                  view->globalFocusChanged (nullptr);
+                  view->globalFocusChanged (view.get ());
+                  expectEquals (viewport ().getViewPositionY (), all[1]->getY (), "focus elsewhere moves nothing");
+              });
+
+        test ("the window coming back to the front, with the focus where it was, doesn't move the list", [&] ()
+              {
+                  // JUCE tells the view about the focus again when the window becomes active, though it hasn't moved
+                  const auto all = rows ();
+                  view->globalFocusChanged (all[7]);
+                  viewport ().setViewPosition (0, 0);
+                  view->globalFocusChanged (all[7]);
+                  expectEquals (viewport ().getViewPositionY (), 0);
+              });
+
+        test ("an endpoint selected before the list has a size is shown once it has one", [&] ()
+              {
+                  view = nullptr;
+                  select (8);
+                  view = std::make_unique<DeviceView> (*context);
+                  view->setSize (listW, listH);
+                  expect (fullyShows (rows ()[8]));
+              });
+
+        test ("an endpoint arriving, leaving or changing state doesn't move the list", [&] ()
+              {
+                  select (4);
+                  viewport ().setViewPosition (0, 100);
+                  addEndpoint ();
+                  expectEquals (static_cast<int> (rows ().size ()), numEndpoints + 1);
+                  expectEquals (viewport ().getViewPositionY (), 100, "arriving");
+                  endpoints[4]->isInputAlive = true;
+                  endpoints[5]->isOutputAlive = true;
+                  expectEquals (viewport ().getViewPositionY (), 100, "changing state");
+                  MidiProperties { RuntimeContext { *context } }.endpoints.remove (numEndpoints);
+                  expectEquals (static_cast<int> (rows ().size ()), numEndpoints);
+                  expectEquals (viewport ().getViewPositionY (), 100, "leaving");
+              });
+
+        test ("a new text size measures the rows again, and the selected row stays in view", [&] ()
+              {
+                  select (6);
+                  const int before = rows ()[6]->getHeight ();
+                  PersistentContext { *context }.eventViewContext.textHeight = 24.f;
+                  // as MainComponent tells the window when the text size changes
+                  view->sendLookAndFeelChange ();
+                  const auto all = rows ();
+                  expectGreaterThan (all[6]->getHeight (), before);
+                  expectStacked (all);
+                  expect (fullyShows (all[6]));
+              });
+
+        test ("a new size, as the zoom or window changes, keeps the selected row in view", [&] ()
+              {
+                  select (6);
+                  view->setSize (listW, listH / 2);
+                  expect (fullyShows (rows ()[6]));
+              });
+
+        test ("a selected row out of view stays out of view when the list is measured again", [&] ()
+              {
+                  select (9);
+                  viewport ().setViewPosition (0, 0);
+                  PersistentContext { *context }.eventViewContext.textHeight = 18.f;
+                  view->sendLookAndFeelChange ();
+                  expectEquals (viewport ().getViewPositionY (), 0);
+              });
+    }
+
+private:
+    std::unique_ptr<AppContext> context;
+    std::unique_ptr<_10PinLookAndFeel> lookAndFeel;
+    std::vector<std::unique_ptr<MidiEndpointProperties>> endpoints;
+    std::unique_ptr<DeviceView> view;
+};
+
+static Test_DeviceView test_DeviceView;

@@ -45,7 +45,16 @@ public:
     /// pressing it selects it, as a click does.
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override;
 
+    /// The height this row needs to show all its lines, in the current text size, without clipping any of them.
+    int getIdealHeight () const;
+
+    /// The index of the endpoint this row shows, as the runtime context's selectedEndpoint names it.
+    int endpointIndex () const { return endpointProperties.endpointIndex.get (); }
+
 private:
+    /// The height of each line the row shows, top to bottom, in the current text size: the one list of its lines,
+    /// which resized () places and getIdealHeight () adds up.
+    std::vector<int> lineHeights () const;
     void updateColors ();
     void applyPauseButtonImage ();
     void applyHideButtonImage ();

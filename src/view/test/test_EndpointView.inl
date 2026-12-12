@@ -53,8 +53,48 @@ public:
         return false;
     }
 
+    /// The visible label whose text area is shortest for its font: what is left of the text's height, so below zero
+    /// is clipped.
+    static float tightestLabelRoom (EndpointView& view)
+    {
+        float room = std::numeric_limits<float>::max ();
+        for (auto* c : view.getChildren ())
+            if (auto* l = dynamic_cast<juce::Label*> (c); l != nullptr && l->isVisible ())
+            {
+                const auto area = l->getBorderSize ().subtractedFrom (l->getLocalBounds ());
+                room            = std::min (room, static_cast<float> (area.getHeight ()) - l->getFont ().getHeight ());
+            }
+        return room;
+    }
+
     void runTest () override
     {
+        test ("a row is as tall as its lines in the current text size, and none of its text is clipped", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  _10PinLookAndFeel lookAndFeel { context, juce::File {} };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  endpoint.name = "Synth";
+                  EndpointView view { context, endpoint };
+                  view.setLookAndFeel (&lookAndFeel);
+                  PersistentContext persistent { context };
+                  auto& textHeight = persistent.eventViewContext.textHeight;
+
+                  textHeight = 8.f;
+                  view.sendLookAndFeelChange ();
+                  const int small = view.getIdealHeight ();
+                  textHeight = 24.f;
+                  view.sendLookAndFeelChange ();
+                  const int large = view.getIdealHeight ();
+                  // two lines of 24 px text, at least
+                  expectGreaterOrEqual (large, 48);
+                  expectGreaterThan (large, small);
+
+                  view.setSize (300, large);
+                  expectGreaterOrEqual (tightestLabelRoom (view), 0.f);
+                  view.setLookAndFeel (nullptr);
+              });
+
         test ("the app's own row says it is not published, in place of its counts, until it is", [&] ()
               {
                   AppContext context { juce::File () };
