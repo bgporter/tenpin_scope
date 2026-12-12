@@ -53,9 +53,17 @@ public:
     int endpointIndex () const { return endpointProperties.endpointIndex.get (); }
 
 private:
-    /// The height of each line the row shows, top to bottom, in the current text size: the one list of its lines,
-    /// which resized () places and getIdealHeight () adds up.
-    std::vector<int> lineHeights () const;
+    /// How the row's lines are spaced in the current text size: the one list of its lines, which resized () places
+    /// and getIdealHeight () adds up.
+    struct Lines
+    {
+        /// Space above the first line and below the last.
+        int padding;
+        /// Each line's height, top to bottom.
+        std::vector<int> heights;
+        int total () const;
+    };
+    Lines lines () const;
     void updateColors ();
     void applyPauseButtonImage ();
     void applyHideButtonImage ();
