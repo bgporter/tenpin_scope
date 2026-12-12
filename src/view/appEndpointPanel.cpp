@@ -27,6 +27,7 @@
 
 #include "deviceInfoText.h"
 #include "lookAndFeel.h"
+#include "paletteContrast.h"
 
 namespace
 {
@@ -144,6 +145,17 @@ void AppEndpointPanel::lookAndFeelChanged ()
         v->setColour (juce::Label::textColourId, palette.defaultText.get ());
     }
     nameLabel.setColour (juce::Label::textColourId, palette.secondaryText.get ());
+    // the look and feel gives toggles menuText, for widgetBackground; this one sits straight on the panel
+    publishToggle.setColour (juce::ToggleButton::textColourId, palette.defaultText.get ());
+    publishToggle.setColour (juce::ToggleButton::tickColourId, palette.defaultText.get ());
+    // the name field sits on widgetBackground, as the combo boxes and buttons do, so its text is theirs (as the
+    // Properties tab's resId field)
+    nameEditor.setColour (juce::TextEditor::backgroundColourId, palette.widgetBackground.get ());
+    nameEditor.setColour (juce::TextEditor::textColourId, palette.menuText.get ());
+    nameEditor.setColour (juce::TextEditor::highlightColourId, palette.highlightedFill.get ());
+    nameEditor.setColour (juce::TextEditor::highlightedTextColourId, palette.highlightedText.get ());
+    nameEditor.applyColourToAllText (palette.menuText.get ());
+    nameEditor.setTextToShowWhenEmpty (appEndpoint::defaultName, palette.secondaryText.get ());
     repaint ();
 }
 
