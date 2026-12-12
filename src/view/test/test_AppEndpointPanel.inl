@@ -123,6 +123,41 @@ public:
                   expect (shows (panel, "0x0ABCDEF"));
                   expect (shows (panel, "groups 1-16"));
               });
+
+        test ("in the app's look and feel, the switch and the name field are readable on what they sit on", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  _10PinLookAndFeel laf { context, juce::File {} };
+                  AppEndpointPanel panel { context };
+                  panel.setLookAndFeel (&laf);
+                  auto* toggle = find<juce::ToggleButton> (panel, "Publish");
+                  auto* name   = find<juce::TextEditor> (panel, "Endpoint name");
+                  expect (toggle != nullptr && name != nullptr);
+                  if (toggle == nullptr || name == nullptr)
+                      return;
+                  for (const auto appearance : { Appearance::light, Appearance::dark })
+                  {
+                      laf.chooseAppearance (appearance);
+                      // the app tells every window; this panel isn't in one
+                      panel.sendLookAndFeelChange ();
+                      const auto& palette = laf.getPalette ();
+                      const auto readable = [&] (juce::Colour text, juce::Colour background, const juce::String& what)
+                      {
+                          const auto r = paletteContrast::ratio (text, background);
+                          expect (r >= paletteContrast::minimumRatio, getAppearanceName (appearance) + ", " + what
+                                                                          + ": " + juce::String (r, 2) + ":1");
+                      };
+                      // the switch is drawn straight onto the panel
+                      readable (toggle->findColour (juce::ToggleButton::textColourId), palette.surfaceMid.get (),
+                                "the switch's label");
+                      readable (toggle->findColour (juce::ToggleButton::tickColourId), palette.surfaceMid.get (),
+                                "the switch's tick");
+                      readable (name->findColour (juce::TextEditor::textColourId),
+                                name->findColour (juce::TextEditor::backgroundColourId), "the name");
+                  }
+                  panel.setLookAndFeel (nullptr);
+              });
     }
 };
 
