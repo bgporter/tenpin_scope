@@ -33,6 +33,10 @@ _10PinLookAndFeel::_10PinLookAndFeel (const AppContext& appContext, juce::File p
 
     // for now, fonts are hardcoded.
     updateFonts ();
+
+    // text that doesn't fit is cut short with an ellipsis, never squeezed narrower: this is the default for every
+    // label and button that doesn't set its own
+    juce::Font::setDefaultMinimumHorizontalScaleFactor (1.0f);
 }
 
 _10PinLookAndFeel::~_10PinLookAndFeel ()

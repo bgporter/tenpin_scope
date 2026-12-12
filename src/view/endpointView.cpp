@@ -187,7 +187,7 @@ void EndpointView::lookAndFeelChanged ()
         txTitleLabel.setFont (laf->getLabelFont ());
         rxValueLabel.setFont (laf->getValueFont ());
         txValueLabel.setFont (laf->getValueFont ());
-        statusLabel.setFont (laf->getValueFont ());
+        statusLabel.setFont (laf->getLabelFont ());
     }
     // the colours and the icons drawn in them come from the palette
     updateColors ();
@@ -443,12 +443,19 @@ void EndpointView::paint (juce::Graphics& g)
 namespace
 {
 /// Room above and below a button, together, in the row's first line.
-constexpr int buttonMargin = 8;
-/// The first line is never less than this, so its buttons stay big enough to hit at the smallest text sizes.
-constexpr int minFirstLineHeight = 25;
+constexpr int buttonMargin = 4;
+/// The first line is never less than this, so its buttons stay big enough to hit at the smaller text sizes.
+constexpr int minFirstLineHeight = 21;
+/// A line of text is this many times as tall as its text: the lines of one row sit close together.
+constexpr float lineSpacing = 1.15f;
 } // namespace
 
-std::vector<int> EndpointView::lineHeights () const
+int EndpointView::Lines::total () const
+{
+    return 2 * padding + std::accumulate (heights.begin (), heights.end (), 0);
+}
+
+EndpointView::Lines EndpointView::lines () const
 {
     // the fonts of the current text size, from the look-and-feel: a list measures its rows before their labels hear
     // that the text size changed
@@ -457,27 +464,34 @@ std::vector<int> EndpointView::lineHeights () const
     const auto valueFont  = laf != nullptr ? laf->getValueFont () : rxValueLabel.getFont ();
     const float labelText = labelFont.getHeight ();
     const float valueText = valueFont.getHeight ();
-    return {
-        // the name, with the buttons beside it
-        std::max (rowLayout::lineHeight (labelText), minFirstLineHeight),
-        // the status line
-        rowLayout::lineHeight (valueText),
-        // the counts (none on the app's own row while it is not published)
-        rowLayout::lineHeight (std::max (labelText, valueText)),
+    // never less than a label needs to draw its text unclipped: the text, and the label's border above and below
+    const int border    = nameLabel.getBorderSize ().getTopAndBottom ();
+    const auto textLine = [border] (float textHeight)
+    {
+        return std::max (static_cast<int> (std::ceil (textHeight * lineSpacing)),
+                         static_cast<int> (std::ceil (textHeight)) + border);
     };
+    return { rowLayout::padding (labelText),
+             {
+                 // the name, with the buttons beside it
+                 std::max (textLine (labelText), minFirstLineHeight),
+                 // the status line, in the label font: quieter than the values
+                 textLine (labelText),
+                 // the counts (none on the app's own row while it is not published)
+                 textLine (std::max (labelText, valueText)),
+             } };
 }
 
 int EndpointView::getIdealHeight () const
 {
-    const auto lines = lineHeights ();
-    return std::accumulate (lines.begin (), lines.end (), 0);
+    return lines ().total ();
 }
 
 void EndpointView::resized ()
 {
-    const auto lines = lineHeights ();
-    auto bounds      = getLocalBounds ();
-    auto topRow      = bounds.removeFromTop (lines[0]);
+    const auto spacing = lines ();
+    auto bounds        = getLocalBounds ().reduced (0, spacing.padding);
+    auto topRow        = bounds.removeFromTop (spacing.heights[0]);
 
     const int buttonSize = topRow.getHeight () - buttonMargin;
     const int slotW      = buttonSize + 6;
@@ -506,9 +520,9 @@ void EndpointView::resized ()
     }
     nameLabel.setBounds (topRow);
 
-    statusLabel.setBounds (bounds.removeFromTop (lines[1]));
+    statusLabel.setBounds (bounds.removeFromTop (spacing.heights[1]));
 
-    auto bottomRow    = bounds.removeFromTop (lines[2]);
+    auto bottomRow    = bounds.removeFromTop (spacing.heights[2]);
     const auto width  = bottomRow.getWidth ();
     const auto labelW = width / 4;
 
