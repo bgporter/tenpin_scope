@@ -27,7 +27,9 @@
 #include "model/device.h"
 #include "model/endpointPairing.h"
 
+#include "appEndpointSource.h"
 #include "deviceSource.h"
+#include "streamResponder.h"
 #include "endpoint.h"
 #include "scriptSource.h"
 #include "syntheticDeviceSource.h"
@@ -48,6 +50,7 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
                 [this]
                 {
                     // rare, and every device is asked about again: news
+                    runtimeContext.appEndpoint.muid = appMuid ();
                     conversations.muidChanged ();
                     announcer.say ("MIDI-CI: this app's MUID changed. Asking every device again.",
                                    Announcer::Priority::medium);
@@ -70,19 +73,9 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
         // !!! We should throw an exception here
     }
 
-    int i = 0;
-    for (const auto& endpointId : endpoints->getEndpoints ())
-    {
-        if (auto endpoint = endpoints->getEndpoint (endpointId))
-        {
-            addDeviceEndpoint (endpointId);
-            ++i;
-        }
-    }
-    INFO_ ({
-        {   "msg", "Found MIDI endpoints" },
-        { "count",                      i }
-    });
+    // the app's own row is always listed, first. The devices come once the endpoint list has settled (see
+    // applyEndpointList).
+    addAppEndpoint ();
 
     endpoints->addListener (*this);
     startTimer (33); // 30 times per second (30 Hz)
@@ -123,13 +116,14 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
             conversations.pauseChanged (DeviceInfo::now ());
         });
 
-    // the endpoints found so far were there when the app started: only what comes and goes from here on is news
-    announcing = true;
 }
 
 MidiController::~MidiController ()
 {
     stopTimer ();
+    // while its source, which the row owns, is still there
+    appEndpoint->stop ();
+    appEndpoint.reset ();
     capture->view.removeListener (this);
     capture->view.setFilter ({}); // the filter refers to this object
     endpoints->removeListener (*this);
@@ -152,7 +146,13 @@ bool MidiController::sendReply (int endpointIndex, const scope::Message& message
 
 void MidiController::endpointsChanged ()
 {
-    INFO_ ("Endpoints changed");
+    // a new endpoint comes in a burst of changes, some of which show it half-built: acted on once they stop
+    endpointList.changed (DeviceInfo::now ());
+}
+
+void MidiController::applyEndpointList ()
+{
+    INFO_ ("Endpoint list settled");
 
     const auto available = endpoints->getEndpoints ();
     const auto isAvailable = [&] (juce::ump::EndpointId id)
@@ -164,9 +164,13 @@ void MidiController::endpointsChanged ()
     {
         if (auto* device = deviceOf (*endpoint); device != nullptr && !isAvailable (device->getEndpointId ()))
         {
-            INFO_ ("Endpoint disconnected");
-            device->disconnect ();
             auto& properties = endpoint->getMidiEndpointProperties ();
+            INFO_ ({
+                { "msg",                  "Endpoint disconnected"},
+                {"name",                 properties.name.get ()},
+                {  "id", properties.endpointIdString.get ()}
+            });
+            device->disconnect ();
             // this runs for every change to the list, and the device may have gone long ago
             if (properties.isAlive.get ())
                 announcer.say (properties.name.get () + " disconnected", Announcer::Priority::medium);
@@ -179,6 +183,9 @@ void MidiController::endpointsChanged ()
     std::vector<int> connected;
     for (const auto& endpointId : available)
     {
+        // the app never opens or asks its own endpoint
+        if (isOwnEndpoint (endpointId))
+            continue;
         const auto known = std::find_if (recordedEndpoints.begin (), recordedEndpoints.end (),
                                          [&] (const auto& endpoint)
                                          {
@@ -198,6 +205,100 @@ void MidiController::endpointsChanged ()
     updatePairings ();
     // what each device told us before may no longer hold, and it has not been asked on this connection
     conversations.reconnect (connected);
+}
+
+void MidiController::virtualMidiServiceActiveChanged ()
+{
+    INFO_ ("Virtual MIDI service changed");
+    appEndpoint->serviceChanged ();
+}
+
+void MidiController::addAppEndpoint ()
+{
+    auto source = std::make_unique<AppEndpointSource> (session);
+    appSource   = source.get ();
+    auto& row   = addEndpoint (std::move (source), { {}, appRowName (), false, true });
+    ownIndex    = row.getEndpointIndex ();
+    auto& state         = runtimeContext.appEndpoint;
+    state.endpointIndex = ownIndex;
+    state.muid          = appMuid ();
+
+    // the app answers MIDI-CI on it as block 0, and its Stream messages itself (some platforms don't)
+    responder.setOwnEndpoint (ownIndex);
+    responder.setProductInstanceId (persistentContext.appEndpoint.productInstanceId.get ());
+    row.setTap (
+        [this] (int endpointIndex, const scope::Packet& packet)
+        {
+            responder.receive (endpointIndex, packet);
+            if (packet.messageType () == MessageTypes::stream)
+                streamArrived.push_back (packet);
+        });
+
+    auto& properties  = row.getMidiEndpointProperties ();
+    const auto online = [&properties] (bool on)
+    {
+        properties.isInputAlive  = on;
+        properties.isOutputAlive = on;
+    };
+    appEndpoint = std::make_unique<AppEndpoint> (
+        persistentContext.appEndpoint, runtimeContext.appEndpoint, *appSource, appIdentity (),
+        AppEndpoint::Hooks { [this] (const juce::String& text) { announcer.say (text, Announcer::Priority::medium); },
+                             [this, online] (const StreamDescription& published)
+                             {
+                                 responder.setProductInstanceId (published.productInstanceId);
+                                 // what was listed before now came first: if one has this identity and ID, ours yields
+                                 listedBeforePublish.clear ();
+                                 for (auto& endpoint : recordedEndpoints)
+                                     if (endpoint->getEndpointIndex () != ownIndex)
+                                         listedBeforePublish.insert (endpoint->getEndpointIndex ());
+                                 online (true);
+                             },
+                             [online] { online (false); } });
+
+    persistentContext.appEndpoint.name.onPropertyChange ([this, &row] (const juce::Identifier&)
+                                                         { row.setName (appRowName ()); });
+}
+
+void MidiController::checkForOurIdentity ()
+{
+    if (!runtimeContext.appEndpoint.published.get ())
+        return;
+    const auto byte = [] (int packed, int shift) { return static_cast<uint8_t> ((packed >> shift) & 0xFF); };
+    for (auto& endpoint : recordedEndpoints)
+    {
+        const int index = endpoint->getEndpointIndex ();
+        if (index == ownIndex)
+            continue;
+        auto info = endpoint->getMidiEndpointProperties ().deviceInfo;
+        if (!info.hasDeviceIdentity.get () || info.productInstanceId.get ().isEmpty ())
+            continue;
+        const int mfr = info.manufacturerId.get ();
+        scope::CiDeviceIdentity identity;
+        identity.manufacturer = { byte (mfr, 16), byte (mfr, 8), byte (mfr, 0) };
+        identity.family       = info.deviceFamily.get ();
+        identity.model        = info.modelNumber.get ();
+        appEndpoint->heardOf (identity, info.productInstanceId.get (), listedBeforePublish.count (index) > 0);
+    }
+}
+
+juce::String MidiController::appRowName () const
+{
+    return persistentContext.appEndpoint.name.get () + " (this app)";
+}
+
+bool MidiController::isOwnEndpoint (juce::ump::EndpointId endpointId) const
+{
+    return appSource != nullptr && appSource->isOwn (endpointId);
+}
+
+void MidiController::answerStream ()
+{
+    if (streamArrived.empty ())
+        return;
+    const StreamResponder stream { appEndpoint->description () };
+    for (const auto& packet : std::exchange (streamArrived, {}))
+        if (const auto answer = stream.answer (packet); !answer.empty ())
+            send (ownIndex, std::span<const scope::Packet> { answer });
 }
 
 DeviceSource* MidiController::deviceOf (Endpoint& endpoint)
@@ -267,6 +368,7 @@ bool MidiController::connect (Endpoint& endpoint, DeviceSource& device)
         {  "name",                    properties.name.get ()},
         {    "id",        properties.endpointIdString.get ()},
         { "input",  connection.inputAlive ? "alive" : "dead"},
+        { "transport", connection.umpTransport ? "ump" : "bytestream"},
         {"output", connection.outputAlive ? "alive" : "dead"}
     });
     return true;
@@ -408,8 +510,20 @@ bool MidiController::send (int endpointIndex, const scope::PeMessage& message, i
 
 void MidiController::timerCallback ()
 {
+    if (endpointList.takeSettled (DeviceInfo::now ()))
+    {
+        applyEndpointList ();
+        if (!announcing)
+        {
+            // the endpoints found so far were there when the app started: only what comes and goes from here on is
+            // news. Published only now, so it can see whether another instance has its Product Instance ID.
+            announcing = true;
+            appEndpoint->start ();
+        }
+    }
     processPackets ();
     // after what came in is recorded, so each inquiry is in the log ahead of its answer
+    answerStream ();
     responder.answerAll ();
     // after what came in is recorded, so each conversation hears it this tick
     conversations.tick (capture->log, DeviceInfo::now ());
@@ -429,6 +543,7 @@ void MidiController::timerCallback ()
         statusesCheckedAt = now;
         for (auto& announced : announcedEndpoints)
             announced->checkStatuses (now);
+        checkForOurIdentity ();
     }
     announcer.tick (now);
 }

@@ -90,6 +90,22 @@ public:
                   expect (device->canSend ());
               });
 
+        test ("the app's own endpoint is answered through itself, but describes no device, so none is asked",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& own          = rig.add (0, {}, "10-Pin Scope (this app)", DeviceKind::ump);
+                  own.isAppEndpoint  = true;
+                  const auto device  = deviceFor (rig.midi, 0);
+                  expect (device.has_value ());
+                  if (!device)
+                      return;
+                  expect (!device->info.has_value (), "no DeviceInfo, so no conversation");
+                  expectEquals (device->infoEndpoint, -1);
+                  expectEquals (device->askingEndpoint, 0, "MIDI-CI replies go back through it");
+                  expectEquals (device->title, juce::String ("10-Pin Scope (this app)"));
+              });
+
         test ("an unknown endpoint is no device",
               [&] ()
               {
@@ -117,6 +133,25 @@ public:
                       expectEquals (device->title, juce::String ("Orba (MIDI 1.0)"));
                       expect (device->sendReason == SendReason::canSend);
                   }
+              });
+
+        test ("a pair that answered Stream discovery is a UMP Endpoint listed as two halves: no (MIDI 1.0) in its title",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& in = rig.add (1, Rig::input ("i"), "Bench Scope", DeviceKind::midi1Paired, 2);
+                  rig.add (2, Rig::output ("o"), "Bench Scope", DeviceKind::midi1Paired, 1);
+                  auto before = deviceFor (rig.midi, 1);
+                  expect (before.has_value () && !before->isUmpEndpoint ());
+                  in.deviceInfo.hasEndpointInfo = true;
+                  const auto device = deviceFor (rig.midi, 2);
+                  expect (device.has_value ());
+                  if (!device)
+                      return;
+                  expect (device->kind == DeviceKind::midi1Paired, "still reached through its two halves");
+                  expect (device->isUmpEndpoint ());
+                  expectEquals (device->title, juce::String ("Bench Scope"));
+                  expectEquals (device->askingEndpoint, 2);
               });
 
         test ("an ambiguous MIDI 1.0 port has no info, nothing asks, and it can't be asked",

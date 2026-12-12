@@ -48,7 +48,9 @@ void AppResponder::answerAll ()
     for (const auto& one : toAnswer)
     {
         const scope::Message message { scope::MessageType::ci, one.group, one.bytes };
-        const auto answer = responder.answer (message, appMuid ());
+        // on its own endpoint the app is that endpoint's Function Block 0; elsewhere it is no block of the device's
+        const int block   = one.endpointIndex == ownEndpoint ? 0 : scope::CiDeviceId::functionBlock;
+        const auto answer = responder.answer (message, appMuid (), block);
         // a collision's Invalidate goes out from the MUID it is about, before we drop it
         for (const auto& reply : answer.replies)
             if (hooks.reply)

@@ -120,6 +120,15 @@ public:
                   expect (!a.renewMuid);
               });
 
+        test ("on the app's own endpoint, the Reply to Discovery names its Function Block 0",
+              [&] ()
+              {
+                  bytesHeld = discovery ();
+                  const auto a = CiResponder {}.answer ({ MessageType::ci, 0, bytesHeld }, us, 0);
+                  const CiDiscoveryReply reply { onlyReply (a) };
+                  expectEquals (reply.functionBlock (), 0);
+              });
+
         test ("a Discovery from a device with our MUID is a collision: it is invalidated, and the app takes a new MUID",
               [&] ()
               {
@@ -210,12 +219,41 @@ public:
                              CiNakStatus::messageNotSupported, { 11, 1, 0, 0, 0 });
               });
 
-        test ("Process Inquiry and Endpoint Information inquiries get a NAK, message not supported",
+        test ("Process Inquiry inquiries get a NAK, message not supported",
               [&] ()
               {
                   expectNak (CiPiCapabilitiesInquiry::make (2, them, us), CiNakStatus::messageNotSupported);
                   expectNak (CiPiMessageReportInquiry::make (2, them, us, 0x02, 1, {}), CiNakStatus::messageNotSupported);
-                  expectNak (CiEndpointInquiry::make (2, them, us, 0), CiNakStatus::messageNotSupported);
+              });
+
+        test ("without a Product Instance ID, Inquiry: Endpoint Information gets a NAK, message not supported",
+              [&] () { expectNak (CiEndpointInquiry::make (2, them, us, 0), CiNakStatus::messageNotSupported); });
+
+        test ("with a Product Instance ID, Inquiry: Endpoint Information gets a Reply carrying it (MIDI-CI 5.8)",
+              [&] ()
+              {
+                  auto self              = appDescription ();
+                  self.productInstanceId = "0123456789ABCDEF";
+                  bytesHeld              = CiEndpointInquiry::make (2, them, us, 0);
+                  const auto a = CiResponder { self }.answer ({ MessageType::ci, 6, bytesHeld }, us);
+                  const CiEndpointReply reply { onlyReply (a) };
+                  expectEquals (reply.ciType (), CiType::endpointReply);
+                  expectEquals (a.replies.front ().group, 6);
+                  expectEquals (reply.sourceMuid (), us);
+                  expectEquals (reply.destMuid (), them);
+                  expectEquals (reply.status (), 0);
+                  expectEquals (juce::String (reply.productInstanceId ()), juce::String ("0123456789ABCDEF"));
+              });
+
+        test ("with a Product Instance ID, an Endpoint Information status it does not know still gets a NAK",
+              [&] ()
+              {
+                  auto self              = appDescription ();
+                  self.productInstanceId = "0123456789ABCDEF";
+                  bytesHeld              = CiEndpointInquiry::make (2, them, us, 5);
+                  const CiNak nak { onlyReply (CiResponder { self }.answer ({ MessageType::ci, 0, bytesHeld }, us)) };
+                  expectEquals (nak.ciType (), CiType::nak);
+                  expectEquals (nak.statusCode (), (int) CiNakStatus::messageNotSupported);
               });
 
         test ("an unknown message in a defined category gets a NAK, message not supported",

@@ -57,6 +57,8 @@ public:
         juce::String name;
         /// True for the synthetic (scripted) endpoint.
         bool synthetic { false };
+        /// True for the app's own endpoint, the one it publishes.
+        bool appEndpoint { false };
     };
 
     /**

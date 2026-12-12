@@ -70,6 +70,14 @@ set(SOURCES_MAIN
 )
 
 set (SOURCES_CONTROLLER
+    src/controller/settling.h
+    src/controller/settling.cpp
+    src/controller/appEndpointSource.h
+    src/controller/appEndpointSource.cpp
+    src/controller/appEndpoint.h
+    src/controller/appEndpoint.cpp
+    src/controller/streamResponder.h
+    src/controller/streamResponder.cpp
     src/controller/eventFilter.h
     src/controller/eventFilter.cpp
     src/controller/pendingPackets.h
@@ -107,6 +115,10 @@ set (SOURCES_CONTROLLER
     src/controller/announcer.cpp)
 
 set (SOURCES_MODEL
+    src/model/appEndpointState.h
+    src/model/appEndpointState.cpp
+    src/model/appEndpointSettings.h
+    src/model/appEndpointSettings.cpp
     src/model/appContext.h
     src/model/appearance.h
     src/model/commands.h
@@ -248,6 +260,8 @@ set(SOURCES_VIEW
     src/view/dataViewHeader.cpp
     src/view/deviceInfoText.h
     src/view/deviceInfoText.cpp
+    src/view/appEndpointPanel.h
+    src/view/appEndpointPanel.cpp
     src/view/detailPanel.h
     src/view/detailPanel.cpp
     src/view/devicePanel.h

@@ -41,6 +41,7 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
 {
     properties.name          = identity.name;
     properties.isSynthetic   = identity.synthetic;
+    properties.isAppEndpoint = identity.appEndpoint;
     properties.endpointIndex = endpointIndex;
     // last, so whatever is built from the list sees the whole identity
     midiProperties.endpoints.append (&properties);

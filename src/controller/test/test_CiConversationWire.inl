@@ -192,6 +192,52 @@ public:
         }
     };
 
+    /**
+     * @brief The app's own endpoint, as another app finds it: what is sent to it is answered by the app's
+     * StreamResponder and CiResponder, published with this description, from block 0 and its own MUID.
+     */
+    struct OwnEndpointSource : public FakeSource
+    {
+        static constexpr int publishedMuid { 0x0A0B0C0D };
+        StreamResponder stream;
+        CiResponder ci;
+        scope::Sysex7Assembler assembler;
+        /// Where its answers arrive: itself, or the input half of a pair as another app lists it.
+        FakeSource* answersTo { this };
+
+        explicit OwnEndpointSource (const StreamDescription& self)
+        : stream { self }
+        , ci { [&]
+               {
+                   auto d              = appDescription ();
+                   d.identity          = self.identity;
+                   d.productInstanceId = self.productInstanceId;
+                   return d;
+               }() }
+        {
+        }
+
+        bool send (std::span<const scope::Packet> packets) override
+        {
+            FakeSource::send (packets);
+            for (const auto& p : packets)
+            {
+                for (const auto& answer : stream.answer (p))
+                    answersTo->waiting.emplace_back (answer, 1.0);
+                assembler.process (p,
+                                   [&] (const scope::Message& m)
+                                   {
+                                       if (m.incomplete || !scope::CiMessage::isCi (m.payload))
+                                           return;
+                                       for (const auto& reply : ci.answer (m, publishedMuid, 0).replies)
+                                           for (const scope::Packet& r : scope::makeSysex7Packets (MidiGroup { reply.group + 1 }, reply.bytes))
+                                               answersTo->waiting.emplace_back (r, 1.0);
+                                   });
+            }
+            return true;
+        }
+    };
+
     void runTest () override
     {
         using namespace scope;
@@ -294,6 +340,41 @@ public:
                   expectEquals (rig.info.numFunctionBlocks.get (), 2);
                   expect (rig.info.findFunctionBlock (0).has_value ());
                   expect (rig.info.status () == DeviceInfo::Status::data);
+              });
+
+        test ("the app's own endpoint, discovered by the app's own conversation, shows what any Initiator sees",
+              [&] ()
+              {
+                  StreamDescription self;
+                  self.name              = "Bench Scope";
+                  self.identity          = appIdentity ("2.3.4");
+                  self.productInstanceId = "0123456789ABCDEF";
+                  Rig rig { std::make_unique<OwnEndpointSource> (self) };
+                  rig.info.wanted = true;
+                  for (int i = 0; i < 6; ++i)
+                      rig.tick ();
+
+                  auto& info = rig.info;
+                  expectEquals (info.name.get (), juce::String ("Bench Scope"));
+                  expectEquals (info.productInstanceId.get (), juce::String ("0123456789ABCDEF"));
+                  expect (info.hasDeviceIdentity.get ());
+                  expectEquals (info.manufacturerId.get (), 0x000306);
+                  expectEquals (info.deviceFamily.get (), 1);
+                  expectEquals (info.modelNumber.get (), 1);
+                  expectEquals (info.softwareRevision.get (), 0x02030400);
+                  expectEquals (info.numFunctionBlocks.get (), 1);
+                  auto block = info.findFunctionBlock (0);
+                  expect (block.has_value ());
+                  if (!block)
+                      return;
+                  expectEquals (block->name.get (), juce::String ("Bench Scope"));
+                  expect (block->active.get ());
+                  expectEquals (block->firstGroup.get (), 0);
+                  expectEquals (block->numGroups.get (), 16);
+                  expectEquals (block->midiCiVersion.get (), 2);
+                  expect (block->hasCiReply.get (), "MIDI-CI Discovery answered");
+                  expectEquals (block->ciMuid.get (), OwnEndpointSource::publishedMuid);
+                  expectEquals (block->ciCategories.get (), 0);
               });
 
         test ("a function block that claims MIDI-CI is sent a Discovery Inquiry on its first group, once",
@@ -420,21 +501,26 @@ public:
                   expect (rig.info.subscriptions ().empty ());
               });
 
-        test ("a MIDI 1.0 device has a block made up for it and is asked through its output, with no Stream inquiries",
+        test ("a MIDI 1.0 device has a block made up for it, is probed with Stream discovery and asked through its output",
               [&] ()
               {
                   PairRig rig;
                   expect (rig.conversation.refresh ());
                   expect (rig.info.queried.get ());
-                  expectEquals ((int) rig.out ().sent.size (), 0, "no Stream inquiries");
+                  expectEquals ((int) rig.out ().sent.size (), 2, "Endpoint and Function Block discovery, in case it answers");
+                  if (rig.out ().sent.size () == 2)
+                  {
+                      expectEquals (StreamStatusOf (rig.out ().sent[0]), (int) StreamStatus::endpointDiscovery);
+                      expectEquals (StreamStatusOf (rig.out ().sent[1]), (int) StreamStatus::functionBlockDiscovery);
+                  }
                   auto block = rig.info.findFunctionBlock (0);
                   expect (block.has_value ());
                   expect (block->ciAssumed.get ());
                   expectEquals (block->midi1.get (), (int) FunctionBlockInfo::midi1Unrestricted);
 
                   rig.tick ();
-                  expect (rig.out ().sent.size () > 0);
-                  expect (isSysex7 (rig.out ().sent.front ()));
+                  expect (rig.out ().sent.size () > 2);
+                  expect (rig.out ().sent.size () > 2 && isSysex7 (rig.out ().sent[2]));
                   expectEquals ((int) rig.in ().sent.size (), 0, "the input never sends");
                   expect (block->ciStatus (DeviceInfo::now ()) == CiStatus::waiting);
 
@@ -446,6 +532,37 @@ public:
                   expect (block->hasCiReply.get (), "what the input hears is the device's answer");
                   expectEquals (block->ciMuid.get (), 0x0000042);
                   expect (rig.info.status () == DeviceInfo::Status::data);
+              });
+
+        test ("a pair that answers Stream discovery (a MIDI 2.0 endpoint listed as two halves) is learned like one",
+              [&] ()
+              {
+                  StreamDescription self;
+                  self.name              = "Bench Scope";
+                  self.identity          = appIdentity ("2.3.4");
+                  self.productInstanceId = "0123456789ABCDEF";
+                  auto in     = std::make_unique<FakeSource> ();
+                  auto out    = std::make_unique<OwnEndpointSource> (self);
+                  out->answersTo = in.get ();
+                  Rig rig { std::move (in), false, std::move (out) };
+                  rig.info.wanted = true;
+                  for (int i = 0; i < 6; ++i)
+                      rig.tick ();
+
+                  auto& info = rig.info;
+                  expect (info.hasEndpointInfo.get ());
+                  expectEquals (info.name.get (), juce::String ("Bench Scope"));
+                  expectEquals (info.productInstanceId.get (), juce::String ("0123456789ABCDEF"));
+                  expectEquals (info.manufacturerId.get (), 0x000306);
+                  auto block = info.findFunctionBlock (0);
+                  expect (block.has_value ());
+                  if (!block)
+                      return;
+                  expectEquals (block->numGroups.get (), 16, "the block it says it has, not the one made up");
+                  expect (!block->ciAssumed.get ());
+                  expect (block->hasCiReply.get ());
+                  expectEquals (block->ciMuid.get (), OwnEndpointSource::publishedMuid);
+                  expectEquals ((int) info.functionBlocks ().size (), 1);
               });
 
         test ("when sending runs the receive path, each request still goes out once",

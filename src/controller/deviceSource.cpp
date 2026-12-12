@@ -91,6 +91,8 @@ std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Sessio
 
     Connection connection;
     connection.name = endpoint->getName ();
+    if (const auto info = juce::ump::Endpoints::getInstance ()->getStaticDeviceInfo (endpointId))
+        connection.umpTransport = info->getTransport () == juce::ump::Transport::ump;
 
     // !!! NOTE: borrowed from the JUCE demo code. Doesn't make 100% sense for
     // us here; we will be doing CI ourselves, so what we really want to know is

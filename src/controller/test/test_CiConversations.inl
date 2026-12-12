@@ -202,7 +202,7 @@ public:
                   expect (!rig.info (2).queried.get ());
                   rig.tick ();
                   rig.tick ();
-                  expectEquals ((int) (rig.sent.size () - asked), 1, "one Discovery Inquiry");
+                  expectEquals ((int) (rig.sent.size () - asked), 2, "the Stream probe, then one Discovery Inquiry");
                   expect (std::all_of (rig.sent.begin (), rig.sent.end (), [] (const Sent& s) { return s.endpoint == 3; }));
 
                   rig.conversations.reconnect ({ 1 });

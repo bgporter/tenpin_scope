@@ -52,7 +52,8 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
 
     // clicks on the labels select the endpoint, like clicks on the rest of the row; a screen reader has what they
     // say from the endpoint itself
-    for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel })
+    addChildComponent (unpublishedLabel);
+    for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel, &unpublishedLabel })
     {
         label->setInterceptsMouseClicks (false, false);
         label->setAccessible (false);
@@ -90,8 +91,19 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
 
     endpointProperties.rxCount.onPropertyChange ([updateRx] (const juce::Identifier&) { updateRx (); });
     endpointProperties.txCount.onPropertyChange ([updateTx] (const juce::Identifier&) { updateTx (); });
-    endpointProperties.isInputAlive.onPropertyChange ([this] (const juce::Identifier&) { updateColors (); });
-    endpointProperties.isOutputAlive.onPropertyChange ([this] (const juce::Identifier&) { updateColors (); });
+    endpointProperties.isInputAlive.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            updateColors ();
+            updatePublished ();
+        });
+    endpointProperties.isOutputAlive.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            updateColors ();
+            updatePublished ();
+        });
+    updatePublished ();
 
     if (endpointProperties.isSynthetic.get ())
     {
@@ -169,6 +181,7 @@ void EndpointView::lookAndFeelChanged ()
         txTitleLabel.setFont (laf->getLabelFont ());
         rxValueLabel.setFont (laf->getValueFont ());
         txValueLabel.setFont (laf->getValueFont ());
+        unpublishedLabel.setFont (laf->getValueFont ());
     }
     // the colours and the icons drawn in them come from the palette
     updateColors ();
@@ -227,6 +240,7 @@ void EndpointView::updateColors ()
     rxValueLabel.setColour (juce::Label::textColourId, data);
     txTitleLabel.setColour (juce::Label::textColourId, data);
     txValueLabel.setColour (juce::Label::textColourId, data);
+    unpublishedLabel.setColour (juce::Label::textColourId, data);
 
     const auto svgFillColor = juce::Colour (0xFFF3F3F3);
     pauseImg = renderSvgWithColor (
@@ -297,6 +311,19 @@ void EndpointView::updateInfoButton ()
     }
 }
 
+bool EndpointView::isUnpublished () const
+{
+    return endpointProperties.isAppEndpoint.get () && !endpointProperties.isAlive.get ();
+}
+
+void EndpointView::updatePublished ()
+{
+    const bool unpublished = isUnpublished ();
+    unpublishedLabel.setVisible (unpublished);
+    for (auto* label : { &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel })
+        label->setVisible (!unpublished);
+}
+
 void EndpointView::select ()
 {
     runtimeContext.selectedEndpoint = endpointProperties.endpointIndex.get ();
@@ -349,6 +376,8 @@ std::unique_ptr<juce::AccessibilityHandler> EndpointView::createAccessibilityHan
 
         juce::String getDescription () const override
         {
+            if (view.isUnpublished ())
+                return "Not published";
             return "Received " + juce::String (view.endpointProperties.rxCount.get ()) + ", sent "
                    + juce::String (view.endpointProperties.txCount.get ());
         }
@@ -429,6 +458,7 @@ void EndpointView::resized ()
     nameLabel.setBounds (topRow);
 
     auto bottomRow    = bounds;
+    unpublishedLabel.setBounds (bottomRow);
     const auto width  = bottomRow.getWidth ();
     const auto labelW = width / 4;
 

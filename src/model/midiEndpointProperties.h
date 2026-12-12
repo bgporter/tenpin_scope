@@ -77,6 +77,8 @@ public:
     /// true when either the input or output is alive.
     MAKE_COMPUTED_VALUE_MEMBER (bool, isAlive,
                                 [this] () -> bool { return isInputAlive.get () || isOutputAlive.get (); });
+    /// True for the app's own endpoint, the one it publishes: it describes no device, and the app never asks it.
+    MAKE_VALUE_MEMBER (bool, isAppEndpoint, false);
     /// True for the synthetic test endpoint, false for real hardware endpoints.
     MAKE_VALUE_MEMBER (bool, isSynthetic, false);
     /// Set to true to trigger a one-shot playback of the synthetic event list.

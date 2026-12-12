@@ -189,11 +189,12 @@ void DevicePanel::findSelection ()
     selected.reset ();
     asker.reset ();
     device.reset ();
-    // a Device holds a DeviceInfo, which can be copied but not assigned
-    if (auto found = deviceFor (runtimeContext.midiProperties, index))
-        device.emplace (*found);
-    else
+    // a Device holds a DeviceInfo, which can be copied but not assigned. The app's own endpoint describes no device
+    // (it has a panel of its own): nothing for this one to show.
+    auto found = deviceFor (runtimeContext.midiProperties, index);
+    if (!found || (found->kind == DeviceKind::ump && !found->info))
         return;
+    device.emplace (*found);
 
     const auto rebuild = [this] (const juce::Identifier&) { triggerAsyncUpdate (); };
     for (const auto& tree : runtimeContext.midiProperties.endpoints)
@@ -259,7 +260,10 @@ void DevicePanel::update ()
         switch (device->kind)
         {
             case DeviceKind::ump: status = deviceInfoText::statusText (info->status ()); break;
-            case DeviceKind::midi1Paired: status = midi1Status (*info); break;
+            case DeviceKind::midi1Paired:
+                // a pair that answered Stream discovery is a UMP Endpoint listed as two halves
+                status = device->isUmpEndpoint () ? deviceInfoText::statusText (info->status ()) : midi1Status (*info);
+                break;
             case DeviceKind::midi1Ambiguous:
                 status = "MIDI 1.0 devices have no UMP endpoint discovery, so there is no endpoint info to show. "
                          "Several MIDI 1.0 endpoints are named \"" + name
@@ -303,7 +307,7 @@ void DevicePanel::update ()
     }
     const bool canSend = device && device->canSend ();
     refreshButton.setEnabled (canSend);
-    infoView.update (info, device && device->kind == DeviceKind::ump);
+    infoView.update (info, device && device->isUmpEndpoint ());
     // a switch, a Set or a subscription sends a message
     const auto sendReason = device ? device->sendReason : SendReason::cantBeAsked;
     profilesView.update (info, sendReason);

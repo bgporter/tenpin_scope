@@ -27,6 +27,7 @@
 #include <JuceHeader.h>
 
 #include "utility/logger.h"
+#include "model/appEndpointSettings.h"
 #include "model/appearance.h"
 #include "model/displayFormat.h"
 #include "model/zoom.h"
@@ -175,6 +176,8 @@ public:
     MAKE_VALUE_MEMBER (bool, dragging, false);
 
     EventViewContext eventViewContext { *this };
+    /// The app's own endpoint: whether to publish it, its name and its Product Instance ID.
+    AppEndpointSettings appEndpoint { *this };
 
 private:
     /// The child that held every palette colour before palettes moved out of the prefs file.

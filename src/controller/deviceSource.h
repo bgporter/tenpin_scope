@@ -51,6 +51,8 @@ public:
         juce::String name;
         bool inputAlive { false };
         bool outputAlive { false };
+        /// The system carries its messages as UMP, not as a MIDI 1.0 byte stream.
+        bool umpTransport { false };
     };
 
     /**
