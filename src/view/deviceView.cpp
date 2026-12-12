@@ -27,6 +27,8 @@
 #include "model/midiEndpointProperties.h"
 #include "lookAndFeel.h"
 
+#include <numeric>
+
 ///===========================================================================
 
 DeviceView::DeviceView (AppContext& theAppContext)
@@ -37,12 +39,40 @@ DeviceView::DeviceView (AppContext& theAppContext)
 {
     // the sidebar, as a screen reader names it
     setTitle ("Endpoints");
+    viewport.setViewedComponent (&content, false);
+    viewport.setScrollBarsShown (true, false);
+    // the rows and their buttons are the Tab stops, not the viewport round them
+    viewport.setWantsKeyboardFocus (false);
+    addAndMakeVisible (viewport);
     rebuild ();
 
     // set up the callbacks....
     midiProperties.endpoints.onChildAdded   = [this] (juce::ValueTree&, int, int) { rebuild (); };
     midiProperties.endpoints.onChildRemoved = [this] (juce::ValueTree&, int, int) { rebuild (); };
     midiProperties.endpoints.onChildMoved   = [this] (juce::ValueTree&, int, int) { rebuild (); };
+
+    // however an endpoint is selected, its row is brought into view
+    runtimeContext.selectedEndpoint.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            if (auto* endpointView = selectedEndpointView ())
+                scrollToShow (*endpointView);
+        });
+    juce::Desktop::getInstance ().addFocusChangeListener (this);
+}
+
+DeviceView::~DeviceView ()
+{
+    juce::Desktop::getInstance ().removeFocusChangeListener (this);
+}
+
+void DeviceView::globalFocusChanged (juce::Component* focused)
+{
+    if (focused == lastFocused.getComponent ())
+        return;
+    lastFocused = focused;
+    if (auto* endpointView = endpointViewContaining (focused))
+        scrollToShow (*endpointView);
 }
 
 void DeviceView::paint (juce::Graphics& g)
@@ -53,12 +83,67 @@ void DeviceView::paint (juce::Graphics& g)
 
 void DeviceView::resized ()
 {
-    auto bounds = getLocalBounds ();
-    constexpr int endpointRowHeight = 50;
+    layoutRows ();
+}
+
+void DeviceView::lookAndFeelChanged ()
+{
+    layoutRows ();
+}
+
+void DeviceView::layoutRows ()
+{
+    auto* selected          = selectedEndpointView ();
+    const bool hadNoSize    = viewport.getHeight () == 0;
+    const bool keepSelected = selected != nullptr
+                              && (hadNoSize || viewport.getViewArea ().intersects (selected->getBounds ()));
+    viewport.setBounds (getLocalBounds ());
+
+    std::vector<int> heights;
     for (auto& endpointView : endpointViews)
+        heights.push_back (endpointView->getIdealHeight ());
+    const int height = std::accumulate (heights.begin (), heights.end (), 0);
+    // the rows are as wide as what the scroll bar leaves, when there is one
+    const bool scrolls = height > viewport.getHeight ();
+    const int width    = viewport.getWidth () - (scrolls ? viewport.getScrollBarThickness () : 0);
+    content.setSize (width, height);
+
+    int y = 0;
+    for (size_t i = 0; i < endpointViews.size (); ++i)
     {
-        endpointView->setBounds (bounds.removeFromTop (endpointRowHeight));
+        endpointViews[i]->setBounds (0, y, width, heights[i]);
+        y += heights[i];
     }
+    if (keepSelected)
+        scrollToShow (*selected);
+}
+
+void DeviceView::scrollToShow (const EndpointView& endpointView)
+{
+    const auto view = viewport.getViewArea ();
+    int top         = view.getY ();
+    if (endpointView.getBottom () > view.getBottom ())
+        top = endpointView.getBottom () - view.getHeight ();
+    if (endpointView.getY () < top)
+        top = endpointView.getY ();
+    viewport.setViewPosition (view.getX (), top);
+}
+
+EndpointView* DeviceView::selectedEndpointView () const
+{
+    const int selected = runtimeContext.selectedEndpoint.get ();
+    for (const auto& endpointView : endpointViews)
+        if (endpointView->endpointIndex () == selected)
+            return endpointView.get ();
+    return nullptr;
+}
+
+EndpointView* DeviceView::endpointViewContaining (juce::Component* component) const
+{
+    for (const auto& endpointView : endpointViews)
+        if (component == endpointView.get () || endpointView->isParentOf (component))
+            return endpointView.get ();
+    return nullptr;
 }
 
 void DeviceView::rebuild ()
@@ -74,11 +159,11 @@ void DeviceView::rebuild ()
     for (const auto& endpoint : midiProperties.endpoints)
     {
         endpointViews.push_back (std::make_unique<EndpointView> (appContext, endpoint));
-        addAndMakeVisible (endpointViews.back ().get ());
+        content.addAndMakeVisible (endpointViews.back ().get ());
     }
 #endif
+    layoutRows ();
     restoreSelection ();
-    resized ();
 }
 
 void DeviceView::restoreSelection ()
@@ -101,3 +186,7 @@ void DeviceView::restoreSelection ()
         }
     }
 }
+
+#if RUN_UNIT_TESTS
+#include "test/test_DeviceView.inl"
+#endif

@@ -25,7 +25,9 @@
 #include "endpointView.h"
 #include "lookAndFeel.h"
 #include "model/detailChoice.h"
+#include "rowLayout.h"
 #include <ImageData.h>
+#include <numeric>
 
 EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
 : appContext { theAppContext }
@@ -425,12 +427,44 @@ void EndpointView::paint (juce::Graphics& g)
     g.drawLine (0.0f, y, static_cast<float> (bounds.getWidth ()), y, 2.0f);
 }
 
+namespace
+{
+/// Room above and below a button, together, in the row's first line.
+constexpr int buttonMargin = 8;
+/// The first line is never less than this, so its buttons stay big enough to hit at the smallest text sizes.
+constexpr int minFirstLineHeight = 25;
+} // namespace
+
+std::vector<int> EndpointView::lineHeights () const
+{
+    // the fonts of the current text size, from the look-and-feel: a list measures its rows before their labels hear
+    // that the text size changed
+    const auto* laf       = _10PinLookAndFeel::getFrom (*this);
+    const auto labelFont  = laf != nullptr ? laf->getLabelFont () : nameLabel.getFont ();
+    const auto valueFont  = laf != nullptr ? laf->getValueFont () : rxValueLabel.getFont ();
+    const float labelText = labelFont.getHeight ();
+    const float valueText = valueFont.getHeight ();
+    return {
+        // the name, with the buttons beside it
+        std::max (rowLayout::lineHeight (labelText), minFirstLineHeight),
+        // the counts, or that the app's own endpoint is not published
+        rowLayout::lineHeight (std::max (labelText, valueText)),
+    };
+}
+
+int EndpointView::getIdealHeight () const
+{
+    const auto lines = lineHeights ();
+    return std::accumulate (lines.begin (), lines.end (), 0);
+}
+
 void EndpointView::resized ()
 {
-    auto bounds  = getLocalBounds ();
-    auto topRow  = bounds.removeFromTop (bounds.getHeight () / 2);
+    const auto lines = lineHeights ();
+    auto bounds      = getLocalBounds ();
+    auto topRow      = bounds.removeFromTop (lines[0]);
 
-    const int buttonSize = topRow.getHeight () - 8;
+    const int buttonSize = topRow.getHeight () - buttonMargin;
     const int slotW      = buttonSize + 6;
 
     if (endpointProperties.isSynthetic.get ())
@@ -457,7 +491,7 @@ void EndpointView::resized ()
     }
     nameLabel.setBounds (topRow);
 
-    auto bottomRow    = bounds;
+    auto bottomRow    = bounds.removeFromTop (lines[1]);
     unpublishedLabel.setBounds (bottomRow);
     const auto width  = bottomRow.getWidth ();
     const auto labelW = width / 4;

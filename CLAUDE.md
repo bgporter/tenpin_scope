@@ -57,7 +57,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   Property Exchange); only the Debug build adds the scripted and Synthetic Device endpoints, `EventFilter`,
   `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
   the opt-in traffic summary; `MidiController` tells it, views never post announcements themselves)
-- `src/view/` — UI; `EventListView` does virtual scrolling with a pooled set of `EventView`s, as
+- `src/view/` — UI; `DeviceView` is the sidebar, a scrolling list of `EndpointView`s, each as tall as its
+  `getIdealHeight ()`; `EventListView` does virtual scrolling with a pooled set of `EventView`s, as
   `EventListRows` says: where each row is, whether the list is following, held or scrolled away, and which rows get a
   view; `rowLayout.h` places a Row's
   fields and measures its height without an `EventView`, so only visible rows get one; `SelectedRow` is the list's

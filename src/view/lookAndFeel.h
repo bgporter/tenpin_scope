@@ -70,6 +70,11 @@ public:
         return dynamic_cast<_10PinLookAndFeel*> (&component.getLookAndFeel ());
     }
 
+    static const _10PinLookAndFeel* getFrom (const juce::Component& component)
+    {
+        return dynamic_cast<const _10PinLookAndFeel*> (&component.getLookAndFeel ());
+    }
+
     /// The palette this component is drawn in: its look-and-feel's, or Default's dark set where that isn't this
     /// class (as in unit tests).
     static const Palette& paletteFor (juce::Component& component);
