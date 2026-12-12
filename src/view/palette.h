@@ -96,9 +96,13 @@ public:
 
     /**
      * @brief How far a kind's label colour sits from its value colour toward deepBackground, when a palette gives
-     * the value and leaves the label out: close to where Default's dark set writes its labels.
+     * the value and leaves the label out.
      */
     static constexpr float labelBlend { 0.6f };
+
+    /// Every kind of record the event list colours: each has a `<kind>Label` and a `<kind>Value` colour.
+    static constexpr const char* rowKinds[] { "midi2",  "midi1",    "utility", "systemCommon", "sysex7",   "sysex8",
+                                              "flexData", "stream", "midiCi",  "pe",           "undefined" };
 
     // Every colour a palette names. Their values come from the palette shown: see assets/palettes/Default.palette.
 
@@ -114,6 +118,9 @@ public:
     COLOR_M (highlightedText);
     COLOR_M (highlightedFill);
     COLOR_M (menuText);
+    /// What a text field on widgetBackground shows while it is empty. A palette that leaves it out uses its
+    /// secondaryText.
+    COLOR_M (placeholderText);
 
     // surfaces, and every line the app draws itself (grid lines, rules, dividers, borders)
     COLOR_M (surfaceMid);
