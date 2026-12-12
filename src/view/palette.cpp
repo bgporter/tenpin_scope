@@ -47,16 +47,18 @@ void Palette::show (const PaletteSpec& spec, Appearance shown)
     const auto* written = spec.setFor (set);
     if (spec.name != PaletteSpec::defaultName && (written == nullptr || !written->contains ("focusOutline")))
         focusOutline = PaletteColor { "defaultText" };
+    // likewise Default's placeholder colour is chosen for Default's widgetBackground, white in both sets; a palette
+    // that leaves it out uses its own secondaryText, as placeholders always did
+    if (spec.name != PaletteSpec::defaultName && (written == nullptr || !written->contains ("placeholderText")))
+        placeholderText = PaletteColor { "secondaryText" };
 }
 
 void Palette::deriveLabels (const juce::NamedValueSet* written)
 {
     if (written == nullptr)
         return;
-    static const char* const kinds[] = { "midi2",  "midi1",    "utility", "systemCommon", "sysex7", "sysex8",
-                                         "flexData", "stream", "midiCi",  "pe",           "undefined" };
     const juce::Colour background = deepBackground.get ();
-    for (const auto* kind : kinds)
+    for (const auto* kind : rowKinds)
     {
         const juce::Identifier value { juce::String (kind) + "Value" };
         const juce::Identifier label { juce::String (kind) + "Label" };

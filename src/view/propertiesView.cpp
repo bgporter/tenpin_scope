@@ -154,7 +154,7 @@ void PropertiesView::applyColours ()
                                            ImageData::disclosure_closed_F3F3F3_svgSize, svgFillColour,
                                            palette.secondaryText.get (), kDisclosureImageSize);
     list.repaint ();
-    resIdEditor.setTextToShowWhenEmpty ("Add resId", palette.secondaryText.get ());
+    resIdEditor.setTextToShowWhenEmpty ("Add resId", palette.placeholderText.get ());
     // it sits on widgetBackground, as the combo boxes and buttons do, so its text is theirs
     resIdEditor.applyColourToAllText (palette.menuText.get ());
     // selected text as everywhere else: highlightedText on highlightedFill

@@ -155,7 +155,7 @@ void AppEndpointPanel::lookAndFeelChanged ()
     nameEditor.setColour (juce::TextEditor::highlightColourId, palette.highlightedFill.get ());
     nameEditor.setColour (juce::TextEditor::highlightedTextColourId, palette.highlightedText.get ());
     nameEditor.applyColourToAllText (palette.menuText.get ());
-    nameEditor.setTextToShowWhenEmpty (appEndpoint::defaultName, palette.secondaryText.get ());
+    nameEditor.setTextToShowWhenEmpty (appEndpoint::defaultName, palette.placeholderText.get ());
     repaint ();
 }
 

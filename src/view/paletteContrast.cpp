@@ -101,7 +101,7 @@ const std::vector<DrawnPair>& drawnPairs ()
 
         // widgets: combo boxes, buttons and the resId editor, with its placeholder; menus; the settings panel
         { "menuText", "widgetBackground", COLOUR_OF (menuText), COLOUR_OF (widgetBackground) },
-        { "secondaryText", "widgetBackground", COLOUR_OF (secondaryText), COLOUR_OF (widgetBackground) },
+        { "placeholderText", "widgetBackground", COLOUR_OF (placeholderText), COLOUR_OF (widgetBackground) },
         { "menuText", "menuBackground", COLOUR_OF (menuText), COLOUR_OF (menuBackground) },
         { "menuText", "defaultFill", COLOUR_OF (menuText), COLOUR_OF (defaultFill) },
 

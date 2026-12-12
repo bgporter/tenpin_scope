@@ -69,6 +69,42 @@ public:
                   }
               });
 
+        test ("every drawn pair in both of Default's sets is at least 4.5:1",
+              [this] ()
+              {
+                  const auto& defaultSpec = PaletteSpec::builtInDefault ();
+                  expect (defaultSpec.light.has_value () && defaultSpec.dark.has_value ());
+                  for (const auto shown : { Appearance::light, Appearance::dark })
+                  {
+                      Palette palette;
+                      palette.show (defaultSpec, shown);
+                      for (const auto& shortfall : describe (paletteContrast::shortfalls (palette,
+                                                                                         paletteContrast::minimumRatio)))
+                          expect (false, getAppearanceName (shown) + ": " + shortfall);
+                  }
+              });
+
+        test ("in Default, each kind's label is quieter than its value, in both sets",
+              [this] ()
+              {
+                  for (const auto shown : { Appearance::light, Appearance::dark })
+                  {
+                      Palette palette;
+                      palette.show (PaletteSpec::builtInDefault (), shown);
+                      const juce::Colour background = palette.deepBackground.get ();
+                      for (const auto* kind : Palette::rowKinds)
+                      {
+                          const juce::String name (kind);
+                          const juce::Colour label = palette.getattr (name + "Label", PaletteColor {});
+                          const juce::Colour value = palette.getattr (name + "Value", PaletteColor {});
+                          expect (paletteContrast::ratio (label, background)
+                                      < paletteContrast::ratio (value, background),
+                                  getAppearanceName (shown) + ": " + name + "Label is not quieter than " + name
+                                      + "Value");
+                      }
+                  }
+              });
+
         test ("the focus outline's hairline is black on a light outline and white on a dark one",
               [this] ()
               {
