@@ -87,10 +87,7 @@ void AppEndpoint::heardOf (const scope::CiDeviceIdentity& other, const juce::Str
         || productInstanceId != state.productInstanceId.get ())
         return;
 
-    juce::String fresh;
-    do
-        fresh = randomProductInstanceId ();
-    while (fresh == productInstanceId || publisher.isTaken (identity, fresh));
+    const auto fresh = freshProductInstanceId (productInstanceId);
     publisher.unpublish ();
     state.published         = false;
     state.productInstanceId = fresh;
@@ -149,22 +146,30 @@ void AppEndpoint::update (Cause cause)
 
 juce::String AppEndpoint::chooseProductInstanceId ()
 {
+    // Another instance on this machine holds the saved one: a fresh one for this run, and nothing saved over the one
+    // it publishes. Holding it is what tells two instances on one machine apart; the list can't always show another
+    // app's identity (macOS, see #84).
     auto saved = settings.productInstanceId.get ();
+    if (!publisher.claimSavedProductInstanceId ())
+        return freshProductInstanceId (saved);
     if (saved.isEmpty ())
     {
         saved                      = randomProductInstanceId ();
         settings.productInstanceId = saved;
     }
-    // another running instance has it: a fresh one for this run only
+    // an endpoint the system lists has it: a fresh one for this run only
     if (publisher.isTaken (identity, saved))
-    {
-        juce::String fresh;
-        do
-            fresh = randomProductInstanceId ();
-        while (publisher.isTaken (identity, fresh));
-        return fresh;
-    }
+        return freshProductInstanceId (saved);
     return saved;
+}
+
+juce::String AppEndpoint::freshProductInstanceId (const juce::String& avoiding) const
+{
+    juce::String fresh;
+    do
+        fresh = randomProductInstanceId ();
+    while (fresh == avoiding || publisher.isTaken (identity, fresh));
+    return fresh;
 }
 
 void AppEndpoint::say (const juce::String& text)

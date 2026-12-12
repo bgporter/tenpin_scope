@@ -58,6 +58,8 @@ public:
     PublishReason availability () const override;
     bool publish (const StreamDescription& description) override;
     void unpublish () override;
+    /// Takes the lock the app's instances share, and keeps it until the app quits.
+    bool claimSavedProductInstanceId () override;
     bool isTaken (const scope::CiDeviceIdentity& identity, const juce::String& productInstanceId) const override;
 
     void poll (const Receive& receive) override;
@@ -70,6 +72,10 @@ private:
 
     juce::ump::Session& session;
     juce::ump::VirtualEndpoint endpoint;
+    /// Taken by the first instance on this machine to publish, and held until it quits: only it uses the saved
+    /// Product Instance ID.
+    juce::InterProcessLock savedIdLock { "10-Pin Scope saved Product Instance ID" };
+    bool holdsSavedId { false };
     juce::ump::Input input;
     juce::ump::Output output;
     PendingPackets pending;
