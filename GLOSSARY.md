@@ -133,9 +133,11 @@ _Avoid_: share, advertise, open
 **Product Instance ID**:
 The spec's per-unit identifier, "where possible, the same as the Serial Number of the Device", unique per
 manufacturer, family and model, and kept across power cycles (M2-104-UM §7.1.5, MIDI-CI §5.8.3.1): ASCII 32 to 126,
-at most 42 bytes. The app's is 16 random hex digits, chosen on its first publish and saved. An instance that finds the
-saved one taken, when it publishes or later through its own discovery of an endpoint listed before its own, uses a
-fresh one for that run, unsaved: the newcomer yields.
+at most 42 bytes. The app's is 16 random hex digits, chosen on its first publish and saved. Instances on one machine
+share the saved one; the first to publish holds it until it quits, and no other uses it. Another instance uses a
+fresh one for that run, unsaved,
+as does one that finds the saved one taken by an endpoint it lists when it publishes, or later through its own
+discovery of one listed before its own: the newcomer yields.
 _Avoid_: serial number, UUID
 
 **Synthetic endpoint**:
