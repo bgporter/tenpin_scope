@@ -85,8 +85,15 @@ _Avoid_: endpoint (a MIDI 1.0 device is two of them)
 **Endpoint**:
 One entry in the system's list of MIDI endpoints, as the operating system and JUCE list them: a UMP Endpoint, or a
 single MIDI 1.0 port (a MIDI In or a MIDI Out). Narrower than the spec's MIDI Endpoint, which is a whole Device; a
-MIDI 1.0 device appears as two endpoints. Its received and sent counts are UMP packets, never messages.
-_Avoid_: connection
+MIDI 1.0 device appears as two endpoints. Its received and sent counts are UMP packets, never messages. Said from
+the app's side, an endpoint is **receive only**, **send only** or **receive and send**; a MIDI 1.0 port is always one
+of the first two.
+_Avoid_: connection; input and output for what an endpoint does (whose input?)
+
+**Disconnected**:
+What an endpoint is once the system no longer lists it. It stays in the endpoint list with its counts and its
+records until the app quits, and is connected again if the system lists it again.
+_Avoid_: offline, dead
 
 **Asking endpoint**:
 The endpoint that sends to a Device: a UMP Endpoint itself, or the MIDI Out of a MIDI 1.0 In/Out Pair. Its pause
