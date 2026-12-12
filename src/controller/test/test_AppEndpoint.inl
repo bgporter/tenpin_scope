@@ -43,6 +43,10 @@ public:
         int publishes { 0 };
         /// Product Instance IDs other endpoints with the app's identity have.
         juce::StringArray othersWithOurIdentity;
+        /// Another running instance of the app holds the saved Product Instance ID.
+        bool anotherInstanceHoldsIt { false };
+        /// How often the saved Product Instance ID was claimed.
+        int claims { 0 };
 
         PublishReason availability () const override { return reason; }
         bool publish (const StreamDescription& d) override
@@ -54,6 +58,11 @@ public:
             return true;
         }
         void unpublish () override { live.reset (); }
+        bool claimSavedProductInstanceId () override
+        {
+            ++claims;
+            return !anotherInstanceHoldsIt;
+        }
         bool isTaken (const scope::CiDeviceIdentity& id, const juce::String& productId) const override
         {
             return id.manufacturer == ourIdentity ().manufacturer && othersWithOurIdentity.contains (productId);
@@ -156,6 +165,46 @@ public:
                   expect (used != "00112233445566AA");
                   expectEquals (rig.state.productInstanceId.get (), used);
                   expectEquals (rig.settings.productInstanceId.get (), juce::String ("00112233445566AA"), "kept for later runs");
+              });
+
+        test ("another instance of the app holding the saved ID: this run uses a fresh one, unsaved, though nothing lists it",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.settings.publish           = true;
+                  rig.settings.productInstanceId = "00112233445566AA";
+                  rig.system.anotherInstanceHoldsIt = true;
+                  rig.launch ();
+                  expect (rig.published ());
+                  const auto used = rig.system.live->productInstanceId;
+                  expect (isHexId (used) && used != "00112233445566AA", used);
+                  expectEquals (rig.state.productInstanceId.get (), used);
+                  expectEquals (rig.settings.productInstanceId.get (), juce::String ("00112233445566AA"),
+                                "the saved ID is left for the instance that holds it");
+              });
+
+        test ("a first run that loses the claim to another instance saves nothing over the ID that instance publishes",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.settings.publish              = true;
+                  rig.system.anotherInstanceHoldsIt = true;
+                  rig.launch ();
+                  expect (rig.published ());
+                  expect (isHexId (rig.system.live->productInstanceId));
+                  expect (rig.settings.productInstanceId.get ().isEmpty (), rig.settings.productInstanceId.get ());
+              });
+
+        test ("no other instance holding it: the saved ID, claimed when publishing and not before", [&] ()
+              {
+                  Rig rig;
+                  rig.settings.productInstanceId = "00112233445566AA";
+                  rig.launch ();
+                  expectEquals (rig.system.claims, 0, "nothing claimed while publishing is off");
+                  rig.settings.publish = true;
+                  expect (rig.published ());
+                  expectEquals (rig.system.live->productInstanceId, juce::String ("00112233445566AA"));
+                  expect (rig.system.claims > 0);
               });
 
         test ("turning the switch on and off publishes and unpublishes, without a word", [&] ()

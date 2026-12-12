@@ -40,9 +40,9 @@ juce::String randomProductInstanceId ();
  * @brief Publishes the app as a virtual MIDI 2.0 endpoint while its saved setting is on and the system can, and keeps
  * AppEndpointState up to date for the views.
  *
- * Before each publish it chooses the Product Instance ID: the saved one, or a new one saved on the first run. If
- * another endpoint the system lists has the app's identity and that ID (another running instance), it uses a fresh
- * one for this run and doesn't save it.
+ * Before each publish it chooses the Product Instance ID: the saved one, or a new one saved on the first run. It uses
+ * a fresh one for this run, unsaved, if another instance of the app on this machine holds the saved one (the first
+ * to publish holds it until it quits), or if another endpoint the system lists has the app's identity and that ID.
  *
  * It says only what the user didn't do: publishing failing at launch, being lost with the system's service, and
  * coming back with it. Turning the switch by hand is not announced; the switch is the feedback. Message thread only.
@@ -60,6 +60,12 @@ public:
         virtual bool publish (const StreamDescription& description) = 0;
         /// Takes the endpoint away; nothing if there is none.
         virtual void unpublish () = 0;
+        /**
+         * @brief Claims the saved Product Instance ID for this instance, among the app's instances running on this
+         * machine (they share the saved settings); false if another one holds it. A claim is kept until the app
+         * quits, even while this instance publishes a fresh ID or nothing: a later instance then uses a fresh one.
+         */
+        virtual bool claimSavedProductInstanceId () = 0;
         /// True if an endpoint the system lists, other than the app's own, has this identity and Product Instance ID.
         virtual bool isTaken (const scope::CiDeviceIdentity& identity, const juce::String& productInstanceId) const = 0;
     };
@@ -110,6 +116,8 @@ private:
     void update (Cause cause);
     /// The Product Instance ID for a publish now.
     juce::String chooseProductInstanceId ();
+    /// A new Product Instance ID, unsaved: not \c avoiding, and not one a listed endpoint with the app's identity has.
+    juce::String freshProductInstanceId (const juce::String& avoiding) const;
     void say (const juce::String& text);
 
     AppEndpointSettings settings;

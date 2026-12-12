@@ -126,6 +126,14 @@ void AppEndpointSource::unpublish ()
     endpoint = {};
 }
 
+bool AppEndpointSource::claimSavedProductInstanceId ()
+{
+    // tried each time, not only at launch: once the instance holding it quits, the next to publish takes it
+    if (!holdsSavedId)
+        holdsSavedId = savedIdLock.enter (0);
+    return holdsSavedId;
+}
+
 bool AppEndpointSource::isTaken (const scope::CiDeviceIdentity& identity, const juce::String& productInstanceId) const
 {
     auto* endpoints = juce::ump::Endpoints::getInstance ();
