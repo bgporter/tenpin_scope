@@ -51,17 +51,27 @@ public:
                   expect (std::vector<uint8_t> (m.payload.begin (), m.payload.end ()) == bytes);
               });
 
-        test ("MIDI-CI sysex is recorded as a CI message",
+        test ("received MIDI-CI sysex is recorded as its SysEx 7 message, then as a CI message",
               [&] ()
               {
                   CaptureLog log;
                   Ingest ingest { log };
                   const auto bytes = CiInvalidateMuid::make (1, 0x100, 0x200);
-                  for (const auto& p : packetsFor (bytes, 0))
+                  const auto packets = packetsFor (bytes, 0);
+                  for (const auto& p : packets)
                       ingest.receive (p);
-                  const auto m = log.message (log.endSequence () - 1);
-                  expect (m.type == MessageType::ci);
-                  expectEquals (CiInvalidateMuid (m).targetMuid (), 0x200);
+                  expect (kinds (log) == std::string (packets.size (), 'p') + "mm");
+                  const auto sysex = log.message (log.endSequence () - 2);
+                  const auto ci    = log.message (log.endSequence () - 1);
+                  expect (sysex.type == MessageType::sysex7);
+                  expect (ci.type == MessageType::ci);
+                  expectEquals (CiInvalidateMuid (ci).targetMuid (), 0x200);
+                  for (const auto& m : { sysex, ci })
+                  {
+                      expect (std::vector<uint8_t> (m.payload.begin (), m.payload.end ()) == bytes);
+                      expectEquals ((int) m.firstPacket, 1);
+                      expectEquals ((int) m.packetCount, (int) packets.size ());
+                  }
               });
 
         test ("each endpoint is assembled separately",
@@ -109,12 +119,15 @@ public:
                   Ingest ingest { log };
                   const auto c1 = CiPeGetPropertyDataReply::make (2, 0x100, 0x200, 1, "{}", 2, 1, "ab");
                   const auto c2 = CiPeGetPropertyDataReply::make (2, 0x100, 0x200, 1, "", 2, 2, "cd");
-                  for (const auto& p : packetsFor (c1, 1))
+                  const auto p1 = packetsFor (c1, 1);
+                  const auto p2 = packetsFor (c2, 1);
+                  for (const auto& p : p1)
                       ingest.receive (p);
-                  expect (kinds (log).ends_with ("pm")); // chunk 1: its packets, then its CI message
-                  for (const auto& p : packetsFor (c2, 1))
+                  expect (kinds (log).ends_with ("pmm")); // chunk 1: its packets, its SysEx 7 and its CI message
+                  for (const auto& p : p2)
                       ingest.receive (p);
-                  expect (kinds (log).ends_with ("pmm")); // chunk 2's CI message, then the PE message
+                  // chunk 2's SysEx 7 and CI messages, then the PE message
+                  expect (kinds (log).ends_with ("pmmm"));
                   const PeMessage pe { log.message (log.endSequence () - 1) };
                   expect (pe.type == MessageType::propertyExchange);
                   expect (log.message (log.endSequence () - 2).type == MessageType::ci);
@@ -122,7 +135,8 @@ public:
                   expect (std::string (data.begin (), data.end ()) == "abcd");
                   expectEquals ((int) pe.firstPacket, 1);
                   expectEquals ((int) pe.endpointIndex, 1);
-                  expectEquals ((int) ingest.counts (1).received, (int) log.size ());
+                  // only packets are counted
+                  expectEquals ((int) ingest.counts (1).received, (int) (p1.size () + p2.size ()));
               });
 
         test ("a sent message in parts is recorded first, then each part and its packets",
@@ -145,14 +159,46 @@ public:
                   };
                   const std::vector<uint8_t> whole { 0 };
                   ingest.transmit (onEndpoint0 ({ MessageType::propertyExchange, 0, whole }), parts);
-                  expect (kinds (log) == "mmppmp");
+                  // the whole message; then per part its SysEx 7 message, its CI message and its packets
+                  expect (kinds (log) == "mmmppmmp");
                   const auto m = log.message (1);
                   expect (m.direction == Direction::tx);
-                  expectEquals ((int) m.firstPacket, 3);
-                  expectEquals ((int) m.packetCount, 4);
-                  expectEquals ((int) log.message (2).firstPacket, 3);
-                  expectEquals ((int) log.message (5).firstPacket, 6);
-                  expectEquals ((int) ingest.counts (0).transmitted, 6);
+                  expectEquals ((int) m.firstPacket, 4);
+                  expectEquals ((int) m.packetCount, 5);
+                  expect (log.message (2).type == MessageType::sysex7);
+                  expect (log.message (3).type == MessageType::ci);
+                  expectEquals ((int) log.message (2).firstPacket, 4);
+                  expectEquals ((int) log.message (3).firstPacket, 4);
+                  expectEquals ((int) log.message (3).packetCount, 2);
+                  expectEquals ((int) log.message (6).firstPacket, 8);
+                  expectEquals ((int) log.message (7).firstPacket, 8);
+                  expectEquals ((int) ingest.counts (0).transmitted, 3);
+              });
+
+        test ("sent MIDI-CI is recorded as its SysEx 7 message, then as a CI message, then its packets",
+              [&] ()
+              {
+                  const auto bytes   = CiInvalidateMuid::make (1, 0x100, 0x200);
+                  const auto packets = packetsFor (bytes, 0);
+                  // whether the sender called it CI or plain SysEx 7
+                  for (const auto type : { MessageType::ci, MessageType::sysex7 })
+                  {
+                      CaptureLog log;
+                      Ingest ingest { log };
+                      ingest.transmit (scope::Message { type, 0, bytes }, packets);
+                      expect (kinds (log) == "mm" + std::string (packets.size (), 'p'));
+                      expect (log.message (1).type == MessageType::sysex7);
+                      expect (log.message (2).type == MessageType::ci);
+                      for (const uint64_t seq : { 1ull, 2ull })
+                      {
+                          const auto m = log.message (seq);
+                          expect (m.direction == Direction::tx);
+                          expect (std::vector<uint8_t> (m.payload.begin (), m.payload.end ()) == bytes);
+                          expectEquals ((int) m.firstPacket, 3);
+                          expectEquals ((int) m.packetCount, (int) packets.size ());
+                      }
+                      expectEquals ((int) ingest.counts (0).transmitted, (int) packets.size ());
+                  }
               });
 
         test ("a raw send is recorded as packets only",
@@ -166,7 +212,7 @@ public:
                   expect (kinds (log) == "pp");
               });
 
-        test ("records are counted per endpoint and direction",
+        test ("packets are counted per endpoint and direction; messages are not",
               [&] ()
               {
                   CaptureLog log;
@@ -175,7 +221,7 @@ public:
                   for (const auto& p : packetsFor (bytes, 1))
                       ingest.receive (p);
                   ingest.transmit (packetsFor (bytes, 1)[0]);
-                  expectEquals ((int) ingest.counts (1).received, 2); // the packet and its message
+                  expectEquals ((int) ingest.counts (1).received, 1); // the packet, not its message
                   expectEquals ((int) ingest.counts (1).transmitted, 1);
                   expectEquals ((int) ingest.counts (0).received, 0);
                   expectEquals ((int) ingest.totalCount (), 3);

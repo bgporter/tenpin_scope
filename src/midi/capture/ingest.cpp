@@ -32,12 +32,37 @@
 namespace scope
 {
 
+namespace
+{
+/// The records one message is kept as: the SysEx 7 message as it went over the wire and, when it is MIDI-CI, the
+/// same message again read as CI, recorded right after it. A message sent as CI is still recorded first as the
+/// SysEx 7 message it went out as.
+struct Records
+{
+    Message asSent;
+    std::optional<Message> asCi;
+
+    size_t size () const { return asCi ? 2 : 1; }
+};
+
+Records recordsOf (const Message& message)
+{
+    if (message.type == MessageType::ci)
+    {
+        Message sysex { message };
+        sysex.type = MessageType::sysex7;
+        return { sysex, message };
+    }
+    return { message, classifyCi (message) };
+}
+} // namespace
+
 void Ingest::receive (const Packet& packet)
 {
     Packet p { packet };
     p.direction = Direction::rx;
     p.sequence  = log.append (p);
-    count (p.endpointIndex, Direction::rx);
+    countPacket (p.endpointIndex, Direction::rx);
 
     auto& a         = assemblers[p.endpointIndex];
     const auto emit = [this] (const Message& m) { record (m); };
@@ -56,51 +81,50 @@ void Ingest::receive (const Packet& packet)
 
 void Ingest::record (const Message& message)
 {
-    count (message.endpointIndex, message.direction);
-    auto ci = classifyCi (message);
-    if (!ci)
-    {
-        log.append (message);
+    const auto records = recordsOf (message);
+    log.append (records.asSent);
+    if (!records.asCi)
         return;
-    }
-    log.append (*ci);
-    assemblers[message.endpointIndex].propertyExchange.process (*ci,
-                                                               [this] (const Message& pe)
-                                                               {
-                                                                   log.append (pe);
-                                                                   count (pe.endpointIndex, pe.direction);
-                                                               });
+    log.append (*records.asCi);
+    assemblers[message.endpointIndex].propertyExchange.process (*records.asCi,
+                                                               [this] (const Message& pe) { log.append (pe); });
 }
 
 void Ingest::transmit (const Message& message, std::span<const Packet> packets)
 {
     Message m { message };
-    m.direction   = Direction::tx;
-    m.firstPacket = log.endSequence () + 1;
-    m.packetCount = static_cast<uint32_t> (packets.size ());
-    if (auto ci = classifyCi (m))
-        m = *ci;
-    log.append (m);
-    count (m.endpointIndex, Direction::tx);
+    m.direction  = Direction::tx;
+    const auto records = recordsOf (m);
+    // every record of the message views the packets that follow them all
+    const auto firstPacket = log.endSequence () + records.size ();
+    const auto viewingPackets = [&] (Message r)
+    {
+        r.firstPacket = firstPacket;
+        r.packetCount = static_cast<uint32_t> (packets.size ());
+        return r;
+    };
+    log.append (viewingPackets (records.asSent));
+    if (records.asCi)
+        log.append (viewingPackets (*records.asCi));
     for (const auto& p : packets)
         transmit (p);
 }
 
 void Ingest::transmit (const Message& message, std::span<const SentPart> parts)
 {
-    // after this message's own record come, per part, its CI record and then its packets
+    // after this message's own record come, per part, its message records and then its packets
     size_t records = 0;
     for (const auto& part : parts)
-        records += 1 + part.packets.size ();
+        records += recordsOf (part.message).size () + part.packets.size ();
 
     Message m { message };
     m.direction   = Direction::tx;
     const auto at = log.endSequence ();
     const bool hasPackets = !parts.empty () && !parts.front ().packets.empty ();
-    m.firstPacket = hasPackets ? at + 2 : 0;
-    m.packetCount = hasPackets ? static_cast<uint32_t> (records - 1) : 0;
+    const auto beforePackets = hasPackets ? recordsOf (parts.front ().message).size () : 0;
+    m.firstPacket = hasPackets ? at + 1 + beforePackets : 0;
+    m.packetCount = hasPackets ? static_cast<uint32_t> (records - beforePackets) : 0;
     log.append (m);
-    count (m.endpointIndex, Direction::tx);
     for (const auto& part : parts)
         transmit (part.message, part.packets);
 }
@@ -110,7 +134,7 @@ void Ingest::transmit (const Packet& packet)
     Packet p { packet };
     p.direction = Direction::tx;
     log.append (p);
-    count (p.endpointIndex, Direction::tx);
+    countPacket (p.endpointIndex, Direction::tx);
 }
 
 void Ingest::clear ()
@@ -126,7 +150,7 @@ Ingest::Counts Ingest::counts (int endpointIndex) const
     return it == endpointCounts.end () ? Counts {} : it->second;
 }
 
-void Ingest::count (int endpointIndex, Direction direction)
+void Ingest::countPacket (int endpointIndex, Direction direction)
 {
     auto& c = endpointCounts[endpointIndex];
     if (direction == Direction::rx)

@@ -22,8 +22,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   and `addressOf` for both), `ump/`
   (typed packet value classes, one file per UMP message type), `message/` (`Message` record and its assembled-message views), `assembly/` (assemblers
   that join packets into sysex7/8, Mixed Data Set and text messages, and `PeAssembler`, which joins Property Exchange
-  MIDI-CI chunks into `PeMessage`s), `ci/` (MIDI-CI view structs over a message payload; `classifyCi` relabels a
-  complete sysex7 message as CI; `peMessage.h` for joined PE messages, Mcoded7 and zlib; `peHeader.h`, every PE header as a typed value with an
+  MIDI-CI chunks into `PeMessage`s), `ci/` (MIDI-CI view structs over a message payload; `classifyCi` reads a
+  complete sysex7 message as CI, which `Ingest` records right after the sysex7 message itself; `peMessage.h` for joined PE messages, Mcoded7 and zlib; `peHeader.h`, every PE header as a typed value with an
   encoder and a lenient parser that lists its spec problems, the one place a header key is spelled), `capture/` (`CaptureLog`,
   `Ingest`, `FilteredView`), `handler/` (`PacketHandler` / `MessageHandler` / `CiHandler` virtual-hook bases;
   `Dispatcher` routes a log record to them; `handlerResult.h` is what a hook returns)
@@ -50,7 +50,7 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   through a `Publisher`, which `AppEndpointSource` is on the system (the `juce::ump::VirtualEndpoint`, and the source
   of the app's own row); `StreamResponder` answers the UMP Stream messages that reach it, and `AppResponder` its
   MIDI-CI as Function Block 0; `Endpoint` (one recorded endpoint:
-  capture registration, timestamps, pause, `SendPath` with its ordinary and closing sends, counts) over a
+  capture registration, timestamps, pause, `SendPath` with its ordinary and closing sends, packet counts) over a
   `TrafficSource`: `DeviceSource` (a real device's
   juce::ump input and output), `ScriptSource` (plays `syntheticScript ()`, the scripted test traffic) or
   `SyntheticDeviceSource` (a `SyntheticDevice`, a made-up MIDI 2.0 device that answers Profile Configuration and

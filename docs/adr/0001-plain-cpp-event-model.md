@@ -15,7 +15,10 @@ appending to a list with `onChildAdded` listeners was also O(n²). So captured e
 
 - **Source of truth.** The log holds raw UMP packets plus a record for each assembled message (sysex7/8, MDS,
   text, CI). A message record holds its payload bytes (in a separate chunked payload store), its type, and the
-  range of packet records it came from. Fields are decoded lazily from the payload, never stored.
+  range of packet records it came from. Fields are decoded lazily from the payload, never stored. A sysex7
+  message that is MIDI-CI gets two records over the same packets, the sysex7 message and then the CI reading of
+  it, so the uninterpreted message and the interpreted one each answer to their own filter (#85). The
+  endpoint RX/TX counts count packets only, never message records.
 - **One log per session**, in message-thread arrival order. Each record carries its endpoint and direction.
   Filtered views and counts are index vectors or counters over it. Record numbers are absolute 64-bit sequence
   numbers, so a later capacity limit can drop whole chunks without renumbering.
