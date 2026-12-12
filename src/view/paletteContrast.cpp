@@ -111,6 +111,21 @@ const std::vector<DrawnPair>& drawnPairs ()
         { "endpointTxData", "endpointTxBackground", COLOUR_OF (endpointTxData), COLOUR_OF (endpointTxBackground) },
         { "endpointBidirData", "endpointBidirBackground", COLOUR_OF (endpointBidirData),
           COLOUR_OF (endpointBidirBackground) },
+
+        // sidebar endpoints, disconnected: faded over the window's background
+#define DISCONNECTED(text, background)                                                                                 \
+        { #text " faded", "disconnected " #background,                                                                 \
+          [] (const Palette& p)                                                                                        \
+          {                                                                                                            \
+              const auto shown = disconnected (p.background.get (), p.windowBackground.get ());                        \
+              return disconnectedText (p.text.get (), shown);                                                          \
+          },                                                                                                           \
+          [] (const Palette& p) { return disconnected (p.background.get (), p.windowBackground.get ()); } },
+        DISCONNECTED (defaultText, surfaceHigh)
+        DISCONNECTED (endpointRxData, endpointRxBackground)
+        DISCONNECTED (endpointTxData, endpointTxBackground)
+        DISCONNECTED (endpointBidirData, endpointBidirBackground)
+#undef DISCONNECTED
     };
     // clang-format on
     return pairs;

@@ -197,6 +197,23 @@ inline juce::Colour selectedRow (juce::Colour background, juce::Colour highlight
     return background.overlaidWith (highlight.withAlpha (0.35f));
 }
 
+/// How much of a disconnected endpoint's row shows: its background over the window's, then its text over that. Its
+/// status line says Disconnected in words; the fade is a second cue, and its text still reaches 4.5:1.
+constexpr float disconnectedBackgroundAlpha { 0.4f };
+constexpr float disconnectedTextAlpha { 0.8f };
+
+/// A disconnected endpoint row's background, as it shows over the window's.
+inline juce::Colour disconnected (juce::Colour background, juce::Colour window)
+{
+    return window.overlaidWith (background.withAlpha (disconnectedBackgroundAlpha));
+}
+
+/// A disconnected endpoint row's text, as it shows over its row's \p shownBackground.
+inline juce::Colour disconnectedText (juce::Colour text, juce::Colour shownBackground)
+{
+    return shownBackground.overlaidWith (text.withAlpha (disconnectedTextAlpha));
+}
+
 inline juce::Image renderSvgWithColor (const void* data, int dataSize,
                                         juce::Colour originalColor, juce::Colour newColor, int size)
 {

@@ -285,6 +285,8 @@ set(SOURCES_VIEW
     src/view/zoomHost.cpp
     src/view/deviceView.h
     src/view/deviceView.cpp
+    src/view/endpointStatus.h
+    src/view/endpointStatus.cpp
     src/view/endpointView.h
     src/view/endpointView.cpp
     src/view/valueFormat.h
