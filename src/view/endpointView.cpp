@@ -38,8 +38,10 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     jassert (endpointProperties.wasWrapped ());
     // a Tab stop of its own, ahead of its buttons: Space or Return selects it
     setWantsKeyboardFocus (true);
+    noteAliveSides ();
 
     nameLabel.setJustificationType (juce::Justification::centredLeft);
+    statusLabel.setJustificationType (juce::Justification::centredLeft);
     rxTitleLabel.setJustificationType (juce::Justification::centredLeft);
     rxValueLabel.setJustificationType (juce::Justification::centredLeft);
     txTitleLabel.setJustificationType (juce::Justification::centredLeft);
@@ -47,6 +49,7 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     lookAndFeelChanged ();
 
     addAndMakeVisible (nameLabel);
+    addAndMakeVisible (statusLabel);
     addAndMakeVisible (rxTitleLabel);
     addAndMakeVisible (rxValueLabel);
     addAndMakeVisible (txTitleLabel);
@@ -54,8 +57,7 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
 
     // clicks on the labels select the endpoint, like clicks on the rest of the row; a screen reader has what they
     // say from the endpoint itself
-    addChildComponent (unpublishedLabel);
-    for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel, &unpublishedLabel })
+    for (auto* label : { &nameLabel, &statusLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel })
     {
         label->setInterceptsMouseClicks (false, false);
         label->setAccessible (false);
@@ -96,16 +98,18 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     endpointProperties.isInputAlive.onPropertyChange (
         [this] (const juce::Identifier&)
         {
+            noteAliveSides ();
             updateColors ();
-            updatePublished ();
+            updateStatus ();
         });
     endpointProperties.isOutputAlive.onPropertyChange (
         [this] (const juce::Identifier&)
         {
+            noteAliveSides ();
             updateColors ();
-            updatePublished ();
+            updateStatus ();
         });
-    updatePublished ();
+    updateStatus ();
 
     if (endpointProperties.isSynthetic.get ())
     {
@@ -183,7 +187,7 @@ void EndpointView::lookAndFeelChanged ()
         txTitleLabel.setFont (laf->getLabelFont ());
         rxValueLabel.setFont (laf->getValueFont ());
         txValueLabel.setFont (laf->getValueFont ());
-        unpublishedLabel.setFont (laf->getValueFont ());
+        statusLabel.setFont (laf->getValueFont ());
     }
     // the colours and the icons drawn in them come from the palette
     updateColors ();
@@ -191,48 +195,39 @@ void EndpointView::lookAndFeelChanged ()
 
 void EndpointView::updateColors ()
 {
-    const bool rxAlive = endpointProperties.isInputAlive.get ();
-    const bool txAlive = endpointProperties.isOutputAlive.get ();
-    const bool alive   = rxAlive || txAlive;
-
-    seenRx |= rxAlive;
-    seenTx |= txAlive;
-
     auto* laf = _10PinLookAndFeel::getFrom (*this);
     if (laf == nullptr)
         return;
 
     const auto& pal = laf->getPalette ();
 
-    const bool effectiveRx = rxAlive || (!alive && seenRx);
-    const bool effectiveTx = txAlive || (!alive && seenTx);
-
+    // the direction and a disconnected row's fade are second cues: the status line says both in words
+    const auto now = status ();
     juce::Colour bg, data;
-    if (effectiveRx && effectiveTx)
+    switch (now.direction)
     {
-        bg   = pal.endpointBidirBackground.get ();
-        data = pal.endpointBidirData.get ();
-    }
-    else if (effectiveRx)
-    {
-        bg   = pal.endpointRxBackground.get ();
-        data = pal.endpointRxData.get ();
-    }
-    else if (effectiveTx)
-    {
-        bg   = pal.endpointTxBackground.get ();
-        data = pal.endpointTxData.get ();
-    }
-    else
-    {
-        bg   = pal.surfaceHigh.get ();
-        data = pal.defaultText.get ();
+        case EndpointDirection::receiveAndSend:
+            bg   = pal.endpointBidirBackground.get ();
+            data = pal.endpointBidirData.get ();
+            break;
+        case EndpointDirection::receiveOnly:
+            bg   = pal.endpointRxBackground.get ();
+            data = pal.endpointRxData.get ();
+            break;
+        case EndpointDirection::sendOnly:
+            bg   = pal.endpointTxBackground.get ();
+            data = pal.endpointTxData.get ();
+            break;
+        case EndpointDirection::unknown:
+            bg   = pal.surfaceHigh.get ();
+            data = pal.defaultText.get ();
+            break;
     }
 
-    if (!alive)
+    if (now.disconnected)
     {
-        bg   = bg.withAlpha (0.4f);
-        data = data.withAlpha (0.5f);
+        bg   = bg.withAlpha (disconnectedBackgroundAlpha);
+        data = data.withAlpha (disconnectedTextAlpha);
     }
 
     bgColor    = bg;
@@ -242,7 +237,7 @@ void EndpointView::updateColors ()
     rxValueLabel.setColour (juce::Label::textColourId, data);
     txTitleLabel.setColour (juce::Label::textColourId, data);
     txValueLabel.setColour (juce::Label::textColourId, data);
-    unpublishedLabel.setColour (juce::Label::textColourId, data);
+    statusLabel.setColour (juce::Label::textColourId, data);
 
     const auto svgFillColor = juce::Colour (0xFFF3F3F3);
     pauseImg = renderSvgWithColor (
@@ -318,12 +313,36 @@ bool EndpointView::isUnpublished () const
     return endpointProperties.isAppEndpoint.get () && !endpointProperties.isAlive.get ();
 }
 
-void EndpointView::updatePublished ()
+void EndpointView::noteAliveSides ()
 {
-    const bool unpublished = isUnpublished ();
-    unpublishedLabel.setVisible (unpublished);
-    for (auto* label : { &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel })
-        label->setVisible (!unpublished);
+    seenRx |= endpointProperties.isInputAlive.get ();
+    seenTx |= endpointProperties.isOutputAlive.get ();
+}
+
+EndpointStatus EndpointView::status () const
+{
+    EndpointStatus now;
+    const bool receiveAlive = endpointProperties.isInputAlive.get ();
+    const bool sendAlive    = endpointProperties.isOutputAlive.get ();
+    now.direction           = effectiveDirection (receiveAlive, sendAlive, seenRx, seenTx);
+    now.disconnected = !endpointProperties.isAlive.get ();
+    now.published    = !isUnpublished ();
+    now.received     = endpointProperties.rxCount.get ();
+    now.sent         = endpointProperties.txCount.get ();
+    return now;
+}
+
+void EndpointView::updateStatus ()
+{
+    const auto now = status ();
+    statusLabel.setText (endpointStatusText (now), juce::dontSendNotification);
+    // the half that doesn't apply is left empty, so Rx and Tx line up from row to row
+    const bool showRx = now.published && showsReceived (now.direction);
+    const bool showTx = now.published && showsSent (now.direction);
+    rxTitleLabel.setVisible (showRx);
+    rxValueLabel.setVisible (showRx);
+    txTitleLabel.setVisible (showTx);
+    txValueLabel.setVisible (showTx);
 }
 
 void EndpointView::select ()
@@ -376,13 +395,7 @@ std::unique_ptr<juce::AccessibilityHandler> EndpointView::createAccessibilityHan
 
         juce::String getTitle () const override { return view.endpointProperties.name.get (); }
 
-        juce::String getDescription () const override
-        {
-            if (view.isUnpublished ())
-                return "Not published";
-            return "Received " + juce::String (view.endpointProperties.rxCount.get ()) + ", sent "
-                   + juce::String (view.endpointProperties.txCount.get ());
-        }
+        juce::String getDescription () const override { return endpointDescription (view.status ()); }
 
         juce::AccessibleState getCurrentState () const override
         {
@@ -447,7 +460,9 @@ std::vector<int> EndpointView::lineHeights () const
     return {
         // the name, with the buttons beside it
         std::max (rowLayout::lineHeight (labelText), minFirstLineHeight),
-        // the counts, or that the app's own endpoint is not published
+        // the status line
+        rowLayout::lineHeight (valueText),
+        // the counts (none on the app's own row while it is not published)
         rowLayout::lineHeight (std::max (labelText, valueText)),
     };
 }
@@ -491,8 +506,9 @@ void EndpointView::resized ()
     }
     nameLabel.setBounds (topRow);
 
-    auto bottomRow    = bounds.removeFromTop (lines[1]);
-    unpublishedLabel.setBounds (bottomRow);
+    statusLabel.setBounds (bounds.removeFromTop (lines[1]));
+
+    auto bottomRow    = bounds.removeFromTop (lines[2]);
     const auto width  = bottomRow.getWidth ();
     const auto labelW = width / 4;
 

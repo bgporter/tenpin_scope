@@ -53,6 +53,14 @@ public:
         return false;
     }
 
+    /// What a screen reader reads as the row's description.
+    static juce::String description (EndpointView& view)
+    {
+        // made directly: JUCE makes one for a view only once it is on screen
+        const auto handler = view.createAccessibilityHandler ();
+        return handler != nullptr ? handler->getDescription () : juce::String ();
+    }
+
     /// The visible label whose text area is shortest for its font: what is left of the text's height, so below zero
     /// is clipped.
     static float tightestLabelRoom (EndpointView& view)
@@ -86,8 +94,8 @@ public:
                   textHeight = 24.f;
                   view.sendLookAndFeelChange ();
                   const int large = view.getIdealHeight ();
-                  // two lines of 24 px text, at least
-                  expectGreaterOrEqual (large, 48);
+                  // three lines of 24 px text, at least: the name, the status line, the counts
+                  expectGreaterOrEqual (large, 72);
                   expectGreaterThan (large, small);
 
                   view.setSize (300, large);
@@ -102,16 +110,17 @@ public:
                   own.endpointIndex = 0;
                   own.isAppEndpoint = true;
                   EndpointView view { context, own };
-                  expect (shows (view, "not published"));
+                  expect (shows (view, "Not published"));
                   expect (!shows (view, "Rx:"));
-                  // made directly: JUCE makes one for a view only once it is on screen
-                  const auto handler = view.createAccessibilityHandler ();
-                  expect (handler != nullptr && handler->getDescription ().contains ("Not published"));
+                  expect (!shows (view, "Tx:"));
+                  expectEquals (description (view), juce::String ("Not published"));
 
                   own.isInputAlive  = true;
                   own.isOutputAlive = true;
-                  expect (!shows (view, "not published"));
+                  expect (!shows (view, "Not published"));
+                  expect (shows (view, "Receive and send"));
                   expect (shows (view, "Rx:"));
+                  expect (shows (view, "Tx:"));
               });
 
         test ("another endpoint's row never says it is not published", [&] ()
@@ -119,8 +128,56 @@ public:
                   AppContext context { juce::File () };
                   MidiEndpointProperties other { juce::ump::EndpointId {} };
                   EndpointView view { context, other };
-                  expect (!shows (view, "not published"));
+                  expect (!shows (view, "Not published"));
+                  // never seen alive: no direction, so both counts
                   expect (shows (view, "Rx:"));
+                  expect (shows (view, "Tx:"));
+              });
+
+        test ("a row says its direction and shows only the counts that apply", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  endpoint.isInputAlive = true;
+                  endpoint.rxCount      = 120;
+                  endpoint.txCount      = 4;
+                  EndpointView view { context, endpoint };
+                  expect (shows (view, "Receive only"));
+                  expect (shows (view, "Rx:"));
+                  expect (!shows (view, "Tx:"));
+                  expectEquals (description (view), juce::String ("Received 120"));
+
+                  endpoint.isOutputAlive = true;
+                  expect (shows (view, "Receive and send"));
+                  expect (shows (view, "Rx:") && shows (view, "Tx:"));
+                  expectEquals (description (view), juce::String ("Received 120, sent 4"));
+
+                  endpoint.isInputAlive = false;
+                  expect (shows (view, "Send only"));
+                  expect (!shows (view, "Rx:"));
+                  expect (shows (view, "Tx:"));
+                  expectEquals (description (view), juce::String ("Sent 4"));
+              });
+
+        test ("disconnecting adds Disconnected to the status line and keeps the counts; reconnecting takes it away",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  endpoint.isInputAlive = true;
+                  endpoint.rxCount      = 120;
+                  EndpointView view { context, endpoint };
+                  const auto disconnected = juce::String::fromUTF8 ("Receive only \xc2\xb7 Disconnected");
+
+                  endpoint.isInputAlive = false;
+                  expect (shows (view, disconnected));
+                  expect (shows (view, "Rx:"));
+                  expect (shows (view, "120"));
+                  expectEquals (description (view), juce::String ("Disconnected, received 120"));
+
+                  endpoint.isInputAlive = true;
+                  expect (shows (view, "Receive only"));
+                  expect (!shows (view, disconnected));
               });
 
         test ("an endpoint's info button shows its device, replaces another's, and hides the panel when it shows it already",

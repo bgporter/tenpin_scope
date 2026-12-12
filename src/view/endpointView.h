@@ -26,6 +26,7 @@
 
 #include <JuceHeader.h>
 
+#include "endpointStatus.h"
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
 #include "model/persistentContext.h"
@@ -65,8 +66,13 @@ private:
     bool isSelected () const;
     /// Names the buttons for this endpoint.
     void updateButtonTitles ();
-    /// The app's own row says it is not published, in place of its counts, while it isn't.
-    void updatePublished ();
+    /// Remembers which sides have been alive, so a disconnected row keeps its last direction.
+    void noteAliveSides ();
+    /// What the row says in words: its direction, whether it is disconnected or unpublished, its counts.
+    EndpointStatus status () const;
+    /// The status line, and only the counts that apply; the app's own row shows "Not published" and no counts
+    /// while it isn't.
+    void updateStatus ();
     bool isUnpublished () const;
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (EndpointView)
     AppContext appContext;
@@ -78,8 +84,8 @@ private:
     juce::Label rxValueLabel;
     juce::Label txTitleLabel;
     juce::Label txValueLabel;
-    /// The app's own row, while it is not published.
-    juce::Label unpublishedLabel { {}, "not published" };
+    /// The status line: the direction and whether it is disconnected, or that the app's own row is not published.
+    juce::Label statusLabel;
     juce::TextButton  playButton { ">" };
     /// Switches the Synthetic Device off and on.
     juce::TextButton  restartButton { "R", "Restart: a new MUID, starting values, no subscriptions" };
@@ -98,6 +104,8 @@ private:
     juce::Colour dataColour;
     /// The detail panel is showing this endpoint: the info button is lit.
     bool infoShowing { false };
+    /// The endpoint has been alive to receive from, or to send to: the sides a disconnected row's direction comes
+    /// from.
     bool seenRx { false };
     bool seenTx { false };
 };
