@@ -63,7 +63,8 @@ public:
 
     /// Records a received packet; its endpointIndex picks the assemblers.
     void receive (const Packet& packet);
-    /// Records a sent message, then the packets it was split into.
+    /// Records a sent message, then the packets it was split into. MIDI-CI (sent as CI or as a SysEx 7 message that
+    /// is MIDI-CI) is recorded as its SysEx 7 message and then as CI, as a received one is.
     void transmit (const Message& message, std::span<const Packet> packets);
     /// Records a raw send.
     void transmit (const Packet& packet);
@@ -80,7 +81,7 @@ public:
     /// Clears the capture log, the counts and every message still being assembled.
     void clear ();
 
-    /// Records (packets and messages) per endpoint and direction since the last clear.
+    /// UMP packets received and sent per endpoint since the last clear; messages are not counted.
     Counts counts (int endpointIndex) const;
     uint64_t totalCount () const { return log.size (); }
 
@@ -95,7 +96,7 @@ private:
     };
 
     void record (const Message& message);
-    void count (int endpointIndex, Direction direction);
+    void countPacket (int endpointIndex, Direction direction);
 
     CaptureLog& log;
     std::map<int, Assemblers> assemblers;

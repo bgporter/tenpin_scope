@@ -96,7 +96,8 @@ public:
 
     /// Index of this endpoint's records in the capture (see scope::Capture::addEndpoint).
     MAKE_VALUE_MEMBER (int, endpointIndex, -1);
-    /// Records received from / sent to this endpoint since the last clear, updated once per tick.
+    /// UMP packets received from / sent to this endpoint since the last clear (messages are not counted), updated
+    /// once per tick.
     MAKE_VALUE_MEMBER (int, rxCount, 0);
     MAKE_VALUE_MEMBER (int, txCount, 0);
 

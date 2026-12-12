@@ -47,7 +47,9 @@ the endpoint's output. Any protocol conversion the system applies on the way out
 _Avoid_: UMP event, event, raw event
 
 **Message**:
-A complete higher-level unit (sysex, mixed data set, text, MIDI-CI) that spans one or more packets.
+A complete higher-level unit (sysex, mixed data set, text, MIDI-CI) that spans one or more packets. A SysEx 7
+message that is MIDI-CI is recorded twice, one record after the other over the same packets: first as the SysEx 7
+message it is on the wire, then read as MIDI-CI; each has its own filter toggle.
 _Avoid_: assembled event, Msg
 
 **Payload**:
@@ -56,7 +58,7 @@ _Avoid_: buffer, data
 
 **Assembly**:
 Joining received packets into a message. Sent messages are never assembled; they are recorded as the message
-first, then the packets it was split into.
+first (a MIDI-CI message as its SysEx 7 message and then as MIDI-CI), then the packets it was split into.
 _Avoid_: building, parsing
 
 **Incomplete message**:
@@ -83,7 +85,7 @@ _Avoid_: endpoint (a MIDI 1.0 device is two of them)
 **Endpoint**:
 One entry in the system's list of MIDI endpoints, as the operating system and JUCE list them: a UMP Endpoint, or a
 single MIDI 1.0 port (a MIDI In or a MIDI Out). Narrower than the spec's MIDI Endpoint, which is a whole Device; a
-MIDI 1.0 device appears as two endpoints.
+MIDI 1.0 device appears as two endpoints. Its received and sent counts are UMP packets, never messages.
 _Avoid_: connection
 
 **Asking endpoint**:

@@ -75,7 +75,7 @@ public:
                       expectEquals (p.endpointIndex, 2);
                       expect (p.words () == rig.sent[seq - 2].words ());
                   }
-                  expectEquals ((int) rig.ingest.counts (2).transmitted, 3);
+                  expectEquals ((int) rig.ingest.counts (2).transmitted, 2); // its packets, not the message
               });
 
         auto wordsOf = [] (const auto& packets)
@@ -86,14 +86,15 @@ public:
             return out;
         };
 
-        test ("a MIDI-CI message goes out as sysex7 on its group and is recorded as CI",
+        test ("a MIDI-CI message goes out as sysex7 on its group and is recorded as SysEx 7, then as CI",
               [&] ()
               {
                   Rig rig;
                   const auto bytes = CiInvalidateMuid::make (1, 0x100, 0x200);
                   expect (rig.path.send (scope::Message { MessageType::ci, 5, bytes }));
                   expect (wordsOf (rig.sent) == wordsOf (makeSysex7Packets (6_gr, bytes)));
-                  const auto m = rig.log.message (1);
+                  expect (rig.log.message (1).type == MessageType::sysex7);
+                  const auto m = rig.log.message (2);
                   expect (m.type == MessageType::ci);
                   expectEquals ((int) m.packetCount, (int) rig.sent.size ());
                   expectEquals (CiInvalidateMuid (m).targetMuid (), 0x200);
@@ -258,7 +259,7 @@ public:
                   expectEquals ((int) rig.log.message (2).firstPacket, 3);
               });
 
-        test ("a PE message is recorded first, then each chunk's CI message and its packets",
+        test ("a PE message is recorded first, then each chunk's SysEx 7 and CI messages and its packets",
               [&] ()
               {
                   Rig rig;
@@ -274,7 +275,7 @@ public:
                   expectEquals ((int) chunks.size (), 3);
                   for (const auto& chunk : chunks)
                   {
-                      kinds += 'm';
+                      kinds += "mm";
                       for (const auto& p : makeSysex7Packets (2_gr, chunk))
                       {
                           expected.push_back (p.words ());
@@ -291,13 +292,15 @@ public:
                   expectEquals (pe.chunkCount (), 3);
                   expectEquals (pe.requestId (), 3);
                   expect (std::string (pe.headerText ()) == R"({"status":200})");
-                  expectEquals ((int) pe.firstPacket, 3);
+                  expectEquals ((int) pe.firstPacket, 4);
                   expectEquals ((int) (pe.firstPacket + pe.packetCount), (int) rig.log.endSequence ());
 
-                  const auto ci = rig.log.message (2);
+                  expect (rig.log.message (2).type == MessageType::sysex7);
+                  expectEquals ((int) rig.log.message (2).firstPacket, 4);
+                  const auto ci = rig.log.message (3);
                   expect (ci.type == MessageType::ci);
                   expectEquals (CiPeGetPropertyDataReply (ci).chunkNumber (), 1);
-                  expectEquals ((int) ci.firstPacket, 3);
+                  expectEquals ((int) ci.firstPacket, 4);
               });
 
         test ("a PE message that does not go out is not recorded",

@@ -12,6 +12,8 @@
 #include "midi/ump/sysex8.h"
 #include "midi/ci/ciMessage.h"
 #include "midi/ci/peMessage.h"
+#include "midi/ci/management.h"
+#include "midi/capture/ingest.h"
 
 class Test_EventFilter : public TestSuite
 {
@@ -230,6 +232,35 @@ public:
                   expect (!shows (discovery));
                   expect (!shows (chunk));
                   expect (!shows (joined));
+              });
+
+        test ("MIDI-CI - received CI shows as its SysEx 7 message, as CI, or both, as the toggles choose",
+              [&] ()
+              {
+                  scope::CaptureLog log;
+                  scope::Ingest ingest { log };
+                  const auto bytes = scope::CiInvalidateMuid::make (1, 0x100, 0x200);
+                  for (const auto& s : scope::makeSysex7Packets (1_gr, bytes))
+                      ingest.receive (scope::Packet { s });
+                  // the message rows shown, oldest first: 's' for SysEx 7, 'c' for MIDI-CI
+                  const auto shownMessages = [&] ()
+                  {
+                      filter->setSettings (settings);
+                      std::string shown;
+                      for (auto seq = log.firstSequence (); seq < log.endSequence (); ++seq)
+                          if (log.kind (seq) == scope::RecordKind::message && filter->accepts (log, seq))
+                              shown += log.message (seq).type == scope::MessageType::ci ? 'c' : 's';
+                      return shown;
+                  };
+
+                  expectEquals (juce::String (shownMessages ()), juce::String ("sc"));
+
+                  settings.set (Toggle::midiCi, false);
+                  expectEquals (juce::String (shownMessages ()), juce::String ("s"));
+
+                  settings.set (Toggle::midiCi, true);
+                  settings.set (Toggle::sysex7Message, false);
+                  expectEquals (juce::String (shownMessages ()), juce::String ("c"));
               });
 
         test ("MIDI-CI - a PE message's device ID counts as its channel",
