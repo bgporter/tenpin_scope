@@ -217,6 +217,11 @@ for last, and asking again for what it shows hides it. A record that leaves the 
 as gone.
 _Avoid_: device panel, info panel, inspector
 
+**Value column**:
+Where every value starts in a record shown in full in the detail panel: one character past that record's widest
+label, so the values line up under one another. A value that takes several lines keeps that left edge on each.
+_Avoid_: tab stop, indent
+
 **Record rendering**:
 Turning a record and the current display settings into its row. It reads nothing else, so a row can be checked
 without drawing it.
@@ -235,7 +240,7 @@ _Avoid_: ID value, code
 **Data**:
 A field that lists payload bytes: sysex and Mixed Data Set data, MIDI-CI extra and detail bytes, a Property
 Exchange body preview. Written in the Data format setting (hex or decimal), up to the most bytes a row shows; in the
-detail panel, in full.
+detail panel, in full, in columns of 16 bytes side by side as many as fit.
 _Avoid_: dump, raw (that is a packet's words)
 
 **Number**:
