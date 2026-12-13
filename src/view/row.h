@@ -72,6 +72,9 @@ struct Field
 {
     juce::String label;
     juce::String value;
+    /// Set only in a record written in full, on a Data field: \c value is its bytes one space apart, which
+    /// RecordRenderer::fullText () lays out in columns, then on a line of its own any note about them.
+    bool inColumns { false };
 
     bool operator== (const Field&) const = default;
 };
