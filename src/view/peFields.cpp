@@ -176,11 +176,10 @@ void addBody (RowBuilder& row, const scope::PeMessage& m, const fmt::Settings& s
     row.addData ("", decoded.bytes, preview);
 }
 
-/// How many chunks a joined message came in, and whether it ended cleanly: "3 chunks — incomplete".
+/// How many chunks a joined message came in, and whether it ended cleanly: "3 — incomplete".
 juce::String chunkSummary (const scope::PeMessage& m)
 {
-    const auto n     = m.chunkCount ();
-    juce::String txt = fmt::number (n) + (n == 1 ? " chunk" : " chunks");
+    juce::String txt = fmt::number (m.chunkCount ());
     if (m.incomplete)
         txt += juce::String::fromUTF8 (" — incomplete");
     else if (m.isUncertain ())
@@ -194,7 +193,7 @@ namespace peFields
 void renderPeMessage (RowBuilder& row, const scope::PeMessage& message, const fmt::Settings& settings)
 {
     addAddress (row, message);
-    row.addValue ("", chunkSummary (message));
+    row.addValue ("chunks", chunkSummary (message));
     addHeader (row, message.headerData ());
     addSpecProblems (row, message);
     addBody (row, message, settings);

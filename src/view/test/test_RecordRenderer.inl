@@ -23,6 +23,9 @@ public:
         using namespace midi_literals;
         using namespace scope;
 
+        // wide enough that nothing in the tests that use it is broken to fit
+        static constexpr int anyWidth = 120;
+
         auto noteOn = [] (int endpoint)
         {
             Packet p { Midi2NoteOn (1_gr, 2_ch, 60, (uint16_t) 0x8000) };
@@ -239,7 +242,7 @@ public:
                   const auto seq     = capture.log.endSequence () - 1;
                   const auto message = capture.log.message (seq);
                   const auto heading = juce::StringArray::fromLines (
-                      RecordRenderer { capture }.fullText (seq, RenderSettings {}))[0];
+                      RecordRenderer { capture }.fullText (seq, RenderSettings {}, anyWidth))[0];
                   expect (heading.startsWith (fmt::time (message.timestamp)), heading);
                   expect (heading.contains (juce::String::fromUTF8 ("\u2190 Synth")), heading);
                   expect (heading.endsWith (messageName (message)), heading);
@@ -254,9 +257,133 @@ public:
                   const auto seq = receiveSysex (capture, bytes);
                   RenderSettings settings;
                   settings.format.maxDataBytes = 4;
-                  const auto lines = juce::StringArray::fromLines (RecordRenderer { capture }.fullText (seq, settings));
+                  const auto lines =
+                      juce::StringArray::fromLines (RecordRenderer { capture }.fullText (seq, settings, anyWidth));
                   expect (lines.contains ("data: 41 10 42 12 00 01 02 03"), lines.joinIntoString ("\n"));
-                  expect (lines.contains ("mfr: 0x41"), lines.joinIntoString ("\n"));
+                  expect (lines.contains ("mfr:  0x41"), lines.joinIntoString ("\n"));
+              });
+
+        test ("a record's full text lines its values up one character past its widest label",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  const auto seq   = receiveSysex (capture, CiInvalidateMuid::make (1, 0x100, 0x200));
+                  const auto text  = RecordRenderer { capture }.fullText (seq, RenderSettings {}, anyWidth);
+                  const auto lines = juce::StringArray::fromLines (text);
+                  // "target MUID:" is the widest label
+                  expect (lines.contains ("device ID:   function block (0x7F)"), text);
+                  expect (lines.contains ("grp:         1"), text);
+              });
+
+        test ("a value of several lines starts on its label's line, its other lines indented to the value column",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 5,
+                                                                         R"({"status":200,"totalCount":128})", 1, 1,
+                                                                         R"({"a":1})"));
+                  RecordRenderer renderer { capture };
+                  RenderSettings settings;
+                  for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
+                  {
+                      if (capture.log.kind (seq) != RecordKind::message
+                          || capture.log.message (seq).type != MessageType::propertyExchange)
+                          continue;
+                      const auto text = renderer.fullText (seq, settings, anyWidth);
+                      // "request ID:" is the widest label
+                      expect (text.contains ("\nheader:     {\n"
+                                             "              \"status\": 200,\n"
+                                             "              \"totalCount\": 128\n"
+                                             "            }\n"),
+                              text);
+                  }
+              });
+
+        test ("a value with no label starts at the value column",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  const std::vector<uint8_t> unfinished { 0x41, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
+                  const auto first  = makeSysex7Packets (1_gr, unfinished);
+                  const auto second = makeSysex7Packets (1_gr, std::vector<uint8_t> { 0x7D, 0x00 });
+                  for (const auto& s : { first[0], first[1], second[0] })
+                      capture.ingest.receive (Packet { s });
+                  RecordRenderer renderer { capture };
+                  for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
+                  {
+                      if (capture.log.kind (seq) != RecordKind::message || !capture.log.message (seq).incomplete)
+                          continue;
+                      const auto text = renderer.fullText (seq, RenderSettings {}, anyWidth);
+                      expect (text.contains ("\n      (incomplete)\n"), text);
+                      return;
+                  }
+                  expect (false, "no incomplete message was recorded");
+              });
+
+        // the full text's lines from the Data field on, for a sysex7 message of the bytes 00, 01, 02...
+        // "data:" is its widest label, so the value column is 6
+        auto dataLinesAt = [receiveSysex] (int width, int byteCount, const RenderSettings& settings = {})
+        {
+            Capture capture;
+            capture.addEndpoint ("A");
+            std::vector<uint8_t> bytes;
+            for (int i = 0; i < byteCount; ++i)
+                bytes.push_back (static_cast<uint8_t> (i));
+            const auto seq   = receiveSysex (capture, bytes);
+            const auto lines = juce::StringArray::fromLines (
+                RecordRenderer { capture }.fullText (seq, settings, width));
+            int data = 0;
+            while (data < lines.size () && !lines[data].startsWith ("data:"))
+                ++data;
+            return lines.joinIntoString ("\n", data);
+        };
+
+        test ("data is laid out in as many 16-byte columns as fit after the value column, filled across then down",
+              [&] ()
+              {
+                  // two columns are 47 + 3 + 47 = 97 characters
+                  expectEquals (dataLinesAt (103, 40),
+                                juce::String ("data: 00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F"
+                                              "   10 11 12 13 14 15 16 17 18 19 1A 1B 1C 1D 1E 1F\n"
+                                              "      20 21 22 23 24 25 26 27"));
+                  expectEquals (dataLinesAt (102, 40),
+                                juce::String ("data: 00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\n"
+                                              "      10 11 12 13 14 15 16 17 18 19 1A 1B 1C 1D 1E 1F\n"
+                                              "      20 21 22 23 24 25 26 27"));
+              });
+
+        test ("data with no room for 16 bytes a line holds as many whole bytes as fit, at the value column",
+              [&] ()
+              {
+                  // "00 01 02 03 04" is 14 characters
+                  expectEquals (dataLinesAt (20, 8), juce::String ("data: 00 01 02 03 04\n      05 06 07"));
+                  expectEquals (dataLinesAt (19, 8), juce::String ("data: 00 01 02 03\n      04 05 06 07"));
+              });
+
+        test ("data with no room for one byte after the value column starts its lines at the left edge",
+              [&] ()
+              {
+                  expectEquals (dataLinesAt (7, 5), juce::String ("data:\n00 01\n02 03\n04"));
+                  expectEquals (dataLinesAt (1, 2), juce::String ("data:\n00\n01"));
+              });
+
+        test ("decimal data in full is right-aligned in 3 characters a byte; the row's is not padded",
+              [&] ()
+              {
+                  RenderSettings decimal;
+                  decimal.format.data = DataFormat::Decimal;
+                  // 8 bytes are 31 characters
+                  expectEquals (dataLinesAt (37, 10, decimal),
+                                juce::String ("data:   0   1   2   3   4   5   6   7\n        8   9"));
+
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  const auto seq = receiveSysex (capture, std::vector<uint8_t> { 0, 100, 2 });
+                  expectEquals (RecordRenderer { capture }.render (seq, decimal).text ("data"),
+                                juce::String ("0 100 2"));
               });
 
         test ("a value longer than kPeViewMaxChars stops there, with a note saying how much was shown",
@@ -267,14 +394,25 @@ public:
                   std::vector<uint8_t> bytes (100000, 0x12);
                   bytes[0]       = 0x7D;
                   const auto seq = receiveSysex (capture, bytes);
-                  const auto lines =
-                      juce::StringArray::fromLines (RecordRenderer { capture }.fullText (seq, RenderSettings {}));
-                  const auto data = lines.indexOf ("data:");
-                  expect (data > 0);
-                  expect (lines[data + 1].startsWith ("7D 12 12"));
-                  expect (static_cast<size_t> (lines[data + 1].length ()) <= kPeViewMaxChars);
-                  expect (static_cast<size_t> (lines[data + 1].length ()) > kPeViewMaxChars - 3);
-                  expect (lines[data + 2].contains ("of 100000 bytes"), lines[data + 2]);
+                  const auto lines = juce::StringArray::fromLines (
+                      RecordRenderer { capture }.fullText (seq, RenderSettings {}, anyWidth));
+                  int data = 0;
+                  while (data < lines.size () && !lines[data].startsWith ("data: 7D 12 12"))
+                      ++data;
+                  expect (data < lines.size ());
+                  // the bytes shown, rejoined from their lines, are as many as fit in kPeViewMaxChars
+                  auto shown = lines[data].fromFirstOccurrenceOf ("data:", false, false).trim ();
+                  int note   = data + 1;
+                  for (; note < lines.size () && !lines[note].contains ("of 100000 bytes"); ++note)
+                      shown << " " << lines[note].trim ();
+                  expect (note < lines.size (), "the note says how much was shown");
+                  expect (lines[note].startsWith (juce::String::fromUTF8 ("      \u2026")), lines[note]);
+                  juce::StringArray bytesShown;
+                  bytesShown.addTokens (shown, " ", "");
+                  bytesShown.removeEmptyStrings ();
+                  const auto compact = bytesShown.joinIntoString (" ").length ();
+                  expect (static_cast<size_t> (compact) <= kPeViewMaxChars);
+                  expect (static_cast<size_t> (compact) > kPeViewMaxChars - 3);
               });
 
         test ("a packet row is not expandable",
@@ -466,10 +604,10 @@ public:
                   receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 5, resourceHeader, 1, 1,
                                                                          body));
                   const auto text = RecordRenderer { capture }.fullText (lastOf (capture, MessageType::propertyExchange),
-                                                                         RenderSettings {});
+                                                                         RenderSettings {}, anyWidth);
                   const auto lines = juce::StringArray::fromLines (text);
-                  expect (lines.contains ("header:"), text);
-                  expect (lines.contains ("data:"), text);
+                  expect (text.contains ("\nheader:     {\n"), text);
+                  expect (text.contains ("\ndata:       {\n"), text);
                   // one property per line, indented, to the last
                   for (const auto* key : { "\"resource\": \"DeviceInfo\"", "\"key0\": 0", "\"key39\": 39" })
                   {
@@ -490,17 +628,18 @@ public:
                                                                          R"({"a":1})"));
                   RecordRenderer renderer { capture };
                   const auto broken = lastOf (capture, MessageType::propertyExchange);
-                  const auto text   = renderer.fullText (broken, RenderSettings {});
+                  const auto text   = renderer.fullText (broken, RenderSettings {}, anyWidth);
                   const auto lines  = juce::StringArray::fromLines (text);
-                  const auto at     = lines.indexOf ("spec problem: No status in the reply");
-                  expect (at > lines.indexOf ("header:"), text);
-                  expect (at < lines.indexOf ("data:"), text);
+                  const auto at     = text.indexOf ("\nspec problem: No status in the reply\n");
+                  expect (at > text.indexOf ("\nheader:"), text);
+                  expect (at < text.indexOf ("\ndata:"), text);
                   expect (!renderer.render (broken, RenderSettings {}).text ("spec problem").contains ("status"),
                           "an event list row is not marked");
 
                   receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 6, R"({"status":200})", 1, 1,
                                                                          R"({"a":1})"));
-                  const auto clean = renderer.fullText (lastOf (capture, MessageType::propertyExchange), RenderSettings {});
+                  const auto clean = renderer.fullText (lastOf (capture, MessageType::propertyExchange),
+                                                        RenderSettings {}, anyWidth);
                   expect (!clean.contains ("spec problem"), clean);
               });
 
@@ -511,7 +650,7 @@ public:
                   capture.addEndpoint ("A");
                   receiveSysex (capture, CiPeGetPropertyDataInquiry::make (1, 0x100, 0x200, 5, R"({"resId":"x"})"));
                   const auto text = RecordRenderer { capture }.fullText (lastOf (capture, MessageType::propertyExchange),
-                                                                         RenderSettings {});
+                                                                         RenderSettings {}, anyWidth);
                   expect (text.contains ("spec problem"), text);
                   expect (!text.contains (scope::peNoStatus), text);
               });
@@ -586,6 +725,33 @@ public:
                   expect (!two.has ("resource"));
                   expect (!two.has ("header"));
                   expectEquals (two.valuesOf ("chunk")[0], juce::String ("2 of 2"));
+              });
+
+        test ("a PE message says how many chunks it came in, and whether it ended cleanly, as a labelled value",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  auto joinedRow = [&] ()
+                  {
+                      for (auto seq = capture.log.endSequence (); seq-- > capture.log.firstSequence ();)
+                          if (capture.log.kind (seq) == RecordKind::message
+                              && capture.log.message (seq).type == MessageType::propertyExchange)
+                              return RecordRenderer { capture }.render (seq, RenderSettings {});
+                      return Row {};
+                  };
+
+                  receiveSysex (capture,
+                                CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 5, resourceHeader, 2, 1, "{"));
+                  receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 5, "", 2, 2, "}"));
+                  expectEquals (joinedRow ().valuesOf ("chunks")[0], juce::String ("2"));
+
+                  // chunk 2 of 3 never comes
+                  receiveSysex (capture,
+                                CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 6, resourceHeader, 3, 1, "{"));
+                  receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 6, "", 3, 3, "}"));
+                  expectEquals (joinedRow ().valuesOf ("chunks")[0],
+                                juce::String::fromUTF8 ("1 \u2014 incomplete"));
               });
 
         test ("every record of the scripted test traffic has a specific row, not the raw fallback",

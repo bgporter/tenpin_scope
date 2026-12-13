@@ -100,7 +100,7 @@ juce::String spokenText (const Row& row)
     for (const auto& line : row.lines)
     {
         juce::String field;
-        for (const auto& [label, value] : line)
+        for (const auto& [label, value, inColumns] : line)
         {
             // an unlabelled field after another is the rest of a value split so that it can wrap; one in
             // parentheses, such as "(incomplete)", is a note of its own
@@ -173,6 +173,7 @@ void RowBuilder::addData (const juce::String& label, std::span<const uint8_t> by
                      shown < bytes.size () ? cutNote (juce::String (static_cast<juce::int64> (shown)) + " bytes",
                                                       juce::String (static_cast<juce::int64> (bytes.size ())) + " bytes")
                                            : juce::String ());
+        row.lines.back ().back ().inColumns = true;
         return;
     }
     if (bytes.size () > static_cast<size_t> (std::max (0, settings.maxDataBytes)))
@@ -265,37 +266,106 @@ Row RecordRenderer::render (uint64_t sequence, const RenderSettings& settings) c
 
 namespace
 {
-/// A Row written in full as text: a heading, then one field per line.
-juce::String textOf (const Row& row)
+/// A label as it is written before its value.
+juce::String labelText (const juce::String& label)
 {
+    // a numbered entry's label ("1.") reads as its own separator
+    return label.isEmpty () || label.endsWith (".") ? label : label + ":";
+}
+
+/// Data is laid out in columns of this many bytes, side by side.
+constexpr int bytesPerColumn = 16;
+/// The spaces between two columns of data.
+constexpr int columnGap = 3;
+
+/// How many characters a byte takes in its column: a decimal one is padded to the widest.
+int charsPerByte (DataFormat format)
+{
+    return format == DataFormat::Decimal ? 3 : 2;
+}
+
+/// The bytes of \c list in lines of at most \c width characters: as many whole 16-byte columns as fit, or as many
+/// whole bytes when not even one column does (never fewer than one).
+juce::StringArray dataLines (const juce::String& list, DataFormat format, int width)
+{
+    const int byteChars   = charsPerByte (format);
+    const int columnChars = bytesPerColumn * (byteChars + 1) - 1;
+    const int columns     = (width + columnGap) / (columnChars + columnGap);
+    const int perLine     = columns > 0 ? columns * bytesPerColumn : std::max (1, (width + 1) / (byteChars + 1));
+
+    juce::StringArray bytes;
+    bytes.addTokens (list, " ", "");
+    bytes.removeEmptyStrings ();
+
     juce::StringArray out;
-    out.add (juce::StringArray { row.time, row.endpoint, row.name }.joinIntoString ("  ").trim ());
-    for (const auto& line : row.lines)
+    juce::String line;
+    for (int i = 0; i < bytes.size (); ++i)
     {
-        for (const auto& field : line)
+        const int at = i % perLine;
+        if (at > 0)
+            line << (at % bytesPerColumn == 0 ? juce::String::repeatedString (" ", columnGap) : juce::String (" "));
+        line << bytes[i].paddedLeft (' ', byteChars);
+        if (at == perLine - 1 || i == bytes.size () - 1)
         {
-            const auto value = field.value.trimEnd ();
-            if (field.label.isEmpty ())
-                out.add (value);
-            else if (value.isEmpty ())
-                out.add (field.label);
-            else if (value.containsChar ('\n'))
-                out.add (field.label + ":\n" + value);
-            else
-                // a numbered entry's label ("1.") reads as its own separator
-                out.add (field.label + (field.label.endsWith (".") ? " " : ": ") + value);
+            out.add (line);
+            line.clear ();
         }
     }
-    out.removeEmptyStrings (false);
+    return out;
+}
+
+/// A Row written in full as text, \c width characters wide: a heading, then one field per line, the values lined up
+/// one character past the widest label.
+juce::String textOf (const Row& row, DataFormat format, int width)
+{
+    const auto fields = row.fields ();
+    int column        = 0;
+    for (const auto& field : fields)
+        if (field.label.isNotEmpty ())
+            column = std::max (column, labelText (field.label).length () + 1);
+
+    juce::StringArray out;
+    out.add (juce::StringArray { row.time, row.endpoint, row.name }.joinIntoString ("  ").trim ());
+    for (const auto& field : fields)
+    {
+        const auto value = field.value.trimEnd ();
+        if (field.label.isEmpty () && value.isEmpty ())
+            continue;
+        auto lines = juce::StringArray::fromLines (value);
+        if (lines.isEmpty ())
+            lines.add ({});
+        auto lead  = labelText (field.label).paddedRight (' ', column);
+        int indent = column;
+        if (field.inColumns && value.isNotEmpty ())
+        {
+            // not one byte fits beside the label: the data goes under it, from the left edge
+            if (width - column < charsPerByte (format))
+            {
+                if (field.label.isNotEmpty ())
+                    out.add (labelText (field.label));
+                indent = 0;
+                lead   = {};
+            }
+            const auto bytes = dataLines (lines[0], format, width - indent);
+            lines.remove (0);
+            for (int i = bytes.size (); --i >= 0;)
+                lines.insert (0, bytes[i]);
+        }
+        for (const auto& line : lines)
+        {
+            out.add ((lead + line).trimEnd ());
+            lead = juce::String::repeatedString (" ", indent);
+        }
+    }
     return out.joinIntoString ("\n");
 }
 } // namespace
 
-juce::String RecordRenderer::fullText (uint64_t sequence, const RenderSettings& settings) const
+juce::String RecordRenderer::fullText (uint64_t sequence, const RenderSettings& settings, int width) const
 {
     auto inFull = settings;
     inFull.full = true;
-    return textOf (render (sequence, inFull));
+    return textOf (render (sequence, inFull), inFull.format.data, width);
 }
 
 Row RecordRenderer::fallback (uint64_t sequence, const RenderSettings& settings) const

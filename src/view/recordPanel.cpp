@@ -29,6 +29,20 @@
 #include "midi/capture/capture.h"
 #include "model/filterToggles.h"
 
+namespace
+{
+constexpr int leftIndent = 6;
+constexpr int topIndent  = 4;
+/// The room juce::TextEditor keeps for the caret at the right of its text.
+constexpr int caretRoom = 2;
+
+/// True for a character that is in the text however it is laid out: spaces and line breaks come and go.
+bool isNotSpace (juce::juce_wchar c)
+{
+    return !juce::CharacterFunctions::isWhitespace (c);
+}
+} // namespace
+
 RecordPanel::RecordPanel (AppContext& theAppContext)
 : appContext { theAppContext }
 , runtimeContext { appContext }
@@ -46,7 +60,7 @@ RecordPanel::RecordPanel (AppContext& theAppContext)
     viewer.setCaretVisible (false);
     viewer.setScrollbarsShown (true);
     viewer.setPopupMenuEnabled (true);
-    viewer.setIndents (6, 4);
+    viewer.setIndents (leftIndent, topIndent);
     viewer.setTitle ("Record detail");
     addAndMakeVisible (viewer);
 
@@ -81,7 +95,9 @@ void RecordPanel::lookAndFeelChanged ()
     viewer.setColour (juce::TextEditor::focusedOutlineColourId, juce::Colours::transparentBlack);
     // the font and text size the event list's values are drawn in; this restyles the text already there, which
     // keeps the font and colour it was written in (setText with the same text does nothing)
+    holdPlace ();
     viewer.applyFontToAllText (laf->getValueFont ());
+    widthMayHaveChanged ();
 }
 
 void RecordPanel::paint (juce::Graphics& g)
@@ -103,21 +119,106 @@ void RecordPanel::resized ()
         PanelCloseButton::kSize, PanelCloseButton::kSize));
     header.removeFromRight (6);
     titleLabel.setBounds (header);
+    if (bounds.getWidth () != viewer.getWidth ())
+        holdPlace ();
     viewer.setBounds (bounds);
+    widthMayHaveChanged ();
 }
 
 void RecordPanel::visibilityChanged ()
 {
     if (isVisible ())
+    {
         update ();
+        widthMayHaveChanged (); // it may have been hidden while a new width was settling
+    }
     else
+    {
         cancelPendingUpdate ();
+        stopTimer ();
+    }
 }
 
 void RecordPanel::renderSoon ()
 {
     needsRender = true;
     triggerAsyncUpdate ();
+}
+
+void RecordPanel::timerCallback ()
+{
+    stopTimer ();
+    update ();
+}
+
+void RecordPanel::widthMayHaveChanged ()
+{
+    const int width = charsAcross ();
+    if (width == writtenChars)
+    {
+        // the text stands, but the editor may have moved it while wrapping it again
+        if (heldPlace)
+            scrollToCharacter (*heldPlace);
+        stopTimer ();
+        heldPlace.reset ();
+    }
+    else if (writtenChars == 0)
+        triggerAsyncUpdate (); // nothing has been laid out yet, so there is nothing to wait for
+    else
+        startTimer (rebuildDelayMs); // restarts a running timer
+}
+
+void RecordPanel::holdPlace ()
+{
+    if (!heldPlace && writtenChars > 0 && !gone)
+        heldPlace = charactersAboveView ();
+}
+
+int RecordPanel::charsAcross () const
+{
+    if (viewer.getWidth () <= 0)
+        return 0;
+    constexpr int sample = 100;
+    const float charWidth =
+        juce::GlyphArrangement::getStringWidth (viewer.getFont (), juce::String::repeatedString ("0", sample)) / sample;
+    const int room = viewer.getWidth () - viewer.getBorder ().getLeftAndRight () - leftIndent - caretRoom
+                     - viewer.getLookAndFeel ().getDefaultScrollbarWidth ();
+    // less one: when it wraps, the editor counts a line's break as a character
+    return juce::jmax (1, static_cast<int> (static_cast<float> (room) / charWidth) - 1);
+}
+
+int RecordPanel::charactersAboveView () const
+{
+    const auto border = viewer.getBorder ();
+    const auto top    = viewer.getTextIndexAt (border.getLeft () + leftIndent + 1, border.getTop () + 1);
+    const auto text   = viewer.getText ();
+    int count         = 0;
+    auto c            = text.getCharPointer ();
+    for (int i = 0; i < top && !c.isEmpty (); ++i)
+        count += isNotSpace (c.getAndAdvance ()) ? 1 : 0;
+    return count;
+}
+
+void RecordPanel::scrollToCharacter (int charactersAbove)
+{
+    // the first character after those; the editor may have wrapped its line, so it, not the line's start, is found
+    const auto text = viewer.getText ();
+    auto c          = text.getCharPointer ();
+    int index       = 0;
+    for (; !c.isEmpty (); ++index)
+        if (isNotSpace (c.getAndAdvance ()) && charactersAbove-- == 0)
+            break;
+    for (auto* child : viewer.getChildren ())
+    {
+        if (auto* viewport = dynamic_cast<juce::Viewport*> (child))
+        {
+            // its line goes to the top; the first line's place is the very top, with the indent above it
+            // asked just past the character: at the start of a wrapped line the caret belongs to the line above
+            const int y = viewport->getViewPositionY () + viewer.getCaretRectangleForCharIndex (index + 1).getY ()
+                          - viewer.getBorder ().getTop ();
+            viewport->setViewPosition (0, y <= topIndent ? 0 : y);
+        }
+    }
 }
 
 void RecordPanel::update ()
@@ -128,12 +229,23 @@ void RecordPanel::update ()
     const auto sequence = static_cast<uint64_t> (runtimeContext.detailRecord.get ());
     if (capture->log.contains (sequence))
     {
-        if (sequence == shown && !needsRender)
+        const int width = charsAcross ();
+        if (width == 0)
+            return; // resized () asks again once there is a width to write for
+        const bool same = sequence == shown && !gone;
+        // a width that is still changing waits for the timer
+        if (same && !needsRender && (width == writtenChars || isTimerRunning ()))
             return;
+        const int above     = !same ? 0 : heldPlace ? *heldPlace : charactersAboveView ();
         const auto settings = RenderSettings::from (persistentContext);
-        setText (renderer.render (sequence, settings).name, renderer.fullText (sequence, settings));
-        shown = sequence;
-        gone  = false;
+        setText (renderer.render (sequence, settings).name, renderer.fullText (sequence, settings, width));
+        // the editor keeps its scroll position across a new text, which may be another record's
+        viewer.moveCaretToTop (false);
+        scrollToCharacter (above);
+        shown        = sequence;
+        gone         = false;
+        writtenChars = width;
+        heldPlace.reset ();
     }
     else if (sequence != shown)
     {
