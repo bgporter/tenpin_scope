@@ -42,7 +42,9 @@ class OrchestralArticulationInterpreter : public ProfileInterpreter
 {
 public:
     static constexpr uint8_t firstClassification = 0x10;
-    static constexpr uint8_t lastClassification  = 0x1F;
+    /// 0x18 and 0x19 are reserved (Table 7); 0x1A to 0x1F are custom.
+    static constexpr uint8_t lastReservedClassification = 0x19;
+    static constexpr uint8_t lastClassification         = 0x1F;
 
     std::optional<Interpretation> interpret (const Packet& packet, const EnabledProfile& profile) override;
     std::string describe (const Interpretation& interpretation) const override;
