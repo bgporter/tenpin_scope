@@ -110,9 +110,10 @@ std::string OrchestralArticulationInterpreter::describe (const Interpretation& i
         return {};
     if (index >= classificationNames.size ())
     {
-        const auto kind = i.classification <= 0x19 ? "reserved classification 0x" : "custom classification 0x";
-        const auto text = std::string { kind } + hex (i.classification);
-        return i.classification <= 0x19 ? text : text + ", subclass 0x" + hex (i.subclass) + " (attribute 0x" + hex (i.value) + ")";
+        if (i.classification <= lastReservedClassification)
+            return "reserved classification 0x" + hex (i.classification);
+        return "custom classification 0x" + hex (i.classification) + ", subclass 0x" + hex (i.subclass)
+               + " (attribute 0x" + hex (i.value) + ")";
     }
 
     const auto* subclass = subclassNames[index][i.subclass & 0x0F];

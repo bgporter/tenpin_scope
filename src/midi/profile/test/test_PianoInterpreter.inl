@@ -1,6 +1,9 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/ump/channelVoice1.h"
+#include "midi/ci/profile.h"
+#include "midi/ci/test/ciTestHelpers.h"
+#include "midi/profile/profileTracker.h"
 #include "midi/ump/channelVoice2.h"
 
 class Test_PianoInterpreter : public TestSuite
@@ -60,6 +63,35 @@ public:
                   const Packet midi1 = Midi1NoteOn { 1_gr, 1_ch, 60, 100 };
                   expect (! interpreter->interpret (midi1, where).has_value ());
                   expect (! interpreter->interpret (Packet {}, where).has_value ());
+              });
+
+        test ("nothing is added on a channel the profile does not cover, or once it is disabled",
+              [&] ()
+              {
+                  ProfileTracker tracker { registry };
+                  const auto ci = [] (const std::vector<uint8_t>& bytes)
+                  {
+                      scope::Message m { MessageType::ci, 0, bytes };
+                      m.endpointIndex = 0;
+                      return m;
+                  };
+                  const auto on = [&] (int channel)
+                  {
+                      Midi2NoteOn n { 1_gr, MidiChannel (channel), 60, uint16_t { 0x8000 } };
+                      n.attributeType (0x04);
+                      n.attributeValue (12345);
+                      Packet p { n };
+                      p.endpointIndex = 0;
+                      return p;
+                  };
+                  expect (! tracker.interpret (on (3)).has_value ());
+                  tracker.hear (ci (CiProfileEnabled::make (2, 0x100, piano, 1, 2)));
+                  const auto covered = tracker.interpret (on (3)); // channel 3 is address 2
+                  expect (covered.has_value ());
+                  expect (registry.describe (*covered) == "Piano: key velocity 12345");
+                  expect (! tracker.interpret (on (4)).has_value ());
+                  tracker.hear (ci (CiProfileDisabled::make (2, 0x100, piano, 1, 2)));
+                  expect (! tracker.interpret (on (3)).has_value ());
               });
     }
 };
