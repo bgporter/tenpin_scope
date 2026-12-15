@@ -193,6 +193,17 @@ gives it up and does not send it late.
 _Avoid_: no reply, timeout, failed, rejected (both mean it was refused, with a reason: by the device, or, for a Set
 the app cannot build, by the app)
 
+**Profile**:
+A named set of behaviour a device can switch on, identified by a five-byte Profile ID: a standard one (first byte 7EH) or
+a manufacturer's own. A device lists its profiles by Profile Inquiry, and each is enabled or disabled at an address.
+_Avoid_: mode, preset
+
+**Enabled profile**:
+A profile a device has switched on at an address: one channel, a group or the whole function block. It covers the
+channels at that address and no others. A record is covered by a profile only if the app had heard that profile was enabled
+for the record's channel when the record arrived.
+_Avoid_: active profile, current profile
+
 ## Display
 
 **Row**:
@@ -234,6 +245,12 @@ _Avoid_: tab stop, indent
 Turning a record and the current display settings into its row. It reads nothing else, so a row can be checked
 without drawing it.
 _Avoid_: formatting (that is turning one value into text), displaying
+
+**Interpretation**:
+What an enabled profile says a field of a record means, such as the articulation a Note On's attribute selects. It is
+worked out when the record arrives and kept with it, so a profile switched off later does not change an old row.
+It is text added to the row and the detail panel; the setting decides whether it is shown, and nothing captured is lost.
+_Avoid_: decoding, annotation
 
 **Field kind**:
 What sort of value a field in a row holds. The kind decides how the value is written and which display setting,
