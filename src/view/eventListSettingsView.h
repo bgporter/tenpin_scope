@@ -167,6 +167,7 @@ private:
     // buttons & controls:
     juce::ToggleButton showParsedDataButton;
     juce::ToggleButton showRawDataButton;
+    juce::ToggleButton showProfilesButton;
     /// Turns on the screen reader's summary of new rows.
     juce::ToggleButton announceTrafficButton;
 

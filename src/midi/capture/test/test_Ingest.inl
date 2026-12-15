@@ -227,6 +227,116 @@ public:
                   expectEquals ((int) ingest.totalCount (), 3);
               });
 
+        // profile interpretation, with a made-up profile at the single-channel address of channel 1 (0)
+        const ProfileId testProfile { 0x7D, 0x00, 0x01, 0x01, 0x01 };
+        ProfileRegistry registry;
+        registry.add (testProfile,
+                      { "Test", ProfileKind::singleChannel, [] { return std::make_unique<profile_test::EchoInterpreter> (); } });
+        auto noteOn = [] (int channel, int endpoint = 0, int group = 1)
+        {
+            Packet p = Midi2NoteOn (static_cast<MidiGroup> (group), static_cast<MidiChannel> (channel), 60, 0x8000);
+            p.endpointIndex = endpoint;
+            return p;
+        };
+        auto receiveCi = [&] (Ingest& ingest, const std::vector<uint8_t>& bytes, int endpoint = 0)
+        {
+            for (const auto& p : packetsFor (bytes, endpoint))
+                ingest.receive (p);
+        };
+        auto lastPacket = [] (const CaptureLog& log) { return log.endSequence () - 1; };
+
+        test ("a Profile Enabled report is applied to the very next covered note, with no tick in between",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log, registry };
+                  ingest.receive (noteOn (1));
+                  expect (!log.interpretation (lastPacket (log))); // before the report: not interpreted
+
+                  receiveCi (ingest, CiProfileEnabled::make (2, 0x100, testProfile, 1, 0));
+                  ingest.receive (noteOn (1));
+                  const auto seq = lastPacket (log);
+                  expect (log.interpretation (seq).has_value ());
+                  expect (log.interpretation (seq)->profile == testProfile);
+
+                  ingest.receive (noteOn (2)); // another channel
+                  expect (!log.interpretation (lastPacket (log)));
+
+                  // the note that came before the report is still not interpreted, and always will be
+                  expect (!log.interpretation (1));
+              });
+
+        test ("a Profile Disabled report stops it, and does not undo what was kept",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log, registry };
+                  receiveCi (ingest, CiProfileEnabled::make (2, 0x100, testProfile, 1, 0));
+                  ingest.receive (noteOn (1));
+                  const auto covered = lastPacket (log);
+                  expect (log.interpretation (covered).has_value ());
+
+                  receiveCi (ingest, CiProfileDisabled::make (2, 0x100, testProfile, 1, 0));
+                  ingest.receive (noteOn (1));
+                  expect (!log.interpretation (lastPacket (log)));
+                  expect (log.interpretation (covered).has_value ());
+              });
+
+        test ("a note sent to the endpoint is interpreted too, but a report the app sends does not enable anything",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log, registry };
+                  const auto sentReport = CiProfileEnabled::make (2, 0x100, testProfile, 1, 0);
+                  scope::Message m { MessageType::ci, 0, sentReport };
+                  const auto packets = packetsFor (sentReport, 0);
+                  ingest.transmit (m, packets);
+                  ingest.transmit (noteOn (1));
+                  expect (!log.interpretation (lastPacket (log)));
+
+                  receiveCi (ingest, sentReport);
+                  ingest.transmit (noteOn (1));
+                  expect (log.interpretation (lastPacket (log)).has_value ());
+                  expect (log.packet (lastPacket (log)).direction == Direction::tx);
+              });
+
+        test ("a note in another group or on another endpoint is not covered",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log, registry };
+                  receiveCi (ingest, CiProfileEnabled::make (2, 0x100, testProfile, 1, 0)); // group 1 of endpoint 0
+                  ingest.receive (noteOn (1, 0, 2));
+                  expect (!log.interpretation (lastPacket (log)));
+                  ingest.receive (noteOn (1, 1, 1));
+                  expect (!log.interpretation (lastPacket (log)));
+              });
+
+        test ("clearing the log clears its interpretations but not what devices have enabled",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log, registry };
+                  receiveCi (ingest, CiProfileEnabled::make (2, 0x100, testProfile, 1, 0));
+                  ingest.receive (noteOn (1));
+                  const auto before = lastPacket (log);
+                  ingest.clear ();
+                  expect (!log.interpretation (before));
+                  ingest.receive (noteOn (1));
+                  expect (log.interpretation (lastPacket (log)).has_value ());
+              });
+
+        test ("the profiles the app knows do not interpret anything yet",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const ProfileId piano { 0x7E, 0x20, 0x00, 0x01, 0x01 };
+                  receiveCi (ingest, CiProfileEnabled::make (2, 0x100, piano, 1, 0));
+                  ingest.receive (noteOn (1));
+                  expect (!log.interpretation (lastPacket (log)));
+              });
+
         test ("clear empties the log, the counts and unfinished messages",
               [&] ()
               {

@@ -63,6 +63,7 @@ void Ingest::receive (const Packet& packet)
     p.direction = Direction::rx;
     p.sequence  = log.append (p);
     countPacket (p.endpointIndex, Direction::rx);
+    interpret (p);
 
     auto& a         = assemblers[p.endpointIndex];
     const auto emit = [this] (const Message& m) { record (m); };
@@ -86,6 +87,9 @@ void Ingest::record (const Message& message)
     if (!records.asCi)
         return;
     log.append (*records.asCi);
+    // only what a device reports is what it has enabled; what the app sends is a request
+    if (records.asCi->direction == Direction::rx)
+        profiles.hear (*records.asCi);
     assemblers[message.endpointIndex].propertyExchange.process (*records.asCi,
                                                                [this] (const Message& pe) { log.append (pe); });
 }
@@ -133,8 +137,15 @@ void Ingest::transmit (const Packet& packet)
 {
     Packet p { packet };
     p.direction = Direction::tx;
-    log.append (p);
+    p.sequence  = log.append (p);
     countPacket (p.endpointIndex, Direction::tx);
+    interpret (p);
+}
+
+void Ingest::interpret (const Packet& packet)
+{
+    if (const auto interpretation = profiles.interpret (packet))
+        log.setInterpretation (packet.sequence, *interpretation);
 }
 
 void Ingest::clear ()
@@ -163,7 +174,10 @@ void Ingest::countPacket (int endpointIndex, Direction direction)
 
 #if RUN_UNIT_TESTS
 #include "midi/ci/management.h"
+#include "midi/ci/profile.h"
 #include "midi/ci/propertyExchange.h"
+#include "midi/profile/test/profileTestHelpers.h"
+#include "midi/ump/channelVoice2.h"
 #include "midi/ump/sysex7.h"
 #include "test/test_Ingest.inl"
 #endif

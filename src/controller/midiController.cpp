@@ -77,6 +77,16 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
     // applyEndpointList).
     addAppEndpoint ();
 
+    // a function block profile covers every group of its function block, which only the device's info knows
+    capture->ingest.profileTracker ().setFunctionBlockGroups (
+        [this] (int endpointIndex, int group) -> std::pair<int, int>
+        {
+            if (auto device = deviceFor (midiProperties, endpointIndex); device && device->info)
+                if (auto block = device->info->functionBlockForGroup (group))
+                    return { block->firstGroup.get (), block->numGroups.get () };
+            return { group, 1 };
+        });
+
     endpoints->addListener (*this);
     startTimer (33); // 30 times per second (30 Hz)
 #if JUCE_DEBUG
@@ -126,6 +136,7 @@ MidiController::~MidiController ()
     appEndpoint.reset ();
     capture->view.removeListener (this);
     capture->view.setFilter ({}); // the filter refers to this object
+    capture->ingest.profileTracker ().setFunctionBlockGroups ({}); // so does this
     endpoints->removeListener (*this);
     recordedEndpoints.clear ();
 }

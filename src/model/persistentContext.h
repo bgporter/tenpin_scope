@@ -65,6 +65,9 @@ struct EventViewContext : public cello::Object
     // if neither is set to true, we'll just show hex (raw) data.
     MAKE_VALUE_MEMBER (bool, umpShowParsedData, true);
     MAKE_VALUE_MEMBER (bool, umpShowRawData, true);
+    /// Show what an enabled profile says a channel voice record means. Only the display: what was worked out when
+    /// the record arrived is kept either way.
+    MAKE_VALUE_MEMBER (bool, showProfileInterpretation, true);
 
     /// @brief Maximum number of data bytes to display for assembled messages (e.g. Sysex7Message).
     MAKE_VALUE_MEMBER (int, maxDataBytes, 32);

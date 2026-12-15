@@ -43,6 +43,8 @@ struct RenderSettings
     bool umpShowParsedData { true };
     /// Show a packet's raw words.
     bool umpShowRawData { true };
+    /// Show what an enabled profile says a channel voice record means, if one did when it arrived.
+    bool showProfileInterpretation { true };
     /// Write the record in full, for the detail panel, instead of as a row: byte lists and PE data are not cut at
     /// the row's limits (each long value stops at scope::kPeViewMaxChars, with a note), PE JSON is pretty-printed,
     /// and no value is split so that it can wrap.

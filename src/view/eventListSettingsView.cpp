@@ -47,6 +47,10 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     setTitle ("Display and filter settings");
     setupButton (showParsedDataButton, "Show parsed event data", eventViewContext.umpShowParsedData.getId ());
     setupButton (showRawDataButton, "Show raw UMP data", eventViewContext.umpShowRawData.getId ());
+    setupButton (showProfilesButton, "Show what enabled profiles make of events",
+                 eventViewContext.showProfileInterpretation.getId (), true);
+    showProfilesButton.setTooltip ("Add to each channel voice event what a profile enabled on its channel says it "
+                                   "means. It only changes what is shown; nothing captured is lost.");
     setupButton (announceTrafficButton, "Screen reader: summarise new events every 5 s",
                  eventViewContext.announceTraffic.getId ());
     announceTrafficButton.setTooltip ("With a screen reader on, say how many new events each endpoint added to the "
@@ -196,6 +200,8 @@ int EventListSettingsView::layout (bool apply)
     place (dataFormatComboBox, bounds.removeFromTop (comboH));
     bounds.removeFromTop (gap);
     place (precisionDigitsComboBox, bounds.removeFromTop (comboH));
+    bounds.removeFromTop (gap);
+    place (showProfilesButton, bounds.removeFromTop (buttonH));
     bounds.removeFromTop (gap);
     place (announceTrafficButton, bounds.removeFromTop (buttonH));
 

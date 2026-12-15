@@ -86,6 +86,11 @@ Handler::Result EventListViewHandler::postDispatch (const scope::Packet& event, 
 {
     if (pendingResult == Handler::Result::ok)
     {
+        if (settings->showProfileInterpretation)
+            if (const auto made = capture.log.interpretation (event.sequence))
+                if (const auto words = capture.ingest.profileRegistry ().describe (*made); !words.empty ())
+                    row->addWords ("profile", juce::String::fromUTF8 (words.c_str ()));
+
         if (settings->umpShowRawData || !settings->umpShowParsedData)
         {
             // add a newline iff we've already displayed parsed data (e.g., do NOT

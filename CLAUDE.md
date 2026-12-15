@@ -24,7 +24,10 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   that join packets into sysex7/8, Mixed Data Set and text messages, and `PeAssembler`, which joins Property Exchange
   MIDI-CI chunks into `PeMessage`s), `ci/` (MIDI-CI view structs over a message payload; `classifyCi` reads a
   complete sysex7 message as CI, which `Ingest` records right after the sysex7 message itself; `peMessage.h` for joined PE messages, Mcoded7 and zlib; `peHeader.h`, every PE header as a typed value with an
-  encoder and a lenient parser that lists its spec problems, the one place a header key is spelled), `capture/` (`CaptureLog`,
+  encoder and a lenient parser that lists its spec problems, the one place a header key is spelled), `profile/` (`ProfileRegistry`: Profile ID to name, kind and
+  interpreter; `ProfileTracker`, which `Ingest` feeds the received CI profile reports and asks about each channel voice packet:
+  which enabled profiles cover it (`covers`) and what they make of it, an `Interpretation` that `CaptureLog` keeps by sequence
+  number), `capture/` (`CaptureLog`,
   `Ingest`, `FilteredView`), `handler/` (`PacketHandler` / `MessageHandler` / `CiHandler` virtual-hook bases;
   `Dispatcher` routes a log record to them; `handlerResult.h` is what a hook returns)
 - `src/model/` — cello app state: contexts, settings, endpoint properties; `deviceInfo.h` (what a device told us);
