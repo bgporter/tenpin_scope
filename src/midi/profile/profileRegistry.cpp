@@ -24,6 +24,8 @@
 
 #include <JuceHeader.h>
 
+#include "orchestralInterpreter.h"
+#include "pianoInterpreter.h"
 #include "profileRegistry.h"
 
 namespace scope
@@ -79,14 +81,17 @@ const ProfileRegistry& ProfileRegistry::standard ()
         // The Profile IDs of the profile specs: M2-113, M2-118 to M2-123 and M2-126. Each is 7EH, the profile's
         // bank and number, then its version and level, which the registry does not key on.
         ProfileRegistry r;
-        const auto standardProfile = [&r] (uint8_t bank, uint8_t number, ProfileKind kind, const char* name)
-        { r.add ({ 0x7E, bank, number, 0x01, 0x01 }, { name, kind, {} }); };
+        const auto standardProfile = [&r] (uint8_t bank, uint8_t number, ProfileKind kind, const char* name,
+                                                   ProfileRegistry::MakeInterpreter make = {})
+        { r.add ({ 0x7E, bank, number, 0x01, 0x01 }, { name, kind, std::move (make) }); };
         standardProfile (0x00, 0x00, ProfileKind::functionBlock, "General MIDI 2");
-        standardProfile (0x20, 0x00, ProfileKind::singleChannel, "Piano");
+        standardProfile (0x20, 0x00, ProfileKind::singleChannel, "Piano",
+                         [] { return std::make_unique<PianoInterpreter> (); });
         standardProfile (0x20, 0x01, ProfileKind::singleChannel, "Drawbar Organ");
         standardProfile (0x20, 0x02, ProfileKind::singleChannel, "General MIDI 2 Single Channel");
         standardProfile (0x21, 0x00, ProfileKind::singleChannel, "Default Control Change Mapping");
-        standardProfile (0x21, 0x01, ProfileKind::singleChannel, "Note On Orchestral Articulation");
+        standardProfile (0x21, 0x01, ProfileKind::singleChannel, "Note On Orchestral Articulation",
+                         [] { return std::make_unique<OrchestralArticulationInterpreter> (); });
         standardProfile (0x22, 0x00, ProfileKind::singleChannel, "Rotary Speaker");
         standardProfile (0x31, 0x00, ProfileKind::multiChannel, "MPE");
         return r;

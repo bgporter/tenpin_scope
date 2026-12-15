@@ -211,6 +211,10 @@ set(SOURCES_MIDI
     src/midi/ci/ciParser.h
     src/midi/ci/ciParser.cpp
     src/midi/profile/interpretation.h
+    src/midi/profile/orchestralInterpreter.h
+    src/midi/profile/orchestralInterpreter.cpp
+    src/midi/profile/pianoInterpreter.h
+    src/midi/profile/pianoInterpreter.cpp
     src/midi/profile/profileCoverage.h
     src/midi/profile/profileRegistry.h
     src/midi/profile/profileRegistry.cpp

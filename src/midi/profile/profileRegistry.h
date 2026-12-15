@@ -98,7 +98,7 @@ public:
     /// is not known to interpret.
     std::string describe (const Interpretation& interpretation) const;
 
-    /// The profiles the specs define; none of them interprets events yet.
+    /// The profiles the specs define; Piano and Note On Orchestral Articulation interpret events.
     static const ProfileRegistry& standard ();
 
 private:

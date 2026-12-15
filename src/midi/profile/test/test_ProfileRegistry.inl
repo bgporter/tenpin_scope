@@ -55,10 +55,10 @@ public:
         test ("a standard profile that has no interpreter makes none and says nothing",
               [&] ()
               {
-                  const ProfileId piano { 0x7E, 0x20, 0x00, 0x01, 0x01 };
-                  expect (standard.makeInterpreter (piano) == nullptr);
+                  const ProfileId organ { 0x7E, 0x20, 0x01, 0x01, 0x01 };
+                  expect (standard.makeInterpreter (organ) == nullptr);
                   Interpretation i;
-                  i.profile = piano;
+                  i.profile = organ;
                   expect (standard.describe (i).empty ());
               });
 
