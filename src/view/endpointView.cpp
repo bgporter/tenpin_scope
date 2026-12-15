@@ -134,9 +134,24 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
 
     hideButton.setClickingTogglesState (true);
     hideButton.setButtonText ("hide");
-    hideButton.setTooltip ("Show or hide this endpoint's records in the event list. They are still recorded.");
     hideButton.setToggleState (endpointProperties.hide.get (), juce::dontSendNotification);
-    hideButton.onClick = [this] () { endpointProperties.hide = hideButton.getToggleState (); };
+    hideButton.onClick = [this] ()
+    {
+        if (juce::ModifierKeys::currentModifiers.isShiftDown ())
+        {
+            // a solo hides the others and shows this one: the click's own toggle is not a change of this eye by hand
+            hideButton.setToggleState (endpointProperties.hide.get (), juce::dontSendNotification);
+            endpointProperties.soloRequested = true;
+            return;
+        }
+        endpointProperties.hide = hideButton.getToggleState ();
+    };
+    endpointProperties.solo.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            updateButtonTitles ();
+            repaint ();
+        });
     endpointProperties.hide.onPropertyChange (
         [this] (const juce::Identifier&)
         {
@@ -361,7 +376,18 @@ void EndpointView::updateButtonTitles ()
     // the buttons are icons (or a letter): their titles say what they do, and for which endpoint
     const auto name = endpointProperties.name.get ();
     pauseButton.setTitle ("Pause " + name);
-    hideButton.setTitle ("Hide " + name + " in the event list");
+    // the eye says what a shift-click on it does, since the keyboard and a screen reader have no other way to know
+    if (endpointProperties.solo.get ())
+    {
+        hideButton.setTitle (name + " is soloed in the event list. Click to end the solo");
+        hideButton.setTooltip ("Soloed: every other endpoint is hidden in the event list. Click any eye to end the solo.");
+    }
+    else
+    {
+        hideButton.setTitle ("Hide " + name + " in the event list");
+        hideButton.setTooltip ("Show or hide this endpoint's records in the event list. They are still recorded. "
+                               "Shift-click to show only this endpoint.");
+    }
     infoButton.setTitle ("Show " + name + " in the detail panel");
     playButton.setTitle ("Play test script");
     restartButton.setTitle ("Restart " + name);
@@ -424,6 +450,13 @@ void EndpointView::paint (juce::Graphics& g)
     {
         g.setColour (dataColour.withAlpha (0.25f));
         g.fillRoundedRectangle (infoButton.getBounds ().toFloat ().expanded (2.0f), 4.0f);
+    }
+
+    // lit while this endpoint is soloed, as the info button is lit
+    if (endpointProperties.solo.get () && hideButton.isVisible ())
+    {
+        g.setColour (dataColour.withAlpha (0.25f));
+        g.fillRoundedRectangle (hideButton.getBounds ().toFloat ().expanded (2.0f), 4.0f);
     }
 
     if (auto* laf = _10PinLookAndFeel::getFrom (*this))

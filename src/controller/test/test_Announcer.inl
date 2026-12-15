@@ -141,6 +141,27 @@ public:
                   expectEquals (static_cast<int> (heard.size ()), 1, "said once");
               });
 
+        test ("a solo starting or moving names its endpoint; each way a solo ends says so",
+              [&] ()
+              {
+                  using Event = EndpointSolo::Event;
+                  auto announcer = makeAnnouncer ();
+                  double now     = 0.0;
+                  auto spoken    = [&] (Event event, const juce::String& name)
+                  {
+                      heard.clear ();
+                      announcer->soloChanged (event, name);
+                      announcer->tick (now += 1.0);
+                      return heard.empty () ? juce::String () : heard.front ().text;
+                  };
+                  expectEquals (spoken (Event::started, "Synth A"), juce::String ("Solo Synth A, other endpoints hidden"));
+                  expectEquals (spoken (Event::moved, "Synth B"), juce::String ("Solo Synth B, other endpoints hidden"));
+                  expectEquals (spoken (Event::ended, "Synth B"), juce::String ("Solo ended, endpoints restored"));
+                  expectEquals (spoken (Event::endedByRemoval, "Synth B"),
+                                juce::String ("Solo ended, Synth B removed, endpoints restored"));
+                  expect (heard.front ().priority == Announcer::Priority::medium);
+              });
+
         test ("the same thing said twice in a tick is spoken once",
               [&] ()
               {

@@ -30,8 +30,16 @@ _Avoid_: mute, stop, hold
 
 **Hide**:
 Leaving one endpoint's records out of the filtered view while still recording them, so showing it again brings
-back its earlier traffic. Lasts only until the app quits; a newly connected endpoint is always shown.
+back its earlier traffic. Lasts only until the app quits; a newly connected endpoint is always shown, except during
+a **Solo**.
 _Avoid_: mute, pause (pause stops recording)
+
+**Solo**:
+Hiding every endpoint but one, from a shift+click on that endpoint's eye. A shift+click on another endpoint's eye
+moves it; a shift+click on the soloed one ends it, and so does a plain click on any eye, which does nothing else.
+Either way each eye goes back to how it was before the first. An endpoint that appears during a solo is listed with its eye closed,
+and shows when the solo ends. Lasts only until the app quits.
+_Avoid_: mute (a solo hides the others, it does not silence them)
 
 **Filtered view**:
 The subset of the capture log currently shown, chosen by the active filters. Packets and messages are filtered

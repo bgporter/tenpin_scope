@@ -31,6 +31,7 @@
 
 #include <JuceHeader.h>
 
+#include "controller/endpointSolo.h"
 #include "model/deviceInfo.h"
 #include "model/midiEndpointProperties.h"
 #include "model/midiProperties.h"
@@ -97,6 +98,10 @@ public:
     /// Property Exchange, no reply". An error at medium priority, a warning at low.
     void deviceStatus (int endpointIndex, const juce::String& endpointName,
                        const std::vector<StatusItem>& statuses);
+
+    /// Says what happened to a solo on an endpoint's eye button, naming \c endpointName: the endpoint soloed, or the
+    /// one the solo left.
+    void soloChanged (EndpointSolo::Event event, const juce::String& endpointName);
 
     /// Turns the traffic summary on or off. Off forgets what was counted.
     void setSummaryOn (bool on);

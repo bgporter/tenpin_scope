@@ -44,6 +44,33 @@ public:
         jassertfalse;
     }
 
+    /// The view's eye button (it hides or shows the endpoint's records), found by the title a screen reader reads.
+    static juce::Button& eye (EndpointView& view)
+    {
+        for (auto* c : view.getChildren ())
+            if (auto* b = dynamic_cast<juce::Button*> (c);
+                b != nullptr && (b->getTitle ().startsWith ("Hide ") || b->getTitle ().contains ("solo")))
+                return *b;
+        jassertfalse;
+        return *static_cast<juce::Button*> (view.getChildren ().getFirst ());
+    }
+
+    /// Clicks a toggle button, as a mouse click or Space on it does, at once (triggerClick () waits for the message
+    /// loop).
+    static void click (juce::Button& button)
+    {
+        button.setToggleState (!button.getToggleState (), juce::sendNotificationSync);
+    }
+
+    /// Clicks a toggle button with the shift key down, as a shift+click or a shift+Space on it does.
+    static void shiftClick (juce::Button& button)
+    {
+        const auto before                    = juce::ModifierKeys::currentModifiers;
+        juce::ModifierKeys::currentModifiers = juce::ModifierKeys (juce::ModifierKeys::shiftModifier);
+        click (button);
+        juce::ModifierKeys::currentModifiers = before;
+    }
+
     /// True if some visible label in the view shows this text.
     static bool shows (EndpointView& view, const juce::String& text)
     {
@@ -178,6 +205,44 @@ public:
                   endpoint.isInputAlive = true;
                   expect (shows (view, "Receive only"));
                   expect (!shows (view, disconnected));
+              });
+
+        test ("a plain click on the eye hides the endpoint; a shift+click asks for a solo and hides nothing",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  EndpointView view { context, endpoint };
+
+                  click (eye (view));
+                  expect (endpoint.hide.get ());
+                  expect (!endpoint.soloRequested.get ());
+                  click (eye (view));
+                  expect (!endpoint.hide.get ());
+
+                  shiftClick (eye (view));
+                  expect (endpoint.soloRequested.get ());
+                  expect (!endpoint.hide.get ());
+                  expect (!eye (view).getToggleState (), "the eye stays open until the solo hides the others");
+              });
+
+        test ("a soloed endpoint's eye says so, and that a click ends the solo",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  endpoint.name = "Synth";
+                  EndpointView view { context, endpoint };
+                  expect (!eye (view).getTooltip ().contains ("solo"), "not soloed");
+
+                  endpoint.solo = true;
+                  expectEquals (eye (view).getTitle (), juce::String ("Synth is soloed in the event list. Click to end the solo"));
+                  expect (eye (view).getTooltip ().containsIgnoreCase ("click any eye to end the solo"), eye (view).getTooltip ());
+
+                  endpoint.solo = false;
+                  expectEquals (eye (view).getTitle (), juce::String ("Hide Synth in the event list"));
+                  expect (eye (view).getTooltip ().containsIgnoreCase ("shift-click to show only this endpoint"),
+                          eye (view).getTooltip ());
               });
 
         test ("an endpoint's info button shows its device, replaces another's, and hides the panel when it shows it already",

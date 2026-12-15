@@ -28,6 +28,7 @@
 
 #include <JuceHeader.h>
 
+#include "endpointSolo.h"
 #include "eventFilter.h"
 #include "controller/announcer.h"
 #include "controller/appEndpoint.h"
@@ -144,8 +145,19 @@ private:
     void refilter ();
     /// Refilters on the next tick, so a burst of setting changes (such as "show all") rebuilds the view once.
     void refilterSoon () { refilterPending = true; }
-    /// Keeps the filter's hidden endpoints in step with this endpoint's hide flag.
+    /// Keeps the filter's hidden endpoints in step with this endpoint's hide flag, and hears the eye's shift+click
+    /// (a request for a solo).
     void watchHide (MidiEndpointProperties& properties, int endpointIndex);
+    /// Every endpoint's hide flag, by endpoint index.
+    EndpointSolo::Hidden hideFlags () const;
+    /// Sets the hide flags to these, without that being taken for a click on an eye.
+    void applyHideFlags (const EndpointSolo::Hidden& hidden);
+    /// Solos the endpoint, moves the solo to it, or ends its solo: a shift+click on its eye.
+    void soloRequested (int endpointIndex);
+    /// Tells every endpoint whether it is the one soloed.
+    void showSolo ();
+    /// The name of the endpoint with this index, for an announcement.
+    juce::String endpointNameFor (int endpointIndex) const;
 
     /// Counts the new rows of the filtered view for the traffic summary.
     void rowsAppended (size_t firstRow, size_t count) override;
@@ -169,6 +181,10 @@ private:
     RuntimeContext runtimeContext;
     MidiProperties midiProperties;
     EventFilter eventFilter;
+    /// Which endpoint, if any, is soloed on its eye button.
+    EndpointSolo solo;
+    /// True while the solo sets the hide flags, which is not anyone clicking an eye.
+    bool settingHideFlags { false };
     bool refilterPending { false };
     std::shared_ptr<scope::Capture> capture;
     /// Every endpoint times its records on this clock; restarted by a clear. Message thread only.

@@ -91,6 +91,20 @@ void Announcer::say (const juce::String& text, Priority priority)
     queued.addIfNotAlreadyThere (text);
 }
 
+void Announcer::soloChanged (EndpointSolo::Event event, const juce::String& endpointName)
+{
+    using Event = EndpointSolo::Event;
+    switch (event)
+    {
+        case Event::started:
+        case Event::moved: say ("Solo " + endpointName + ", other endpoints hidden", Priority::medium); break;
+        case Event::ended: say ("Solo ended, endpoints restored", Priority::medium); break;
+        case Event::endedByRemoval:
+            say ("Solo ended, " + endpointName + " removed, endpoints restored", Priority::medium);
+            break;
+    }
+}
+
 void Announcer::deviceStatus (int endpointIndex, const juce::String& endpointName,
                               const std::vector<StatusItem>& statuses)
 {
