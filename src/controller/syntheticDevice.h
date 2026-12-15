@@ -80,6 +80,19 @@ public:
     /// On the function block, and cannot be switched: it stays off, and a Set Profile On gets a Profile Disabled.
     static constexpr scope::ProfileId kFixedProfile { 0x7D, 0x00, 0x00, 0x03, 0x00 };
 
+    /// Standard profiles that interpret Note Ons, each on a channel of its own (channels 2 and 3), off to start, and
+    /// can be switched. Once it has been discovered by the app, the device plays a note on each channel every
+    /// kNotePeriod, whether or not the profile is on: Piano's with a key velocity every other note, Orchestral
+    /// Articulation's stepping through the classifications and subclasses, so switching a profile in the Profiles tab
+    /// shows what the interpretation adds.
+    static constexpr scope::ProfileId kPianoProfile { 0x7E, 0x20, 0x00, 0x01, 0x01 };
+    static constexpr scope::ProfileId kOrchestralProfile { 0x7E, 0x21, 0x01, 0x01, 0x01 };
+    /// The CI device IDs of those channels, and how often and how long it plays a note, in seconds.
+    static constexpr int kPianoChannel { 1 };
+    static constexpr int kOrchestralChannel { 2 };
+    static constexpr double kNotePeriod { 1.0 };
+    static constexpr double kNoteLength { 0.4 };
+
     /// A device with this MUID; a random one if none is given.
     explicit SyntheticDevice (int muid = 0);
     ~SyntheticDevice ();
