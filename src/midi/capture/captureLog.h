@@ -27,9 +27,12 @@
 
 #include <deque>
 #include <memory>
+#include <optional>
+#include <unordered_map>
 #include <vector>
 
 #include "midi/message/message.h"
+#include "midi/profile/interpretation.h"
 
 namespace scope
 {
@@ -100,7 +103,13 @@ public:
     /// The message at \c seq, which must be a message record. Its payload views the log's payload store.
     Message message (uint64_t seq) const;
 
-    /// Removes every record and payload. Sequence numbers carry on from where they were.
+    /// Keeps what an enabled profile made of the record at \c seq, which must be in the log. Only records that got
+    /// one have an entry; it lives and goes with the record.
+    void setInterpretation (uint64_t seq, const Interpretation& interpretation);
+    /// What a profile made of the record at \c seq when it arrived; nothing if none did, or \c seq is not in the log.
+    std::optional<Interpretation> interpretation (uint64_t seq) const;
+
+    /// Removes every record, payload and interpretation. Sequence numbers carry on from where they were.
     void clear ();
 
 private:
@@ -109,6 +118,8 @@ private:
     const uint8_t* storePayload (std::span<const uint8_t> bytes);
 
     std::deque<Record> records;
+    /// A side table, so records do not grow: keyed by sequence number.
+    std::unordered_map<uint64_t, Interpretation> interpretations;
     uint64_t firstSeq { 1 };
 
     static constexpr size_t payloadChunkSize = 64 * 1024;

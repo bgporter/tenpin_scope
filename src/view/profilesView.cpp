@@ -30,7 +30,7 @@
 namespace
 {
 /// The Profiles table's column widths, in pixels: ID, target, state.
-constexpr int kColumnWidths[] { 150, 220, 90 };
+constexpr int kColumnWidths[] { 150, 270, 220, 90 }; // ID, name, target, state
 /// The switch button, and the note beside it.
 constexpr int kSwitchWidth { 90 };
 constexpr int kNoteWidth { 280 };

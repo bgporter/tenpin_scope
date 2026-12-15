@@ -45,6 +45,7 @@ RenderSettings RenderSettings::from (const PersistentContext& pc)
     s.format.maxDataBytes = evc.maxDataBytes.get ();
     s.umpShowParsedData   = evc.umpShowParsedData.get ();
     s.umpShowRawData      = evc.umpShowRawData.get ();
+    s.showProfileInterpretation = evc.showProfileInterpretation.get ();
     return s;
 }
 

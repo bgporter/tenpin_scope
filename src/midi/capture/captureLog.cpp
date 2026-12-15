@@ -121,10 +121,23 @@ const uint8_t* CaptureLog::storePayload (std::span<const uint8_t> bytes)
     return stored;
 }
 
+void CaptureLog::setInterpretation (uint64_t seq, const Interpretation& interpretation)
+{
+    if (contains (seq))
+        interpretations.insert_or_assign (seq, interpretation);
+}
+
+std::optional<Interpretation> CaptureLog::interpretation (uint64_t seq) const
+{
+    const auto it = interpretations.find (seq);
+    return it == interpretations.end () ? std::nullopt : std::optional<Interpretation> { it->second };
+}
+
 void CaptureLog::clear ()
 {
     firstSeq = endSequence ();
     records.clear ();
+    interpretations.clear ();
     payloadChunks.clear ();
     currentChunk = nullptr;
     chunkUsed    = 0;

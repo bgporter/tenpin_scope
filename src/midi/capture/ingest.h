@@ -33,6 +33,7 @@
 #include "midi/assembly/sysex7Assembler.h"
 #include "midi/assembly/sysex8Assembler.h"
 #include "midi/assembly/textAssembler.h"
+#include "midi/profile/profileTracker.h"
 
 namespace scope
 {
@@ -46,6 +47,11 @@ namespace scope
  * message of the chunk that completed it. Sent traffic is never assembled: a sent message is recorded first,
  * then the packets it was split into (a sent PE message: first, then each chunk's CI message and its packets),
  * and a raw send is recorded as packets only.
+ *
+ * It also keeps which profiles each endpoint's device has enabled, from the profile reports it records, and what
+ * the enabled profiles make of each channel voice packet, received or sent, which the log keeps with the packet. That
+ * is decided as the packet is recorded, from what was reported before it: a packet that arrives before the report
+ * is never interpreted, and a profile switched off later does not change a record already kept.
  */
 class Ingest
 {
@@ -56,8 +62,10 @@ public:
         uint64_t transmitted { 0 };
     };
 
-    explicit Ingest (CaptureLog& theLog)
+    /// \c registry says which profiles are known and how they interpret.
+    explicit Ingest (CaptureLog& theLog, const ProfileRegistry& registry = ProfileRegistry::standard ())
     : log { theLog }
+    , profiles { registry }
     {
     }
 
@@ -78,8 +86,14 @@ public:
     /// Records a sent message that was split into parts (a PE message into CI chunks), then each part.
     void transmit (const Message& message, std::span<const SentPart> parts);
 
-    /// Clears the capture log, the counts and every message still being assembled.
+    /// Clears the capture log, the counts and every message still being assembled. What the devices have enabled is
+    /// kept: clearing the log does not switch their profiles off.
     void clear ();
+
+    /// Where the devices' enabled profiles are tracked, for the function block layout to be told to.
+    ProfileTracker& profileTracker () { return profiles; }
+    /// The profiles the app knows, for the words of what was interpreted.
+    const ProfileRegistry& profileRegistry () const { return profiles.profileRegistry (); }
 
     /// UMP packets received and sent per endpoint since the last clear; messages are not counted.
     Counts counts (int endpointIndex) const;
@@ -96,9 +110,12 @@ private:
     };
 
     void record (const Message& message);
+    /// Asks the tracker what the profiles that cover a recorded channel voice packet make of it, and keeps that.
+    void interpret (const Packet& packet);
     void countPacket (int endpointIndex, Direction direction);
 
     CaptureLog& log;
+    ProfileTracker profiles;
     std::map<int, Assemblers> assemblers;
     std::map<int, Counts> endpointCounts;
 };

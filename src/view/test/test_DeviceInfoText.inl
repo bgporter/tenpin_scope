@@ -184,14 +184,15 @@ public:
                   auto block = props.deviceInfo.functionBlock (0);
                   auto p     = block.profile ({ 0x7E, 0x00, 0x01, 0x02, 0x0A }, 2);
                   expectEquals (profileRow (p)[0], juce::String ("7E 00 01 02 0A"));
-                  expectEquals (profileRow (p)[1], juce::String ("Channel 3"));
-                  expectEquals (profileRow (p)[2], juce::String ("Disabled"));
+                  expectEquals (profileRow (p)[1], juce::String ()); // not a profile the app knows
+                  expectEquals (profileRow (p)[2], juce::String ("Channel 3"));
+                  expectEquals (profileRow (p)[3], juce::String ("Disabled"));
 
                   p.enabled  = true;
                   p.address  = ProfileInfo::addressFunctionBlock;
                   p.channels = 4;
-                  expectEquals (profileRow (p)[1], juce::String ("Function block (4 channels)"));
-                  expectEquals (profileRow (p)[2], juce::String ("Enabled"));
+                  expectEquals (profileRow (p)[2], juce::String ("Function block (4 channels)"));
+                  expectEquals (profileRow (p)[3], juce::String ("Enabled"));
 
                   p.address  = ProfileInfo::addressGroup;
                   p.channels = 1;
@@ -200,6 +201,19 @@ public:
                   p.channels = 0;
                   expectEquals (profileTargetText (p), juce::String ("Device ID 0x30"));
                   expectEquals ((int) profileColumns ().size (), (int) profileRow (p).size ());
+              });
+
+        test ("a profile the app knows shows its name, version and level beside its ID",
+              [&] ()
+              {
+                  MidiEndpointProperties props { juce::ump::EndpointId {} };
+                  auto block = props.deviceInfo.functionBlock (0);
+                  auto piano = block.profile ({ 0x7E, 0x20, 0x00, 0x01, 0x01 }, 0);
+                  expectEquals (profileRow (piano)[0], juce::String ("7E 20 00 01 01"));
+                  expectEquals (profileRow (piano)[1], juce::String ("Piano (v1, level 1)"));
+                  auto manufacturer = block.profile ({ 0x00, 0x20, 0x00, 0x01, 0x01 }, 0);
+                  expectEquals (profileRow (manufacturer)[1], juce::String ());
+                  expectEquals (profileColumns ()[1], juce::String ("Name"));
               });
 
         test ("every Profiles state but data has something to say",

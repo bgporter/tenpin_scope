@@ -4,7 +4,10 @@
 #include "midi/ci/peDisplay.h"
 #include "midi/ci/peHeader.h"
 #include "midi/ci/peMessage.h"
+#include "midi/ci/profile.h"
 #include "midi/ci/propertyExchange.h"
+#include "midi/profile/test/profileTestHelpers.h"
+#include "model/appContext.h"
 #include "midi/ump/channelVoice1.h"
 #include "midi/ump/channelVoice2.h"
 #include "midi/ump/sysex7.h"
@@ -39,6 +42,79 @@ public:
                 capture.ingest.receive (Packet { s });
             return capture.log.endSequence () - 1;
         };
+
+        // a made-up profile that interprets, enabled on channel 2 of group 1 of endpoint 0
+        const ProfileId testProfile { 0x7D, 0x00, 0x01, 0x01, 0x01 };
+        ProfileRegistry profileRegistry;
+        profileRegistry.add (testProfile,
+                             { "Test", ProfileKind::singleChannel,
+                               [] { return std::make_unique<profile_test::EchoInterpreter> (); } });
+        auto enableTestProfile = [&] (Capture& capture)
+        {
+            const auto ep = capture.addEndpoint ("Synth");
+            for (const auto& s : makeSysex7Packets (1_gr, CiProfileEnabled::make (2, 0x100, testProfile, 1, 1)))
+            {
+                Packet p { s };
+                p.endpointIndex = ep;
+                capture.ingest.receive (p);
+            }
+            return ep;
+        };
+
+        test ("a note a profile interpreted shows it in its row, in its full text and to a screen reader",
+              [&] ()
+              {
+                  Capture capture { profileRegistry };
+                  const auto ep = enableTestProfile (capture);
+                  capture.ingest.receive (noteOn (ep));
+                  const auto seq = capture.log.endSequence () - 1;
+                  const RecordRenderer renderer { capture };
+
+                  const auto row = renderer.render (seq, RenderSettings {});
+                  expectEquals (row.text ("profile"), juce::String ("Test: class 0 sub 1"));
+                  expect (spokenText (row).contains ("profile Test: class 0 sub 1"), spokenText (row));
+                  const auto lines = juce::StringArray::fromLines (renderer.fullText (seq, RenderSettings {}, anyWidth));
+                  expect (lines.joinIntoString ("\n").contains ("profile: Test: class 0 sub 1"),
+                          lines.joinIntoString ("\n"));
+              });
+
+        test ("the setting hides and shows the text on a row already captured, and the interpretation stays",
+              [&] ()
+              {
+                  Capture capture { profileRegistry };
+                  const auto ep = enableTestProfile (capture);
+                  capture.ingest.receive (noteOn (ep));
+                  const auto seq = capture.log.endSequence () - 1;
+                  const RecordRenderer renderer { capture };
+
+                  RenderSettings hidden;
+                  hidden.showProfileInterpretation = false;
+                  expect (!renderer.render (seq, hidden).has ("profile"));
+                  expect (!spokenText (renderer.render (seq, hidden)).contains ("Test"));
+                  expect (!renderer.fullText (seq, hidden, anyWidth).contains ("profile"));
+                  expect (capture.log.interpretation (seq).has_value ());
+                  expect (renderer.render (seq, RenderSettings {}).has ("profile"));
+              });
+
+        test ("a note nothing interpreted has no profile text",
+              [&] ()
+              {
+                  Capture capture { profileRegistry };
+                  const auto ep = capture.addEndpoint ("Synth");
+                  capture.ingest.receive (noteOn (ep));
+                  expect (!RecordRenderer { capture }.render (capture.log.endSequence () - 1, RenderSettings {}).has ("profile"));
+              });
+
+        test ("the setting is on by default and the render settings follow it",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  PersistentContext pc { context };
+                  expect (pc.eventViewContext.showProfileInterpretation.get ());
+                  expect (RenderSettings::from (pc).showProfileInterpretation);
+                  pc.eventViewContext.showProfileInterpretation = false;
+                  expect (!RenderSettings::from (pc).showProfileInterpretation);
+              });
 
         test ("a packet row has its name, style, time, endpoint, fields, then the raw words on a new line",
               [&] ()

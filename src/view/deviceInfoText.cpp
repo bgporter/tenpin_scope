@@ -24,6 +24,8 @@
 
 #include "deviceInfoText.h"
 
+#include "midi/profile/profileRegistry.h"
+
 namespace deviceInfoText
 {
 
@@ -196,7 +198,7 @@ juce::String profileTargetText (ProfileInfo& profile)
 
 std::vector<juce::String> profileColumns ()
 {
-    return { "Profile ID", "Target", "State" };
+    return { "Profile ID", "Name", "Target", "State" };
 }
 
 juce::String spokenRow (const std::vector<juce::String>& columns, const std::vector<juce::String>& cells)
@@ -213,7 +215,10 @@ juce::String spokenRow (const std::vector<juce::String>& columns, const std::vec
 
 std::vector<juce::String> profileRow (ProfileInfo& profile)
 {
-    return { requestStatus::profileIdText (profile.id ()), profileTargetText (profile), profile.enabled.get () ? "Enabled" : "Disabled" };
+    // a profile the app does not know shows its ID alone
+    const auto name = scope::ProfileRegistry::standard ().label (profile.id ());
+    return { requestStatus::profileIdText (profile.id ()), juce::String::fromUTF8 (name.c_str ()),
+             profileTargetText (profile), profile.enabled.get () ? "Enabled" : "Disabled" };
 }
 
 juce::String profileSwitchLabel (ProfileInfo& profile, double now)

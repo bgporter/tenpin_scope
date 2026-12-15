@@ -114,6 +114,31 @@ public:
                   expect (log.contains (3));
               });
 
+        test ("an interpretation is kept with its record and goes with the log's records",
+              [&] ()
+              {
+                  CaptureLog log;
+                  const auto first  = log.append (note (1));
+                  const auto second = log.append (note (2));
+                  Interpretation made;
+                  made.profile        = { 0x7D, 0, 0, 1, 1 };
+                  made.classification = 3;
+                  made.subclass       = 4;
+                  made.value          = 500;
+                  log.setInterpretation (second, made);
+
+                  expect (!log.interpretation (first));
+                  expect (log.interpretation (second) == made);
+                  expect (!log.interpretation (99)); // not in the log
+                  log.setInterpretation (99, made); // nor can one be given
+                  expect (!log.interpretation (99));
+
+                  log.clear ();
+                  expect (!log.interpretation (second));
+                  expectEquals ((int) log.append (note (3)), 3);
+                  expect (!log.interpretation (3));
+              });
+
         test ("records are compact",
               [&] () { expect (sizeof (CaptureLog::Record) <= 48); });
     }

@@ -210,6 +210,12 @@ set(SOURCES_MIDI
     src/midi/ci/jsonPointer.cpp
     src/midi/ci/ciParser.h
     src/midi/ci/ciParser.cpp
+    src/midi/profile/interpretation.h
+    src/midi/profile/profileCoverage.h
+    src/midi/profile/profileRegistry.h
+    src/midi/profile/profileRegistry.cpp
+    src/midi/profile/profileTracker.h
+    src/midi/profile/profileTracker.cpp
     src/midi/capture/capture.h
     src/midi/capture/captureLog.h
     src/midi/capture/captureLog.cpp

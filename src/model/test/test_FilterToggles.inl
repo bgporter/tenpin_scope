@@ -119,7 +119,8 @@ public:
                                           evc->col3Width.getId (), evc->octaveType.getId (),
                                           evc->valueFormatType.getId (), evc->dataFormat.getId (),
                                           evc->precision.getId (), evc->umpShowParsedData.getId (),
-                                          evc->umpShowRawData.getId (), evc->maxDataBytes.getId () })
+                                          evc->umpShowRawData.getId (), evc->maxDataBytes.getId (),
+                                          evc->showProfileInterpretation.getId () })
                       expect (!isFilterSetting (id), id.toString ());
               });
 

@@ -44,8 +44,14 @@ namespace scope
  */
 struct Capture
 {
+    /// \c registry says which profiles are known and how they interpret.
+    explicit Capture (const ProfileRegistry& registry = ProfileRegistry::standard ())
+    : ingest { log, registry }
+    {
+    }
+
     CaptureLog log;
-    Ingest ingest { log };
+    Ingest ingest;
     FilteredView view { log };
 
     /// Returns the endpoint index for records from this endpoint.
