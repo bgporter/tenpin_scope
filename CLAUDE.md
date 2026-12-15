@@ -55,7 +55,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   juce::ump input and output), `ScriptSource` (plays `syntheticScript ()`, the scripted test traffic) or
   `SyntheticDeviceSource` (a `SyntheticDevice`, a made-up MIDI 2.0 device that answers Profile Configuration and
   Property Exchange); only the Debug build adds the scripted and Synthetic Device endpoints, `EventFilter`,
-  `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
+  `EndpointSolo` (which endpoints a shift+click on an eye hides, and how the eyes come back; `MidiController` applies
+  its answers), `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
   the opt-in traffic summary; `MidiController` tells it, views never post announcements themselves)
 - `src/view/` — UI; `DeviceView` is the sidebar, a scrolling list of `EndpointView`s, each as tall as its
   `getIdealHeight ()`; `endpointStatus.h` words an endpoint row's status line and its description to a screen reader

@@ -78,6 +78,8 @@ set (SOURCES_CONTROLLER
     src/controller/appEndpoint.cpp
     src/controller/streamResponder.h
     src/controller/streamResponder.cpp
+    src/controller/endpointSolo.h
+    src/controller/endpointSolo.cpp
     src/controller/eventFilter.h
     src/controller/eventFilter.cpp
     src/controller/pendingPackets.h

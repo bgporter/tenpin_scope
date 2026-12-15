@@ -91,6 +91,10 @@ public:
     MAKE_VALUE_MEMBER (bool, pause, false);
     /// Whether this endpoint's records are left out of the filtered view. They are still recorded.
     MAKE_VALUE_MEMBER (bool, hide, false);
+    /// Set to true to solo this endpoint (or end its solo): every other endpoint is hidden, or comes back.
+    MAKE_VALUE_MEMBER (bool, soloRequested, false);
+    /// True while this endpoint is the one soloed.
+    MAKE_VALUE_MEMBER (bool, solo, false);
     /// TEMPORARY DEBUG: UUID string for debugging purposes.
     MAKE_VALUE_MEMBER (juce::String, debugUuid, juce::Uuid ().toString ());
 

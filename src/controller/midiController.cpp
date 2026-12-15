@@ -320,6 +320,9 @@ Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, co
     properties.pause.onPropertyChange ([this] (const juce::Identifier&)
                                        { conversations.pauseChanged (DeviceInfo::now ()); });
     recordedEndpoints.push_back (std::move (endpoint));
+    // during a solo a new endpoint is listed like any other, but with its eye closed
+    if (const auto hidden = solo.endpointAdded (recordedEndpoints.back ()->getEndpointIndex (), hideFlags ()))
+        applyHideFlags (*hidden);
     // a new endpoint may be a device of its own, or the other half of one
     updatePairings ();
     return *recordedEndpoints.back ();
@@ -568,7 +571,62 @@ void MidiController::watchHide (MidiEndpointProperties& properties, int endpoint
                                  {
                                      eventFilter.setEndpointHidden (endpointIndex, properties.hide);
                                      refilterSoon ();
+                                     // an eye clicked by hand ends a solo, which brings the eyes back
+                                     if (!settingHideFlags)
+                                         if (const auto out = solo.eyeClicked (hideFlags ()))
+                                         {
+                                             applyHideFlags (out->hidden);
+                                             showSolo ();
+                                             announcer.soloChanged (out->event, endpointNameFor (out->endpoint));
+                                         }
                                  });
+    properties.onPropertyChange (properties.soloRequested,
+                                 [this, &properties, endpointIndex] (const juce::Identifier&)
+                                 {
+                                     if (!properties.soloRequested.get ())
+                                         return;
+                                     properties.soloRequested = false;
+                                     soloRequested (endpointIndex);
+                                 });
+}
+
+EndpointSolo::Hidden MidiController::hideFlags () const
+{
+    EndpointSolo::Hidden hidden;
+    for (const auto& endpoint : recordedEndpoints)
+        hidden[endpoint->getEndpointIndex ()] = endpoint->getMidiEndpointProperties ().hide.get ();
+    return hidden;
+}
+
+void MidiController::applyHideFlags (const EndpointSolo::Hidden& hidden)
+{
+    const juce::ScopedValueSetter<bool> setting { settingHideFlags, true };
+    for (const auto& endpoint : recordedEndpoints)
+        if (const auto flag = hidden.find (endpoint->getEndpointIndex ()); flag != hidden.end ())
+            endpoint->getMidiEndpointProperties ().hide = flag->second;
+}
+
+juce::String MidiController::endpointNameFor (int endpointIndex) const
+{
+    for (const auto& endpoint : recordedEndpoints)
+        if (endpoint->getEndpointIndex () == endpointIndex)
+            return endpoint->getMidiEndpointProperties ().name.get ();
+    return {};
+}
+
+void MidiController::soloRequested (int endpointIndex)
+{
+    const auto outcome = solo.solo (endpointIndex, hideFlags ());
+    applyHideFlags (outcome.hidden);
+    showSolo ();
+    announcer.soloChanged (outcome.event, endpointNameFor (outcome.endpoint));
+}
+
+void MidiController::showSolo ()
+{
+    const auto soloed = solo.soloed ();
+    for (const auto& endpoint : recordedEndpoints)
+        endpoint->getMidiEndpointProperties ().solo = soloed == endpoint->getEndpointIndex ();
 }
 
 void MidiController::refilter ()
