@@ -276,15 +276,15 @@ public:
         const auto profileMessage = [] (int ciType, int address)
         { return CiWriter { ciType, 2, app, dev, address }.take (); };
 
-        test ("a Profile Inquiry to the function block gets channel 1's reply, then a last one at 0x7F",
+        test ("a Profile Inquiry to the function block gets each channel's reply, then a last one at 0x7F",
               [&] ()
               {
                   Rig rig;
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 2);
-                  if (replies.size () != 2)
+                  expectEquals ((int) replies.size (), 4);
+                  if (replies.size () != 4)
                       return;
                   const CiProfileInquiryReply channel { replies[0] };
                   expectEquals (channel.deviceId (), 0);
@@ -294,7 +294,17 @@ public:
                   expectEquals (channel.disabledCount (), 1);
                   expect (channel.disabled (0) == SyntheticDevice::kChannelProfile);
 
-                  const CiProfileInquiryReply block { replies[1] };
+                  const CiProfileInquiryReply piano { replies[1] };
+                  expectEquals (piano.deviceId (), SyntheticDevice::kPianoChannel);
+                  expectEquals (piano.enabledCount (), 0);
+                  expectEquals (piano.disabledCount (), 1);
+                  expect (piano.disabled (0) == SyntheticDevice::kPianoProfile);
+                  const CiProfileInquiryReply orchestral { replies[2] };
+                  expectEquals (orchestral.deviceId (), SyntheticDevice::kOrchestralChannel);
+                  expectEquals (orchestral.enabledCount (), 0);
+                  expect (orchestral.disabled (0) == SyntheticDevice::kOrchestralProfile);
+
+                  const CiProfileInquiryReply block { replies[3] };
                   expectEquals (block.deviceId (), (int) CiDeviceId::functionBlock);
                   expectEquals (block.enabledCount (), 1);
                   expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
@@ -376,12 +386,12 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 2);
-                  if (replies.size () == 2)
+                  expectEquals ((int) replies.size (), 4);
+                  if (replies.size () == 4)
                   {
                       const CiProfileInquiryReply channel { replies[0] };
                       expectEquals (channel.enabledCount (), 1);
-                      const CiProfileInquiryReply block { replies[1] };
+                      const CiProfileInquiryReply block { replies[3] };
                       expectEquals (block.enabledCount (), 0);
                       expectEquals (block.disabledCount (), 2);
                   }
@@ -795,13 +805,46 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 2);
-                  if (replies.size () != 2)
+                  expectEquals ((int) replies.size (), 4);
+                  if (replies.size () != 4)
                       return;
                   expectEquals (CiProfileInquiryReply { replies[0] }.enabledCount (), 0);
-                  const CiProfileInquiryReply block { replies[1] };
+                  const CiProfileInquiryReply block { replies[3] };
                   expectEquals (block.enabledCount (), 1);
                   expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
+              });
+
+        test ("once the app has discovered it, it plays a note on the Piano and Orchestral channels, with attributes",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.advance (5.0);
+                  expect (rig.packets ().empty (), "not before the app has discovered it");
+                  rig.sendCi (CiDiscoveryInquiry::make (2, app, {}, 0, 512));
+                  for (int i = 0; i < 8; ++i)
+                      rig.advance (SyntheticDevice::kNotePeriod);
+                  std::map<int, std::vector<scope::Midi2Note>> byChannel;
+                  for (const auto& p : rig.packets ())
+                      if (p.messageType () == MessageTypes::midi2ChannelVoice)
+                      {
+                          const scope::Midi2Note note { p };
+                          if (note.status () == UmpValues::ChannelVoice::noteOn)
+                              byChannel[note.userChannel () - 1].push_back (note);
+                      }
+                  expectEquals ((int) byChannel.size (), 2);
+                  const auto& piano = byChannel[SyntheticDevice::kPianoChannel];
+                  const auto& orchestral = byChannel[SyntheticDevice::kOrchestralChannel];
+                  expect (piano.size () >= 4 && orchestral.size () >= 4);
+                  if (piano.size () < 4 || orchestral.size () < 4)
+                      return;
+                  expectEquals (piano[0].attributeType (), 0x04);
+                  expect (piano[0].attributeValue () != 0);
+                  expectEquals (piano[1].attributeType (), 0x00);
+                  for (size_t i = 0; i < 4; ++i)
+                  {
+                      expectEquals (orchestral[i].attributeType (), 0x10 + (int) i);
+                      expectEquals (orchestral[i].attributeValue () & 0x0FFF, (int) i << 8);
+                  }
               });
 
         test ("as an Initiator: after the app's Discovery it sends its own, then asks the app about Profiles and PE",
