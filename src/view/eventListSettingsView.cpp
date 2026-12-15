@@ -47,7 +47,7 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     setTitle ("Display and filter settings");
     setupButton (showParsedDataButton, "Show parsed event data", eventViewContext.umpShowParsedData.getId ());
     setupButton (showRawDataButton, "Show raw UMP data", eventViewContext.umpShowRawData.getId ());
-    setupButton (showProfilesButton, "Show what enabled profiles make of events",
+    setupButton (showProfilesButton, "Display interpreted profile data",
                  eventViewContext.showProfileInterpretation.getId (), true);
     showProfilesButton.setTooltip ("Add to each channel voice event what a profile enabled on its channel says it "
                                    "means. It only changes what is shown; nothing captured is lost.");
