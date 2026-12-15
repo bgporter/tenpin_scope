@@ -38,7 +38,7 @@ public:
         };
         const std::string prefix = "Note On Orchestral Articulation: ";
 
-        // Written out from M2-123 Tables 7 to 15, not from the code's own table. "" is reserved.
+        // Written out from M2-123 Tables 7 to 15, in the spec's own spelling (accents, en dashes), not from the code's own table. "" is reserved.
         struct Classification
         {
             int attributeType;
@@ -46,13 +46,13 @@ public:
             std::array<std::string, 16> subclasses;
         };
         const std::vector<Classification> spec {
-            { 0x10, "Core Sounds - Sustains and Strikes",
+            { 0x10, "Core Sounds – Sustains and Strikes",
               { "Normal Sustains & Strikes (PART 1)", "Normal Sustains & Strikes (PART 2)", "Legato and Legato Slurred",
-                "Molto Legato", "Glissando", "Detache", "Marcato", "Martele", "Senza Vibrato", "Con Vibrato",
+                "Molto Legato", "Glissando", "Détaché", "Marcato", "Martelé", "Senza Vibrato", "Con Vibrato",
                 "Synchronized Vibrato", "", "", "", "", "" } },
             { 0x11, "Staccatos and Shorts",
               { "Normal Staccato Off String", "Normal Staccato On String", "Slurred Staccato", "Accented Staccato",
-                "Staccatissimo", "Spiccato", "Sautille", "Martellato", "Long Staccato", "Portato", "Pizzicato",
+                "Staccatissimo", "Spiccato", "Sautillé", "Martellato", "Long Staccato", "Portato", "Pizzicato",
                 "Bartok Pizzicato", "Col Legno Battuto", "Col Legno Gestrichen", "String Hand Tap", "Jete" } },
             { 0x12, "Same Note Trills/Repeats",
               { "Tremolo / Flutter tongue", "Growl / Razz", "Other Coloristic Tremolo", "One Note Trills", "2 Repeats",
@@ -61,9 +61,9 @@ public:
               { "Half Step (Classical)", "Half Step (Baroque)", "Whole Step (Classical)", "Whole Step (Baroque)",
                 "Minor 3rd", "Major 3rd", "Perfect 4th", "Tritone", "Perfect 5th", "Minor 6th", "Major 6th",
                 "Minor 7th", "Major 7th", "Octave", "", "" } },
-            { 0x14, "Additional Colors - Sustained",
-              { "Harmonics - Natural", "Harmonics - Artificial", "Col Legno Tratto", "Flautando",
-                "Polyphony: multiple octaves", "Polyphony: intervals, chords, etc.", "Cuivre", "Lontano",
+            { 0x14, "Additional Colors – Sustained",
+              { "Harmonics – Natural", "Harmonics – Artificial", "Col Legno Tratto", "Flautando",
+                "Polyphony: multiple octaves", "Polyphony: intervals, chords, etc.", "Cuivré", "Lontano",
                 "Singing into Instrument", "", "", "", "", "", "", "" } },
             { 0x15, "Pitch and Dynamic Gestures",
               { "Pitch Fall End", "Pitch Fall Start", "Pitch Rise End", "Pitch Rise Start", "Blue Note Down",
@@ -77,10 +77,10 @@ public:
                 "Whole Tone Scale 2 (incudes C#)", "Pentatonic Scale (maj)", "Pentatonic Scale (min)", "Lydian",
                 "Lydian b7", "Chromatic", "Other Scales and Runs" } },
             { 0x17, "Effects and Noises",
-              { "Assorted noises, Air Sound, or effects - Sustained", "Behind the Bridge - Sustained",
-                "Random Pizz - Sustained", "Harmonic Glissando", "Random Glissando",
-                "Air sound, Chiffs/Squeak/Lip-Pizz - Short", "Mechanical sounds - Sustained",
-                "Mechanical sounds - Short", "Finger Glide", "Fret Buzz/Noise", "Thump", "Knock", "Slap", "Pop", "Tap",
+              { "Assorted noises, Air Sound, or effects – Sustained", "Behind the Bridge – Sustained",
+                "Random Pizz – Sustained", "Harmonic Glissando", "Random Glissando",
+                "Air sound, Chiffs/Squeak/Lip-Pizz – Short", "Mechanical sounds – Sustained",
+                "Mechanical sounds – Short", "Finger Glide", "Fret Buzz/Noise", "Thump", "Knock", "Slap", "Pop", "Tap",
                 "Click" } },
         };
 
@@ -97,6 +97,14 @@ public:
                           expect (words (c.attributeType, sub << 12) == prefix + c.name + ", " + subName,
                                   "type " + juce::String (c.attributeType) + " subclass " + juce::String (sub));
                       }
+              });
+
+        test ("the words are UTF-8, so a row shows the spec's accents and en dashes",
+              [&] ()
+              {
+                  const auto shown = juce::String::fromUTF8 (words (0x10, 0x5000).c_str ());
+                  expect (shown.endsWith (juce::String::fromUTF8 ("Détaché")));
+                  expect (shown.containsChar (0x2013));
               });
 
         test ("only the top four bits of the Attribute field are the subclass",

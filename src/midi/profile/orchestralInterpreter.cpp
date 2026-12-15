@@ -36,21 +36,21 @@ namespace
     using Subclasses = std::array<const char*, 16>;
 
     // The classifications of Table 7, 0x10 to 0x17, and their subclasses (Tables 8 to 15), worded as the spec does
-    // (its dashes written as a hyphen). A null is a subclass the spec marks reserved.
+    // (UTF-8: its accents and en dashes). A null is a subclass the spec marks reserved.
     constexpr std::array<const char*, 8> classificationNames {
-        "Core Sounds - Sustains and Strikes", "Staccatos and Shorts",
+        "Core Sounds – Sustains and Strikes", "Staccatos and Shorts",
         "Same Note Trills/Repeats",           "Intervallic Trills",
-        "Additional Colors - Sustained",      "Pitch and Dynamic Gestures",
+        "Additional Colors – Sustained",      "Pitch and Dynamic Gestures",
         "Scales, Runs, and Arpeggios",        "Effects and Noises",
     };
 
     // clang-format off
     constexpr std::array<Subclasses, 8> subclassNames { {
         { "Normal Sustains & Strikes (PART 1)", "Normal Sustains & Strikes (PART 2)", "Legato and Legato Slurred",
-          "Molto Legato", "Glissando", "Detache", "Marcato", "Martele", "Senza Vibrato", "Con Vibrato",
+          "Molto Legato", "Glissando", "Détaché", "Marcato", "Martelé", "Senza Vibrato", "Con Vibrato",
           "Synchronized Vibrato", nullptr, nullptr, nullptr, nullptr, nullptr },
         { "Normal Staccato Off String", "Normal Staccato On String", "Slurred Staccato", "Accented Staccato",
-          "Staccatissimo", "Spiccato", "Sautille", "Martellato", "Long Staccato", "Portato", "Pizzicato",
+          "Staccatissimo", "Spiccato", "Sautillé", "Martellato", "Long Staccato", "Portato", "Pizzicato",
           "Bartok Pizzicato", "Col Legno Battuto", "Col Legno Gestrichen", "String Hand Tap", "Jete" },
         { "Tremolo / Flutter tongue", "Growl / Razz", "Other Coloristic Tremolo", "One Note Trills", "2 Repeats",
           "3 Repeats", "4 Repeats", "5 Repeats", "6 Repeats", "Faster Repeats", nullptr, nullptr, nullptr, nullptr,
@@ -58,8 +58,8 @@ namespace
         { "Half Step (Classical)", "Half Step (Baroque)", "Whole Step (Classical)", "Whole Step (Baroque)",
           "Minor 3rd", "Major 3rd", "Perfect 4th", "Tritone", "Perfect 5th", "Minor 6th", "Major 6th", "Minor 7th",
           "Major 7th", "Octave", nullptr, nullptr },
-        { "Harmonics - Natural", "Harmonics - Artificial", "Col Legno Tratto", "Flautando",
-          "Polyphony: multiple octaves", "Polyphony: intervals, chords, etc.", "Cuivre", "Lontano",
+        { "Harmonics – Natural", "Harmonics – Artificial", "Col Legno Tratto", "Flautando",
+          "Polyphony: multiple octaves", "Polyphony: intervals, chords, etc.", "Cuivré", "Lontano",
           "Singing into Instrument", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr },
         { "Pitch Fall End", "Pitch Fall Start", "Pitch Rise End", "Pitch Rise Start", "Blue Note Down",
           "Blue Note Up", "Grace Notes \"Classical\" (Starts Below)", "Grace Notes \"Baroque\" (Starts Above)",
@@ -70,9 +70,9 @@ namespace
           "Scales/Runs diminished (half/whole) or Other 2", "Whole Tone Scale 1 (includes C)",
           "Whole Tone Scale 2 (incudes C#)", "Pentatonic Scale (maj)", "Pentatonic Scale (min)", "Lydian",
           "Lydian b7", "Chromatic", "Other Scales and Runs" },
-        { "Assorted noises, Air Sound, or effects - Sustained", "Behind the Bridge - Sustained",
-          "Random Pizz - Sustained", "Harmonic Glissando", "Random Glissando",
-          "Air sound, Chiffs/Squeak/Lip-Pizz - Short", "Mechanical sounds - Sustained", "Mechanical sounds - Short",
+        { "Assorted noises, Air Sound, or effects – Sustained", "Behind the Bridge – Sustained",
+          "Random Pizz – Sustained", "Harmonic Glissando", "Random Glissando",
+          "Air sound, Chiffs/Squeak/Lip-Pizz – Short", "Mechanical sounds – Sustained", "Mechanical sounds – Short",
           "Finger Glide", "Fret Buzz/Noise", "Thump", "Knock", "Slap", "Pop", "Tap", "Click" },
     } };
     // clang-format on
