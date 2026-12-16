@@ -160,8 +160,6 @@ public:
         nextRequestId   = 0;
         app             = 0;
         askedApp        = false;
-        nextNote        = 0;
-        noteStep        = 0;
     }
 
     // ---- UMP Stream
@@ -296,6 +294,7 @@ public:
                                                                         reportedChannels, it->address)
                                        : scope::CiProfileDisabled::make (format, device.deviceMuid, it->id,
                                                                          reportedChannels, it->address));
+        playDemoNotes (it->id);
         return HandlerResult::ok;
     }
 
@@ -318,7 +317,6 @@ public:
     /// The Subscription messages that have come due by this time: the updates on each subscription's clock.
     void runClock (double at)
     {
-        playNotes (at);
         for (size_t i = 0; i < subscriptions.size ();)
         {
             auto& sub  = subscriptions[i];
@@ -336,45 +334,45 @@ public:
     }
 
 private:
-    /// Once the app has discovered it, a note on each of the profile channels every kNotePeriod.
-    void playNotes (double at)
+    /// One note's attribute type and attribute, as demonstrated.
+    struct DemoNote
     {
-        if (app == 0)
-            return;
-        if (nextNote <= 0)
-            nextNote = at + kNotePeriod;
-        // after a long gap, go on from now rather than play every note that was missed
-        if (at - nextNote > 10 * kNotePeriod)
-            nextNote = at;
-        for (; nextNote <= at; nextNote += kNotePeriod, ++noteStep)
-        {
-            // Piano: a key velocity in the attribute every other note
-            const bool keyVelocity = noteStep % 2 == 0;
-            playNote (kPianoChannel, 60 + noteStep % 12, keyVelocity ? 0x04 : 0x00,
-                      keyVelocity ? 2000 + 5000 * (noteStep / 2 % 12) : 0, nextNote);
-            // Orchestral Articulation: each classification in turn (0x10 to 0x1F, the reserved and custom ones too),
-            // its subclass in the top four bits of the attribute and a variation in the next four
-            const int type     = 0x10 + noteStep % 16;
-            const int subclass = (noteStep * 5 + noteStep / 16) % 16;
-            playNote (kOrchestralChannel, 48 + noteStep % 12, type, subclass << 12 | (noteStep % 16) << 8, nextNote);
-        }
+        int attributeType;
+        int attribute;
+    };
+
+    /// A few notes on the channel of a profile that interprets Note Ons, after the report of its switch.
+    void playDemoNotes (const scope::ProfileId& id)
+    {
+        if (id == kPianoProfile)
+            // three key velocities, then a named attribute type and no attribute, which Piano says nothing about
+            playNotes (kPianoChannel, { { 0x04, 12004 }, { 0x04, 0 }, { 0x04, 0xFFFF }, { 0x03, 0x7800 }, { 0x00, 0 } });
+        else if (id == kOrchestralProfile)
+            // two articulations, a reserved subclass and classification, a custom one, and no attribute
+            playNotes (kOrchestralChannel,
+                       { { 0x10, 0x5000 }, { 0x17, 0x4000 }, { 0x10, 0xB000 }, { 0x18, 0 }, { 0x1A, 0x3ABC }, { 0x00, 0 } });
     }
 
-    void playNote (int channel, int note, int attributeType, int attribute, double at)
+    void playNotes (int channel, std::initializer_list<DemoNote> notes)
     {
         const MidiGroup group { 1 };
         const MidiChannel midiChannel { channel + 1 };
-        scope::Midi2NoteOn on { group, midiChannel, MidiByte { note }, uint16_t { 0xA000 } };
-        on.attributeType (attributeType);
-        on.attributeValue (attribute);
-        const scope::Packet onPacket { on };
-        device.queue (std::span { &onPacket, 1 }, at);
-        const scope::Packet offPacket { scope::Midi2NoteOff { group, midiChannel, MidiByte { note }, uint16_t { 0 } } };
-        device.queue (std::span { &offPacket, 1 }, at + kNoteLength);
+        // the report of the switch is due first
+        double at = now + 2 * kReplyDelay;
+        int number = 60;
+        for (const auto& demo : notes)
+        {
+            scope::Midi2NoteOn on { group, midiChannel, MidiByte { number }, uint16_t { 0xA000 } };
+            on.attributeType (demo.attributeType);
+            on.attributeValue (demo.attribute);
+            const scope::Packet onPacket { on };
+            device.queue (std::span { &onPacket, 1 }, at);
+            const scope::Packet offPacket { scope::Midi2NoteOff { group, midiChannel, MidiByte { number }, uint16_t { 0 } } };
+            device.queue (std::span { &offPacket, 1 }, at + kNoteLength);
+            at += kNoteSpacing;
+            ++number;
+        }
     }
-
-    double nextNote { 0 };
-    int noteStep { 0 };
 
     struct Resource
     {
