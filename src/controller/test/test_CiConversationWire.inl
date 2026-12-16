@@ -641,8 +641,8 @@ public:
                   expect (block.has_value () && block->supportsProfiles () && block->hasProfileReply.get ());
                   if (!block)
                       return;
-                  expectEquals ((int) block->profiles ().size (), 9);
-                  if (block->profiles ().size () != 9)
+                  expectEquals ((int) block->profiles ().size (), 11);
+                  if (block->profiles ().size () != 11)
                       return;
                   auto channel = block->profile (SyntheticDevice::kChannelProfile, 0);
                   auto onBlock = block->profile (SyntheticDevice::kBlockProfile, CiDeviceId::functionBlock);
@@ -671,7 +671,7 @@ public:
                   expect (fixed.switchStatus (DeviceInfo::now ()) == SwitchStatus::rejected);
                   expectEquals (requestStatus::profileSwitchLine (fixed, DeviceInfo::now ()).text, juce::String ("Rejected: the device kept it off"));
                   expect (!fixed.enabled.get ());
-                  expectEquals ((int) block->profiles ().size (), 9, "every report came from a profile's own address");
+                  expectEquals ((int) block->profiles ().size (), 11, "every report came from a profile's own address");
               });
 
         test ("on a Synthetic Device, X-ProgramList's links give X-Program its resIds, each read, set and subscribed to by itself",

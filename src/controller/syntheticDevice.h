@@ -110,6 +110,14 @@ public:
     static constexpr int kMpeManagerChannel { 5 };
     static constexpr int kMpeChannels { 5 };
 
+    /// The General MIDI 2 profiles, off to start, and can be switched: on the function block, and a Single Channel
+    /// one on channel 16. A Set Profile On or Off for one is followed by Program Changes, notes and controllers,
+    /// kNoteSpacing apart: the first on channels 1, 10 and 11, the second on its own, some of them ones it says
+    /// nothing about.
+    static constexpr scope::ProfileId kGm2Profile { 0x7E, 0x00, 0x00, 0x01, 0x01 };
+    static constexpr scope::ProfileId kGm2ChannelProfile { 0x7E, 0x20, 0x02, 0x01, 0x01 };
+    static constexpr int kGm2Channel { 15 };
+
     /// A device with this MUID; a random one if none is given.
     explicit SyntheticDevice (int muid = 0);
     ~SyntheticDevice ();

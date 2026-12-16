@@ -89,6 +89,8 @@ private:
 
     /// Where a report is, as the profile keeps it: the group, or for a function block profile the function block.
     EnabledProfile spotOf (int endpointIndex, const ProfileId& id, int address, int group, int channels) const;
+    /// An enabled profile with its function block's span as it is known now.
+    EnabledProfile spanned (int endpointIndex, const EnabledProfile& profile) const;
     static bool sameSpot (const EnabledProfile& a, const EnabledProfile& b);
     void enable (int endpointIndex, const EnabledProfile& profile);
     void disable (int endpointIndex, const EnabledProfile& profile);

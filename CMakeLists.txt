@@ -220,6 +220,10 @@ set(SOURCES_MIDI
     src/midi/profile/rpnState.h
     src/midi/profile/mpeInterpreter.h
     src/midi/profile/mpeInterpreter.cpp
+    src/midi/profile/gm2Sounds.h
+    src/midi/profile/gm2Sounds.cpp
+    src/midi/profile/gm2Interpreter.h
+    src/midi/profile/gm2Interpreter.cpp
     src/midi/profile/profileCoverage.h
     src/midi/profile/profileRegistry.h
     src/midi/profile/profileRegistry.cpp

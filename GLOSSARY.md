@@ -215,6 +215,13 @@ _Avoid_: master channel
 Any channel of a **Zone** that is not its Manager Channel.
 _Avoid_: note channel, voice channel
 
+**Melody Channel**:
+A General MIDI 2 channel whose program selects a timbre and whose notes are pitches.
+
+**Rhythm Channel**:
+A General MIDI 2 channel whose program selects a drum set and whose note numbers select percussion instruments.
+_Avoid_: drum channel, percussion channel
+
 ## Display
 
 **Row**:

@@ -283,8 +283,8 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 7);
-                  if (replies.size () != 7)
+                  expectEquals ((int) replies.size (), 8);
+                  if (replies.size () != 8)
                       return;
                   const CiProfileInquiryReply channel { replies[0] };
                   expectEquals (channel.deviceId (), 0);
@@ -321,12 +321,18 @@ public:
                   expectEquals (mpe.disabledCount (), 1);
                   expect (mpe.disabled (0) == SyntheticDevice::kMpeProfile);
 
-                  const CiProfileInquiryReply block { replies[6] };
+                  const CiProfileInquiryReply melody { replies[6] };
+                  expectEquals (melody.deviceId (), SyntheticDevice::kGm2Channel);
+                  expectEquals (melody.disabledCount (), 1);
+                  expect (melody.disabled (0) == SyntheticDevice::kGm2ChannelProfile);
+
+                  const CiProfileInquiryReply block { replies[7] };
                   expectEquals (block.deviceId (), (int) CiDeviceId::functionBlock);
                   expectEquals (block.enabledCount (), 1);
                   expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
-                  expectEquals (block.disabledCount (), 1);
+                  expectEquals (block.disabledCount (), 2);
                   expect (block.disabled (0) == SyntheticDevice::kFixedProfile);
+                  expect (block.disabled (1) == SyntheticDevice::kGm2Profile);
               });
 
         test ("a Profile Inquiry to one channel or the group is answered from there alone, empty if it has none",
@@ -403,14 +409,14 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 7);
-                  if (replies.size () == 7)
+                  expectEquals ((int) replies.size (), 8);
+                  if (replies.size () == 8)
                   {
                       const CiProfileInquiryReply channel { replies[0] };
                       expectEquals (channel.enabledCount (), 1);
-                      const CiProfileInquiryReply block { replies[6] };
+                      const CiProfileInquiryReply block { replies[7] };
                       expectEquals (block.enabledCount (), 0);
-                      expectEquals (block.disabledCount (), 2);
+                      expectEquals (block.disabledCount (), 3);
                   }
               });
 
@@ -822,11 +828,11 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 7);
-                  if (replies.size () != 7)
+                  expectEquals ((int) replies.size (), 8);
+                  if (replies.size () != 8)
                       return;
                   expectEquals (CiProfileInquiryReply { replies[0] }.enabledCount (), 0);
-                  const CiProfileInquiryReply block { replies[6] };
+                  const CiProfileInquiryReply block { replies[7] };
                   expectEquals (block.enabledCount (), 1);
                   expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
               });
@@ -1023,6 +1029,77 @@ public:
                   rig.log.clear ();
                   rig.advance (60.0);
                   expect (rig.packets ().empty (), "and then it stops");
+              });
+
+        test ("a switch of a General MIDI 2 profile is followed by programs, notes and controllers that read as it says",
+              [&] ()
+              {
+                  struct Case
+                  {
+                      scope::ProfileId profile;
+                      int address;
+                      /// The channel (from 1) and profile line of each message, empty for one that means nothing.
+                      std::vector<std::pair<int, std::string>> heard;
+                  };
+                  const std::string block { "General MIDI 2 Profile: " };
+                  const std::string one { "GM2 Single Channel Profile: " };
+                  const Case cases[] {
+                      { SyntheticDevice::kGm2Profile, CiDeviceId::functionBlock,
+                        { { 1, block + "Acoustic Grand Piano" },
+                          { 1, block + "Lead 1a (square 2)" },
+                          { 1, block + "Acoustic Grand Piano (bank 79H/09H undefined: 79H/00H)" },
+                          { 1, block + "Pitch Bend Sensitivity" },
+                          { 1, block + "Reverb Send Level" },
+                          { 10, block + "Bass Drum 1" },
+                          { 10, block + "Bass Drum 1" },
+                          { 10, block + "Power Set" },
+                          { 10, block + "Power Snare Drum" },
+                          { 10, block + "Power Snare Drum" },
+                          { 11, block + "Analog Set" },
+                          { 11, block + "Analog CHH 1" },
+                          { 11, block + "Analog CHH 1" } } },
+                      { SyntheticDevice::kGm2ChannelProfile, SyntheticDevice::kGm2Channel,
+                        { { 16, one + "Drawbar Organ" },
+                          { 16, one + "Brightness" },
+                          { 16, "" },
+                          { 16, "" },
+                          { 16, "" },
+                          { 16, one + "Acoustic Grand Piano" } } },
+                  };
+                  for (const auto& c : cases)
+                  {
+                      Rig rig;
+                      for (const bool on : { true, false })
+                      {
+                          rig.log.clear ();
+                          if (on)
+                              rig.sendCi (CiProfileSetOn::make (2, app, dev, c.profile, 1, c.address));
+                          else
+                              rig.sendCi (CiProfileSetOff::make (2, app, dev, c.profile, c.address));
+                          rig.advance (3.0);
+
+                          std::vector<std::pair<int, std::string>> heard;
+                          for (auto seq = rig.log.firstSequence (); seq < rig.log.endSequence (); ++seq)
+                          {
+                              if (rig.log.kind (seq) != scope::RecordKind::packet
+                                  || rig.log.packet (seq).messageType () != MessageTypes::midi2ChannelVoice)
+                                  continue;
+                              const auto made = rig.log.interpretation (seq);
+                              heard.emplace_back (scope::Midi2ChannelVoice { rig.log.packet (seq) }.userChannel (),
+                                                  made ? scope::ProfileRegistry::standard ().describe (*made)
+                                                       : std::string {});
+                          }
+                          auto wanted = c.heard;
+                          // once it is off, the same messages say nothing
+                          if (! on)
+                              for (auto& [channel, words] : wanted)
+                                  words.clear ();
+                          expect (heard == wanted);
+                      }
+                      rig.log.clear ();
+                      rig.advance (60.0);
+                      expect (rig.packets ().empty (), "and then it stops");
+                  }
               });
 
         test ("as an Initiator: after the app's Discovery it sends its own, then asks the app about Profiles and PE",
