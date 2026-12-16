@@ -146,6 +146,7 @@ public:
                      { kMappingProfile, kMappingChannel, false, true },
                      { kOrganProfile, kOrganChannel, false, true },
                      { kRotaryProfile, kRotaryChannel, false, true },
+                     { kMpeProfile, kMpeManagerChannel, false, true, kMpeChannels },
                      { kBlockProfile, scope::CiDeviceId::functionBlock, true, true },
                      { kFixedProfile, scope::CiDeviceId::functionBlock, false, false } };
         resources.clear ();
@@ -291,8 +292,9 @@ public:
         }
         if (it->canSwitch)
             it->enabled = on;
-        // a channel's profile is one channel wide; at the function block the count is the block's, sent as 0
-        const int reportedChannels = scope::CiDeviceId::isChannel (it->address) ? 1 : 0;
+        // a channel's profile is as wide as this device makes it; at the function block the count is the block's,
+        // sent as 0
+        const int reportedChannels = scope::CiDeviceId::isChannel (it->address) ? it->channels : 0;
         sendCi (set.group, it->enabled ? scope::CiProfileEnabled::make (format, device.deviceMuid, it->id,
                                                                         reportedChannels, it->address)
                                        : scope::CiProfileDisabled::make (format, device.deviceMuid, it->id,
@@ -377,6 +379,47 @@ private:
             playControllers (kRotaryChannel, { { 0x60, 0x20, 0xFFFFFFFF }, { 0x60, 0x22, 0xFFFFFFFF },
                                                { 0x60, 0x23, 0x40000000 }, { 0x60, 0x2B, 0xC8000000 },
                                                { 0x60, 0x20, 0 }, { 0x60, 0x2E, 0 } });
+        else if (id == kMpeProfile)
+            playZone ();
+    }
+
+    /// MPE's demonstration: the zone's Pitch Bend Sensitivity and bend on the Manager Channel; a note set up and
+    /// played on the first Member Channel with Channel Pressure and Control Change 74, and one on the second with the
+    /// bipolar Registered Controllers instead; a Poly Key Pressure, which the profile does not define; and the Note
+    /// Offs.
+    void playZone ()
+    {
+        const MidiGroup group { 1 };
+        const MidiChannel manager { kMpeManagerChannel + 1 };
+        const MidiChannel first { kMpeManagerChannel + 2 };
+        const MidiChannel second { kMpeManagerChannel + 3 };
+        const MidiByte low { 60 };
+        const MidiByte high { 64 };
+        const uint16_t velocity { 0xA000 };
+        const uint16_t release { 0 };
+
+        const scope::Packet messages[] {
+            scope::Midi2RegisteredController { group, manager, MidiByte { 0 }, uint8_t { 0 }, uint32_t { 48 } << 25 },
+            scope::Midi2PitchBend { group, manager, int32_t { 0x04000000 } },
+            scope::Midi2PitchBend { group, first, int32_t { 0x02000000 } },
+            scope::Midi2ControlChange { group, first, MidiByte { 74 }, uint32_t { 0x80000000 } },
+            scope::Midi2ChannelPressure { group, first, uint32_t { 0 } },
+            scope::Midi2NoteOn { group, first, low, velocity },
+            scope::Midi2RegisteredController { group, second, MidiByte { 0x20 }, uint8_t { 0x20 }, uint32_t { 0x80000000 } },
+            scope::Midi2RegisteredController { group, second, MidiByte { 0x20 }, uint8_t { 0x21 }, uint32_t { 0xC0000000 } },
+            scope::Midi2NoteOn { group, second, high, velocity },
+            scope::Midi2ChannelPressure { group, first, uint32_t { 0xC0000000 } },
+            scope::Midi2PolyPressure { group, second, high, uint32_t { 0x80000000 } },
+            scope::Midi2NoteOff { group, first, low, release },
+            scope::Midi2NoteOff { group, second, high, release },
+        };
+        // the report of the switch is due first
+        double at = now + 2 * kReplyDelay;
+        for (const auto& packet : messages)
+        {
+            device.queue (std::span { &packet, 1 }, at);
+            at += kNoteSpacing;
+        }
     }
 
     void playControllers (int channel, std::initializer_list<DemoController> controllers)
@@ -440,6 +483,8 @@ private:
         int address;
         bool enabled;
         bool canSwitch;
+        /// How many channels it takes from its address up, for one at a channel.
+        int channels { 1 };
     };
 
     struct Subscription

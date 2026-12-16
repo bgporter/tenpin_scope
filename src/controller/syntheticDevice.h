@@ -102,6 +102,14 @@ public:
     static constexpr int kOrganChannel { 4 };
     static constexpr int kRotaryChannel { kOrganChannel };
 
+    /// MPE, off to start, and can be switched: a zone of kMpeChannels, its Manager Channel channel 6 and channels 7
+    /// to 10 its Members. It assigns that many whatever a Set Profile On asks for, as the app asks for one until it
+    /// has heard a count. A Set Profile On or Off is followed by a couple of notes with their controllers across the
+    /// zone, kNoteSpacing apart.
+    static constexpr scope::ProfileId kMpeProfile { 0x7E, 0x31, 0x00, 0x01, 0x01 };
+    static constexpr int kMpeManagerChannel { 5 };
+    static constexpr int kMpeChannels { 5 };
+
     /// A device with this MUID; a random one if none is given.
     explicit SyntheticDevice (int muid = 0);
     ~SyntheticDevice ();
