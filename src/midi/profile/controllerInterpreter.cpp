@@ -163,22 +163,6 @@ constexpr ProfileControl rotarySpeaker[] {
     { 0x60, 0x2D, "Rotary Overdrive Amount", ControlReading::percent },
 };
 
-/// A MIDI 1.0 value of \c bits bits in the 32 of MIDI 2.0: the min-center-max scaling of M2-115.
-uint32_t scaleUp (uint32_t value, int bits)
-{
-    const int shift       = 32 - bits;
-    uint32_t scaled       = value << shift;
-    const uint32_t center = 1u << (bits - 1);
-    if (value <= center)
-        return scaled;
-    const int repeatBits = bits - 1;
-    uint32_t repeat      = value & ((1u << repeatBits) - 1u);
-    repeat               = shift > repeatBits ? repeat << (shift - repeatBits) : repeat >> (repeatBits - shift);
-    for (; repeat != 0; repeat >>= repeatBits)
-        scaled |= repeat;
-    return scaled;
-}
-
 /// The words for the range \c value is in, given where each range starts.
 template <size_t N> std::string rangeOf (uint32_t value, const uint32_t (&starts)[N], const char* const (&words)[N])
 {
@@ -274,50 +258,13 @@ std::optional<Interpretation> ControllerInterpreter::controlChange (int number, 
 std::optional<Interpretation> ControllerInterpreter::parameterNumber (int number, int value,
                                                                       const EnabledProfile& profile)
 {
-    enum : int
-    {
-        dataEntryMsb        = 6,
-        dataEntryLsb        = 38,
-        dataIncrement       = 96,
-        dataDecrement       = 97,
-        nrpnLsb             = 98,
-        nrpnMsb             = 99,
-        rpnSelectLsb        = 100,
-        rpnSelectMsb        = 101,
-        resetAllControllers = 121,
-    };
-    switch (number)
-    {
-        case rpnSelectMsb: rpnMsb = value; dataMsb = -1; break;
-        case rpnSelectLsb: rpnLsb = value; dataMsb = -1; break;
-        case nrpnMsb:
-        case nrpnLsb:
-        case resetAllControllers: rpnMsb = rpnLsb = dataMsb = -1; break;
-        case dataIncrement:
-        case dataDecrement:
-        {
-            if (rpnMsb < 0 || rpnLsb < 0)
-                break;
-            auto result = find (rpnMsb, rpnLsb, 0, profile);
-            if (result)
-                result->classification = 1;
-            // the value of the Data Entry it changes is no longer known
-            dataMsb = -1;
-            return result;
-        }
-        case dataEntryMsb:
-        case dataEntryLsb:
-        {
-            if (number == dataEntryMsb)
-                dataMsb = value;
-            if (rpnMsb < 0 || rpnLsb < 0 || dataMsb < 0)
-                break;
-            const int low = number == dataEntryLsb ? value : 0;
-            return find (rpnMsb, rpnLsb, scaleUp (static_cast<uint32_t> (dataMsb << 7 | low), 14), profile);
-        }
-        default: break;
-    }
-    return std::nullopt;
+    const auto change = selected.controlChange (number, value);
+    if (!change)
+        return std::nullopt;
+    auto result = find (change->bank, change->index, change->value, profile);
+    if (result && change->kind == ParameterNumber::Kind::step)
+        result->classification = 1;
+    return result;
 }
 
 std::optional<Interpretation> ControllerInterpreter::interpret (const Packet& packet, const EnabledProfile& profile)

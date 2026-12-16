@@ -26,6 +26,7 @@
 
 #include <span>
 
+#include "parameterNumber.h"
 #include "profileRegistry.h"
 
 namespace scope
@@ -112,10 +113,8 @@ private:
     std::optional<Interpretation> parameterNumber (int number, int value, const EnabledProfile& profile);
 
     std::span<const ProfileControl> controls;
-    /// The selected RPN and the Data Entry MSB given for it; -1 for none.
-    int rpnMsb { -1 };
-    int rpnLsb { -1 };
-    int dataMsb { -1 };
+    /// The interpreter's one channel's RPN selection.
+    ParameterNumber selected;
 };
 
 } // namespace scope
