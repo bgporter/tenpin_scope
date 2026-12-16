@@ -76,7 +76,7 @@ public:
                   Packet p;
                   const auto i = made->interpret (p, { id });
                   expect (i.has_value ());
-                  expect (registry.describe (*i) == "Echo: class 0 sub 1");
+                  expect (registry.describe (*i) == "Echo Profile: class 0 sub 1");
               });
 
         test ("an interpreter is made for each profile, so its state is its own",

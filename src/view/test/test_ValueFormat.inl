@@ -216,7 +216,7 @@ public:
                   expectEquals (fmt::note (0, OctaveType::Yamaha), juce::String ("C-2 (0)"));
                   expectEquals (fmt::controller (7), juce::String ("Main Volume (7)"));
                   expectEquals (fmt::controller (64), juce::String ("Sustain Pedal (64)"));
-                  expectEquals (fmt::noteAttribute (3), juce::String ("Pitch 7.9 (3)"));
+                  expectEquals (fmt::noteAttribute (3, {}), juce::String ("Pitch 7.9 (3)"));
                   expectEquals (fmt::sysexStatus (SysexStatus::start), juce::String ("Start (0x1)"));
                   expectEquals (fmt::textFormat (3), juce::String ("End (0x3)"));
                   expectEquals (fmt::mtcType (MtcMessageType::secondsCountLsb), juce::String ("Seconds LSB (2)"));
@@ -236,6 +236,20 @@ public:
                   expectEquals (fmt::manufacturerId (0x00, 0x21, 0x09), juce::String ("00 21 09"));
               });
 
+        test ("an attribute type with no name, and an attribute value, are plain integers in the Data format",
+              [&] ()
+              {
+                  fmt::Settings decimal;
+                  decimal.data = DataFormat::Decimal;
+                  expectEquals (fmt::noteAttribute (9, {}), juce::String ("0x09"));
+                  expectEquals (fmt::noteAttribute (0x10, decimal), juce::String ("16"));
+                  expectEquals (fmt::integer (0x5000, 16, {}), juce::String ("0x5000"));
+                  // never scaled, whatever the Value format
+                  fmt::Settings percent;
+                  percent.value = ValueFormatType::Percent;
+                  expectEquals (fmt::integer (0x8000, 16, percent), juce::String ("0x8000"));
+              });
+
         test ("a controller with no name shows just its number",
               [&] ()
               {
@@ -248,7 +262,6 @@ public:
               {
                   expectEquals (fmt::note (200, OctaveType::Yamaha), juce::String ("Reserved (200)"));
                   expectEquals (fmt::controller (200), juce::String ("Reserved (200)"));
-                  expectEquals (fmt::noteAttribute (9), juce::String ("Reserved (9)"));
                   expectEquals (fmt::sysexStatus (static_cast<SysexStatus> (5)), juce::String ("Unknown (0x5)"));
                   expectEquals (fmt::sysexStatus (SysexStatus::mdsHeader), juce::String ("Unknown (0x8)"));
                   expectEquals (fmt::textFormat (7), juce::String ("Unknown (0x7)"));

@@ -38,10 +38,10 @@ public:
                   expect (interpreter != nullptr);
                   const auto i = interpreter->interpret (noteOn (0x04, 12345), where);
                   expect (i.has_value ());
-                  expect (registry.describe (*i) == "Piano: key velocity 12345");
-                  expect (registry.describe (*interpreter->interpret (noteOn (0x04, 0), where)) == "Piano: key velocity 0");
+                  expect (registry.describe (*i) == "Piano Profile: key velocity 12345");
+                  expect (registry.describe (*interpreter->interpret (noteOn (0x04, 0), where)) == "Piano Profile: key velocity 0");
                   expect (registry.describe (*interpreter->interpret (noteOn (0x04, 0xFFFF), where))
-                          == "Piano: key velocity 65535");
+                          == "Piano Profile: key velocity 65535");
               });
 
         test ("any other attribute type shows nothing extra",
@@ -88,7 +88,7 @@ public:
                   tracker.hear (ci (CiProfileEnabled::make (2, 0x100, piano, 1, 2)));
                   const auto covered = tracker.interpret (on (3)); // channel 3 is address 2
                   expect (covered.has_value ());
-                  expect (registry.describe (*covered) == "Piano: key velocity 12345");
+                  expect (registry.describe (*covered) == "Piano Profile: key velocity 12345");
                   expect (! tracker.interpret (on (4)).has_value ());
                   tracker.hear (ci (CiProfileDisabled::make (2, 0x100, piano, 1, 2)));
                   expect (! tracker.interpret (on (3)).has_value ());

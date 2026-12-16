@@ -71,7 +71,9 @@ std::string ProfileRegistry::describe (const Interpretation& interpretation) con
     if (it == profiles.end () || it->second.describer == nullptr)
         return {};
     const auto words = it->second.describer->describe (interpretation);
-    return words.empty () ? it->second.entry.name : it->second.entry.name + ": " + words;
+    const auto& entry = it->second.entry;
+    const auto title  = (entry.shortName.empty () ? entry.name : entry.shortName) + " Profile";
+    return words.empty () ? title : title + ": " + words;
 }
 
 const ProfileRegistry& ProfileRegistry::standard ()
@@ -82,8 +84,9 @@ const ProfileRegistry& ProfileRegistry::standard ()
         // bank and number, then its version and level, which the registry does not key on.
         ProfileRegistry r;
         const auto standardProfile = [&r] (uint8_t bank, uint8_t number, ProfileKind kind, const char* name,
-                                                   ProfileRegistry::MakeInterpreter make = {})
-        { r.add ({ 0x7E, bank, number, 0x01, 0x01 }, { name, kind, std::move (make) }); };
+                                                   ProfileRegistry::MakeInterpreter make = {},
+                                                   const char* shortName = "")
+        { r.add ({ 0x7E, bank, number, 0x01, 0x01 }, { name, kind, std::move (make), shortName }); };
         standardProfile (0x00, 0x00, ProfileKind::functionBlock, "General MIDI 2");
         standardProfile (0x20, 0x00, ProfileKind::singleChannel, "Piano",
                          [] { return std::make_unique<PianoInterpreter> (); });
@@ -91,7 +94,8 @@ const ProfileRegistry& ProfileRegistry::standard ()
         standardProfile (0x20, 0x02, ProfileKind::singleChannel, "General MIDI 2 Single Channel");
         standardProfile (0x21, 0x00, ProfileKind::singleChannel, "Default Control Change Mapping");
         standardProfile (0x21, 0x01, ProfileKind::singleChannel, "Note On Orchestral Articulation",
-                         [] { return std::make_unique<OrchestralArticulationInterpreter> (); });
+                         [] { return std::make_unique<OrchestralArticulationInterpreter> (); },
+                         "Orchestral Articulation");
         standardProfile (0x22, 0x00, ProfileKind::singleChannel, "Rotary Speaker");
         standardProfile (0x31, 0x00, ProfileKind::multiChannel, "MPE");
         return r;

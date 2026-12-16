@@ -78,6 +78,8 @@ public:
         ProfileKind kind { ProfileKind::singleChannel };
         /// Empty for a profile that does not interpret events.
         MakeInterpreter makeInterpreter;
+        /// What an interpretation calls the profile, when the name is longer than a row wants.
+        std::string shortName {};
     };
 
     /// Adds a profile, known by the first three bytes of \c id. One added again is replaced.
@@ -94,8 +96,8 @@ public:
     /// A new interpreter for the profile, or nullptr if it is not known or interprets nothing.
     std::unique_ptr<ProfileInterpreter> makeInterpreter (const ProfileId& id) const;
 
-    /// The words for an interpretation: its profile's name, then what its interpreter says. Empty if the profile
-    /// is not known to interpret.
+    /// The words for an interpretation: its profile's short name and "Profile", then what its interpreter says:
+    /// "Piano Profile: key velocity 12004". Empty if the profile is not known to interpret.
     std::string describe (const Interpretation& interpretation) const;
 
     /// The profiles the specs define; Piano and Note On Orchestral Articulation interpret events.

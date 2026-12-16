@@ -290,12 +290,12 @@ juce::String controller (int number)
     return named (name, juce::String (number));
 }
 
-juce::String noteAttribute (int type)
+juce::String noteAttribute (int type, const Settings& settings)
 {
     static const char* const names[] { "None", "Mfr Specific", "Profile Specific", "Pitch 7.9" };
     if (type >= 0 && type < 4)
         return named (names[type], juce::String (type));
-    return reserved (type);
+    return integer (static_cast<uint32_t> (type), 8, settings);
 }
 
 juce::String sysexStatus (SysexStatus status)
@@ -440,6 +440,11 @@ juce::String muid (int muid)
     if (muid == scope::ciBroadcastMuid)
         return "broadcast";
     return identifier (static_cast<uint32_t> (muid), 28);
+}
+
+juce::String integer (uint32_t raw, int bitWidth, const Settings& settings)
+{
+    return settings.data == DataFormat::Hex ? identifier (raw, bitWidth) : juce::String (static_cast<juce::int64> (raw));
 }
 
 juce::String quantity (uint32_t raw, int bitWidth, Scale scale, const Settings& settings)
