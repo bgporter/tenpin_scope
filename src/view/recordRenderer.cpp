@@ -147,6 +147,17 @@ void RowBuilder::addWords (const juce::String& label, const juce::String& value)
     if (pieces.isEmpty ())
         pieces.add ({});
 
+    addPieces (label, pieces);
+}
+
+void RowBuilder::addPieces (const juce::String& label, const juce::StringArray& pieces)
+{
+    if (full ())
+    {
+        addValue (label, pieces.joinIntoString (" "));
+        return;
+    }
+
     for (int i = 0; i < pieces.size (); ++i)
         row.lines.back ().push_back ({ i == 0 ? label : juce::String (), pieces[i] });
 }

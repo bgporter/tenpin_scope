@@ -33,6 +33,7 @@
 #include "view/peFields.h"
 #include "view/recordRenderer.h"
 #include "midi/message/messageName.h"
+#include "midi/profile/profileRegistry.h"
 #include "view/valueFormat.h"
 #include "view/row.h"
 
@@ -40,14 +41,26 @@ using namespace scope;
 
 namespace
 {
-juce::String formatProfileId (const ProfileId& p)
+/// A Profile ID in the pieces a row may wrap between: the words of its name if the app knows it, then each of its
+/// parts with what it is.
+juce::StringArray formatProfileId (const ProfileId& p)
 {
     auto id = [] (uint8_t b) { return fmt::identifier (b, 7); };
-    if (p.isStandardDefined ())
-        return "(std) bank: " + id (p.byte2) + " number: " + id (p.byte3) + " version: " + id (p.byte4) + " level: "
-               + id (p.byte5);
-    return "(mfr) id: " + id (p.byte1) + " " + id (p.byte2) + " " + id (p.byte3) + " info: " + id (p.byte4) + " "
-           + id (p.byte5);
+    if (!p.isStandardDefined ())
+        return { "(mfr) id: " + id (p.byte1) + " " + id (p.byte2) + " " + id (p.byte3),
+                 "info: " + id (p.byte4) + " " + id (p.byte5) };
+
+    juce::StringArray pieces;
+    pieces.addTokens (juce::String (ProfileRegistry::standard ().name (p)), " ", "");
+    pieces.removeEmptyStrings ();
+    // on the name's last word, so a screen reader does not pause before it
+    if (pieces.isEmpty ())
+        pieces.add ("(std)");
+    else
+        pieces.getReference (pieces.size () - 1) << " (std)";
+    pieces.addArray ({ "bank: " + id (p.byte2), "number: " + id (p.byte3), "version: " + id (p.byte4),
+                       "level: " + id (p.byte5) });
+    return pieces;
 }
 
 juce::String formatCiCategories (int bitmap)
@@ -351,7 +364,7 @@ Handler::Result EventListViewCiHandler::onCiProfileInquiryReply (const scope::Ci
     for (int i = 0; i < cep; ++i)
     {
         row->addLine ();
-        row->addValue (indent + fmt::number (i + 1) + ".", formatProfileId (m.enabled (i)));
+        row->addPieces (indent + fmt::number (i + 1) + ".", formatProfileId (m.enabled (i)));
     }
 
     row->addLine ();
@@ -360,7 +373,7 @@ Handler::Result EventListViewCiHandler::onCiProfileInquiryReply (const scope::Ci
     for (int i = 0; i < cdp; ++i)
     {
         row->addLine ();
-        row->addValue (indent + fmt::number (i + 1) + ".", formatProfileId (m.disabled (i)));
+        row->addPieces (indent + fmt::number (i + 1) + ".", formatProfileId (m.disabled (i)));
     }
 
     return Handler::Result::ok;
@@ -371,7 +384,7 @@ Handler::Result EventListViewCiHandler::onCiProfileSetOn (const scope::CiProfile
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("profile",   formatProfileId (m.profile ()));
+    row->addPieces ("profile", formatProfileId (m.profile ()));
     if (m.messageFormat () >= 2)
         row->addValue ("channels", fmt::number (m.numChannels ()));
     return Handler::Result::ok;
@@ -382,7 +395,7 @@ Handler::Result EventListViewCiHandler::onCiProfileSetOff (const scope::CiProfil
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("profile", formatProfileId (m.profile ()));
+    row->addPieces ("profile", formatProfileId (m.profile ()));
     return Handler::Result::ok;
 }
 
@@ -391,7 +404,7 @@ Handler::Result EventListViewCiHandler::onCiProfileEnabled (const scope::CiProfi
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("profile", formatProfileId (m.profile ()));
+    row->addPieces ("profile", formatProfileId (m.profile ()));
     if (m.messageFormat () >= 2)
         row->addValue ("channels", fmt::number (m.numChannels ()));
     return Handler::Result::ok;
@@ -402,7 +415,7 @@ Handler::Result EventListViewCiHandler::onCiProfileDisabled (const scope::CiProf
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("profile",  formatProfileId (m.profile ()));
+    row->addPieces ("profile", formatProfileId (m.profile ()));
     if (m.messageFormat () >= 2)
         row->addValue ("channels", fmt::number (m.numChannels ()));
     return Handler::Result::ok;
@@ -413,7 +426,7 @@ Handler::Result EventListViewCiHandler::onCiProfileAdded (const scope::CiProfile
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("profile", formatProfileId (m.profile ()));
+    row->addPieces ("profile", formatProfileId (m.profile ()));
     return Handler::Result::ok;
 }
 
@@ -422,7 +435,7 @@ Handler::Result EventListViewCiHandler::onCiProfileRemoved (const scope::CiProfi
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("profile", formatProfileId (m.profile ()));
+    row->addPieces ("profile", formatProfileId (m.profile ()));
     return Handler::Result::ok;
 }
 
@@ -431,7 +444,7 @@ Handler::Result EventListViewCiHandler::onCiProfileDetailsInquiry (const scope::
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("profile", formatProfileId (m.profile ()));
+    row->addPieces ("profile", formatProfileId (m.profile ()));
     row->addValue ("target", (m.isRegisteredTarget () ? "registered (" : "profile-specific (")
                                  + fmt::identifier (static_cast<uint32_t> (m.inquiryTarget ()), 7) + ")");
     return Handler::Result::ok;
@@ -442,7 +455,7 @@ Handler::Result EventListViewCiHandler::onCiProfileDetailsInquiryReply (const sc
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("profile", formatProfileId (m.profile ()));
+    row->addPieces ("profile", formatProfileId (m.profile ()));
     row->addValue ("target", (m.isRegisteredTarget () ? "registered (" : "profile-specific (")
                                  + fmt::identifier (static_cast<uint32_t> (m.inquiryTarget ()), 7) + ")");
 
@@ -459,7 +472,7 @@ Handler::Result EventListViewCiHandler::onCiProfileSpecificData (const scope::Ci
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("profile", formatProfileId (m.profile ()));
+    row->addPieces ("profile", formatProfileId (m.profile ()));
 
     if (auto data = m.profileData (); !data.empty ())
     {

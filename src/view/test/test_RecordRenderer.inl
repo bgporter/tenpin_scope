@@ -100,6 +100,58 @@ public:
                   expect (spokenText (renderer.render (seq, RenderSettings {})).contains ("Profile:"));
               });
 
+        test ("a CI profile message names a profile the app knows, ahead of its ID",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("Synth");
+                  const RecordRenderer renderer { capture };
+                  const ProfileId organ { 0x7E, 0x20, 0x01, 0x01, 0x02 };
+                  const ProfileId unknown { 0x7E, 0x60, 0x00, 0x01, 0x01 };
+                  const ProfileId made { 0x7D, 0x20, 0x01, 0x01, 0x02 };
+                  const auto spoken = [&] (const std::vector<uint8_t>& bytes)
+                  {
+                      const auto seq = receiveSysex (capture, bytes);
+                      return spokenText (renderer.render (seq, RenderSettings {}));
+                  };
+                  const auto named = juce::String ("profile Drawbar Organ (std) bank: ");
+
+                  for (const auto& text : { spoken (CiProfileEnabled::make (2, 0x100, organ, 1, 4)),
+                                            spoken (CiProfileSetOn::make (2, 0x100, 0x200, organ, 1, 4)) })
+                      expect (text.contains (named), text);
+                  const std::array<ProfileId, 1> on { organ };
+                  const std::array<ProfileId, 1> off { ProfileId { 0x7E, 0x22, 0x00, 0x01, 0x01 } };
+                  const auto reply = spoken (CiProfileInquiryReply::make (2, 0x100, 0x200, on, off));
+                  expect (reply.contains ("Drawbar Organ (std)"), reply);
+                  expect (reply.contains ("Rotary Speaker (std)"), reply);
+
+                  // one it does not know, and a manufacturer's own, show their ID alone
+                  const auto other = spoken (CiProfileEnabled::make (2, 0x100, unknown, 1, 4));
+                  expect (other.contains ("profile (std) bank: "), other);
+                  const auto own = spoken (CiProfileEnabled::make (2, 0x100, made, 1, 4));
+                  expect (own.contains ("profile (mfr) id: "), own);
+              });
+
+        test ("a CI profile ID is in pieces a row can wrap between, and one value in full",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("Synth");
+                  const RecordRenderer renderer { capture };
+                  const ProfileId orchestral { 0x7E, 0x21, 0x01, 0x01, 0x01 };
+                  const auto seq = receiveSysex (capture, CiProfileEnabled::make (2, 0x100, orchestral, 1, 2));
+
+                  juce::StringArray pieces;
+                  for (const auto& line : renderer.render (seq, RenderSettings {}).lines)
+                      for (const auto& field : line)
+                          pieces.add (field.value);
+                  expect (pieces.contains ("Articulation (std)"), pieces.joinIntoString ("|"));
+                  expect (pieces.contains ("bank: 0x21"), pieces.joinIntoString ("|"));
+                  expect (pieces.contains ("level: 0x01"), pieces.joinIntoString ("|"));
+                  const auto full = renderer.fullText (seq, RenderSettings {}, anyWidth);
+                  expect (full.contains ("Note On Orchestral Articulation (std) bank: 0x21 number: 0x01"), full);
+              });
+
         test ("a note nothing interpreted has no profile text",
               [&] ()
               {
