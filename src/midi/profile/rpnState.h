@@ -27,30 +27,16 @@
 #include <cstdint>
 #include <optional>
 
+#include "midi/midiTypes.h"
+
 namespace scope
 {
-
-/// A MIDI 1.0 value of \c bits bits in the 32 of MIDI 2.0: the min-center-max scaling of M2-115.
-inline uint32_t scaleUp (uint32_t value, int bits)
-{
-    const int shift       = 32 - bits;
-    uint32_t scaled       = value << shift;
-    const uint32_t center = 1u << (bits - 1);
-    if (value <= center)
-        return scaled;
-    const int repeatBits = bits - 1;
-    uint32_t repeat      = value & ((1u << repeatBits) - 1u);
-    repeat               = shift > repeatBits ? repeat << (shift - repeatBits) : repeat >> (repeatBits - shift);
-    for (; repeat != 0; repeat >>= repeatBits)
-        scaled |= repeat;
-    return scaled;
-}
 
 /**
  * @brief What the MIDI 1.0 Protocol's control changes make of one channel's Registered Controllers: CC 101 and 100
  * select an RPN, Data Entry (CC 6 and 38) sets it, and CC 96 and 97 step it.
  */
-class ParameterNumber
+class RpnState
 {
 public:
     enum class Kind : uint8_t

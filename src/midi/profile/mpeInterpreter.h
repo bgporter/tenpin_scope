@@ -26,7 +26,7 @@
 
 #include <array>
 
-#include "parameterNumber.h"
+#include "rpnState.h"
 #include "profileRegistry.h"
 
 namespace scope
@@ -68,7 +68,7 @@ public:
 
 private:
     /// Each channel's RPN selection, for the MIDI 1.0 Protocol.
-    std::array<ParameterNumber, 16> selected;
+    std::array<RpnState, 16> selected;
 };
 
 } // namespace scope

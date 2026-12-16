@@ -34,6 +34,7 @@ namespace scope
 namespace
 {
 constexpr int thirdDimensionController = 74;
+constexpr int resetAllControllers      = 121;
 
 /// The Control a Registered Controller is: Table 9's bipolar alternatives, or Pitch Bend Sensitivity (section 3.5).
 MpeInterpreter::Control registeredControl (int bank, int index)
@@ -49,11 +50,11 @@ MpeInterpreter::Control registeredControl (int bank, int index)
 }
 
 /// An unsigned bipolar value, centred at 0x80000000, as a share of the half it is in.
-std::string bipolar (uint32_t value)
+std::string bipolarPercent (uint32_t value)
 {
-    const double offset = static_cast<double> (value) - 2147483648.0;
-    if (offset == 0)
+    if (value == 0x80000000u)
         return "0%";
+    const double offset = static_cast<double> (value) - 2147483648.0;
     const double percent = 100.0 * offset / (offset > 0 ? 2147483647.0 : 2147483648.0);
     return (offset > 0 ? "+" : "") + juce::String (percent, 1).toStdString () + "%";
 }
@@ -92,7 +93,8 @@ std::optional<Interpretation> MpeInterpreter::interpret (const Packet& packet, c
                                      : static_cast<int> (Midi2ControlChange { packet }.controller ());
             if (number == thirdDimensionController)
                 control = Control::thirdDimension;
-            if (! midi1)
+            // a Receiver does not respond to Reset All Controllers on a Member Channel (section 4.7)
+            if (! midi1 || (number == resetAllControllers && role == Role::member))
                 break;
             const auto data = static_cast<int> (Midi1ControlChange { packet }.value ());
             const auto change = selected[static_cast<size_t> (*channel)].controlChange (number, data);
@@ -100,8 +102,8 @@ std::optional<Interpretation> MpeInterpreter::interpret (const Packet& packet, c
                 break;
             control = registeredControl (change->bank, change->index);
             // a bipolar value waits for both halves; the sensitivity is in the first
-            if (change->kind == ParameterNumber::Kind::dataLsb
-                || (change->kind == ParameterNumber::Kind::dataMsb && control == Control::pitchBendSensitivity))
+            if (change->kind == RpnState::Kind::dataLsb
+                || (change->kind == RpnState::Kind::dataMsb && control == Control::pitchBendSensitivity))
                 value = change->value;
             break;
         }
@@ -142,7 +144,7 @@ std::string MpeInterpreter::describe (const Interpretation& interpretation) cons
     std::string words  = manager ? "Manager" : "Member";
     const auto what    = [&] (const char* name)
     { words += std::string { manager ? ", zone-wide " : ", per-note " } + name; };
-    const auto reading = [&] { return known ? " " + bipolar (interpretation.value) : std::string {}; };
+    const auto reading = [&] { return known ? " " + bipolarPercent (interpretation.value) : std::string {}; };
     switch (static_cast<Control> (interpretation.subclass))
     {
         case Control::none: break;

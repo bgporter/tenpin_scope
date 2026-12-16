@@ -262,7 +262,7 @@ std::optional<Interpretation> ControllerInterpreter::parameterNumber (int number
     if (!change)
         return std::nullopt;
     auto result = find (change->bank, change->index, change->value, profile);
-    if (result && change->kind == ParameterNumber::Kind::step)
+    if (result && change->kind == RpnState::Kind::step)
         result->classification = 1;
     return result;
 }
