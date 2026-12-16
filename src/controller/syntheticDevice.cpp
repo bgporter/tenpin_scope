@@ -147,8 +147,10 @@ public:
                      { kOrganProfile, kOrganChannel, false, true },
                      { kRotaryProfile, kRotaryChannel, false, true },
                      { kMpeProfile, kMpeManagerChannel, false, true, kMpeChannels },
+                     { kGm2ChannelProfile, kGm2Channel, false, true },
                      { kBlockProfile, scope::CiDeviceId::functionBlock, true, true },
-                     { kFixedProfile, scope::CiDeviceId::functionBlock, false, false } };
+                     { kFixedProfile, scope::CiDeviceId::functionBlock, false, false },
+                     { kGm2Profile, scope::CiDeviceId::functionBlock, false, true } };
         resources.clear ();
         add ({ "DeviceInfo",
                json (R"({"manufacturerId":[125,0,0],"manufacturer":"Development","familyId":[1,0],"family":"Synthetic",
@@ -381,6 +383,71 @@ private:
                                                { 0x60, 0x20, 0 }, { 0x60, 0x2E, 0 } });
         else if (id == kMpeProfile)
             playZone ();
+        else if (id == kGm2Profile)
+            playGeneralMidi ();
+        else if (id == kGm2ChannelProfile)
+            playMelodyChannel ();
+    }
+
+    /// General MIDI 2's demonstration: on channel 1, a program, a variation of one, a bank with no variation, an RPN
+    /// and a controller; on channel 10, a drum, another drum set and a drum of it; and on channel 11, made a Rhythm
+    /// Channel, a drum set and a drum.
+    void playGeneralMidi ()
+    {
+        const MidiGroup group { 1 };
+        const MidiChannel melody { 1 };
+        const MidiChannel drums { 10 };
+        const MidiChannel other { 11 };
+        const MidiWord gm1 { 0x79 << 7 };
+        const uint16_t velocity { 0xA000 };
+        const uint16_t release { 0 };
+
+        const scope::Packet messages[] {
+            scope::Midi2ProgramChange { group, melody, gm1, MidiByte { 0 } },
+            scope::Midi2ProgramChange { group, melody, MidiWord { 0x79 << 7 | 1 }, MidiByte { 80 } },
+            scope::Midi2ProgramChange { group, melody, MidiWord { 0x79 << 7 | 9 }, MidiByte { 0 } },
+            scope::Midi2RegisteredController { group, melody, MidiByte { 0 }, uint8_t { 0 }, uint32_t { 2 } << 25 },
+            scope::Midi2ControlChange { group, melody, MidiByte { 91 }, uint32_t { 0x80000000 } },
+            scope::Midi2NoteOn { group, drums, MidiByte { 36 }, velocity },
+            scope::Midi2NoteOff { group, drums, MidiByte { 36 }, release },
+            scope::Midi2ProgramChange { group, drums, MidiByte { 16 } },
+            scope::Midi2NoteOn { group, drums, MidiByte { 38 }, velocity },
+            scope::Midi2NoteOff { group, drums, MidiByte { 38 }, release },
+            scope::Midi2ProgramChange { group, other, MidiWord { 0x78 << 7 }, MidiByte { 25 } },
+            scope::Midi2NoteOn { group, other, MidiByte { 42 }, velocity },
+            scope::Midi2NoteOff { group, other, MidiByte { 42 }, release },
+        };
+        playSpaced (messages);
+    }
+
+    /// The Single Channel profile's: a program, a controller, then a rhythm bank and a note on it, which it says
+    /// nothing about, and a melody program again.
+    void playMelodyChannel ()
+    {
+        const MidiGroup group { 1 };
+        const MidiChannel channel { kGm2Channel + 1 };
+        const MidiWord gm1 { 0x79 << 7 };
+
+        const scope::Packet messages[] {
+            scope::Midi2ProgramChange { group, channel, gm1, MidiByte { 16 } },
+            scope::Midi2ControlChange { group, channel, MidiByte { 74 }, uint32_t { 0x80000000 } },
+            scope::Midi2ProgramChange { group, channel, MidiWord { 0x78 << 7 }, MidiByte { 0 } },
+            scope::Midi2NoteOn { group, channel, MidiByte { 36 }, uint16_t { 0xA000 } },
+            scope::Midi2NoteOff { group, channel, MidiByte { 36 }, uint16_t { 0 } },
+            scope::Midi2ProgramChange { group, channel, gm1, MidiByte { 0 } },
+        };
+        playSpaced (messages);
+    }
+
+    /// Queues these packets kNoteSpacing apart, after the report of the switch.
+    void playSpaced (std::span<const scope::Packet> packets)
+    {
+        double at = now + 2 * kReplyDelay;
+        for (const auto& packet : packets)
+        {
+            device.queue (std::span { &packet, 1 }, at);
+            at += kNoteSpacing;
+        }
     }
 
     /// MPE's demonstration: the zone's Pitch Bend Sensitivity and bend on the Manager Channel; a note set up and
@@ -413,13 +480,7 @@ private:
             scope::Midi2NoteOff { group, first, low, release },
             scope::Midi2NoteOff { group, second, high, release },
         };
-        // the report of the switch is due first
-        double at = now + 2 * kReplyDelay;
-        for (const auto& packet : messages)
-        {
-            device.queue (std::span { &packet, 1 }, at);
-            at += kNoteSpacing;
-        }
+        playSpaced (messages);
     }
 
     void playControllers (int channel, std::initializer_list<DemoController> controllers)

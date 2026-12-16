@@ -58,6 +58,9 @@ struct EnabledProfile
     /// profile's own group alone if the app did not know the function block.
     int firstGroup { 0 };
     int numGroups { 1 };
+    /// True if the app first heard of it as already on (a Profile Inquiry Reply), not as it was switched on, so
+    /// whatever the profile has been sent since is not known.
+    bool foundOn { false };
 };
 
 /**

@@ -105,6 +105,9 @@ public:
         return std::nullopt;
     }
 
+    /// True if RPN NULL (7FH, 7FH) is selected.
+    bool isNull () const { return rpnMsb == 0x7F && rpnLsb == 0x7F; }
+
 private:
     /// The selected RPN and the Data Entry MSB given for it; -1 for none.
     int rpnMsb { -1 };

@@ -52,14 +52,16 @@ public:
                   expect (kindOf (0x20, 0x02) == ProfileKind::singleChannel);
               });
 
-        test ("a standard profile that has no interpreter makes none and says nothing",
+        test ("a profile registered without an interpreter makes none and says nothing",
               [&] ()
               {
-                  const ProfileId gm2 { 0x7E, 0x20, 0x02, 0x01, 0x01 };
-                  expect (standard.makeInterpreter (gm2) == nullptr);
+                  ProfileRegistry registry;
+                  const ProfileId silent { 0x7D, 0x01, 0x03, 0x01, 0x01 };
+                  registry.add (silent, { "Silent", ProfileKind::singleChannel, {} });
+                  expect (registry.makeInterpreter (silent) == nullptr);
                   Interpretation i;
-                  i.profile = gm2;
-                  expect (standard.describe (i).empty ());
+                  i.profile = silent;
+                  expect (registry.describe (i).empty ());
               });
 
         test ("a registered profile with an interpreter makes one and words what it made",

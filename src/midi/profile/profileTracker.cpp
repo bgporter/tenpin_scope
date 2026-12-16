@@ -51,6 +51,13 @@ EnabledProfile ProfileTracker::spotOf (int endpointIndex, const ProfileId& id, i
     return p;
 }
 
+EnabledProfile ProfileTracker::spanned (int endpointIndex, const EnabledProfile& profile) const
+{
+    auto p = spotOf (endpointIndex, profile.id, profile.address, profile.group, profile.channels);
+    p.foundOn = profile.foundOn;
+    return p;
+}
+
 bool ProfileTracker::sameSpot (const EnabledProfile& a, const EnabledProfile& b)
 {
     if (a.address != b.address)
@@ -110,7 +117,11 @@ void ProfileTracker::hear (const Message& ci)
                                return true;
                            });
             for (int i = 0; i < reply.enabledCount (); ++i)
-                enable (ci.endpointIndex, at (reply.enabled (i), 0));
+            {
+                auto found    = at (reply.enabled (i), 0);
+                found.foundOn = true;
+                enable (ci.endpointIndex, found);
+            }
             break;
         }
         case CiType::profileEnabled:
@@ -143,8 +154,7 @@ std::vector<EnabledProfile> ProfileTracker::covering (int endpointIndex, int gro
         return out;
     for (const auto& active : it->second)
     {
-        const auto profile = spotOf (endpointIndex, active.profile.id, active.profile.address, active.profile.group,
-                                     active.profile.channels);
+        const auto profile = spanned (endpointIndex, active.profile);
         if (const auto* entry = registry.find (profile.id); entry != nullptr && covers (entry->kind, profile, group, channel))
             out.push_back (profile);
     }
@@ -171,8 +181,7 @@ std::optional<Interpretation> ProfileTracker::interpret (const Packet& packet)
         if (entry == nullptr || active.interpreter == nullptr)
             continue;
         // the function block's span is read now, since it may have been learned after the report
-        active.profile = spotOf (packet.endpointIndex, active.profile.id, active.profile.address, active.profile.group,
-                                 active.profile.channels);
+        active.profile = spanned (packet.endpointIndex, active.profile);
         if (!covers (entry->kind, active.profile, packet.group (), *channel))
             continue;
         auto made = active.interpreter->interpret (packet, active.profile);
