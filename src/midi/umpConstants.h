@@ -79,6 +79,8 @@ constexpr int programChange                = 0xC;
 constexpr int channelPressure              = 0xD;
 constexpr int pitchBend                    = 0xE;
 constexpr int perNoteManagement            = 0xF;
+/// A MIDI 2.0 note's attribute type whose attribute is its pitch: 7 bits of note number, 9 of fraction.
+constexpr int pitch79AttributeType         = 0x3;
 } // namespace ChannelVoice
 
 /// @brief  @brief UMP common realtime message status values

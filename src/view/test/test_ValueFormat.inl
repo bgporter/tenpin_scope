@@ -250,6 +250,22 @@ public:
                   expectEquals (fmt::integer (0x8000, 16, percent), juce::String ("0x8000"));
               });
 
+        test ("a Pitch 7.9 attribute shows its note number and fraction, after the raw value unless the format is Midi",
+              [&] ()
+              {
+                  // 60.5: note 60 in the top 7 bits, half of 512 in the low 9
+                  fmt::Settings settings;
+                  expectEquals (fmt::pitch79 (0x7900, settings), juce::String ("0x7900 (60.50)"));
+                  settings.data = DataFormat::Decimal;
+                  expectEquals (fmt::pitch79 (0x7900, settings), juce::String ("30976 (60.50)"));
+                  settings.value     = ValueFormatType::Midi;
+                  settings.precision = 3;
+                  expectEquals (fmt::pitch79 (0x7900, settings), juce::String ("60.500"));
+                  expectEquals (fmt::pitch79 (0x7800, settings), juce::String ("60.000"));
+                  expectEquals (fmt::pitch79 (0xFFFF, settings), juce::String ("127.998"));
+                  expectEquals (fmt::pitch79 (0, settings), juce::String ("0.000"));
+              });
+
         test ("a controller with no name shows just its number",
               [&] ()
               {

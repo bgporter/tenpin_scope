@@ -47,6 +47,8 @@ struct RecordInfo;
  *    fixed width; ignores every setting.
  *  - data (payload bytes, CI extra and detail bytes, PE body preview): the Data format setting, Hex or Decimal.
  *  - number (group, channel, ids, counts): always plain decimal.
+ *  - pitch 7.9 (the attribute value of attribute type 3): the Midi quantity, after the integer unless the Value
+ *    format is Midi.
  *  - integer (a note's attribute value, and an attribute type with no name): the Data format setting, never scaled.
  *  - quantity (velocity, controller value, pressure, pitch bend, ...): the Value format setting and precision.
  *  - named (note, controller, enums, device ID): `Name (n)`.
@@ -100,6 +102,9 @@ juce::String words (std::span<const uint32_t> words);
 juce::String number (int value);
 /// A value nothing is read into (a note's attribute): a plain integer, in hex or decimal as the Data format says.
 juce::String integer (uint32_t raw, int bitWidth, const Settings& settings);
+/// A note's Pitch 7.9 attribute: the pitch as a note number and its fraction, written as a Midi quantity. In the
+/// Midi Value format that is all; otherwise the integer () comes first, `0x7900 (60.50)`.
+juce::String pitch79 (uint16_t raw, const Settings& settings);
 /// A quantity in the Value format.
 juce::String quantity (uint32_t raw, int bitWidth, Scale scale, const Settings& settings);
 /// Text bytes (flex data or stream text, up to the first zero byte), in quotes, with any byte outside printable

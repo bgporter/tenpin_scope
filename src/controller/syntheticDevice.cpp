@@ -346,7 +346,7 @@ private:
     {
         if (id == kPianoProfile)
             // three key velocities, then a named attribute type and no attribute, which Piano says nothing about
-            playNotes (kPianoChannel, { { 0x04, 12004 }, { 0x04, 0 }, { 0x04, 0xFFFF }, { 0x03, 0x7800 }, { 0x00, 0 } });
+            playNotes (kPianoChannel, { { 0x04, 12004 }, { 0x04, 0 }, { 0x04, 0xFFFF }, { 0x03, 0x7900 }, { 0x00, 0 } });
         else if (id == kOrchestralProfile)
             // two articulations, a reserved subclass and classification, a custom one, and no attribute
             playNotes (kOrchestralChannel,

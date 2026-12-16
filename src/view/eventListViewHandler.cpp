@@ -314,7 +314,9 @@ Handler::Result EventListViewHandler::addMidi2NoteValues (const scope::Midi2Note
     if (e.attributeType () != 0)
     {
         row->addValue ("attrType", fmt::noteAttribute ((int) e.attributeType (), settings->format));
-        row->addValue ("attrVal", fmt::integer ((uint32_t) e.attributeValue (), 16, settings->format));
+        const bool isPitch = e.attributeType () == UmpValues::ChannelVoice::pitch79AttributeType;
+        row->addValue ("attrVal", isPitch ? fmt::pitch79 ((uint16_t) e.attributeValue (), settings->format)
+                                          : fmt::integer ((uint32_t) e.attributeValue (), 16, settings->format));
     }
     return Handler::Result::ok;
 }
