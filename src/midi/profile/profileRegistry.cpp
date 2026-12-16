@@ -25,6 +25,7 @@
 #include <JuceHeader.h>
 
 #include "controllerInterpreter.h"
+#include "mpeInterpreter.h"
 #include "orchestralInterpreter.h"
 #include "pianoInterpreter.h"
 #include "profileRegistry.h"
@@ -102,7 +103,8 @@ const ProfileRegistry& ProfileRegistry::standard ()
                          "Orchestral Articulation");
         standardProfile (0x22, 0x00, ProfileKind::singleChannel, "Rotary Speaker",
                          [] { return std::make_unique<ControllerInterpreter> (rotarySpeakerControls ()); });
-        standardProfile (0x31, 0x00, ProfileKind::multiChannel, "MPE");
+        standardProfile (0x31, 0x00, ProfileKind::multiChannel, "MPE",
+                         [] { return std::make_unique<MpeInterpreter> (); });
         return r;
     }();
     return registry;

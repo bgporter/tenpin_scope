@@ -217,6 +217,9 @@ set(SOURCES_MIDI
     src/midi/profile/controllerInterpreter.cpp
     src/midi/profile/pianoInterpreter.h
     src/midi/profile/pianoInterpreter.cpp
+    src/midi/profile/parameterNumber.h
+    src/midi/profile/mpeInterpreter.h
+    src/midi/profile/mpeInterpreter.cpp
     src/midi/profile/profileCoverage.h
     src/midi/profile/profileRegistry.h
     src/midi/profile/profileRegistry.cpp
