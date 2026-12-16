@@ -91,6 +91,17 @@ public:
     static constexpr double kNoteSpacing { 0.1 };
     static constexpr double kNoteLength { 0.05 };
 
+    /// Standard profiles that say what controllers mean, off to start, and can be switched: the mapping on channel 4,
+    /// and the organ and the rotary speaker it plays through together on channel 5. A Set Profile On or Off for one is followed by a few controller messages on its
+    /// channel, kNoteSpacing apart, the last one the profile does not define. The organ is at level 2, so it has the
+    /// optional controllers.
+    static constexpr scope::ProfileId kMappingProfile { 0x7E, 0x21, 0x00, 0x01, 0x01 };
+    static constexpr scope::ProfileId kOrganProfile { 0x7E, 0x20, 0x01, 0x01, 0x02 };
+    static constexpr scope::ProfileId kRotaryProfile { 0x7E, 0x22, 0x00, 0x01, 0x01 };
+    static constexpr int kMappingChannel { 3 };
+    static constexpr int kOrganChannel { 4 };
+    static constexpr int kRotaryChannel { kOrganChannel };
+
     /// A device with this MUID; a random one if none is given.
     explicit SyntheticDevice (int muid = 0);
     ~SyntheticDevice ();

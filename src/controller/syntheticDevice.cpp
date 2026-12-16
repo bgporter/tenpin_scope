@@ -143,6 +143,9 @@ public:
         profiles = { { kChannelProfile, 0x00, false, true },
                      { kPianoProfile, kPianoChannel, false, true },
                      { kOrchestralProfile, kOrchestralChannel, false, true },
+                     { kMappingProfile, kMappingChannel, false, true },
+                     { kOrganProfile, kOrganChannel, false, true },
+                     { kRotaryProfile, kRotaryChannel, false, true },
                      { kBlockProfile, scope::CiDeviceId::functionBlock, true, true },
                      { kFixedProfile, scope::CiDeviceId::functionBlock, false, false } };
         resources.clear ();
@@ -294,7 +297,7 @@ public:
                                                                         reportedChannels, it->address)
                                        : scope::CiProfileDisabled::make (format, device.deviceMuid, it->id,
                                                                          reportedChannels, it->address));
-        playDemoNotes (it->id);
+        playDemo (it->id);
         return HandlerResult::ok;
     }
 
@@ -341,8 +344,17 @@ private:
         int attribute;
     };
 
-    /// A few notes on the channel of a profile that interprets Note Ons, after the report of its switch.
-    void playDemoNotes (const scope::ProfileId& id)
+    /// One controller message, as demonstrated: a Control Change, or a Registered Controller of a bank.
+    struct DemoController
+    {
+        /// The bank of a Registered Controller, or -1 for a Control Change.
+        int bank;
+        int number;
+        uint32_t value;
+    };
+
+    /// A few messages on the channel of a profile that interprets them, after the report of its switch.
+    void playDemo (const scope::ProfileId& id)
     {
         if (id == kPianoProfile)
             // three key velocities, then a named attribute type and no attribute, which Piano says nothing about
@@ -351,6 +363,39 @@ private:
             // two articulations, a reserved subclass and classification, a custom one, and no attribute
             playNotes (kOrchestralChannel,
                        { { 0x10, 0x5000 }, { 0x17, 0x4000 }, { 0x10, 0xB000 }, { 0x18, 0 }, { 0x1A, 0x3ABC }, { 0x00, 0 } });
+        else if (id == kMappingProfile)
+            // modulation, volume, pan, sustain and brightness, then an Undefined controller
+            playControllers (kMappingChannel, { { -1, 1, 0x40000000 }, { -1, 7, 0xC1041041 }, { -1, 10, 0x80000000 },
+                                                { -1, 64, 0xFFFFFFFF }, { -1, 74, 0x80000000 }, { -1, 3, 0 } });
+        else if (id == kOrganProfile)
+            // three drawbars, expression, two optional controllers, then the reserved one
+            playControllers (kOrganChannel, { { 0x40, 0x30, 0xFFFFFFFF }, { 0x40, 0x32, 0x9C71C71D }, { 0x40, 0x38, 0 },
+                                              { -1, 11, 0x80000000 }, { 0x40, 0x39, 0xFFFFFFFF },
+                                              { 0x40, 0x3B, 0xFFFFFFFF }, { 0x40, 0x3F, 0 } });
+        else if (id == kRotaryProfile)
+            // fast, brake, a speed, a level and slow, then a controller past the last one
+            playControllers (kRotaryChannel, { { 0x60, 0x20, 0xFFFFFFFF }, { 0x60, 0x22, 0xFFFFFFFF },
+                                               { 0x60, 0x23, 0x40000000 }, { 0x60, 0x2B, 0xC8000000 },
+                                               { 0x60, 0x20, 0 }, { 0x60, 0x2E, 0 } });
+    }
+
+    void playControllers (int channel, std::initializer_list<DemoController> controllers)
+    {
+        const MidiGroup group { 1 };
+        const MidiChannel midiChannel { channel + 1 };
+        // the report of the switch is due first
+        double at = now + 2 * kReplyDelay;
+        for (const auto& demo : controllers)
+        {
+            const auto packet = demo.bank < 0
+                                    ? scope::Packet { scope::Midi2ControlChange { group, midiChannel, MidiByte { demo.number },
+                                                                                  demo.value } }
+                                    : scope::Packet { scope::Midi2RegisteredController {
+                                          group, midiChannel, MidiByte { demo.bank }, static_cast<uint8_t> (demo.number),
+                                          demo.value } };
+            device.queue (std::span { &packet, 1 }, at);
+            at += kNoteSpacing;
+        }
     }
 
     void playNotes (int channel, std::initializer_list<DemoNote> notes)
