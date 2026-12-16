@@ -447,6 +447,17 @@ juce::String integer (uint32_t raw, int bitWidth, const Settings& settings)
     return settings.data == DataFormat::Hex ? identifier (raw, bitWidth) : juce::String (static_cast<juce::int64> (raw));
 }
 
+juce::String pitch79 (uint16_t raw, const Settings& settings)
+{
+    auto asMidi  = settings;
+    asMidi.value = ValueFormatType::Midi;
+    // 7 bits of note number and 9 of fraction, which is how a 16-bit Midi quantity splits
+    const auto pitch = quantity (raw, 16, Scale::unipolar, asMidi);
+    if (settings.value == ValueFormatType::Midi)
+        return pitch;
+    return integer (raw, 16, settings) + " (" + pitch + ")";
+}
+
 juce::String quantity (uint32_t raw, int bitWidth, Scale scale, const Settings& settings)
 {
     bitWidth              = std::clamp (bitWidth, 1, 32);
