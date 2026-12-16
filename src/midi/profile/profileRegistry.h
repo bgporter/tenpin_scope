@@ -100,7 +100,8 @@ public:
     /// "Piano Profile: key velocity 12004". Empty if the profile is not known to interpret.
     std::string describe (const Interpretation& interpretation) const;
 
-    /// The profiles the specs define; Piano and Note On Orchestral Articulation interpret events.
+    /// The profiles the specs define; those of Piano, Note On Orchestral Articulation,
+    /// Default Control Change Mapping, Drawbar Organ and Rotary Speaker interpret events.
     static const ProfileRegistry& standard ();
 
 private:
