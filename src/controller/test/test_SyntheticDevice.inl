@@ -283,8 +283,8 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 6);
-                  if (replies.size () != 6)
+                  expectEquals ((int) replies.size (), 7);
+                  if (replies.size () != 7)
                       return;
                   const CiProfileInquiryReply channel { replies[0] };
                   expectEquals (channel.deviceId (), 0);
@@ -316,7 +316,12 @@ public:
                   expect (organ.disabled (0) == SyntheticDevice::kOrganProfile);
                   expect (organ.disabled (1) == SyntheticDevice::kRotaryProfile);
 
-                  const CiProfileInquiryReply block { replies[5] };
+                  const CiProfileInquiryReply mpe { replies[5] };
+                  expectEquals (mpe.deviceId (), SyntheticDevice::kMpeManagerChannel);
+                  expectEquals (mpe.disabledCount (), 1);
+                  expect (mpe.disabled (0) == SyntheticDevice::kMpeProfile);
+
+                  const CiProfileInquiryReply block { replies[6] };
                   expectEquals (block.deviceId (), (int) CiDeviceId::functionBlock);
                   expectEquals (block.enabledCount (), 1);
                   expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
@@ -398,12 +403,12 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 6);
-                  if (replies.size () == 6)
+                  expectEquals ((int) replies.size (), 7);
+                  if (replies.size () == 7)
                   {
                       const CiProfileInquiryReply channel { replies[0] };
                       expectEquals (channel.enabledCount (), 1);
-                      const CiProfileInquiryReply block { replies[5] };
+                      const CiProfileInquiryReply block { replies[6] };
                       expectEquals (block.enabledCount (), 0);
                       expectEquals (block.disabledCount (), 2);
                   }
@@ -817,11 +822,11 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 6);
-                  if (replies.size () != 6)
+                  expectEquals ((int) replies.size (), 7);
+                  if (replies.size () != 7)
                       return;
                   expectEquals (CiProfileInquiryReply { replies[0] }.enabledCount (), 0);
-                  const CiProfileInquiryReply block { replies[5] };
+                  const CiProfileInquiryReply block { replies[6] };
                   expectEquals (block.enabledCount (), 1);
                   expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
               });
@@ -953,6 +958,71 @@ public:
                           ++read;
                       }
                   expectEquals (read, 5, "the organ, still on, has nothing to say about them");
+              });
+
+        test ("a switch of MPE is reported over its whole zone, and followed by a note or two that read as it says",
+              [&] ()
+              {
+                  const std::string manager { "MPE Profile: Manager" };
+                  const std::string member { "MPE Profile: Member" };
+                  // as sent: the zone's sensitivity and bend; a note set up and played on one Member Channel, then
+                  // one with the bipolar controllers on the next; more pressure; a Poly Key Pressure, which the
+                  // profile does not define; and the Note Offs
+                  const std::vector<std::pair<int, std::string>> expected {
+                      { 0, manager + ", zone-wide Pitch Bend Sensitivity 48 HCUs" },
+                      { 0, manager + ", zone-wide pitch bend" },
+                      { 1, member + ", per-note pitch bend" },
+                      { 1, member + ", per-note third dimension" },
+                      { 1, member + ", per-note pressure" },
+                      { 1, member },
+                      { 2, member + ", per-note bipolar pressure 0%" },
+                      { 2, member + ", per-note bipolar third dimension +50.0%" },
+                      { 2, member },
+                      { 1, member + ", per-note pressure" },
+                      { 2, "" },
+                      { 1, member },
+                      { 2, member },
+                  };
+                  Rig rig;
+                  const int channel = SyntheticDevice::kMpeManagerChannel;
+                  for (const bool on : { true, false })
+                  {
+                      rig.log.clear ();
+                      // the app, which has heard no count yet, asks for one channel
+                      if (on)
+                          rig.sendCi (CiProfileSetOn::make (2, app, dev, SyntheticDevice::kMpeProfile, 1, channel));
+                      else
+                          rig.sendCi (CiProfileSetOff::make (2, app, dev, SyntheticDevice::kMpeProfile, channel));
+                      rig.advance (SyntheticDevice::kReplyDelay);
+                      const auto reports = rig.ci (on ? CiType::profileEnabled : CiType::profileDisabled);
+                      expectEquals ((int) reports.size (), 1);
+                      if (reports.size () == 1)
+                          expectEquals (on ? CiProfileEnabled { reports[0] }.numChannels ()
+                                           : CiProfileDisabled { reports[0] }.numChannels (),
+                                        SyntheticDevice::kMpeChannels);
+                      rig.advance (2.0);
+
+                      std::vector<std::pair<int, std::string>> heard;
+                      for (auto seq = rig.log.firstSequence (); seq < rig.log.endSequence (); ++seq)
+                      {
+                          if (rig.log.kind (seq) != scope::RecordKind::packet
+                              || rig.log.packet (seq).messageType () != MessageTypes::midi2ChannelVoice)
+                              continue;
+                          const auto made = rig.log.interpretation (seq);
+                          heard.emplace_back (scope::Midi2ChannelVoice { rig.log.packet (seq) }.channel () - channel,
+                                              made ? scope::ProfileRegistry::standard ().describe (*made)
+                                                   : std::string {});
+                      }
+                      auto wanted = expected;
+                      // once it is off, the same messages say nothing
+                      if (! on)
+                          for (auto& [offset, words] : wanted)
+                              words.clear ();
+                      expect (heard == wanted);
+                  }
+                  rig.log.clear ();
+                  rig.advance (60.0);
+                  expect (rig.packets ().empty (), "and then it stops");
               });
 
         test ("as an Initiator: after the app's Discovery it sends its own, then asks the app about Profiles and PE",
