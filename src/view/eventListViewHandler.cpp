@@ -89,13 +89,18 @@ Handler::Result EventListViewHandler::postDispatch (const scope::Packet& event, 
         if (settings->showProfileInterpretation)
             if (const auto made = capture.log.interpretation (event.sequence))
                 if (const auto words = capture.ingest.profileRegistry ().describe (*made); !words.empty ())
-                    row->addWords ("profile", juce::String::fromUTF8 (words.c_str ()));
+                {
+                    // on a line of its own, and with no label: the words begin with the profile's name
+                    if (row->hasData ())
+                        row->addLine ();
+                    row->addWords ({}, juce::String::fromUTF8 (words.c_str ()));
+                }
 
         if (settings->umpShowRawData || !settings->umpShowParsedData)
         {
             // add a newline iff we've already displayed parsed data (e.g., do NOT
             // add a line break for a NOOP message!)
-            if (settings->umpShowParsedData && row->hasData ())
+            if (row->hasData ())
                 row->addLine ();
 
             row->addValue ("ump", rawWords (event));
@@ -308,9 +313,8 @@ Handler::Result EventListViewHandler::addMidi2NoteValues (const scope::Midi2Note
     row->addValue ("vel", fmt::quantity ((uint32_t) e.velocity (), 16, fmt::Scale::unipolar, settings->format));
     if (e.attributeType () != 0)
     {
-        row->addValue ("attrType", fmt::noteAttribute ((int) e.attributeType ()));
-        row->addValue ("attrVal",
-                       fmt::quantity ((uint32_t) e.attributeValue (), 16, fmt::Scale::unipolar, settings->format));
+        row->addValue ("attrType", fmt::noteAttribute ((int) e.attributeType (), settings->format));
+        row->addValue ("attrVal", fmt::integer ((uint32_t) e.attributeValue (), 16, settings->format));
     }
     return Handler::Result::ok;
 }

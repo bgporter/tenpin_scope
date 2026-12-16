@@ -36,7 +36,7 @@ public:
             const auto i = interpreter->interpret (noteOn (attributeType, attribute), where);
             return i ? registry.describe (*i) : std::string { "(nothing)" };
         };
-        const std::string prefix = "Note On Orchestral Articulation: ";
+        const std::string prefix = "Orchestral Articulation Profile: ";
 
         // Written out from M2-123 Tables 7 to 15, in the spec's own spelling (accents, en dashes), not from the code's own table. "" is reserved.
         struct Classification

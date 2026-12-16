@@ -47,6 +47,7 @@ struct RecordInfo;
  *    fixed width; ignores every setting.
  *  - data (payload bytes, CI extra and detail bytes, PE body preview): the Data format setting, Hex or Decimal.
  *  - number (group, channel, ids, counts): always plain decimal.
+ *  - integer (a note's attribute value, and an attribute type with no name): the Data format setting, never scaled.
  *  - quantity (velocity, controller value, pressure, pitch bend, ...): the Value format setting and precision.
  *  - named (note, controller, enums, device ID): `Name (n)`.
  *
@@ -97,6 +98,8 @@ juce::String data (std::span<const uint8_t> bytes, const Settings& settings);
 juce::String words (std::span<const uint32_t> words);
 /// A plain decimal number.
 juce::String number (int value);
+/// A value nothing is read into (a note's attribute): a plain integer, in hex or decimal as the Data format says.
+juce::String integer (uint32_t raw, int bitWidth, const Settings& settings);
 /// A quantity in the Value format.
 juce::String quantity (uint32_t raw, int bitWidth, Scale scale, const Settings& settings);
 /// Text bytes (flex data or stream text, up to the first zero byte), in quotes, with any byte outside printable
@@ -112,8 +115,8 @@ juce::String flag (bool value);
 juce::String note (int number, OctaveType octave);
 /// `Main Volume (7)`; a controller with no name is just its number.
 juce::String controller (int number);
-/// A MIDI 2.0 note attribute type: `Pitch 7.9 (3)`.
-juce::String noteAttribute (int type);
+/// A MIDI 2.0 note attribute type: `Pitch 7.9 (3)`; one the spec gives no name is just its integer ().
+juce::String noteAttribute (int type, const Settings& settings);
 /// A sysex packet's status: `Start (0x1)`.
 juce::String sysexStatus (SysexStatus status);
 /// A flex data or stream text packet's format, which uses the same four values as a sysex status.

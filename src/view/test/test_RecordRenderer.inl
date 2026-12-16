@@ -71,10 +71,14 @@ public:
                   const RecordRenderer renderer { capture };
 
                   const auto row = renderer.render (seq, RenderSettings {});
-                  expectEquals (row.text ("profile"), juce::String ("Test: class 0 sub 1"));
-                  expect (spokenText (row).contains ("profile Test: class 0 sub 1"), spokenText (row));
+                  expect (spokenText (row).contains ("Test Profile: class 0 sub 1"), spokenText (row));
+                  // on a line of its own, with no label
+                  const auto profileLine = std::find_if (row.lines.begin (), row.lines.end (), [] (const auto& line)
+                                                         { return !line.empty () && line.front ().value == "Test"; });
+                  expect (profileLine != row.lines.end () && profileLine != row.lines.begin ()
+                          && profileLine->front ().label.isEmpty ());
                   const auto lines = juce::StringArray::fromLines (renderer.fullText (seq, RenderSettings {}, anyWidth));
-                  expect (lines.joinIntoString ("\n").contains ("profile: Test: class 0 sub 1"),
+                  expect (lines.joinIntoString ("\n").contains (" Test Profile: class 0 sub 1\n"),
                           lines.joinIntoString ("\n"));
               });
 
@@ -89,11 +93,11 @@ public:
 
                   RenderSettings hidden;
                   hidden.showProfileInterpretation = false;
-                  expect (!renderer.render (seq, hidden).has ("profile"));
+                  expect (!spokenText (renderer.render (seq, hidden)).contains ("Profile:"));
                   expect (!spokenText (renderer.render (seq, hidden)).contains ("Test"));
-                  expect (!renderer.fullText (seq, hidden, anyWidth).contains ("profile"));
+                  expect (!renderer.fullText (seq, hidden, anyWidth).contains ("Profile:"));
                   expect (capture.log.interpretation (seq).has_value ());
-                  expect (renderer.render (seq, RenderSettings {}).has ("profile"));
+                  expect (spokenText (renderer.render (seq, RenderSettings {})).contains ("Profile:"));
               });
 
         test ("a note nothing interpreted has no profile text",
@@ -102,7 +106,7 @@ public:
                   Capture capture { profileRegistry };
                   const auto ep = capture.addEndpoint ("Synth");
                   capture.ingest.receive (noteOn (ep));
-                  expect (!RecordRenderer { capture }.render (capture.log.endSequence () - 1, RenderSettings {}).has ("profile"));
+                  expect (!spokenText (RecordRenderer { capture }.render (capture.log.endSequence () - 1, RenderSettings {})).contains ("Profile:"));
               });
 
         test ("the setting is on by default and the render settings follow it",
