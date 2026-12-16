@@ -283,8 +283,8 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 4);
-                  if (replies.size () != 4)
+                  expectEquals ((int) replies.size (), 6);
+                  if (replies.size () != 6)
                       return;
                   const CiProfileInquiryReply channel { replies[0] };
                   expectEquals (channel.deviceId (), 0);
@@ -304,7 +304,19 @@ public:
                   expectEquals (orchestral.enabledCount (), 0);
                   expect (orchestral.disabled (0) == SyntheticDevice::kOrchestralProfile);
 
-                  const CiProfileInquiryReply block { replies[3] };
+                  const CiProfileInquiryReply mapping { replies[3] };
+                  expectEquals (mapping.deviceId (), SyntheticDevice::kMappingChannel);
+                  expectEquals (mapping.disabledCount (), 1);
+                  expect (mapping.disabled (0) == SyntheticDevice::kMappingProfile);
+                  // the organ and its rotary speaker share a channel, so one reply lists both
+                  const CiProfileInquiryReply organ { replies[4] };
+                  expectEquals (organ.deviceId (), SyntheticDevice::kOrganChannel);
+                  expectEquals (organ.enabledCount (), 0);
+                  expectEquals (organ.disabledCount (), 2);
+                  expect (organ.disabled (0) == SyntheticDevice::kOrganProfile);
+                  expect (organ.disabled (1) == SyntheticDevice::kRotaryProfile);
+
+                  const CiProfileInquiryReply block { replies[5] };
                   expectEquals (block.deviceId (), (int) CiDeviceId::functionBlock);
                   expectEquals (block.enabledCount (), 1);
                   expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
@@ -326,7 +338,7 @@ public:
                       expectEquals (r.deviceId (), 0);
                       expectEquals (r.disabledCount (), 1);
                   }
-                  for (int address : { 5, (int) CiDeviceId::group })
+                  for (int address : { 9, (int) CiDeviceId::group })
                   {
                       rig.log.clear ();
                       rig.sendCi (profileMessage (CiType::profileInquiry, address));
@@ -386,12 +398,12 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 4);
-                  if (replies.size () == 4)
+                  expectEquals ((int) replies.size (), 6);
+                  if (replies.size () == 6)
                   {
                       const CiProfileInquiryReply channel { replies[0] };
                       expectEquals (channel.enabledCount (), 1);
-                      const CiProfileInquiryReply block { replies[3] };
+                      const CiProfileInquiryReply block { replies[5] };
                       expectEquals (block.enabledCount (), 0);
                       expectEquals (block.disabledCount (), 2);
                   }
@@ -805,11 +817,11 @@ public:
                   rig.sendCi (CiProfileInquiry::make (2, app, dev));
                   rig.advance (SyntheticDevice::kReplyDelay);
                   const auto replies = rig.ci (CiType::profileInquiryReply);
-                  expectEquals ((int) replies.size (), 4);
-                  if (replies.size () != 4)
+                  expectEquals ((int) replies.size (), 6);
+                  if (replies.size () != 6)
                       return;
                   expectEquals (CiProfileInquiryReply { replies[0] }.enabledCount (), 0);
-                  const CiProfileInquiryReply block { replies[3] };
+                  const CiProfileInquiryReply block { replies[5] };
                   expectEquals (block.enabledCount (), 1);
                   expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
               });
@@ -859,6 +871,88 @@ public:
                           expect (rig.packets ().empty (), "and then it stops");
                       }
                   }
+              });
+
+        test ("a switch of a controller profile is followed by a few of its controllers on its channel, which read as it says",
+              [&] ()
+              {
+                  struct Case
+                  {
+                      scope::ProfileId profile;
+                      int channel;
+                      /// The profile line of each message, empty for one the profile does not define.
+                      std::vector<std::string> words;
+                  };
+                  const std::string mapping { "Default CC Mapping Profile: " };
+                  const std::string organ { "Drawbar Organ Profile: " };
+                  const std::string rotary { "Rotary Speaker Profile: " };
+                  const Case cases[] {
+                      { SyntheticDevice::kMappingProfile, SyntheticDevice::kMappingChannel,
+                        { mapping + "Modulation Wheel or Lever", mapping + "Channel Volume -4.9 dB", mapping + "Pan center",
+                          mapping + "Damper Pedal (Sustain) on", mapping + "Sound Controller 5 (Brightness)", "" } },
+                      { SyntheticDevice::kOrganProfile, SyntheticDevice::kOrganChannel,
+                        { organ + "16' Drawbar 8 (full)", organ + "8' Drawbar 5", organ + "1' Drawbar 0 (off)",
+                          organ + "Expression -12.0 dB", organ + "Vibrato/Chorus Type C3", organ + "Percussion on", "" } },
+                      { SyntheticDevice::kRotaryProfile, SyntheticDevice::kRotaryChannel,
+                        { rotary + "Rotary Speed fast", rotary + "Rotary Brake stop",
+                          rotary + "Horn Slow Speed 25% toward fastest", rotary + "Horn Level 78%",
+                          rotary + "Rotary Speed slow", "" } },
+                  };
+                  for (const auto& c : cases)
+                  {
+                      Rig rig;
+                      // the profile line of each channel voice message recorded
+                      const auto lines = [&]
+                      {
+                          std::vector<std::string> words;
+                          for (auto seq = rig.log.firstSequence (); seq < rig.log.endSequence (); ++seq)
+                          {
+                              if (rig.log.kind (seq) != scope::RecordKind::packet
+                                  || rig.log.packet (seq).messageType () != MessageTypes::midi2ChannelVoice)
+                                  continue;
+                              expectEquals (scope::Midi2ChannelVoice { rig.log.packet (seq) }.channel (), c.channel);
+                              const auto made = rig.log.interpretation (seq);
+                              words.push_back (made ? scope::ProfileRegistry::standard ().describe (*made) : std::string {});
+                          }
+                          return words;
+                      };
+                      for (const bool on : { true, false })
+                      {
+                          rig.log.clear ();
+                          if (on)
+                              rig.sendCi (CiProfileSetOn::make (2, app, dev, c.profile, 1, c.channel));
+                          else
+                              rig.sendCi (CiProfileSetOff::make (2, app, dev, c.profile, c.channel));
+                          rig.advance (SyntheticDevice::kReplyDelay);
+                          expect (lines ().empty (), "the report of the switch comes first");
+                          rig.advance (2.0);
+                          // once it is off, the same messages say nothing
+                          expect (lines () == (on ? c.words : std::vector<std::string> (c.words.size ())));
+                          rig.log.clear ();
+                          rig.advance (60.0);
+                          expect (rig.packets ().empty (), "and then it stops");
+                      }
+                  }
+              });
+
+        test ("with the organ and the rotary speaker both on, each one's controllers read as its own",
+              [&] ()
+              {
+                  Rig rig;
+                  const int channel = SyntheticDevice::kOrganChannel;
+                  rig.sendCi (CiProfileSetOn::make (2, app, dev, SyntheticDevice::kOrganProfile, 1, channel));
+                  rig.advance (2.0);
+                  rig.sendCi (CiProfileSetOn::make (2, app, dev, SyntheticDevice::kRotaryProfile, 1, channel));
+                  rig.log.clear ();
+                  rig.advance (2.0);
+                  int read = 0;
+                  for (auto seq = rig.log.firstSequence (); seq < rig.log.endSequence (); ++seq)
+                      if (const auto made = rig.log.interpretation (seq))
+                      {
+                          expect (made->profile == SyntheticDevice::kRotaryProfile);
+                          ++read;
+                      }
+                  expectEquals (read, 5, "the organ, still on, has nothing to say about them");
               });
 
         test ("as an Initiator: after the app's Discovery it sends its own, then asks the app about Profiles and PE",
