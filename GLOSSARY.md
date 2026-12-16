@@ -204,6 +204,17 @@ group or the whole function block. It covers the channels that address reaches a
 for the record's channel when the record arrived.
 _Avoid_: active profile, current profile
 
+**Zone**:
+The contiguous channels an enabled MPE profile covers: one Manager Channel and the Member Channels above it.
+
+**Manager Channel**:
+A channel reserved for messages that apply to a whole **Zone**; it is the Zone's lowest.
+_Avoid_: master channel
+
+**Member Channel**:
+Any channel of a **Zone** that is not its Manager Channel.
+_Avoid_: note channel, voice channel
+
 ## Display
 
 **Row**:
@@ -247,7 +258,7 @@ without drawing it.
 _Avoid_: formatting (that is turning one value into text), displaying
 
 **Interpretation**:
-What an enabled profile says a field of a record means, such as the articulation a Note On's attribute selects. It is
+What an enabled profile says a record, or a field of it, means, such as the articulation a Note On's attribute selects. It is
 worked out when the record arrives and kept with it, so a profile switched off later does not change an old row.
 It is text added to the row and the detail panel; the setting decides whether it is shown, and nothing captured is lost.
 _Avoid_: decoding, annotation

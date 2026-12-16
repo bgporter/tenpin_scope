@@ -142,7 +142,10 @@ public:
                   ProfileTracker t;
                   enable (t, 0, 8);
                   const auto rc = [&] (int channel, int index, uint32_t value)
-                  { return says (t, Midi2RegisteredController (g, ch (channel), 0x20, index, value)); };
+                  {
+                      const auto controller = static_cast<uint8_t> (index);
+                      return says (t, Midi2RegisteredController (g, ch (channel), 0x20, controller, value));
+                  };
                   expectEquals (rc (2, 0x20, 0x80000000u),
                                 juce::String { "MPE Profile: Member, per-note bipolar pressure 0%" });
                   expectEquals (rc (1, 0x20, 0xFFFFFFFFu),
@@ -203,6 +206,21 @@ public:
                   expectEquals (entry (t, 2, 6, 96), member + " 96 HCUs");
                   expectEquals (says (t, Midi2RegisteredController (g, ch (1), 0, 0, 12u << 25)), zone + " 12 HCUs");
                   expectEquals (says (t, Midi2RegisteredController (g, ch (2), 0, 0, 0u)), member + " 0 HCUs");
+              });
+
+        test ("Reset All Controllers is not responded to on a Member Channel, and is on the Manager Channel",
+              [&] ()
+              {
+                  ProfileTracker t;
+                  enable (t, 0, 8);
+                  rpn (t, 2, 0x20, 0x20);
+                  entry (t, 2, 121, 0);
+                  entry (t, 2, 6, 0x40);
+                  expectEquals (entry (t, 2, 38, 0),
+                                juce::String { "MPE Profile: Member, per-note bipolar pressure 0%" });
+                  rpn (t, 1, 0x20, 0x20);
+                  entry (t, 1, 121, 0);
+                  expectEquals (entry (t, 1, 6, 0x40), juce::String { "MPE Profile: Manager" });
               });
     }
 };

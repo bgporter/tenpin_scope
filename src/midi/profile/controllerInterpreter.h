@@ -26,7 +26,7 @@
 
 #include <span>
 
-#include "parameterNumber.h"
+#include "rpnState.h"
 #include "profileRegistry.h"
 
 namespace scope
@@ -114,7 +114,7 @@ private:
 
     std::span<const ProfileControl> controls;
     /// The interpreter's one channel's RPN selection.
-    ParameterNumber selected;
+    RpnState selected;
 };
 
 } // namespace scope
