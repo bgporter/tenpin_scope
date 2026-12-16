@@ -46,8 +46,8 @@ struct Interpretation
     uint8_t classification { 0 };
     /// The profile's own kind within the classification.
     uint8_t subclass { 0 };
-    /// A number the profile found in the record (an articulation parameter, for example).
-    uint16_t value { 0 };
+    /// A number the profile found in the record (an articulation parameter, or a controller's 32-bit value).
+    uint32_t value { 0 };
 
     bool operator== (const Interpretation&) const = default;
 };

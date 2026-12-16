@@ -24,6 +24,7 @@
 
 #include <JuceHeader.h>
 
+#include "controllerInterpreter.h"
 #include "orchestralInterpreter.h"
 #include "pianoInterpreter.h"
 #include "profileRegistry.h"
@@ -90,13 +91,17 @@ const ProfileRegistry& ProfileRegistry::standard ()
         standardProfile (0x00, 0x00, ProfileKind::functionBlock, "General MIDI 2");
         standardProfile (0x20, 0x00, ProfileKind::singleChannel, "Piano",
                          [] { return std::make_unique<PianoInterpreter> (); });
-        standardProfile (0x20, 0x01, ProfileKind::singleChannel, "Drawbar Organ");
+        standardProfile (0x20, 0x01, ProfileKind::singleChannel, "Drawbar Organ",
+                         [] { return std::make_unique<ControllerInterpreter> (drawbarOrganControls ()); });
         standardProfile (0x20, 0x02, ProfileKind::singleChannel, "General MIDI 2 Single Channel");
-        standardProfile (0x21, 0x00, ProfileKind::singleChannel, "Default Control Change Mapping");
+        standardProfile (0x21, 0x00, ProfileKind::singleChannel, "Default Control Change Mapping",
+                         [] { return std::make_unique<ControllerInterpreter> (defaultControlChangeControls ()); },
+                         "Default CC Mapping");
         standardProfile (0x21, 0x01, ProfileKind::singleChannel, "Note On Orchestral Articulation",
                          [] { return std::make_unique<OrchestralArticulationInterpreter> (); },
                          "Orchestral Articulation");
-        standardProfile (0x22, 0x00, ProfileKind::singleChannel, "Rotary Speaker");
+        standardProfile (0x22, 0x00, ProfileKind::singleChannel, "Rotary Speaker",
+                         [] { return std::make_unique<ControllerInterpreter> (rotarySpeakerControls ()); });
         standardProfile (0x31, 0x00, ProfileKind::multiChannel, "MPE");
         return r;
     }();

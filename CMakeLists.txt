@@ -213,6 +213,8 @@ set(SOURCES_MIDI
     src/midi/profile/interpretation.h
     src/midi/profile/orchestralInterpreter.h
     src/midi/profile/orchestralInterpreter.cpp
+    src/midi/profile/controllerInterpreter.h
+    src/midi/profile/controllerInterpreter.cpp
     src/midi/profile/pianoInterpreter.h
     src/midi/profile/pianoInterpreter.cpp
     src/midi/profile/profileCoverage.h
