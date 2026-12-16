@@ -53,8 +53,10 @@ EnabledProfile ProfileTracker::spotOf (int endpointIndex, const ProfileId& id, i
 
 EnabledProfile ProfileTracker::spanned (int endpointIndex, const EnabledProfile& profile) const
 {
-    auto p = spotOf (endpointIndex, profile.id, profile.address, profile.group, profile.channels);
-    p.foundOn = profile.foundOn;
+    const auto spot = spotOf (endpointIndex, profile.id, profile.address, profile.group, profile.channels);
+    auto p          = profile;
+    p.firstGroup    = spot.firstGroup;
+    p.numGroups     = spot.numGroups;
     return p;
 }
 

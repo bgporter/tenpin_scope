@@ -42,11 +42,7 @@ constexpr int unknownBank = 0xFF;
 constexpr int rhythmChannel = 9;
 
 constexpr int bankSelectMsb = 0;
-constexpr int dataEntryMsb  = 6;
 constexpr int bankSelectLsb = 32;
-constexpr int dataEntryLsb  = 38;
-constexpr int rpnSelectLsb  = 100;
-constexpr int rpnSelectMsb  = 101;
 
 /// The controllers and Channel Mode messages GM2 defines, as its sections 3.3 and 3.5 title them.
 const char* controllerName (int number)
@@ -89,9 +85,9 @@ const char* rpnName (int index)
     switch (index)
     {
         case 0: return "Pitch Bend Sensitivity";
-        case 1: return "Channel Fine Tune";
-        case 2: return "Channel Coarse Tune";
-        case 5: return "Modulation Depth Range";
+        case 1: return "Channel Fine Tuning";
+        case 2: return "Channel Coarse Tuning";
+        case 5: return "Modulation Depth Range (Vibrato Depth Range)";
         default: return nullptr;
     }
 }
@@ -110,6 +106,13 @@ Interpretation made (Gm2Interpreter::Kind kind, int subclass, uint32_t value = 0
     result.value          = value;
     return result;
 }
+/// The RPN a Registered Controller is, if it is one GM2 defines.
+std::optional<Interpretation> registeredController (int bank, int index)
+{
+    if (bank != 0 || rpnName (index) == nullptr)
+        return std::nullopt;
+    return made (Gm2Interpreter::Kind::rpn, index);
+}
 } // namespace
 
 Gm2Interpreter::Channel& Gm2Interpreter::channelState (int group, int channel, const EnabledProfile& profile)
@@ -120,7 +123,7 @@ Gm2Interpreter::Channel& Gm2Interpreter::channelState (int group, int channel, c
         state.emplace ();
         if (! profile.foundOn)
         {
-            const bool rhythm = channels == Channels::melodyAndRhythm && channel == rhythmChannel;
+            const bool rhythm = mode == Mode::melodyAndRhythm && channel == rhythmChannel;
             state->rhythm     = rhythm;
             state->bankMsb    = rhythm ? rhythmBank : melodyBank;
             state->bankLsb    = 0;
@@ -131,7 +134,7 @@ Gm2Interpreter::Channel& Gm2Interpreter::channelState (int group, int channel, c
 
 std::optional<Interpretation> Gm2Interpreter::programChange (Channel& state, int program)
 {
-    const bool melodyOnly = channels == Channels::melodyOnly;
+    const bool melodyOnly = mode == Mode::melodyOnly;
     if (state.bankMsb == rhythmBank && ! melodyOnly)
     {
         state.rhythm  = true;
@@ -155,7 +158,7 @@ std::optional<Interpretation> Gm2Interpreter::programChange (Channel& state, int
 std::optional<Interpretation> Gm2Interpreter::note (const Channel& state, int number) const
 {
     // a Melody Channel's notes are just notes, and every channel of a melody only profile is one
-    if (channels == Channels::melodyOnly)
+    if (mode == Mode::melodyOnly)
         return std::nullopt;
     if (! state.rhythm)
         return made (Kind::unknownNote, 0);
@@ -168,7 +171,7 @@ std::optional<Interpretation> Gm2Interpreter::bankSelect (Channel& state, bool m
 {
     (msb ? state.bankMsb : state.bankLsb) = value;
     const bool known = state.bankMsb == melodyBank
-                       || (state.bankMsb == rhythmBank && channels == Channels::melodyAndRhythm);
+                       || (state.bankMsb == rhythmBank && mode == Mode::melodyAndRhythm);
     if (state.bankMsb >= 0 && ! known)
         return std::nullopt;
     const auto half = [] (int bank) { return static_cast<uint32_t> (bank < 0 ? unknownBank : bank); };
@@ -177,6 +180,7 @@ std::optional<Interpretation> Gm2Interpreter::bankSelect (Channel& state, bool m
 
 std::optional<Interpretation> Gm2Interpreter::controlChange (Channel& state, int number, int value, bool midi1)
 {
+    using namespace controlNumber;
     if (number == bankSelectMsb || number == bankSelectLsb)
         return bankSelect (state, number == bankSelectMsb, value);
     if (midi1)
@@ -245,15 +249,13 @@ std::optional<Interpretation> Gm2Interpreter::interpret (const Packet& packet, c
         case UmpValues::ChannelVoice::registeredController:
         {
             const Midi2Controller change { packet };
-            if (change.bank () == 0 && rpnName (change.controller ()) != nullptr)
-                result = made (Kind::rpn, change.controller ());
+            result = registeredController (change.bank (), change.controller ());
             break;
         }
         case UmpValues::ChannelVoice::relativeRegisteredController:
         {
             const Midi2RelativeController change { packet };
-            if (change.bank () == 0 && rpnName (change.controller ()) != nullptr)
-                result = made (Kind::rpn, change.controller ());
+            result = registeredController (change.bank (), change.controller ());
             break;
         }
         case UmpValues::ChannelVoice::pitchBend: result = made (Kind::pitchBend, 0); break;
@@ -308,7 +310,7 @@ std::string Gm2Interpreter::describe (const Interpretation& interpretation) cons
         }
         case Kind::controller: return word (controllerName (number));
         case Kind::rpn: return word (rpnName (number));
-        case Kind::rpnSelect: return value != 0 ? "RPN NULL" : number == rpnSelectMsb ? "RPN MSB" : "RPN LSB";
+        case Kind::rpnSelect: return value != 0 ? "RPN NULL" : number == controlNumber::rpnSelectMsb ? "RPN MSB" : "RPN LSB";
         case Kind::pitchBend: return "Pitch Bend";
         case Kind::channelPressure: return "Channel Pressure";
     }

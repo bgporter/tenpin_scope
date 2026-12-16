@@ -227,8 +227,8 @@ public:
                   ProfileTracker t;
                   onBlock (t);
                   const std::pair<int, const char*> named[] {
-                      { 0, "Pitch Bend Sensitivity" }, { 1, "Channel Fine Tune" }, { 2, "Channel Coarse Tune" },
-                      { 5, "Modulation Depth Range" },
+                      { 0, "Pitch Bend Sensitivity" }, { 1, "Channel Fine Tuning" }, { 2, "Channel Coarse Tuning" },
+                      { 5, "Modulation Depth Range (Vibrato Depth Range)" },
                   };
                   for (const auto& [index, name] : named)
                   {
