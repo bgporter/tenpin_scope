@@ -814,36 +814,50 @@ public:
                   expect (block.enabled (0) == SyntheticDevice::kBlockProfile);
               });
 
-        test ("once the app has discovered it, it plays a note on the Piano and Orchestral channels, with attributes",
+        test ("a switch of Piano or Orchestral Articulation is followed by a few notes on its channel, and no more",
               [&] ()
               {
-                  Rig rig;
-                  rig.advance (5.0);
-                  expect (rig.packets ().empty (), "not before the app has discovered it");
-                  rig.sendCi (CiDiscoveryInquiry::make (2, app, {}, 0, 512));
-                  for (int i = 0; i < 8; ++i)
-                      rig.advance (SyntheticDevice::kNotePeriod);
-                  std::map<int, std::vector<scope::Midi2Note>> byChannel;
-                  for (const auto& p : rig.packets ())
-                      if (p.messageType () == MessageTypes::midi2ChannelVoice)
-                      {
-                          const scope::Midi2Note note { p };
-                          if (note.status () == UmpValues::ChannelVoice::noteOn)
-                              byChannel[note.userChannel () - 1].push_back (note);
-                      }
-                  expectEquals ((int) byChannel.size (), 2);
-                  const auto& piano = byChannel[SyntheticDevice::kPianoChannel];
-                  const auto& orchestral = byChannel[SyntheticDevice::kOrchestralChannel];
-                  expect (piano.size () >= 4 && orchestral.size () >= 4);
-                  if (piano.size () < 4 || orchestral.size () < 4)
-                      return;
-                  expectEquals (piano[0].attributeType (), 0x04);
-                  expect (piano[0].attributeValue () != 0);
-                  expectEquals (piano[1].attributeType (), 0x00);
-                  for (size_t i = 0; i < 4; ++i)
+                  struct Case
                   {
-                      expectEquals (orchestral[i].attributeType (), 0x10 + (int) i);
-                      expectEquals (orchestral[i].attributeValue () & 0x0FFF, (int) i << 8);
+                      scope::ProfileId profile;
+                      int channel;
+                      std::vector<int> attributeTypes;
+                  };
+                  for (const auto& c : { Case { SyntheticDevice::kPianoProfile, SyntheticDevice::kPianoChannel,
+                                                { 0x04, 0x04, 0x04, 0x03, 0x00 } },
+                                         Case { SyntheticDevice::kOrchestralProfile, SyntheticDevice::kOrchestralChannel,
+                                                { 0x10, 0x17, 0x10, 0x18, 0x1A, 0x00 } } })
+                  {
+                      Rig rig;
+                      const auto noteOnTypes = [&]
+                      {
+                          std::vector<int> types;
+                          for (const auto& p : rig.packets ())
+                              if (p.messageType () == MessageTypes::midi2ChannelVoice)
+                              {
+                                  const scope::Midi2Note note { p };
+                                  if (note.status () != UmpValues::ChannelVoice::noteOn)
+                                      continue;
+                                  expectEquals (note.userChannel () - 1, c.channel);
+                                  types.push_back (note.attributeType ());
+                              }
+                          return types;
+                      };
+                      for (const bool on : { true, false })
+                      {
+                          rig.log.clear ();
+                          if (on)
+                              rig.sendCi (CiProfileSetOn::make (2, app, dev, c.profile, 1, c.channel));
+                          else
+                              rig.sendCi (CiProfileSetOff::make (2, app, dev, c.profile, c.channel));
+                          rig.advance (SyntheticDevice::kReplyDelay);
+                          expect (noteOnTypes ().empty (), "the report of the switch comes first");
+                          rig.advance (2.0);
+                          expect (noteOnTypes () == c.attributeTypes);
+                          rig.log.clear ();
+                          rig.advance (60.0);
+                          expect (rig.packets ().empty (), "and then it stops");
+                      }
                   }
               });
 
