@@ -142,6 +142,8 @@ public:
     /// Appends a value that may wrap: one field per space-separated word, the first with the label. A final
     /// parenthesised part, such as a byte list's "(+N bytes…)", stays whole. Written in full, one field.
     void addWords (const juce::String& label, const juce::String& value);
+    /// Appends a value made of pieces it may wrap between, the first with the label. Written in full, one field.
+    void addPieces (const juce::String& label, const juce::StringArray& pieces);
     /// Appends a value already cut to its length, then \c note on a line of its own when there is one: what
     /// addValue () does with a long value written in full.
     void addCutValue (const juce::String& label, const juce::String& value, const juce::String& note);
