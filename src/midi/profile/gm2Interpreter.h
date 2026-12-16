@@ -48,14 +48,14 @@ namespace scope
 class Gm2Interpreter : public ProfileInterpreter
 {
 public:
-    enum class Channels : uint8_t
+    enum class Mode : uint8_t
     {
         melodyAndRhythm,
         melodyOnly,
     };
 
-    explicit Gm2Interpreter (Channels theChannels)
-    : channels { theChannels }
+    explicit Gm2Interpreter (Mode theMode)
+    : mode { theMode }
     {
     }
 
@@ -98,7 +98,7 @@ private:
     std::optional<Interpretation> controlChange (Channel& state, int number, int value, bool midi1);
     std::optional<Interpretation> bankSelect (Channel& state, bool msb, int value) const;
 
-    Channels channels;
+    Mode mode;
     std::array<std::optional<Channel>, 16 * 16> states;
 };
 

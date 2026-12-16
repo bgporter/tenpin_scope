@@ -32,6 +32,20 @@
 namespace scope
 {
 
+/// The control changes that select an RPN and set it.
+namespace controlNumber
+{
+inline constexpr int dataEntryMsb        = 6;
+inline constexpr int dataEntryLsb        = 38;
+inline constexpr int dataIncrement       = 96;
+inline constexpr int dataDecrement       = 97;
+inline constexpr int nrpnLsb             = 98;
+inline constexpr int nrpnMsb             = 99;
+inline constexpr int rpnSelectLsb        = 100;
+inline constexpr int rpnSelectMsb        = 101;
+inline constexpr int resetAllControllers = 121;
+} // namespace controlNumber
+
 /**
  * @brief What the MIDI 1.0 Protocol's control changes make of one channel's Registered Controllers: CC 101 and 100
  * select an RPN, Data Entry (CC 6 and 38) sets it, and CC 96 and 97 step it.
@@ -61,18 +75,7 @@ public:
     /// Hears a control change of the channel. Returns the change it makes to the selected Registered Controller.
     std::optional<Change> controlChange (int number, int value)
     {
-        enum : int
-        {
-            dataEntryMsb        = 6,
-            dataEntryLsb        = 38,
-            dataIncrement       = 96,
-            dataDecrement       = 97,
-            nrpnLsb             = 98,
-            nrpnMsb             = 99,
-            rpnSelectLsb        = 100,
-            rpnSelectMsb        = 101,
-            resetAllControllers = 121,
-        };
+        using namespace controlNumber;
         switch (number)
         {
             case rpnSelectMsb: rpnMsb = value; dataMsb = -1; break;

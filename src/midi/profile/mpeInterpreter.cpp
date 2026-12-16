@@ -34,7 +34,6 @@ namespace scope
 namespace
 {
 constexpr int thirdDimensionController = 74;
-constexpr int resetAllControllers      = 121;
 
 /// The Control a Registered Controller is: Table 9's bipolar alternatives, or Pitch Bend Sensitivity (section 3.5).
 MpeInterpreter::Control registeredControl (int bank, int index)
@@ -94,7 +93,7 @@ std::optional<Interpretation> MpeInterpreter::interpret (const Packet& packet, c
             if (number == thirdDimensionController)
                 control = Control::thirdDimension;
             // a Receiver does not respond to Reset All Controllers on a Member Channel (section 4.7)
-            if (! midi1 || (number == resetAllControllers && role == Role::member))
+            if (! midi1 || (number == controlNumber::resetAllControllers && role == Role::member))
                 break;
             const auto data = static_cast<int> (Midi1ControlChange { packet }.value ());
             const auto change = selected[static_cast<size_t> (*channel)].controlChange (number, data);
