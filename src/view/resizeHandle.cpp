@@ -26,15 +26,22 @@
 
 #include "lookAndFeel.h"
 
-ResizeHandle::ResizeHandle (cello::Value<int>& rcValue_, cello::Value<int>& pcValue_, cello::Value<bool>& dragging_,
-                            LinePosition linePosition_)
-: rcValue { rcValue_ }
-, pcValue { pcValue_ }
-, dragging { dragging_ }
+ResizeHandle::ResizeHandle (Binding theBinding, LinePosition linePosition_)
+: binding { std::move (theBinding) }
 , linePosition { linePosition_ }
 {
     // a mouse-only drag handle, drawn as a line: nothing for a screen reader
     setAccessible (false);
+}
+
+ResizeHandle::ResizeHandle (cello::Value<int>& rcValue, cello::Value<int>& pcValue, cello::Value<bool>& dragging,
+                            LinePosition theLinePosition)
+: ResizeHandle (Binding { [&rcValue] { return rcValue.get (); },
+                          [&rcValue] (int v) { rcValue = v; },
+                          [&rcValue, &pcValue] { pcValue = rcValue.get (); },
+                          [&dragging] (bool d) { dragging = d; } },
+                theLinePosition)
+{
 }
 
 void ResizeHandle::paint (juce::Graphics& g)
@@ -79,15 +86,18 @@ void ResizeHandle::mouseDown (const juce::MouseEvent&)
 {
     stopTimer ();
     hasMoved       = false;
-    dragging       = true;
+    if (binding.dragging)
+        binding.dragging (true);
     isBeingDragged = true;
     repaint ();
 }
 
 void ResizeHandle::mouseUp (const juce::MouseEvent&)
 {
-    pcValue        = rcValue.get ();
-    dragging       = false;
+    if (binding.commit)
+        binding.commit ();
+    if (binding.dragging)
+        binding.dragging (false);
     isBeingDragged = false;
     isHovered      = isMouseOver ();
     setMouseCursor (juce::MouseCursor::NormalCursor);
@@ -101,9 +111,9 @@ void ResizeHandle::mouseDrag (const juce::MouseEvent& e)
     {
         hasMoved       = true;
         dragMaxValue   = onDragStart ? onDragStart () : std::numeric_limits<int>::max ();
-        dragStartValue = rcValue.get ();
+        dragStartValue = binding.get ();
     }
-    rcValue = juce::jmin (dragStartValue + e.getDistanceFromDragStartX (), dragMaxValue);
+    binding.set (juce::jmin (dragStartValue + e.getDistanceFromDragStartX (), dragMaxValue));
 }
 
 void ResizeHandle::mouseEnter (const juce::MouseEvent&)

@@ -28,12 +28,40 @@
 
 namespace
 {
-/// The function block table's column widths, in pixels, one for each of deviceInfoText::functionBlockColumns ().
-constexpr int kColumnWidths[] { 36, 160, 110, 70, 60, 120, 110, 80, 110, 200 };
 constexpr int kFieldColumnWidth { 340 };
+constexpr int kFieldLabelWidth { 140 };
 constexpr int kGap { 14 };
 constexpr int kMargin { 8 };
 } // namespace
+
+std::vector<ColumnSet::Spec> EndpointInfoView::columnSpecs ()
+{
+    // one for each of deviceInfoText::functionBlockColumns (); the last, Supports, takes what is left
+    return { { "#", 36, 24, true },           { "Name", 160, 40, true },        { "Direction", 110, 40, true },
+             { "Groups", 70, 40, true },      { "Active", 60, 40, true },       { "MIDI 1.0 port", 120, 40, true },
+             { "Sysex8 streams", 110, 40, true }, { "MIDI-CI", 80, 40, true },  { "MUID", 110, 40, true },
+             { "Supports", 200, 100, false } };
+}
+
+EndpointInfoView::EndpointInfoView (std::shared_ptr<ColumnSet> theColumns)
+: columns { std::move (theColumns) }
+, table { columns }
+{
+    setTitle ("Endpoint info");
+    addChildComponent (table);
+    columns->addChangeListener (this);
+}
+
+EndpointInfoView::~EndpointInfoView ()
+{
+    columns->removeChangeListener (this);
+}
+
+void EndpointInfoView::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    if (onColumnsChanged)
+        onColumnsChanged ();
+}
 
 void EndpointInfoView::update (std::optional<DeviceInfo> info, bool showEndpointFields)
 {
@@ -56,8 +84,45 @@ void EndpointInfoView::update (std::optional<DeviceInfo> info, bool showEndpoint
 
     fields = std::move (newFields);
     rows   = std::move (newRows);
-    rebuildItems ();
-    repaint ();
+
+    fieldParts.clear ();
+    for (const auto& field : fields)
+    {
+        auto parts = std::make_unique<FieldParts> ();
+        for (auto* label : { &parts->label, &parts->value })
+        {
+            label->setAccessible (false);
+            label->setInterceptsMouseClicks (false, false);
+            label->setBorderSize ({ 0, 0, 0, 0 });
+            label->setJustificationType (juce::Justification::centredLeft);
+            addAndMakeVisible (label);
+        }
+        parts->label.setText (field.label, juce::dontSendNotification);
+        parts->value.setText (field.value, juce::dontSendNotification);
+        parts->item = std::make_unique<AccessibleItem> (juce::AccessibilityRole::staticText,
+                                                        field.label + ": " + field.value);
+        addAndMakeVisible (*parts->item);
+        fieldParts.push_back (std::move (parts));
+    }
+
+    const auto titles = deviceInfoText::functionBlockColumns ();
+    std::vector<DetailTable::Row> tableRows;
+    for (const auto& row : rows)
+    {
+        DetailTable::Row tableRow;
+        for (const auto& text : row)
+            // a block that claims MIDI-CI and does not answer is worth noticing
+            tableRow.cells.push_back (
+                { text, text == deviceInfoText::noReply ? StatusLevel::warning : StatusLevel::none });
+        tableRow.spoken = deviceInfoText::spokenRow (titles, row);
+        tableRows.push_back (std::move (tableRow));
+    }
+    // after the fields' items, so a screen reader reads them in the order they are shown
+    table.toFront (false);
+    table.setVisible (!tableRows.empty ());
+    table.setRows (std::move (tableRows));
+    style ();
+    placeFields ();
 }
 
 int EndpointInfoView::fieldColumns (int width) const
@@ -65,112 +130,66 @@ int EndpointInfoView::fieldColumns (int width) const
     return juce::jmax (1, (width - 2 * kMargin) / kFieldColumnWidth);
 }
 
-int EndpointInfoView::tableWidth () const
-{
-    int total = 0;
-    for (const auto w : kColumnWidths)
-        total += w;
-    return total;
-}
-
 int EndpointInfoView::layoutForWidth (int width)
 {
-    const int columns   = fieldColumns (width);
-    const int fieldRows = (static_cast<int> (fields.size ()) + columns - 1) / columns;
-    int height          = kMargin + fieldRows * kRowHeight;
+    const int contentWidth = juce::jmax (width - 2 * kMargin, columns->minTotalWidth ());
+    const int across       = fieldColumns (contentWidth + 2 * kMargin);
+    const int fieldRows    = (static_cast<int> (fields.size ()) + across - 1) / across;
+    int height             = kMargin + fieldRows * kRowHeight;
     if (!fields.empty ())
         height += kGap;
-    // the table's header row, then a row for each block
+    const int tableY = height;
     if (!rows.empty ())
-        height += (static_cast<int> (rows.size ()) + 1) * kRowHeight;
+        height += table.getIdealHeight ();
     height += kMargin;
-    const int oldWidth = getWidth ();
-    setSize (juce::jmax (width, tableWidth () + 2 * kMargin), height);
-    // made again only when they would move: one a screen reader is on stays while nothing it says changes
-    if (getWidth () != oldWidth)
-        rebuildItems ();
+    table.setBounds (kMargin, tableY, contentWidth, table.getIdealHeight ());
+    setSize (contentWidth + 2 * kMargin, height);
+    placeFields ();
     return height;
 }
 
-void EndpointInfoView::rebuildItems ()
+void EndpointInfoView::resized ()
 {
-    // where paint puts each field and row
-    items.clear ();
-    const int columns = fieldColumns (getWidth ());
-    const int cellW   = (getWidth () - 2 * kMargin) / columns;
-    int y             = kMargin;
-    for (size_t i = 0; i < fields.size (); ++i)
-    {
-        const int col = static_cast<int> (i) % columns;
-        const int row = static_cast<int> (i) / columns;
-        items.add ({ kMargin + col * cellW, y + row * kRowHeight, cellW, kRowHeight },
-                   juce::AccessibilityRole::staticText, fields[i].label + ": " + fields[i].value);
-    }
-    if (!fields.empty ())
-        y += ((static_cast<int> (fields.size ()) + columns - 1) / columns) * kRowHeight + kGap;
-    if (rows.empty ())
-        return;
+    placeFields ();
+}
 
-    y += kRowHeight; // the column titles, which each row says for itself
-    const auto titles = deviceInfoText::functionBlockColumns ();
-    for (const auto& row : rows)
+void EndpointInfoView::placeFields ()
+{
+    const int across = fieldColumns (getWidth ());
+    const int cellW  = (getWidth () - 2 * kMargin) / across;
+    for (size_t i = 0; i < fieldParts.size (); ++i)
     {
-        items.add ({ kMargin, y, tableWidth (), kRowHeight }, juce::AccessibilityRole::staticText,
-                   deviceInfoText::spokenRow (titles, row));
-        y += kRowHeight;
+        const int col = static_cast<int> (i) % across;
+        const int row = static_cast<int> (i) / across;
+        const juce::Rectangle<int> cell { kMargin + col * cellW, kMargin + row * kRowHeight, cellW, kRowHeight };
+        auto& parts = *fieldParts[i];
+        parts.label.setBounds (cell.withWidth (juce::jmin (kFieldLabelWidth, cellW)));
+        parts.value.setBounds (cell.withTrimmedLeft (kFieldLabelWidth + 6));
+        parts.item->setBounds (cell);
     }
 }
 
-void EndpointInfoView::paint (juce::Graphics& g)
+void EndpointInfoView::style ()
 {
     auto* laf = _10PinLookAndFeel::getFrom (*this);
     if (laf == nullptr)
         return;
     const auto& palette = laf->getPalette ();
-    const auto labelFont = laf->getLabelFont ();
-    const auto valueFont = laf->getValueFont ();
-
-    const int columns = fieldColumns (getWidth ());
-    const int cellW   = (getWidth () - 2 * kMargin) / columns;
-    int y             = kMargin;
-
-    for (size_t i = 0; i < fields.size (); ++i)
+    for (auto& parts : fieldParts)
     {
-        const int col = static_cast<int> (i) % columns;
-        const int row = static_cast<int> (i) / columns;
-        const juce::Rectangle<int> cell { kMargin + col * cellW, y + row * kRowHeight, cellW, kRowHeight };
-        auto labelArea = cell.withWidth (140);
-        g.setFont (labelFont);
-        g.setColour (palette.secondaryText.get ());
-        g.drawText (fields[i].label, labelArea, juce::Justification::centredLeft, true);
-        g.setFont (valueFont);
-        g.setColour (palette.defaultText.get ());
-        g.drawText (fields[i].value, cell.withTrimmedLeft (146), juce::Justification::centredLeft, true);
+        parts->label.setFont (laf->getLabelFont ());
+        parts->label.setColour (juce::Label::textColourId, palette.secondaryText.get ());
+        parts->value.setFont (laf->getValueFont ());
+        parts->value.setColour (juce::Label::textColourId, palette.defaultText.get ());
     }
-    if (!fields.empty ())
-        y += ((static_cast<int> (fields.size ()) + columns - 1) / columns) * kRowHeight + kGap;
+}
 
-    if (rows.empty ())
-        return;
+void EndpointInfoView::lookAndFeelChanged ()
+{
+    style ();
+}
 
-    const auto titles = deviceInfoText::functionBlockColumns ();
-    auto drawRow = [&] (const std::vector<juce::String>& cells, juce::Colour colour, const juce::Font& font)
-    {
-        int x = kMargin;
-        g.setFont (font);
-        for (size_t c = 0; c < cells.size () && c < std::size (kColumnWidths); ++c)
-        {
-            // a block that claims MIDI-CI and does not answer is worth noticing
-            g.setColour (cells[c] == deviceInfoText::noReply ? palette.warningText.get () : colour);
-            g.drawText (cells[c], x, y, kColumnWidths[c] - 6, kRowHeight, juce::Justification::centredLeft, true);
-            x += kColumnWidths[c];
-        }
-        y += kRowHeight;
-    };
-
-    drawRow (std::vector<juce::String> (titles.begin (), titles.end ()), palette.secondaryText.get (), labelFont);
-    g.setColour (palette.divider.get ());
-    g.drawHorizontalLine (y - 1, static_cast<float> (kMargin), static_cast<float> (kMargin + tableWidth ()));
-    for (const auto& row : rows)
-        drawRow (row, palette.defaultText.get (), valueFont);
+void EndpointInfoView::parentHierarchyChanged ()
+{
+    style ();
 }
