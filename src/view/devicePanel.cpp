@@ -27,12 +27,35 @@
 #include "deviceInfoText.h"
 #include "lookAndFeel.h"
 
+namespace
+{
+/// The column widths of a table kind, as saved: dragging them saves them again once the drag ends.
+std::shared_ptr<ColumnSet> persistedColumns (std::vector<ColumnSet::Spec> specs, cello::Value<juce::String>& saved,
+                                             cello::Value<bool>& dragging)
+{
+    auto set = std::make_shared<ColumnSet> (std::move (specs));
+    set->restore (saved.get ());
+    set->onCommit   = [&saved] (const juce::String& widths) { saved = widths; };
+    set->onDragging = [&dragging] (bool isDragging) { dragging = isDragging; };
+    return set;
+}
+} // namespace
+
 DevicePanel::DevicePanel (AppContext& theAppContext)
 : appContext { theAppContext }
 , runtimeContext { appContext }
 , persistentContext { appContext }
 , closeButton { appContext }
+, infoColumns { persistedColumns (EndpointInfoView::columnSpecs (), persistentContext.functionBlockColumns,
+                                  persistentContext.dragging) }
+, profileColumns { persistedColumns (ProfilesView::columnSpecs (), persistentContext.profileColumns,
+                                     persistentContext.dragging) }
+, infoView { infoColumns }
+, profilesView { profileColumns }
 {
+    // a column dragged wider can make a table wider than the panel, which then scrolls
+    infoView.onColumnsChanged    = [this] { layoutBody (); };
+    profilesView.onColumnsChanged = [this] { layoutBody (); };
     addAndMakeVisible (closeButton);
     titleLabel.setJustificationType (juce::Justification::centredLeft);
     statusLabel.setJustificationType (juce::Justification::centredLeft);

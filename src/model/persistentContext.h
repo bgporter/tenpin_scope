@@ -161,6 +161,10 @@ public:
     MAKE_VALUE_MEMBER (int, detailPanelHeight, 220);
     /// Which tab of the panel shows for a device: 0 is Endpoint.
     MAKE_VALUE_MEMBER (int, devicePanelTab, 0);
+    /// @brief Widths of the columns of the detail panel's tables, "a,b,c", one set for each kind of table (see
+    /// ColumnSet in view/); empty until one has been dragged.
+    MAKE_VALUE_MEMBER (juce::String, profileColumns, {});
+    MAKE_VALUE_MEMBER (juce::String, functionBlockColumns, {});
     /// The endpoint selected in the sidebar, by its endpoint ID string; empty for none.
     MAKE_VALUE_MEMBER (juce::String, selectedEndpointId, {});
     ///@}

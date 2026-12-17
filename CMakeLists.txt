@@ -287,6 +287,10 @@ set(SOURCES_VIEW
     src/view/appEndpointPanel.cpp
     src/view/detailPanel.h
     src/view/detailPanel.cpp
+    src/view/detailTable.h
+    src/view/detailTable.cpp
+    src/view/columnSet.h
+    src/view/columnSet.cpp
     src/view/devicePanel.h
     src/view/devicePanel.cpp
     src/view/panelCloseButton.h
