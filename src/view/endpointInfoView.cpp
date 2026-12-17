@@ -48,6 +48,14 @@ EndpointInfoView::EndpointInfoView (std::shared_ptr<ColumnSet> theColumns)
 , table { columns }
 {
     setTitle ("Endpoint info");
+    heading.setText ("Function Blocks", juce::dontSendNotification);
+    heading.setAccessible (false);
+    heading.setInterceptsMouseClicks (false, false);
+    // lines up with the text in the table's cells
+    heading.setBorderSize ({ 0, 4, 0, 0 });
+    heading.setJustificationType (juce::Justification::centredLeft);
+    addChildComponent (heading);
+    addChildComponent (headingItem);
     addChildComponent (table);
     columns->addChangeListener (this);
 }
@@ -77,13 +85,15 @@ void EndpointInfoView::update (std::optional<DeviceInfo> info, bool showEndpoint
 
     const auto sameField = [] (const deviceInfoText::Field& a, const deviceInfoText::Field& b)
     { return a.label == b.label && a.value == b.value; };
-    const bool changed = newRows != rows || newFields.size () != fields.size ()
+    const bool newShowHeading = showEndpointFields && !newRows.empty ();
+    const bool changed = newShowHeading != showHeading || newRows != rows || newFields.size () != fields.size ()
                          || !std::equal (newFields.begin (), newFields.end (), fields.begin (), sameField);
     if (!changed)
         return;
 
     fields = std::move (newFields);
     rows   = std::move (newRows);
+    showHeading = newShowHeading;
 
     fieldParts.clear ();
     for (const auto& field : fields)
@@ -118,6 +128,9 @@ void EndpointInfoView::update (std::optional<DeviceInfo> info, bool showEndpoint
         tableRows.push_back (std::move (tableRow));
     }
     // after the fields' items, so a screen reader reads them in the order they are shown
+    heading.setVisible (showHeading);
+    headingItem.setVisible (showHeading);
+    headingItem.toFront (false);
     table.toFront (false);
     table.setVisible (!tableRows.empty ());
     table.setRows (std::move (tableRows));
@@ -133,11 +146,18 @@ int EndpointInfoView::fieldColumns (int width) const
 int EndpointInfoView::layoutForWidth (int width)
 {
     const int contentWidth = juce::jmax (width - 2 * kMargin, columns->minTotalWidth ());
-    const int across       = fieldColumns (contentWidth + 2 * kMargin);
+    fieldsWidth            = width;
+    const int across       = fieldColumns (fieldsWidth);
     const int fieldRows    = (static_cast<int> (fields.size ()) + across - 1) / across;
     int height             = kMargin + fieldRows * kRowHeight;
     if (!fields.empty ())
         height += kGap;
+    if (showHeading)
+    {
+        heading.setBounds (kMargin, height, contentWidth, kRowHeight);
+        headingItem.setBounds (heading.getBounds ());
+        height += kRowHeight;
+    }
     const int tableY = height;
     if (!rows.empty ())
         height += table.getIdealHeight ();
@@ -155,8 +175,8 @@ void EndpointInfoView::resized ()
 
 void EndpointInfoView::placeFields ()
 {
-    const int across = fieldColumns (getWidth ());
-    const int cellW  = (getWidth () - 2 * kMargin) / across;
+    const int across = fieldColumns (fieldsWidth);
+    const int cellW  = juce::jmax (0, fieldsWidth - 2 * kMargin) / across;
     for (size_t i = 0; i < fieldParts.size (); ++i)
     {
         const int col = static_cast<int> (i) % across;
@@ -175,6 +195,8 @@ void EndpointInfoView::style ()
     if (laf == nullptr)
         return;
     const auto& palette = laf->getPalette ();
+    heading.setFont (laf->getLabelFont ());
+    heading.setColour (juce::Label::textColourId, palette.defaultText.get ());
     for (auto& parts : fieldParts)
     {
         parts->label.setFont (laf->getLabelFont ());

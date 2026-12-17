@@ -37,7 +37,8 @@
 #include "model/deviceInfo.h"
 
 /**
- * @brief The Endpoint tab: the endpoint's fields, then a table with a row for each of its function blocks.
+ * @brief The Endpoint tab: the endpoint's fields, then a table with a row for each of its function blocks,
+ * headed "Function Blocks".
  *
  * Shows a snapshot of a DeviceInfo, taken by update (); the owner calls it when the DeviceInfo may have changed.
  * The fields are labels in as many columns as the width holds; the table is a DetailTable, whose columns are dragged
@@ -57,11 +58,11 @@ public:
 
     /// Takes a fresh snapshot of this DeviceInfo (none: shows nothing). The owner then calls layoutForWidth, since
     /// the height depends on what is shown. A MIDI 1.0 device has no endpoint fields to show, only its function
-    /// block, so \c showEndpointFields is false for it.
+    /// block, so \c showEndpointFields is false for it; nor was that block declared by it, so the table has no heading.
     void update (std::optional<DeviceInfo> info, bool showEndpointFields = true);
 
     /// Sizes this view to \c width wide (or the least the table needs), and as tall as its content; returns the
-    /// height.
+    /// height. The fields are laid out within \c width, however wide the table makes the view.
     int layoutForWidth (int width);
 
     /// Called when a column is dragged, which can change how wide the view needs to be: the owner lays it out again.
@@ -93,5 +94,11 @@ private:
     std::vector<deviceInfoText::Field> fields;
     std::vector<std::unique_ptr<FieldParts>> fieldParts;
     std::vector<std::vector<juce::String>> rows;
+    /// The table's heading, and what a screen reader finds over it; hidden when there is no heading to show.
+    juce::Label heading;
+    AccessibleItem headingItem { juce::AccessibilityRole::staticText, "Function Blocks" };
+    bool showHeading { false };
+    /// The width that can be seen, which the fields are laid out in.
+    int fieldsWidth { 0 };
     DetailTable table;
 };
