@@ -169,9 +169,16 @@ void DevicePanel::resized ()
 
 void DevicePanel::layoutBody ()
 {
+    const auto layout = [this] (int width)
+    {
+        infoView.layoutForWidth (width);
+        profilesView.layoutForWidth (width);
+    };
     const int width = viewport.getMaximumVisibleWidth ();
-    infoView.layoutForWidth (width);
-    profilesView.layoutForWidth (width);
+    layout (width);
+    // the new height can bring in the vertical scrollbar, or take it away, which changes the width that can be seen
+    if (viewport.getMaximumVisibleWidth () != width)
+        layout (viewport.getMaximumVisibleWidth ());
 }
 
 void DevicePanel::showTab ()
