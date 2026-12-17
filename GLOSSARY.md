@@ -201,7 +201,8 @@ _Avoid_: mode, preset
 **Enabled profile**:
 A profile a device has switched on at an address: one channel, a Manager Channel with a number of channels above it, a
 group or the whole function block. It covers the channels that address reaches and no others. A record is covered by a profile only if the app had heard that profile was enabled
-for the record's channel when the record arrived.
+for the record's channel when the record arrived. The app forgets it when the device's endpoint disconnects or is
+connected again, and, for one function block, when that block's MUID is invalidated or changes.
 _Avoid_: active profile, current profile
 
 **Zone**:

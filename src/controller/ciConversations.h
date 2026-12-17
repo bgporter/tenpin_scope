@@ -107,6 +107,9 @@ private:
         bool has (int endpointIndex) const { return endpointIndex == infoEndpoint || endpointIndex == askingEndpoint; }
     };
 
+    /// The entry of the device this endpoint is part of; null if there is none.
+    Entry* entryFor (int endpointIndex);
+
     /// True while recording is paused for the endpoint that asks this device; never for one nothing asks.
     bool isAskerPaused (int askingEndpoint) const { return askingEndpoint >= 0 && isPaused (askingEndpoint); }
 
