@@ -130,21 +130,24 @@ void CiConversations::deviceLeft (int muid)
 
 void CiConversations::deviceDiscovered (int endpointIndex, const scope::CiDiscoveryInquiry& discovery)
 {
-    for (auto& entry : entries)
-    {
-        if (!entry.has (endpointIndex))
-            continue;
-        if (const auto changed = entry.conversation->deviceDiscovered (discovery))
-            forgetProfiles (entry.infoEndpoint, changed->first, changed->second);
+    auto* entry = entryFor (endpointIndex);
+    if (entry == nullptr)
         return;
-    }
+    if (const auto changed = entry->conversation->deviceDiscovered (discovery))
+        forgetProfiles (entry->infoEndpoint, changed->first, changed->second);
 }
 
 CiConversation* CiConversations::find (int endpointIndex)
 {
+    auto* entry = entryFor (endpointIndex);
+    return entry != nullptr ? entry->conversation.get () : nullptr;
+}
+
+CiConversations::Entry* CiConversations::entryFor (int endpointIndex)
+{
     for (auto& entry : entries)
         if (entry.has (endpointIndex))
-            return entry.conversation.get ();
+            return &entry;
     return nullptr;
 }
 

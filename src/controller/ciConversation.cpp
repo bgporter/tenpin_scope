@@ -47,6 +47,7 @@ CiConversation::CiConversation (DeviceInfo theInfo, int receivingEndpoint, bool 
 void CiConversation::tick (const scope::CaptureLog& log, double now)
 {
     updater.update (log);
+    rememberMuids ();
     if (canSend ())
     {
         // a view wants the device's info: asked once per connection
@@ -151,29 +152,42 @@ void CiConversation::muidChanged ()
 
 std::vector<CiConversation::Groups> CiConversation::deviceLeft (int muid)
 {
+    rememberMuids ();
     std::vector<Groups> left;
-    for (auto& block : info.functionBlocks ())
-        if (block.hasCiReply.get () && block.ciMuid.get () == muid)
-            left.push_back (groupsOf (block));
+    std::erase_if (heardMuids,
+                   [&] (const auto& heard)
+                   {
+                       if (heard.second.muid != muid)
+                           return false;
+                       left.push_back (heard.second.groups);
+                       return true;
+                   });
     info.leaveCi (muid);
     return left;
 }
 
 std::optional<CiConversation::Groups> CiConversation::deviceDiscovered (const scope::CiDiscoveryInquiry& discovery)
 {
-    auto block        = info.functionBlockForGroup (discovery.group);
-    const bool hadOne = block && block->hasCiReply.get ();
-    const bool news   = info.deviceDiscovered (discovery.group, discovery.sourceMuid (), discovery.messageFormat (),
-                                               discovery.ciCategories (), discovery.maxSysexSize ());
-    // news from a block that had a MUID is a different MUID
-    if (!news || !hadOne)
-        return std::nullopt;
-    return groupsOf (*block);
+    rememberMuids ();
+    std::optional<Groups> changed;
+    if (const auto heard = heardMuids.find (discovery.group);
+        heard != heardMuids.end () && heard->second.muid != discovery.sourceMuid ())
+    {
+        changed            = heard->second.groups;
+        heard->second.muid = discovery.sourceMuid ();
+    }
+    info.deviceDiscovered (discovery.group, discovery.sourceMuid (), discovery.messageFormat (),
+                           discovery.ciCategories (), discovery.maxSysexSize ());
+    return changed;
 }
 
-CiConversation::Groups CiConversation::groupsOf (const FunctionBlockInfo& block)
+void CiConversation::rememberMuids ()
 {
-    return { block.firstGroup.get (), std::max (1, block.numGroups.get ()) };
+    for (auto& block : info.functionBlocks ())
+        if (block.hasCiReply.get ())
+            heardMuids[block.firstGroup.get ()] = {
+                block.ciMuid.get (), { block.firstGroup.get (), std::max (1, block.numGroups.get ()) }
+            };
 }
 
 void CiConversation::sendAll (std::vector<CiOutgoing> messages, Path path)

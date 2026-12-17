@@ -373,6 +373,27 @@ public:
                   expect (rig.forgotten.empty (), "forgotten when it left");
               });
 
+        test ("a block's MUID is still known after the model has dropped it, so its going or changing is not missed",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump () });
+                  rig.block (1, 0, 0, 2, 0x42);
+                  rig.block (1, 1, 2, 3, 0x43);
+                  rig.tick ();
+                  // another endpoint coming or going, then the app's own MUID changing
+                  rig.conversations.reconnect ({ 1 });
+                  rig.conversations.muidChanged ();
+                  expect (rig.forgotten.empty ());
+                  rig.conversations.deviceLeft (0x42);
+                  expect (rig.forgotten == std::vector<std::array<int, 3>> { { 1, 0, 2 } });
+                  rig.forgotten.clear ();
+                  rig.discover (1, 2, 0x43);
+                  expect (rig.forgotten.empty ());
+                  rig.discover (1, 2, 0x47);
+                  expect (rig.forgotten == std::vector<std::array<int, 3>> { { 1, 2, 3 } });
+              });
+
         test ("the app's MUID changing forgets no profiles",
               [&] ()
               {

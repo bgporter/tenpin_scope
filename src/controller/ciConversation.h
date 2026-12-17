@@ -26,6 +26,7 @@
 #pragma once
 
 #include <functional>
+#include <map>
 #include <optional>
 #include <span>
 #include <utility>
@@ -67,6 +68,9 @@ public:
         std::function<bool ()> canSend;
     };
 
+    /// The groups a function block spans: the first, and how many.
+    using Groups = std::pair<int, int>;
+
     /**
      * @param info The device's DeviceInfo.
      * @param receivingEndpoint The endpoint index whose received records are the device's answers.
@@ -74,9 +78,6 @@ public:
      * and sends Stream discovery too, which only a UMP Endpoint listed as two halves answers.
      * @param outbound How to reach the device.
      */
-    /// The groups a function block spans: the first, and how many.
-    using Groups = std::pair<int, int>;
-
     CiConversation (DeviceInfo info, int receivingEndpoint, bool answersStream, Outbound outbound);
 
     /**
@@ -111,7 +112,7 @@ public:
     /// The app took a new MUID: every transaction with the device is over, and it is asked Discovery again.
     void muidChanged ();
     /// This MUID was invalidated: the device has left MIDI-CI if it answered with it. Returns the groups of the
-    /// function blocks that had it.
+    /// function blocks that had it, as far as was ever heard.
     std::vector<Groups> deviceLeft (int muid);
     /// The device's own Discovery to everyone arrived from it: if it is a MUID we do not know it by, it has come
     /// back, and is asked about again. Returns the groups of the function block whose MUID this changed; nothing
@@ -122,7 +123,15 @@ public:
     bool canSend () const { return outbound.canSend && outbound.canSend (); }
 
 private:
-    static Groups groupsOf (const FunctionBlockInfo& block);
+    /// The MUID a function block was last heard to answer with, and the groups it spanned then.
+    struct HeardMuid
+    {
+        int muid;
+        Groups groups;
+    };
+    /// Notes the MUID of each block that has one now.
+    void rememberMuids ();
+
     /// Sends the Stream inquiries, or makes up a MIDI 1.0 device's block; false if they did not go out.
     bool ask ();
     /// How a message goes out: an ordinary send, which only goes while the device can be sent to, or as the path
@@ -140,6 +149,11 @@ private:
     Outbound outbound;
     DeviceInfoUpdater updater;
     CiInitiator initiator;
+    /**
+     * @brief By first group. Kept apart from the DeviceInfo, which drops a block's MUID on every reconnect and on a
+     * change of the app's own: the device has not changed for that, and its profiles are still on until it has.
+     */
+    std::map<int, HeardMuid> heardMuids;
     /// The last ask did not go out: not tried again until something changes (a reconnect, a resume, a Refresh).
     bool askRefused { false };
 
