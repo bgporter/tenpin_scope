@@ -27,9 +27,10 @@
 
 #include <algorithm>
 
-CiConversations::CiConversations (Start theStart, IsPaused theIsPaused)
+CiConversations::CiConversations (Start theStart, IsPaused theIsPaused, ForgetProfiles theForgetProfiles)
 : start { std::move (theStart) }
 , isPaused { std::move (theIsPaused) }
+, forgetProfiles { std::move (theForgetProfiles) }
 {
 }
 
@@ -123,13 +124,20 @@ void CiConversations::muidChanged ()
 void CiConversations::deviceLeft (int muid)
 {
     for (auto& entry : entries)
-        entry.conversation->deviceLeft (muid);
+        for (const auto& [firstGroup, numGroups] : entry.conversation->deviceLeft (muid))
+            forgetProfiles (entry.infoEndpoint, firstGroup, numGroups);
 }
 
 void CiConversations::deviceDiscovered (int endpointIndex, const scope::CiDiscoveryInquiry& discovery)
 {
-    if (auto* conversation = find (endpointIndex))
-        conversation->deviceDiscovered (discovery);
+    for (auto& entry : entries)
+    {
+        if (!entry.has (endpointIndex))
+            continue;
+        if (const auto changed = entry.conversation->deviceDiscovered (discovery))
+            forgetProfiles (entry.infoEndpoint, changed->first, changed->second);
+        return;
+    }
 }
 
 CiConversation* CiConversations::find (int endpointIndex)

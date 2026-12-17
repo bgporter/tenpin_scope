@@ -326,6 +326,34 @@ public:
                   expect (log.interpretation (lastPacket (log)).has_value ());
               });
 
+        test ("after a device is forgotten a Note On is not interpreted until it reports again; records already "
+              "kept are unchanged",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log, registry };
+                  const auto report = CiProfileEnabled::make (2, 0x100, testProfile, 1, 0);
+                  receiveCi (ingest, report);
+                  ingest.receive (noteOn (1));
+                  const auto before = lastPacket (log);
+
+                  ingest.profileTracker ().forget (0);
+                  ingest.receive (noteOn (1));
+                  expect (!log.interpretation (lastPacket (log)));
+                  expect (log.interpretation (before).has_value ());
+
+                  receiveCi (ingest, report);
+                  ingest.receive (noteOn (1));
+                  expect (log.interpretation (lastPacket (log)).has_value ());
+
+                  ingest.profileTracker ().forget (0, 1, 1); // group 2 onward: the report came on group 1
+                  ingest.receive (noteOn (1));
+                  expect (log.interpretation (lastPacket (log)).has_value ());
+                  ingest.profileTracker ().forget (0, 0, 1);
+                  ingest.receive (noteOn (1));
+                  expect (!log.interpretation (lastPacket (log)));
+              });
+
         test ("the profiles the app knows do not interpret anything yet",
               [&] ()
               {

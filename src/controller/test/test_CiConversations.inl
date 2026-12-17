@@ -56,8 +56,12 @@ public:
         std::set<int> paused;
         std::vector<Sent> sent;
         int started { 0 };
+        /// What the conversations said to forget: endpoint index, first group, number of groups.
+        std::vector<std::array<int, 3>> forgotten;
         CiConversations conversations { [this] (const Device& device) { return start (device); },
-                                        [this] (int endpointIndex) { return paused.count (endpointIndex) > 0; } };
+                                        [this] (int endpointIndex) { return paused.count (endpointIndex) > 0; },
+                                        [this] (int endpointIndex, int firstGroup, int numGroups)
+                                        { forgotten.push_back ({ endpointIndex, firstGroup, numGroups }); } };
 
         Rig ()
         {
@@ -103,6 +107,32 @@ public:
 
         void tick () { conversations.tick (log, DeviceInfo::now ()); }
         scope::CaptureLog log;
+
+        /// A followed, active function block of the device holding this info, which answered with this MUID (0: not
+        /// yet).
+        FunctionBlockInfo block (int holder, int number, int firstGroup, int numGroups, int muid)
+        {
+            auto& i = info (holder);
+            i.markQueried ();
+            auto b       = i.functionBlock (number);
+            b.hasInfo    = true;
+            b.active     = true;
+            b.firstGroup = firstGroup;
+            b.numGroups  = numGroups;
+            b.ciAssumed  = true;
+            if (muid != 0)
+                b.recordDiscovery (muid, 2, scope::CiCategory::profileConfiguration, 512);
+            return b;
+        }
+
+        /// The device's own Discovery, arriving at this endpoint.
+        void discover (int endpoint, int group, int muid)
+        {
+            const auto bytes = scope::CiDiscoveryInquiry::make (2, muid, {}, scope::CiCategory::profileConfiguration, 512);
+            conversations.deviceDiscovered (
+                endpoint,
+                scope::CiDiscoveryInquiry { scope::Message { scope::MessageType::ci, group, bytes } });
+        }
 
         /// A subscription the device holding this info has accepted.
         SubscriptionInfo subscribe (int holder)
@@ -303,6 +333,54 @@ public:
                   rig.conversations.deviceDiscovered (2, scope::CiDiscoveryInquiry { scope::Message { scope::MessageType::ci, 0, bytes } });
                   expectEquals (block.ciMuid.get (), 0x77);
                   expectEquals (rig.info (1).functionBlocks ().size (), (size_t) 0, "the other device is not touched");
+              });
+
+        test ("an invalidated MUID forgets the profiles of its function blocks alone, on the endpoint whose reports "
+              "they are",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump (), rig.pairIn () });
+                  rig.block (1, 0, 0, 2, 0x42);
+                  rig.block (1, 1, 2, 3, 0x43);
+                  rig.block (2, 0, 0, 1, 0x44);
+                  rig.conversations.deviceLeft (0x43);
+                  expect (rig.forgotten == std::vector<std::array<int, 3>> { { 1, 2, 3 } });
+                  rig.conversations.deviceLeft (0x43);
+                  rig.conversations.deviceLeft (0x99);
+                  expectEquals ((int) rig.forgotten.size (), 1, "gone already, or nobody's");
+                  rig.conversations.deviceLeft (0x44);
+                  expect (rig.forgotten.back () == std::array<int, 3> { 2, 0, 1 }, "a pair's input");
+              });
+
+        test ("a function block's MUID changing forgets its profiles; a first Discovery, a repeat, or one after it "
+              "left does not",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump () });
+                  rig.block (1, 0, 0, 2, 0x42);
+                  rig.block (1, 1, 2, 3, 0);
+                  rig.discover (1, 2, 0x43);
+                  rig.discover (1, 0, 0x42);
+                  expect (rig.forgotten.empty ());
+                  rig.discover (1, 0, 0x45);
+                  expect (rig.forgotten == std::vector<std::array<int, 3>> { { 1, 0, 2 } });
+
+                  rig.conversations.deviceLeft (0x45);
+                  rig.forgotten.clear ();
+                  rig.discover (1, 0, 0x46);
+                  expect (rig.forgotten.empty (), "forgotten when it left");
+              });
+
+        test ("the app's MUID changing forgets no profiles",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.conversations.update ({ rig.ump () });
+                  rig.block (1, 0, 0, 1, 0x42);
+                  rig.conversations.muidChanged ();
+                  expect (rig.forgotten.empty ());
               });
     }
 };

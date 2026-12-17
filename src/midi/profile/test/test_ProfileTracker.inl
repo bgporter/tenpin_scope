@@ -185,6 +185,48 @@ public:
                   expectEquals ((int) covered (t, 0, 0), 0);
               });
 
+        test ("forgetting an endpoint drops everything its device had enabled, and no other endpoint's",
+              [&] ()
+              {
+                  ProfileTracker t { registry };
+                  enabled (t, single, 0, 1);
+                  enabled (t, groupWide, CiDeviceId::group, 16, 5);
+                  enabled (t, single, 0, 1, 0, 1);
+                  t.forget (0);
+                  expectEquals ((int) covered (t, 0, 0), 0);
+                  expectEquals ((int) covered (t, 5, 0), 0);
+                  expect (!t.interpret (note (0, 0)).has_value ());
+                  expectEquals ((int) covered (t, 0, 0, 1), 1);
+                  enabled (t, single, 0, 1);
+                  expectEquals ((int) covered (t, 0, 0), 1, "a new report counts again");
+              });
+
+        test ("forgetting a function block drops what was reported on its groups, and nothing else",
+              [&] ()
+              {
+                  ProfileTracker t { registry };
+                  for (int group : { 0, 1, 2, 3 })
+                      enabled (t, single, 0, 1, group);
+                  enabled (t, single, 0, 1, 1, 1);
+                  t.forget (0, 1, 2);
+                  expectEquals ((int) covered (t, 0, 0), 1);
+                  expectEquals ((int) covered (t, 1, 0), 0);
+                  expectEquals ((int) covered (t, 2, 0), 0);
+                  expectEquals ((int) covered (t, 3, 0), 1);
+                  expectEquals ((int) covered (t, 1, 0, 1), 1, "another endpoint's");
+              });
+
+        test ("a forgotten profile's interpreter starts afresh when it is reported again",
+              [&] ()
+              {
+                  ProfileTracker t { registry };
+                  enabled (t, single, 0, 1);
+                  t.interpret (note (0, 0));
+                  t.forget (0, 0, 1);
+                  enabled (t, single, 0, 1);
+                  expectEquals ((int) t.interpret (note (0, 0))->subclass, 1);
+              });
+
         test ("a profile the registry does not know is not tracked",
               [&] ()
               {
