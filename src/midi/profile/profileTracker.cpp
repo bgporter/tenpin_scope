@@ -148,6 +148,16 @@ void ProfileTracker::hear (const Message& ci)
     }
 }
 
+void ProfileTracker::forget (int endpointIndex, int firstGroup, int numGroups)
+{
+    const auto it = endpoints.find (endpointIndex);
+    if (it == endpoints.end ())
+        return;
+    std::erase_if (it->second,
+                   [&] (const Active& a)
+                   { return a.profile.group >= firstGroup && a.profile.group < firstGroup + numGroups; });
+}
+
 std::vector<EnabledProfile> ProfileTracker::covering (int endpointIndex, int group, int channel) const
 {
     std::vector<EnabledProfile> out;

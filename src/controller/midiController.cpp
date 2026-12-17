@@ -45,7 +45,9 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
 , endpoints { juce::ump::Endpoints::getInstance () }
 , session { endpoints->makeSession (sessionName) }
 , conversations { [this] (const Device& device) { return startConversation (device); },
-                  [this] (int endpointIndex) { return isPaused (endpointIndex); } }
+                  [this] (int endpointIndex) { return isPaused (endpointIndex); },
+                  [this] (int endpointIndex, int firstGroup, int numGroups)
+                  { capture->ingest.profileTracker ().forget (endpointIndex, firstGroup, numGroups); } }
 , responder { { [this] (int endpointIndex, const scope::Message& message) { return sendReply (endpointIndex, message); },
                 [this]
                 {
@@ -326,6 +328,10 @@ Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, co
     // the app answers MIDI-CI whether or not recording is paused
     endpoint->setTap ([this] (int endpointIndex, const scope::Packet& packet) { responder.receive (endpointIndex, packet); });
     announcedEndpoints.push_back (std::make_unique<AnnouncedEndpoint> (announcer, midiProperties, endpoint->getMidiEndpointProperties ()));
+    // what its device had enabled goes with a connection, paused or not
+    profileForgetters.push_back (std::make_unique<ProfileForgetter> (
+        endpoint->getMidiEndpointProperties (),
+        [this] (int endpointIndex) { capture->ingest.profileTracker ().forget (endpointIndex); }));
     // a device's conversation pauses with its asking endpoint
     auto& properties = endpoint->getMidiEndpointProperties ();
     properties.pause.onPropertyChange ([this] (const juce::Identifier&)

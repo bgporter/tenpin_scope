@@ -36,6 +36,7 @@
 #include "controller/ciConversations.h"
 #include "controller/endpoint.h"
 #include "controller/pendingPackets.h"
+#include "controller/profileForgetter.h"
 #include "controller/settling.h"
 #include "midi/message/message.h"
 #include "model/appContext.h"
@@ -195,6 +196,8 @@ private:
     std::vector<std::unique_ptr<Endpoint>> recordedEndpoints;
     /// One for each of recordedEndpoints, in the same order.
     std::vector<std::unique_ptr<AnnouncedEndpoint>> announcedEndpoints;
+    /// One for each of recordedEndpoints: forgets its profiles as it disconnects and reconnects.
+    std::vector<std::unique_ptr<ProfileForgetter>> profileForgetters;
     /// The MIDI-CI conversation with each device.
     CiConversations conversations;
     /// The app as a MIDI-CI Responder: hears every endpoint, paused or not, through its tap.

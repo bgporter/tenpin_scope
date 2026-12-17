@@ -149,15 +149,31 @@ void CiConversation::muidChanged ()
     updater.takeSubscriptionReplies ();
 }
 
-void CiConversation::deviceLeft (int muid)
+std::vector<CiConversation::Groups> CiConversation::deviceLeft (int muid)
 {
+    std::vector<Groups> left;
+    for (auto& block : info.functionBlocks ())
+        if (block.hasCiReply.get () && block.ciMuid.get () == muid)
+            left.push_back (groupsOf (block));
     info.leaveCi (muid);
+    return left;
 }
 
-void CiConversation::deviceDiscovered (const scope::CiDiscoveryInquiry& discovery)
+std::optional<CiConversation::Groups> CiConversation::deviceDiscovered (const scope::CiDiscoveryInquiry& discovery)
 {
-    info.deviceDiscovered (discovery.group, discovery.sourceMuid (), discovery.messageFormat (),
-                           discovery.ciCategories (), discovery.maxSysexSize ());
+    auto block        = info.functionBlockForGroup (discovery.group);
+    const bool hadOne = block && block->hasCiReply.get ();
+    const bool news   = info.deviceDiscovered (discovery.group, discovery.sourceMuid (), discovery.messageFormat (),
+                                               discovery.ciCategories (), discovery.maxSysexSize ());
+    // news from a block that had a MUID is a different MUID
+    if (!news || !hadOne)
+        return std::nullopt;
+    return groupsOf (*block);
+}
+
+CiConversation::Groups CiConversation::groupsOf (const FunctionBlockInfo& block)
+{
+    return { block.firstGroup.get (), std::max (1, block.numGroups.get ()) };
 }
 
 void CiConversation::sendAll (std::vector<CiOutgoing> messages, Path path)

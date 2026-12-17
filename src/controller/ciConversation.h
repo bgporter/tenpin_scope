@@ -26,7 +26,10 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <span>
+#include <utility>
+#include <vector>
 
 #include "controller/ciInitiator.h"
 #include "controller/deviceInfoUpdater.h"
@@ -71,6 +74,9 @@ public:
      * and sends Stream discovery too, which only a UMP Endpoint listed as two halves answers.
      * @param outbound How to reach the device.
      */
+    /// The groups a function block spans: the first, and how many.
+    using Groups = std::pair<int, int>;
+
     CiConversation (DeviceInfo info, int receivingEndpoint, bool answersStream, Outbound outbound);
 
     /**
@@ -104,16 +110,19 @@ public:
 
     /// The app took a new MUID: every transaction with the device is over, and it is asked Discovery again.
     void muidChanged ();
-    /// This MUID was invalidated: the device has left MIDI-CI if it answered with it.
-    void deviceLeft (int muid);
+    /// This MUID was invalidated: the device has left MIDI-CI if it answered with it. Returns the groups of the
+    /// function blocks that had it.
+    std::vector<Groups> deviceLeft (int muid);
     /// The device's own Discovery to everyone arrived from it: if it is a MUID we do not know it by, it has come
-    /// back, and is asked about again.
-    void deviceDiscovered (const scope::CiDiscoveryInquiry& discovery);
+    /// back, and is asked about again. Returns the groups of the function block whose MUID this changed; nothing
+    /// for a block that had none.
+    std::optional<Groups> deviceDiscovered (const scope::CiDiscoveryInquiry& discovery);
 
     /// True when the device can be sent to now.
     bool canSend () const { return outbound.canSend && outbound.canSend (); }
 
 private:
+    static Groups groupsOf (const FunctionBlockInfo& block);
     /// Sends the Stream inquiries, or makes up a MIDI 1.0 device's block; false if they did not go out.
     bool ask ();
     /// How a message goes out: an ordinary send, which only goes while the device can be sent to, or as the path

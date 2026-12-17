@@ -48,7 +48,10 @@ public:
     /// True while recording is paused for this endpoint (or for every one).
     using IsPaused = std::function<bool (int endpointIndex)>;
 
-    CiConversations (Start start, IsPaused isPaused);
+    /// Forgets the profiles reported on these groups of an endpoint.
+    using ForgetProfiles = std::function<void (int endpointIndex, int firstGroup, int numGroups)>;
+
+    CiConversations (Start start, IsPaused isPaused, ForgetProfiles forgetProfiles);
 
     /**
      * @brief The devices there are now (one entry per endpoint will do; those without a DeviceInfo are passed over).
@@ -78,9 +81,11 @@ public:
     ///@{
     /// The app took a new MUID: every transaction with the old one is over, and every device is asked again.
     void muidChanged ();
-    /// This MUID was invalidated: whichever device answered with it has left MIDI-CI.
+    /// This MUID was invalidated: whichever device answered with it has left MIDI-CI, and the profiles of the
+    /// function blocks that had it are forgotten.
     void deviceLeft (int muid);
-    /// A device's own Discovery to everyone arrived at this endpoint: it may be the device coming back.
+    /// A device's own Discovery to everyone arrived at this endpoint: it may be the device coming back. A function
+    /// block whose MUID it changes has its profiles forgotten.
     void deviceDiscovered (int endpointIndex, const scope::CiDiscoveryInquiry& discovery);
     ///@}
 
@@ -107,5 +112,6 @@ private:
 
     Start start;
     IsPaused isPaused;
+    ForgetProfiles forgetProfiles;
     std::vector<Entry> entries;
 };
