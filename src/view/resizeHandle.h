@@ -37,6 +37,23 @@ public:
         right
     };
 
+    /// What a handle drags, and where it tells the owner what happened.
+    struct Binding
+    {
+        /// The value being dragged, as it is now.
+        std::function<int ()> get;
+        /// Sets it, as the drag moves; the owner holds it in range.
+        std::function<void (int)> set;
+        /// Called when a drag ends: the owner saves the value.
+        std::function<void ()> commit;
+        /// Called with true when a drag starts and false when it ends: the owner holds off saving meanwhile.
+        std::function<void (bool)> dragging;
+    };
+
+    ResizeHandle (Binding binding, LinePosition linePosition = LinePosition::centre);
+
+    /// Drags the runtime value \c rcValue, and saves it in \c pcValue when the drag ends, raising \c dragging
+    /// meanwhile.
     ResizeHandle (cello::Value<int>& rcValue,
                   cello::Value<int>& pcValue,
                   cello::Value<bool>& dragging,
@@ -63,9 +80,7 @@ public:
 
 private:
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ResizeHandle)
-    cello::Value<int>& rcValue;
-    cello::Value<int>& pcValue;
-    cello::Value<bool>& dragging;
+    Binding binding;
     LinePosition linePosition;
     int headerHeight { 0 };
     int dragStartValue { 0 };

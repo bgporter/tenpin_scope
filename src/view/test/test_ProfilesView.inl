@@ -32,13 +32,30 @@ public:
     {
     }
 
-    /// The view's children of type T, in the order a screen reader reads them (top to bottom, then left to right).
+    /// The view's descendants of type T that are in the order a screen reader reads them (top to bottom, then left to
+    /// right); the labels that only draw text, which a screen reader passes over, are left out.
     template <typename T> static std::vector<T*> childrenOf (ProfilesView& view)
     {
-        std::vector<juce::Component*> all { view.getChildren ().begin (), view.getChildren ().end () };
+        std::vector<juce::Component*> all;
+        const auto collect = [&] (auto&& self, juce::Component& parent) -> void
+        {
+            for (auto* c : parent.getChildren ())
+            {
+                // the containers a screen reader passes over are left out too
+                if (c->isAccessible () && c->createAccessibilityHandler ()->getRole () != juce::AccessibilityRole::ignored)
+                    all.push_back (c);
+                self (self, *c);
+            }
+        };
+        collect (collect, view);
+        const auto position = [&view] (juce::Component* c) { return view.getLocalPoint (c->getParentComponent (), c->getPosition ()); };
         std::stable_sort (all.begin (), all.end (),
-                          [] (auto* a, auto* b)
-                          { return std::make_tuple (a->getY (), a->getX ()) < std::make_tuple (b->getY (), b->getX ()); });
+                          [&] (auto* a, auto* b)
+                          {
+                              const auto pa = position (a);
+                              const auto pb = position (b);
+                              return std::make_tuple (pa.y, pa.x) < std::make_tuple (pb.y, pb.x);
+                          });
         std::vector<T*> found;
         for (auto* c : all)
             if (auto* t = dynamic_cast<T*> (c))

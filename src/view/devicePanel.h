@@ -28,6 +28,7 @@
 
 #include <JuceHeader.h>
 
+#include "columnSet.h"
 #include "endpointInfoView.h"
 #include "panelCloseButton.h"
 #include "profilesView.h"
@@ -105,6 +106,9 @@ private:
     juce::TextButton propertiesTab { "Properties" };
     juce::TextButton refreshButton { "Refresh" };
     PanelCloseButton closeButton;
+    /// The widths of the columns of the tables of the Endpoint and Profiles tabs, kept in the saved settings.
+    std::shared_ptr<ColumnSet> infoColumns;
+    std::shared_ptr<ColumnSet> profileColumns;
     EndpointInfoView infoView;
     ProfilesView profilesView;
     PropertiesView propertiesView;

@@ -25,40 +25,148 @@
 #include "profilesView.h"
 
 #include "deviceInfoText.h"
+#include "detailTable.h"
 #include "lookAndFeel.h"
 
 namespace
 {
-/// The Profiles table's column widths, in pixels: ID, target, state.
-constexpr int kColumnWidths[] { 150, 270, 220, 90 }; // ID, name, target, state
-/// The switch button, and the note beside it.
-constexpr int kSwitchWidth { 90 };
-constexpr int kNoteWidth { 280 };
 constexpr int kMargin { 8 };
 constexpr int kIndent { 16 };
 constexpr int kGap { 10 };
-
-int tableWidth ()
-{
-    int total = kIndent;
-    for (const auto w : kColumnWidths)
-        total += w;
-    return total + kSwitchWidth + kNoteWidth;
-}
-
-/// Where the switch column starts: after the table's columns.
-int switchColumnX ()
-{
-    int x = kMargin + kIndent;
-    for (const auto w : kColumnWidths)
-        x += w;
-    return x;
-}
+/// A profile's state, then its switch after it in the same cell: how far in the switch starts, and how wide it is.
+constexpr int kSwitchOffset { 90 };
+constexpr int kSwitchWidth { 82 };
 } // namespace
 
-ProfilesView::ProfilesView ()
+/**
+ * @brief One function block's part of the tab: its title with the status beside it, over its table.
+ */
+class SectionView : public juce::Component
+{
+public:
+    explicit SectionView (std::shared_ptr<ColumnSet> columns)
+    : table { std::move (columns) }
+    {
+        for (auto* label : { &titleLabel, &statusLabel })
+        {
+            label->setAccessible (false);
+            label->setInterceptsMouseClicks (false, false);
+            label->setBorderSize ({ 0, 0, 0, 0 });
+            label->setJustificationType (juce::Justification::centredLeft);
+            addAndMakeVisible (label);
+        }
+        addAndMakeVisible (table);
+    }
+
+    /// Shows this section; \c rows are its profiles' rows.
+    void set (const ProfilesSnapshot::Section& section, std::vector<DetailTable::Row> rows)
+    {
+        // read as one line: the title, then the status
+        const auto spoken = section.status.text.isEmpty () ? section.title : section.title + ", " + section.status.text;
+        if (spoken != item.title || section.status.level != statusLevel)
+        {
+            item.title  = spoken;
+            statusLevel = section.status.level;
+            item.component.reset ();
+            item.component = std::make_unique<AccessibleItem> (juce::AccessibilityRole::staticText, spoken);
+            // before the table, so a screen reader reads the title first
+            addAndMakeVisible (*item.component);
+            item.component->toBack ();
+        }
+        titleLabel.setText (section.title, juce::dontSendNotification);
+        statusLabel.setText (section.status.text, juce::dontSendNotification);
+        table.setVisible (!rows.empty ());
+        table.setRows (std::move (rows));
+        style ();
+        resized ();
+    }
+
+    bool hasTable () const { return table.isVisible (); }
+
+    /// How tall the section is.
+    int height () const { return ProfilesView::kRowHeight + (hasTable () ? table.getIdealHeight () : 0); }
+
+    void resized () override
+    {
+        titleLabel.setBounds (0, 0, titleWidth (), ProfilesView::kRowHeight);
+        statusLabel.setBounds (titleWidth (), 0, juce::jmax (0, getWidth () - titleWidth ()), ProfilesView::kRowHeight);
+        if (item.component != nullptr)
+            item.component->setBounds (0, 0, getWidth (), ProfilesView::kRowHeight);
+        table.setBounds (kIndent, ProfilesView::kRowHeight, juce::jmax (0, getWidth () - kIndent),
+                         table.getIdealHeight ());
+    }
+
+    void lookAndFeelChanged () override { style (); }
+    void parentHierarchyChanged () override { style (); }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override
+    {
+        return createIgnoredAccessibilityHandler (*this);
+    }
+
+private:
+    int titleWidth () const
+    {
+        const auto font = titleLabel.getFont ();
+        return juce::GlyphArrangement::getStringWidthInt (font, titleLabel.getText ()) + 12;
+    }
+
+    void style ()
+    {
+        auto* laf = _10PinLookAndFeel::getFrom (*this);
+        if (laf == nullptr)
+            return;
+        const auto& palette = laf->getPalette ();
+        titleLabel.setFont (laf->getLabelFont ());
+        titleLabel.setColour (juce::Label::textColourId, palette.defaultText.get ());
+        statusLabel.setFont (laf->getValueFont ());
+        statusLabel.setColour (juce::Label::textColourId,
+                               palette.statusColour (statusLevel, palette.secondaryText.get ()));
+    }
+
+    struct Item
+    {
+        juce::String title;
+        std::unique_ptr<AccessibleItem> component;
+    };
+
+    juce::Label titleLabel;
+    juce::Label statusLabel;
+    Item item;
+    StatusLevel statusLevel { StatusLevel::none };
+    DetailTable table;
+};
+
+std::vector<ColumnSet::Spec> ProfilesView::columnSpecs ()
+{
+    // the last column, State, holds the state, its switch, and what the last request said, and takes what is left
+    return { { "Profile ID", 140, 60, true },
+             { "Name", 280, 60, true },
+             { "Target", 150, 60, true },
+             { "State", 400, kSwitchOffset + kSwitchWidth + 100, false } };
+}
+
+ProfilesView::ProfilesView (std::shared_ptr<ColumnSet> theColumns)
+: columns { std::move (theColumns) }
 {
     setTitle ("Profiles");
+    emptyLabel.setAccessible (false);
+    emptyLabel.setInterceptsMouseClicks (false, false);
+    emptyLabel.setBorderSize ({ 0, 0, 0, 0 });
+    emptyLabel.setJustificationType (juce::Justification::centredLeft);
+    addChildComponent (emptyLabel);
+    columns->addChangeListener (this);
+}
+
+ProfilesView::~ProfilesView ()
+{
+    columns->removeChangeListener (this);
+}
+
+void ProfilesView::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    if (onColumnsChanged)
+        onColumnsChanged ();
 }
 
 void ProfilesView::update (std::optional<DeviceInfo> info, SendReason theSendReason)
@@ -76,28 +184,72 @@ void ProfilesView::update (std::optional<DeviceInfo> info, SendReason theSendRea
     sections     = std::move (snap.sections);
     emptyMessage = snap.emptyMessage;
     updateSwitches ();
-    rebuildItems ();
-    repaint ();
+    rebuildSections ();
+}
+
+void ProfilesView::rebuildSections ()
+{
+    while (sectionViews.size () > sections.size ())
+        sectionViews.pop_back ();
+    while (sectionViews.size () < sections.size ())
+    {
+        sectionViews.push_back (std::make_unique<SectionView> (columns));
+        addAndMakeVisible (*sectionViews.back ());
+    }
+
+    const auto titles = deviceInfoText::profileColumns ();
+    size_t switchIndex = 0;
+    for (size_t s = 0; s < sections.size (); ++s)
+    {
+        std::vector<DetailTable::Row> rows;
+        for (const auto& profile : sections[s].profiles)
+        {
+            DetailTable::Row row;
+            for (const auto& cell : profile.cells)
+                row.cells.push_back ({ cell });
+            // the state's cell holds the switch after the state; the switch speaks for itself, in the row's next stop
+            row.cells.resize (4);
+            row.cells.back ().widget = switchIndex < switches.size () ? switches[switchIndex].get () : nullptr;
+            row.cells.back ().widgetOffset = kSwitchOffset;
+            row.cells.back ().widgetWidth  = kSwitchWidth;
+            row.cells.back ().trailing      = profile.note.text;
+            row.cells.back ().trailingLevel = profile.note.level;
+            ++switchIndex;
+            juce::StringArray parts { deviceInfoText::spokenRow (titles, profile.cells), profile.note.text };
+            parts.removeEmptyStrings ();
+            row.spoken = parts.joinIntoString (", ");
+            rows.push_back (std::move (row));
+        }
+        sectionViews[s]->set (sections[s], std::move (rows));
+    }
+
+    items.clear ();
+    emptyLabel.setText (emptyMessage, juce::dontSendNotification);
+    const bool showEmpty = sections.empty () && emptyMessage.isNotEmpty ();
+    emptyLabel.setVisible (showEmpty);
+    if (showEmpty)
+        items.add ({ kMargin, kMargin, juce::jmax (0, getWidth () - 2 * kMargin), kRowHeight },
+                   juce::AccessibilityRole::staticText, emptyMessage);
+    styleEmptyLabel ();
+    layoutForWidth (getWidth ());
 }
 
 int ProfilesView::layoutForWidth (int width)
 {
-    int height = kMargin;
+    const int contentWidth = juce::jmax (width - 2 * kMargin, columns->minTotalWidth () + kIndent);
+    int y                  = kMargin;
     if (sections.empty () && emptyMessage.isNotEmpty ())
-        height += kRowHeight;
-    for (const auto& section : sections)
     {
-        height += kRowHeight; // the title, with the status beside it
-        if (!section.profiles.empty ())
-            height += static_cast<int> (section.profiles.size () + 1) * kRowHeight;
-        height += kGap;
+        emptyLabel.setBounds (kMargin, y, contentWidth, kRowHeight);
+        y += kRowHeight;
     }
-    height += kMargin;
-    const int oldWidth = getWidth ();
-    setSize (juce::jmax (width, tableWidth () + 2 * kMargin), height);
-    // made again only when they would move: one a screen reader is on stays while nothing it says changes
-    if (getWidth () != oldWidth)
-        rebuildItems ();
+    for (auto& view : sectionViews)
+    {
+        view->setBounds (kMargin, y, contentWidth, view->height ());
+        y += view->height () + kGap;
+    }
+    const int height = y + kMargin;
+    setSize (contentWidth + 2 * kMargin, height);
     return height;
 }
 
@@ -110,7 +262,7 @@ void ProfilesView::updateSwitches ()
         switches.pop_back ();
     while (switches.size () < count)
     {
-        auto button       = std::make_unique<juce::TextButton> ();
+        auto button      = std::make_unique<juce::TextButton> ();
         const auto index = switches.size ();
         // looks up the profile when clicked, so the button stays the same while its profile changes
         button->onClick = [this, index]
@@ -119,7 +271,6 @@ void ProfilesView::updateSwitches ()
             if (const auto* profile = profileAt (index))
                 requestSwitch (Profile { *profile });
         };
-        addAndMakeVisible (*button);
         switches.push_back (std::move (button));
     }
     size_t index = 0;
@@ -154,6 +305,25 @@ void ProfilesView::focusLost (FocusChangeType)
     setWantsKeyboardFocus (false);
 }
 
+void ProfilesView::styleEmptyLabel ()
+{
+    if (auto* laf = _10PinLookAndFeel::getFrom (*this))
+    {
+        emptyLabel.setFont (laf->getValueFont ());
+        emptyLabel.setColour (juce::Label::textColourId, laf->getPalette ().secondaryText.get ());
+    }
+}
+
+void ProfilesView::lookAndFeelChanged ()
+{
+    styleEmptyLabel ();
+}
+
+void ProfilesView::parentHierarchyChanged ()
+{
+    styleEmptyLabel ();
+}
+
 const ProfilesView::Profile* ProfilesView::profileAt (size_t index) const
 {
     for (const auto& section : sections)
@@ -163,114 +333,6 @@ const ProfilesView::Profile* ProfilesView::profileAt (size_t index) const
         index -= section.profiles.size ();
     }
     return nullptr;
-}
-
-void ProfilesView::rebuildItems ()
-{
-    // where layoutForWidth and paint put each line
-    items.clear ();
-    const int lineWidth = getWidth () - 2 * kMargin;
-    int y               = kMargin;
-    const auto line     = [&] { return juce::Rectangle<int> { kMargin, y, lineWidth, kRowHeight }; };
-    if (sections.empty () && emptyMessage.isNotEmpty ())
-        items.add (line (), juce::AccessibilityRole::staticText, emptyMessage);
-
-    const auto columns = deviceInfoText::profileColumns ();
-    const int switchX  = switchColumnX ();
-    size_t switchIndex = 0;
-    for (const auto& section : sections)
-    {
-        items.add (line (), juce::AccessibilityRole::staticText,
-                   section.status.text.isEmpty () ? section.title : section.title + ", " + section.status.text);
-        y += kRowHeight;
-        if (section.profiles.empty ())
-        {
-            y += kGap;
-            continue;
-        }
-        y += kRowHeight; // the column titles, which each row says for itself
-        for (const auto& profile : section.profiles)
-        {
-            // the switch speaks for itself; it sits a pixel below its row, so a screen reader reads it next
-            juce::StringArray parts { deviceInfoText::spokenRow (columns, profile.cells), profile.note.text };
-            parts.removeEmptyStrings ();
-            items.add (line (), juce::AccessibilityRole::staticText, parts.joinIntoString (", "));
-            if (switchIndex < switches.size ())
-                switches[switchIndex++]->setBounds (switchX, y + 1, kSwitchWidth - 8, kRowHeight - 2);
-            y += kRowHeight;
-        }
-        y += kGap;
-    }
-}
-
-void ProfilesView::paint (juce::Graphics& g)
-{
-    auto* laf = _10PinLookAndFeel::getFrom (*this);
-    if (laf == nullptr)
-        return;
-    const auto& palette  = laf->getPalette ();
-    const auto labelFont = laf->getLabelFont ();
-    const auto valueFont = laf->getValueFont ();
-
-    int y = kMargin;
-    if (sections.empty () && !emptyMessage.isEmpty ())
-    {
-        g.setFont (valueFont);
-        g.setColour (palette.secondaryText.get ());
-        g.drawText (emptyMessage, kMargin, y, getWidth () - 2 * kMargin, kRowHeight, juce::Justification::centredLeft);
-        return;
-    }
-
-    for (const auto& section : sections)
-    {
-        g.setFont (labelFont);
-        g.setColour (palette.defaultText.get ());
-        const int titleWidth = juce::GlyphArrangement::getStringWidthInt (labelFont, section.title) + 12;
-        g.drawText (section.title, kMargin, y, titleWidth, kRowHeight, juce::Justification::centredLeft);
-        if (section.status.text.isNotEmpty ())
-        {
-            g.setFont (valueFont);
-            g.setColour (palette.statusColour (section.status.level, palette.secondaryText.get ()));
-            g.drawText (section.status.text, kMargin + titleWidth, y, getWidth () - titleWidth - 2 * kMargin, kRowHeight,
-                        juce::Justification::centredLeft, true);
-        }
-        y += kRowHeight;
-
-        if (!section.profiles.empty ())
-        {
-            auto drawRow = [&] (const std::vector<juce::String>& cells, juce::Colour colour, const juce::Font& font)
-            {
-                int x = kMargin + kIndent;
-                g.setFont (font);
-                g.setColour (colour);
-                for (size_t c = 0; c < cells.size () && c < std::size (kColumnWidths); ++c)
-                {
-                    g.drawText (cells[c], x, y, kColumnWidths[c] - 6, kRowHeight, juce::Justification::centredLeft, true);
-                    x += kColumnWidths[c];
-                }
-                y += kRowHeight;
-            };
-            drawRow (deviceInfoText::profileColumns (), palette.secondaryText.get (), labelFont);
-            g.setColour (palette.divider.get ());
-            g.drawHorizontalLine (y - 1, static_cast<float> (kMargin + kIndent),
-                                  static_cast<float> (kMargin + tableWidth ()));
-            for (const auto& profile : section.profiles)
-            {
-                const int rowY = y;
-                drawRow (profile.cells, palette.defaultText.get (), valueFont);
-
-                // after the table's columns, the switch (a child button), then what the last try said
-                const int x = switchColumnX ();
-                if (profile.note.text.isNotEmpty ())
-                {
-                    g.setFont (valueFont);
-                    g.setColour (palette.statusColour (profile.note.level, palette.warningText.get ()));
-                    g.drawText (profile.note.text, x + kSwitchWidth, rowY, kNoteWidth - 6, kRowHeight, juce::Justification::centredLeft, true);
-                }
-            }
-        }
-        y += kGap;
-    }
 }
 
 void ProfilesView::requestSwitch (const Profile& profile)
