@@ -41,14 +41,17 @@ namespace scope
  * Chunks belong together when they share group, source MUID, CI type and request ID. A message is emitted when
  * its chunk number reaches the number of chunks (a count of 0, "unknown", is settled by the last chunk). A chunk
  * numbered 0 ends the message with the uncertain flag set. The message in progress is emitted with \c incomplete
- * set when a new chunk 1 arrives for its key, when a chunk number is skipped, or when a NAK Terminate (0x20) or a
- * Notify with status 144 ends its request. Chunks with no chunk 1 seen are ignored; there is no timeout.
+ * set when a new chunk 1 arrives for its key, when a chunk number is skipped, when a NAK Terminate (0x20) or a
+ * Notify with status 144 ends its request, or at cutOff (). Chunks with no chunk 1 seen are ignored; there is no
+ * timeout.
  */
 class PeAssembler
 {
 public:
     /// Takes one complete MIDI-CI message; other CI messages pass through (NAK and Notify may end a request).
     void process (const Message& ci, const EmitMessage& emit);
+    /// Emits each message in progress as incomplete and forgets it: nothing more is added to it.
+    void cutOff (const EmitMessage& emit);
     void reset () { inProgress.clear (); }
 
 private:

@@ -36,6 +36,9 @@ namespace
 {
 using Result = Handler::Result;
 
+/// Why a list, or a later page of one, was not taken when not all of its reply arrived.
+constexpr const char* incompleteReply = "Incomplete reply";
+
 /// Packs bytes, first byte most significant.
 int pack (std::initializer_list<int> bytes)
 {
@@ -146,6 +149,9 @@ public:
 protected:
     Result onStreamTextMessage (const scope::TextMessage& m) override
     {
+        // only the start of a name is not the name
+        if (m.incomplete)
+            return Result::notHandled;
         const auto text = juce::String::fromUTF8 (m.text ().data (), static_cast<int> (m.text ().size ()));
         switch (m.status ())
         {
@@ -301,7 +307,9 @@ private:
         sub->subscribeRequest ().noteSpecProblems (headerProblems (message));
 
         auto resource = resourceOf (*sub);
-        if (command == scope::PeCommand::full)
+        // a full update that did not all arrive is not the value: it is read instead, as for a notify
+        const bool cutOff = command == scope::PeCommand::full && message.incomplete;
+        if (command == scope::PeCommand::full && !cutOff)
         {
             if (resource)
             {
@@ -323,7 +331,7 @@ private:
             else if (resource)
                 gatherLinks (*resource);
         }
-        else if (command == scope::PeCommand::notify)
+        else if (command == scope::PeCommand::notify || cutOff)
         {
             if (resource)
                 resource->readAgain ();
@@ -400,11 +408,12 @@ private:
     Result recordList (FunctionBlockInfo& block, const scope::PeMessage& message, const scope::PeReply& reply)
     {
         const auto body = message.body ();
-        if (!reply.ok () || !body.isArray ())
+        if (!reply.ok () || message.incomplete || !body.isArray ())
         {
-            // what the device said instead of a list
-            block.listError = !reply.ok () ? peStatusText (reply.status.value_or (0), reply.message)
-                                           : juce::String ("The ResourceList was not a list");
+            // what the device said instead of a list, or that not all of it arrived
+            block.listError = !reply.ok ()         ? peStatusText (reply.status.value_or (0), reply.message)
+                              : message.incomplete ? juce::String (incompleteReply)
+                                                   : juce::String ("The ResourceList was not a list");
             info.gotReply ();
             return Result::ok;
         }
@@ -495,8 +504,8 @@ private:
         const bool ok    = reply.ok () && !message.incomplete;
         if (later && !ok)
         {
-            resource.pageError = !reply.ok () ? peStatusText (reply.status.value_or (0), reply.message)
-                                              : juce::String ("Incomplete reply");
+            resource.pageError =
+                !reply.ok () ? peStatusText (reply.status.value_or (0), reply.message) : juce::String (incompleteReply);
             info.gotReply ();
             return Result::ok;
         }

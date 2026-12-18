@@ -89,6 +89,8 @@ struct Field
     /// Set only in a row, on a Data field: \c value is one column of up to 16 bytes, as the detail panel writes it.
     /// Columns sit side by side, and one that has to wrap starts under the first one's bytes.
     bool column { false };
+    /// True for the note that the record's message is incomplete, drawn in the palette's errorText.
+    bool incomplete { false };
 
     bool operator== (const Field&) const = default;
 };
@@ -175,6 +177,8 @@ public:
                   Wrap wrap = Wrap::words);
     /// Appends a "spec problem" field saying what it is, which may wrap between words, and marks the row expandable.
     void addProblem (const juce::String& what);
+    /// Appends the note that the message is incomplete, on a line of its own.
+    void addIncompleteNote ();
     /// Appends the low \c count bits of \c value written in binary, in groups of four, marking \c badBits. Written
     /// in full, a ^ goes under each marked bit, on a line of its own.
     void addBits (const juce::String& label, uint32_t value, int count, uint32_t badBits);

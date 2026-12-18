@@ -105,7 +105,7 @@ juce::String spokenText (const Row& row)
     for (const auto& line : row.lines)
     {
         juce::String field;
-        for (const auto& [label, value, inColumns, problem, badBits, column] : line)
+        for (const auto& [label, value, inColumns, problem, badBits, column, incomplete] : line)
         {
             // a run of binary digits says nothing useful aloud: the problem is said in words, the packet in hex
             if (badBits)
@@ -294,6 +294,15 @@ void RowBuilder::addProblem (const juce::String& what)
     markExpandable ();
 }
 
+void RowBuilder::addIncompleteNote ()
+{
+    if (hasData ())
+        addLine ();
+    Field note { {}, "(incomplete)" };
+    note.incomplete = true;
+    row.lines.back ().push_back (std::move (note));
+}
+
 void RowBuilder::addBits (const juce::String& label, uint32_t value, int count, uint32_t badBits)
 {
     jassert (count > 0 && count <= 32);
@@ -457,6 +466,8 @@ Row RecordRenderer::render (uint64_t sequence, const RenderSettings& settings) c
     if (dispatcher->dispatch (capture.log, sequence, &target) != Handler::Result::ok)
         row = fallback (sequence, settings);
     // whatever its type, after its fields
+    if (capture.log.kind (sequence) == scope::RecordKind::message && capture.log.message (sequence).incomplete)
+        builder.addIncompleteNote ();
     addRecordSpecProblems (builder, capture.log, sequence, settings);
     return row;
 }
@@ -574,8 +585,6 @@ Row RecordRenderer::fallback (uint64_t sequence, const RenderSettings& settings)
     builder.setTime (fmt::time (message.timestamp));
     builder.setEndpoint (fmt::endpoint (capture, message));
     builder.setEvent (scope::messageName (message));
-    if (message.incomplete)
-        builder.addValue ("", "(incomplete)");
     builder.addData ("data", message.payload, settings.format);
     return row;
 }

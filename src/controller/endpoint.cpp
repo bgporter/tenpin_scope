@@ -89,6 +89,12 @@ void Endpoint::processPackets ()
         });
 }
 
+void Endpoint::missed ()
+{
+    processPackets ();
+    capture->ingest.missed (endpointIndex);
+}
+
 void Endpoint::updateCounts ()
 {
     const auto counts  = capture->ingest.counts (endpointIndex);

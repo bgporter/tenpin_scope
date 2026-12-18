@@ -29,6 +29,10 @@ public:
         // wide enough that nothing in the tests that use it is broken to fit
         static constexpr int anyWidth = 120;
 
+        /// The line is the note that the record's message is incomplete, and nothing else.
+        const auto isNote = [] (const std::vector<Field>& line)
+        { return line.size () == 1 && line[0].label.isEmpty () && line[0].value == "(incomplete)" && line[0].incomplete; };
+
         auto noteOn = [] (int endpoint)
         {
             Packet p { Midi2NoteOn (1_gr, 2_ch, 60, (uint16_t) 0x8000) };
@@ -449,7 +453,7 @@ public:
                       if (capture.log.kind (seq) != RecordKind::message || !capture.log.message (seq).incomplete)
                           continue;
                       const auto text = renderer.fullText (seq, RenderSettings {}, anyWidth);
-                      expect (text.contains ("\n      (incomplete)\n"), text);
+                      expect (text.endsWith ("\n      (incomplete)"), text);
                       return;
                   }
                   expect (false, "no incomplete message was recorded");
@@ -608,7 +612,7 @@ public:
                   expectEquals (row.valuesOf ("device ID")[0], juce::String ("function block (0x7F)"));
               });
 
-        test ("an incomplete message says so",
+        test ("an incomplete message says so on a line of its own, after its fields",
               [&] ()
               {
                   Capture capture;
@@ -617,7 +621,72 @@ public:
                   m.incomplete = true;
                   const auto seq = capture.log.append (m);
                   const auto row = RecordRenderer { capture }.render (seq, RenderSettings {});
-                  expect (row.valuesOf ("").contains ("(incomplete)"));
+                  expect (isNote (row.lines.back ()));
+                  expectEquals (row.text ("data"), juce::String ("01 02 03"));
+              });
+
+        test ("an incomplete message's note comes before what is wrong with it",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  // a message another one takes the place of
+                  const auto first  = makeSysex7Packets (1_gr, std::vector<uint8_t> (13, 0x41));
+                  const auto second = makeSysex7Packets (1_gr, std::vector<uint8_t> { 0x7D, 0x00 });
+                  for (const auto& s : { first[0], second[0] })
+                      capture.ingest.receive (Packet { s });
+                  RenderSettings settings;
+                  settings.checkSpecProblems = true;
+                  for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
+                  {
+                      if (capture.log.kind (seq) != RecordKind::message || !capture.log.message (seq).incomplete)
+                          continue;
+                      const auto row  = RecordRenderer { capture }.render (seq, settings);
+                      const auto note = std::find_if (row.lines.begin (), row.lines.end (), isNote);
+                      expect (note != row.lines.end ());
+                      if (note != row.lines.end ())
+                          expect (std::next (note) != row.lines.end () && std::next (note)->front ().problem);
+                      return;
+                  }
+                  expect (false, "no incomplete message was recorded");
+              });
+
+        test ("an incomplete stream or Flex Data text says so",
+              [&] ()
+              {
+                  Capture capture;
+                  const std::vector<uint8_t> bytes { 'G', 'r', 'a', 'n', 'd' };
+                  TextMessage stream { StreamStatus::endpointNameNotification, 0, bytes };
+                  TextMessage flex { 0, 0, 1, static_cast<int> (FlexDataStatusBank::metadataText),
+                                     static_cast<int> (MetadataTextStatus::composerName), bytes };
+                  for (auto m : { stream, flex })
+                  {
+                      const auto whole = RecordRenderer { capture }.render (capture.log.append (m), RenderSettings {});
+                      expect (!whole.valuesOf ("").contains ("(incomplete)"));
+                      m.incomplete   = true;
+                      const auto row = RecordRenderer { capture }.render (capture.log.append (m), RenderSettings {});
+                      expect (isNote (row.lines.back ()));
+                      expectEquals (row.valuesOf ("text")[0], juce::String ("Grand"));
+                  }
+              });
+
+        test ("an incomplete text that stops part way through a character shows the whole ones before it",
+              [&] ()
+              {
+                  Capture capture;
+                  const auto shown = [&capture] (const std::string& text)
+                  {
+                      const std::vector<uint8_t> bytes { text.begin (), text.end () };
+                      TextMessage m { StreamStatus::endpointNameNotification, 0, bytes };
+                      m.incomplete   = true;
+                      const auto row = RecordRenderer { capture }.render (capture.log.append (m), RenderSettings {});
+                      return row.valuesOf ("text")[0];
+                  };
+                  // one of each length of character, each a byte short, then one that is all there
+                  expectEquals (shown ("Caf\xc3"), juce::String ("Caf"));
+                  expectEquals (shown ("A\xe2\x99"), juce::String ("A"));
+                  expectEquals (shown ("B\xf0\x9f\x8e"), juce::String ("B"));
+                  expectEquals (shown ("Caf\xc3\xa9"), juce::String::fromUTF8 ("Caf\xc3\xa9"));
               });
 
         test ("a MIDI-CI message renders with its specific name",
@@ -804,7 +873,7 @@ public:
                   // one its sender gave up on
                   receive (MixedDataSetHeader (1_gr, 1, 16, 0, 1, 0x0041, 0x10, 1, 2));
                   receive (MixedDataSetHeader (1_gr, 1, 16, 0, 0, 0x0041, 0x10, 1, 2));
-                  expectEquals (lines (), ids + "bytes 0, chunks 2, (incomplete)\ndata");
+                  expectEquals (lines (), ids + "bytes 0, chunks 2\ndata\n(incomplete)");
               });
 
         test ("an MDS Message row's data is a field for each column of 16 bytes, written as the detail panel writes them",
@@ -1042,8 +1111,8 @@ public:
                   receiveSysex (capture,
                                 CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 6, resourceHeader, 3, 1, "{"));
                   receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 6, "", 3, 3, "}"));
-                  expectEquals (joinedRow ().valuesOf ("chunks")[0],
-                                juce::String::fromUTF8 ("1 \u2014 incomplete"));
+                  expectEquals (joinedRow ().valuesOf ("chunks")[0], juce::String ("1"));
+                  expect (isNote (joinedRow ().lines.back ()));
               });
 
         // a packet of these words, rendered with "Check for spec problems" as given

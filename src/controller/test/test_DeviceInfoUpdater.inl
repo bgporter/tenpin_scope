@@ -157,6 +157,24 @@ public:
                   expectEquals (rig.props.deviceInfo.productInstanceId.get (), juce::String ("SN-0042"));
               });
 
+        test ("names cut off by missed packets are not taken as the device's",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.receiveAll (makeStreamTextPackets (StreamStatus::endpointNameNotification, 0, "Old name"));
+                  for (const int status : { StreamStatus::endpointNameNotification, StreamStatus::productInstanceId,
+                                            StreamStatus::functionBlockNameNotification })
+                  {
+                      rig.receive (makeStreamTextPackets (status, 0, "A name that needs more than one packet")[0]);
+                      rig.ingest.missed (mine);
+                  }
+                  rig.updater.update (rig.log);
+
+                  expectEquals (rig.props.deviceInfo.name.get (), juce::String ("Old name"));
+                  expectEquals (rig.props.deviceInfo.productInstanceId.get (), juce::String ());
+                  expect (!rig.props.deviceInfo.findFunctionBlock (0).has_value ());
+              });
+
         test ("records of other endpoints and our own sends are ignored",
               [&] ()
               {
@@ -532,6 +550,48 @@ public:
                   expectEquals (block.findResource ("Kept")->text.get (), juce::String ("data"));
               });
 
+        // the first of two chunks of a reply to our request, then packets that were not recorded
+        auto cutOffReply = [&] (Rig& rig, int requestId, std::string_view data)
+        {
+            rig.receiveAll (makeSysex7Packets (
+                MidiGroup { 1 }, CiPeGetPropertyDataReply::make (2, 0x42, appMuid (), requestId, R"({"status":200})", 2,
+                                                                 1, data)));
+            rig.ingest.missed (mine);
+            rig.updater.update (rig.log);
+        };
+
+        test ("a ResourceList reply cut off by missed packets fails the list as an incomplete reply",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block = peBlock (rig);
+                  block.listRequest ().sent (1.0, 5);
+                  cutOffReply (rig, 5, R"([{"resource":"Device)");
+                  expect (!block.hasResourceList.get ());
+                  expectEquals (block.listError.get (), juce::String ("Incomplete reply"));
+                  expect (block.listRequest ().status (1.0) == RequestStatus::answered);
+              });
+
+        test ("a Get whose reply is cut off by missed packets is answered, its value marked incomplete",
+              [&] ()
+              {
+                  Rig rig;
+                  auto block    = peBlock (rig);
+                  auto resource = block.resource ("DeviceInfo");
+                  resource.ask (1.0, 3);
+                  cutOffReply (rig, 3, R"({"manufacturer":"Ac)");
+                  expect (resource.getRequest ().status (late) == RequestStatus::answered);
+                  expect (resource.state (late) == ResourceStatus::data);
+                  expect (resource.incomplete.get ());
+
+                  // the rest of it, after the gap
+                  rig.receiveAll (makeSysex7Packets (
+                      MidiGroup { 1 }, CiPeGetPropertyDataReply::make (2, 0x42, appMuid (), 3, "", 2, 2, R"(me"})")));
+                  rig.updater.update (rig.log);
+                  expect (resource.incomplete.get ());
+                  expectEquals (resource.text.get (), juce::String (R"({"manufacturer":"Ac)"));
+              });
+
         test ("a ResourceList error status is kept as what the device said",
               [&] ()
               {
@@ -874,6 +934,25 @@ public:
                       return;
                   expectEquals (reply->status, 200);
                   expectEquals (reply->subscribeId, juce::String ("sub1"));
+              });
+
+        test ("a full update cut off on the way does not replace the value: answered 200, the resource is read again",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribed (rig);
+                  static std::vector<uint8_t> payload;
+                  payload = PeMessage::make (R"({"command":"full","subscribeId":"sub1"})", R"({"mode":"mu)");
+                  PeMessage message { 0, { CiType::peSubscriptionInquiry, 2, 0x7F, 0x42, appMuid (), 50 }, payload };
+                  message.endpointIndex = mine;
+                  message.direction     = Direction::rx;
+                  message.incomplete    = true;
+                  expect (rig.updater.apply (message));
+                  expectEquals (r.body.get ().toString (), juce::String (R"({"mode":"single","volume":10})"));
+                  expect (!r.incomplete.get ());
+                  expect (!isRead (r), "so the initiator asks for it again");
+                  const auto reply = onlyReply (rig);
+                  expect (reply && reply->status == 200);
               });
 
         test ("a partial update changes what its pointers name, and is answered 200",

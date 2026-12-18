@@ -142,6 +142,23 @@ public:
                   expectEquals ((int) rig.sent.size (), 2);
               });
 
+        test ("a message begun before an endpoint missed packets is not joined to what comes after, nor answered",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto packets = makeSysex7Packets (MidiGroup { 1 }, CiProfileInquiry::make (2, them, appMuid ()));
+                  for (const int endpoint : { 1, 2 })
+                      rig.responder.receive (endpoint, packets.front ());
+                  rig.responder.missed (1);
+                  for (const int endpoint : { 1, 2 })
+                      for (size_t i = 1; i < packets.size (); ++i)
+                          rig.responder.receive (endpoint, packets[i]);
+                  rig.responder.answerAll ();
+                  expectEquals ((int) rig.sent.size (), 1);
+                  if (!rig.sent.empty ())
+                      expectEquals (rig.sent[0].endpoint, 2);
+              });
+
         test ("an Invalidate MUID for the app takes it a new MUID and tells the conversations; one for a device tells them it left",
               [&] ()
               {

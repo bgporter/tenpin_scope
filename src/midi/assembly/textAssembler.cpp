@@ -63,19 +63,26 @@ bool isStreamTextStatus (int status)
            || status == StreamStatus::functionBlockNameNotification;
 }
 
-/// Shared start / continue / end handling. format is 0 complete, 1 start, 2 continue, 3 end.
-template <typename Map, typename Key, typename TextPacket, typename MakeMessage>
+/// Shared start / continue / end handling. format is 0 complete, 1 start, 2 continue, 3 end. \c layout is what this
+/// packet's header says the message is (its type, group and meta words), kept with the text in progress so that it
+/// can be emitted without another packet.
+template <typename Map, typename Key, typename TextPacket>
 void handle (Map& inProgress, const Key& key, int format, const Packet& packet, const TextPacket& text,
-             const EmitMessage& emit, MakeMessage makeMessage)
+             const TextMessage& layout, const EmitMessage& emit)
 {
+    const auto add = [&] (MessageInProgress& pm)
+    {
+        pm.meta = layout.meta;
+        appendText (pm, text);
+    };
     if (format == 0 || format == 1)
     {
         auto& pm = inProgress[key];
         pm.begin (packet);
-        appendText (pm, text);
+        add (pm);
         if (format == 0)
         {
-            emit (makeMessage (pm));
+            emit (pm.toMessage (layout.type, layout.group));
             inProgress.erase (key);
         }
         return;
@@ -84,10 +91,10 @@ void handle (Map& inProgress, const Key& key, int format, const Packet& packet, 
     if (it == inProgress.end ())
         return;
     it->second.add (packet);
-    appendText (it->second, text);
+    add (it->second);
     if (format == 3)
     {
-        emit (makeMessage (it->second));
+        emit (it->second.toMessage (layout.type, layout.group));
         inProgress.erase (it);
     }
 }
@@ -109,15 +116,9 @@ void TextAssembler::processFlex (const Packet& packet, const EmitMessage& emit)
         return;
 
     const FlexKey key { text.group (), text.channel (), bank, text.status () };
-    handle (flexInProgress, key, static_cast<int> (text.format ()), packet, text, emit,
-            [&text, bank] (const MessageInProgress& pm)
-            {
-                auto m = pm.toMessage (MessageType::flexDataText, text.group ());
-                const TextMessage layout { text.group (), text.channel (), static_cast<int> (text.address ()),
-                                           bank, text.status (), {} };
-                m.meta = layout.meta;
-                return m;
-            });
+    const TextMessage layout { text.group (), text.channel (), static_cast<int> (text.address ()),
+                               bank,          text.status (),  {} };
+    handle (flexInProgress, key, static_cast<int> (text.format ()), packet, text, layout, emit);
 }
 
 void TextAssembler::processStream (const Packet& packet, const EmitMessage& emit)
@@ -127,14 +128,17 @@ void TextAssembler::processStream (const Packet& packet, const EmitMessage& emit
         return;
 
     const StreamKey key { text.status (), text.functionBlockNumber () };
-    handle (streamInProgress, key, static_cast<int> (text.format ()), packet, text, emit,
-            [&text] (const MessageInProgress& pm)
-            {
-                auto m = pm.toMessage (MessageType::streamText, 0);
-                const TextMessage layout { text.status (), text.functionBlockNumber (), {} };
-                m.meta = layout.meta;
-                return m;
-            });
+    const TextMessage layout { text.status (), text.functionBlockNumber (), {} };
+    handle (streamInProgress, key, static_cast<int> (text.format ()), packet, text, layout, emit);
+}
+
+void TextAssembler::cutOff (const EmitMessage& emit)
+{
+    for (const auto& [key, pm] : flexInProgress)
+        emit (pm.toMessage (MessageType::flexDataText, std::get<0> (key), true));
+    for (const auto& [key, pm] : streamInProgress)
+        emit (pm.toMessage (MessageType::streamText, 0, true));
+    reset ();
 }
 } // namespace scope
 
