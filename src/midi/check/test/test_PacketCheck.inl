@@ -178,6 +178,14 @@ public:
                   for (const uint32_t id : { 0x0000u, 0x0080u, 0x0100u, 0x8080u })
                       expectProblem ({ 0x50800010u, 0x00010001u, id << 16 }, { 0, 0, 0xFFFF0000u },
                                      "not a manufacturer ID", "7.10");
+
+                  // a number of chunks not yet known, and the 0 that ends a set early
+                  clean ({ { 0x50800010u, 0x00000007u, 0x007D0000u }, { 0x50800010u, 0x00030000u, 0x007D0000u } });
+                  for (const uint32_t count : { 0u, 14u, 15u })
+                      expectProblem ({ 0x50800000u | count, 0x00010001u, 0x007D0000u }, { 0x0000FFFFu },
+                                     "valid byte count is less than the Header's 16", "7.9");
+                  expectProblem ({ 0x50800010u, 0x00020003u, 0x007D0000u }, { 0, 0x0000FFFFu },
+                                 "chunk number is past the number of chunks", "7.9");
               });
 
         test ("Flex Data addressing and status",

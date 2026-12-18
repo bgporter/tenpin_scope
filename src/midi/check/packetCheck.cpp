@@ -26,6 +26,7 @@
 
 #include <initializer_list>
 
+#include "midi/ump/sysex8.h"
 #include "midi/umpConstants.h"
 
 namespace scope
@@ -384,6 +385,13 @@ void Check::data128 ()
         const bool threeByte = (id & 0x8080) == 0x8000;
         if (!oneByte && !threeByte)
             badValue (0xFFFF0000u, "not a manufacturer ID", "7.10", 2);
+
+        const MixedDataSetHeader header { packet };
+        // the valid byte count takes in the Header itself
+        if (header.numValidBytes () < mixedDataSetPacketBytes)
+            badValue (0x0000FFFFu, "valid byte count is less than the Header's 16", "7.9");
+        if (header.numChunks () != 0 && header.chunkNumber () > header.numChunks ())
+            badValue (0x0000FFFFu, "chunk number is past the number of chunks", "7.9", 1);
     }
     else if (status != static_cast<int> (SysexStatus::mdsPayload))
     {
