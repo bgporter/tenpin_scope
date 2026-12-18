@@ -208,7 +208,11 @@ void MidiController::applyEndpointList ()
         if (known != recordedEndpoints.end ())
         {
             if (connect (**known, *deviceOf (**known)))
+            {
+                // its input was opened again, or it was away: what arrived in between was not heard
+                capture->ingest.missed ((*known)->getEndpointIndex ());
                 connected.push_back ((*known)->getEndpointIndex ());
+            }
         }
         else
             addDeviceEndpoint (endpointId);
