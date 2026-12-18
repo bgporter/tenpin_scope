@@ -24,6 +24,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include "midi/check/packetCheck.h"
 #include "midi/ci/discovery.h"
 #include "midi/ci/management.h"
 #include "midi/ci/profile.h"
@@ -220,6 +221,24 @@ public:
                   expect (identity, "device identity");
                   expect (rig.texts (StreamStatus::endpointNameNotification) == std::vector<juce::String> { "Synthetic Device" });
                   expect (rig.texts (StreamStatus::productInstanceId) == std::vector<juce::String> { "SYN-0001" });
+              });
+
+        test ("nothing it sends has a spec problem",
+              [&] ()
+              {
+                  Rig rig;
+                  const std::array<Packet, 2> ask { EndpointDiscovery (1, 1, true, true, true, true, true),
+                                                    FunctionBlockDiscovery (0xFF, true, true) };
+                  rig.send (ask);
+                  rig.advance (SyntheticDevice::kReplyDelay);
+                  rig.get ("ResourceList");
+                  rig.get ("DeviceInfo", 101);
+                  rig.subscribe ("X-PatchNames", 102);
+                  rig.advance (60.0);
+
+                  expect (rig.packets ().size () > 20);
+                  for (const auto& p : rig.packets ())
+                      expect (umpSpecProblems (p).empty (), juce::String::toHexString ((int) p.word (0)));
               });
 
         test ("Function Block Discovery is answered with block 0: active, bidirectional, group 1, MIDI-CI 1.2, named Main",

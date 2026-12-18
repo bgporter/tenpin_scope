@@ -25,6 +25,8 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "valueFormat.h"
@@ -45,6 +47,8 @@ struct RenderSettings
     bool umpShowRawData { true };
     /// Show what an enabled profile says a channel voice record means, if one did when it arrived.
     bool showProfileInterpretation { true };
+    /// Mark a received packet's spec problems, with its bits (see umpSpecProblems ()).
+    bool checkSpecProblems { false };
     /// Write the record in full, for the detail panel, instead of as a row: byte lists and PE data are not cut at
     /// the row's limits (each long value stops at scope::kPeViewMaxChars, with a note), PE JSON is pretty-printed,
     /// and no value is split so that it can wrap.
@@ -77,6 +81,11 @@ struct Field
     /// Set only in a record written in full, on a Data field: \c value is its bytes one space apart, which
     /// RecordRenderer::fullText () lays out in columns, then on a line of its own any note about them.
     bool inColumns { false };
+    /// True for a field that reports a spec problem, drawn in the palette's warningText.
+    bool problem { false };
+    /// Set on a field whose value is bits written in binary: the ones that break a rule, bit 0 the last digit. They
+    /// are underlined in warningText and the rest drawn in defaultText. Not read to a screen reader.
+    std::optional<uint32_t> badBits {};
 
     bool operator== (const Field&) const = default;
 };
@@ -159,6 +168,11 @@ public:
     /// at scope::kPeViewMaxChars characters, with a note.
     void addData (const juce::String& label, std::span<const uint8_t> bytes, const fmt::Settings& settings,
                   Wrap wrap = Wrap::words);
+    /// Appends a "spec problem" field saying what it is, which may wrap between words.
+    void addProblem (const juce::String& what);
+    /// Appends the low \c count bits of \c value written in binary, in groups of four, marking \c badBits. Written
+    /// in full, a ^ goes under each marked bit, on a line of its own.
+    void addBits (const juce::String& label, uint32_t value, int count, uint32_t badBits);
     /// Starts a new line.
     void addLine () { row.lines.emplace_back (); }
     /// Marks the row as a fallback: the app has no specific display for this record.

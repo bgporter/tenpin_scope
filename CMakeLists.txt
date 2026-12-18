@@ -175,6 +175,8 @@ set(SOURCES_MIDI
     src/midi/ump/stream.cpp
     src/midi/ump/packetName.h
     src/midi/ump/packetName.cpp
+    src/midi/check/packetCheck.h
+    src/midi/check/packetCheck.cpp
     src/midi/message/message.h
     src/midi/message/messageName.h
     src/midi/message/messageName.cpp

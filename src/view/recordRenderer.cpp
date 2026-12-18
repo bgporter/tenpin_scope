@@ -28,6 +28,7 @@
 #include "eventListViewHandler.h"
 #include "eventListViewMsgHandler.h"
 #include "midi/capture/capture.h"
+#include "midi/check/packetCheck.h"
 #include "midi/ci/peDisplay.h"
 #include "midi/handler/dispatcher.h"
 #include "midi/message/messageName.h"
@@ -46,6 +47,7 @@ RenderSettings RenderSettings::from (const PersistentContext& pc)
     s.umpShowParsedData   = evc.umpShowParsedData.get ();
     s.umpShowRawData      = evc.umpShowRawData.get ();
     s.showProfileInterpretation = evc.showProfileInterpretation.get ();
+    s.checkSpecProblems         = evc.checkSpecProblems.get ();
     return s;
 }
 
@@ -101,8 +103,11 @@ juce::String spokenText (const Row& row)
     for (const auto& line : row.lines)
     {
         juce::String field;
-        for (const auto& [label, value, inColumns] : line)
+        for (const auto& [label, value, inColumns, problem, badBits] : line)
         {
+            // a run of binary digits says nothing useful aloud: the problem is said in words, the packet in hex
+            if (badBits)
+                continue;
             // an unlabelled field after another is the rest of a value split so that it can wrap; one in
             // parentheses, such as "(incomplete)", is a note of its own
             if (label.isEmpty () && field.isNotEmpty () && !value.startsWithChar ('('))
@@ -213,6 +218,88 @@ void RowBuilder::addValue (const juce::String& label, const juce::String& value)
 void RowBuilder::addCutValue (const juce::String& label, const juce::String& value, const juce::String& note)
 {
     row.lines.back ().push_back ({ label, note.isEmpty () ? value : value + "\n" + note });
+}
+
+void RowBuilder::addProblem (const juce::String& what)
+{
+    const auto before = row.lines.back ().size ();
+    addWords ("spec problem", what);
+    for (auto i = before; i < row.lines.back ().size (); ++i)
+        row.lines.back ()[i].problem = true;
+}
+
+void RowBuilder::addBits (const juce::String& label, uint32_t value, int count, uint32_t badBits)
+{
+    jassert (count > 0 && count <= 32);
+    juce::String bits;
+    juce::String carets;
+    uint32_t marked = 0;
+    for (int bit = count - 1; bit >= 0; --bit)
+    {
+        const bool bad = ((badBits >> bit) & 1u) != 0;
+        bits << (((value >> bit) & 1u) != 0 ? "1" : "0");
+        carets << (bad ? "^" : " ");
+        if (bad)
+            marked |= 1u << bit;
+        if (bit > 0 && bit % 4 == 0)
+        {
+            bits << " ";
+            carets << " ";
+        }
+    }
+    if (full () && marked != 0)
+        bits << "\n" << carets.trimEnd ();
+    // an unlabelled field continues the one before it: a space, or the gap between them is narrower than between two
+    // groups of four
+    if (label.isEmpty ())
+        bits = " " + bits;
+
+    Field field { label, bits };
+    field.badBits = marked;
+    row.lines.back ().push_back (std::move (field));
+}
+
+void addUmpSpecProblems (RowBuilder& row, const scope::Packet& packet, const RenderSettings& settings)
+{
+    if (!settings.checkSpecProblems || packet.direction != scope::Direction::rx)
+        return;
+    const auto problems = scope::umpSpecProblems (packet);
+    if (problems.empty ())
+        return;
+
+    scope::Packet::Words bad {};
+    for (const auto& problem : problems)
+    {
+        for (size_t i = 0; i < bad.size (); ++i)
+            bad[i] |= problem.bits[i];
+        juce::String what { problem.what };
+        if (row.full ())
+            what << juce::String::fromUTF8 (" (M2-104 \u00a7") << problem.section << ")";
+        if (row.hasData ())
+            row.addLine ();
+        row.addProblem (what);
+    }
+
+    const int words = packet.size ();
+    for (int i = 0; i < words; ++i)
+    {
+        const auto label = words == 1 ? juce::String ("bits") : "bits " + juce::String (i + 1);
+        const auto value = packet.word (i);
+        const auto mask  = bad[static_cast<size_t> (i)];
+        row.addLine ();
+        if (row.full ())
+        {
+            row.addBits (label, value, 32, mask);
+        }
+        else
+        {
+            // two halves, so that a narrow list can wrap between them
+            row.addBits (label, value >> 16, 16, mask >> 16);
+            row.addBits ({}, value & 0xFFFF, 16, mask & 0xFFFF);
+        }
+    }
+    // the detail panel says which rule each problem breaks
+    row.markExpandable ();
 }
 
 juce::String rawWords (const scope::Packet& packet)
@@ -326,6 +413,23 @@ juce::StringArray dataLines (const juce::String& list, DataFormat format, int wi
     return out;
 }
 
+/// A spec problem's bits, and the carets under them, as two lines of 16 bits each with its own carets, so that text
+/// too wide for its space isn't wrapped in one line and not the other.
+juce::StringArray halvedBits (const juce::StringArray& lines)
+{
+    constexpr int halfChars = 19; // four groups of four, and the spaces between them
+
+    juce::StringArray out;
+    for (const int start : { 0, halfChars + 1 })
+    {
+        out.add (lines[0].substring (start, start + halfChars));
+        const auto carets = lines[1].substring (start, start + halfChars).trimEnd ();
+        if (carets.isNotEmpty ())
+            out.add (carets);
+    }
+    return out;
+}
+
 /// A Row written in full as text, \c width characters wide: a heading, then one field per line, the values lined up
 /// one character past the widest label.
 juce::String textOf (const Row& row, DataFormat format, int width)
@@ -348,16 +452,25 @@ juce::String textOf (const Row& row, DataFormat format, int width)
             lines.add ({});
         auto lead  = labelText (field.label).paddedRight (' ', column);
         int indent = column;
-        if (field.inColumns && value.isNotEmpty ())
+        // nothing fits beside the label: the value goes under it, from the left edge
+        const auto under = [&]
         {
-            // not one byte fits beside the label: the data goes under it, from the left edge
+            if (field.label.isNotEmpty ())
+                out.add (labelText (field.label));
+            indent = 0;
+            lead   = {};
+        };
+        if (field.badBits.has_value () && column + lines[0].length () > width)
+        {
+            lines = halvedBits (lines);
+            if (column + lines[0].length () > width)
+                under ();
+        }
+        else if (field.inColumns && value.isNotEmpty ())
+        {
+            // not one byte fits beside the label
             if (width - column < charsPerByte (format))
-            {
-                if (field.label.isNotEmpty ())
-                    out.add (labelText (field.label));
-                indent = 0;
-                lead   = {};
-            }
+                under ();
             const auto bytes = dataLines (lines[0], format, width - indent);
             lines.remove (0);
             for (int i = bytes.size (); --i >= 0;)
@@ -395,6 +508,7 @@ Row RecordRenderer::fallback (uint64_t sequence, const RenderSettings& settings)
         builder.setEvent (scope::packetName (packet));
 
         builder.addValue ("ump", rawWords (packet));
+        addUmpSpecProblems (builder, packet, settings);
         return row;
     }
 

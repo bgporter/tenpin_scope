@@ -80,6 +80,7 @@ private:
     void addCiNakEvent ();
     void addCiAckEvent ();
     void addMixedDataSetEvents ();
+    void addSpecProblemEvents ();
 
     void addEvent (uint32_t deltaTimeMs, const scope::Packet& packet) { events.push_back ({ deltaTimeMs, packet }); }
     template <typename PacketRange> void addPackets (const PacketRange& packets)
@@ -127,6 +128,16 @@ void ScriptBuilder::build ()
     addCiInvalidateMuidEvent ();
     addCiNakEvent ();
     addCiAckEvent ();
+    addSpecProblemEvents ();
+}
+
+void ScriptBuilder::addSpecProblemEvents ()
+{
+    // packets that break the UMP format on purpose, for "Check for spec problems" to mark
+    addEvent (100, scope::Packet { { 0x001F1234u, 0, 0, 0 } });          // JR Clock with reserved bits set
+    addEvent (100, scope::Packet { { 0x10F80102u, 0, 0, 0 } });          // Timing Clock with data bytes
+    addEvent (100, scope::Packet { { 0x20C0057Fu, 0, 0, 0 } });          // MIDI 1.0 Program Change, byte 4 set
+    addEvent (100, scope::Packet { { 0x30027D01u, 0x00000100u, 0, 0 } }); // SysEx7 with an unused byte set
 }
 
 void ScriptBuilder::addUtilityEvents ()
