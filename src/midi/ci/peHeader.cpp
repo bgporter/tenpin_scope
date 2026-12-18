@@ -76,16 +76,26 @@ juce::String quoted (const juce::Identifier& key)
     return "\"" + key.toString () + "\"";
 }
 
+/// What a Reader reads, and the section that says it is a JSON object.
+struct Subject
+{
+    const char* name;
+    const char* section;
+};
+
 /// Reads one header or entry, noting each spec problem.
 class Reader
 {
 public:
-    Reader (const juce::var& theValue, juce::StringArray& theProblems, const char* what)
+    /// \c theSection defines the properties read, but for those sectionOf () places elsewhere.
+    Reader (const juce::var& theValue, PeSpecProblems& theProblems, Subject subject, const char* theSection)
     : value { theValue }
     , problems { theProblems }
+    , section { theSection }
     {
-        if (!value.isObject ())
-            problems.add (juce::String ("The ") + what + " is not a JSON object");
+        // an array is an isObject () to juce::var, too
+        if (value.getDynamicObject () == nullptr)
+            problems.push_back ({ juce::String (subject.name) + " is not a JSON object", subject.section });
     }
 
     juce::String string (const juce::Identifier& key, bool required = false)
@@ -94,11 +104,11 @@ public:
         if (v.isVoid ())
         {
             if (required)
-                problems.add ("No " + quoted (key));
+                note (key, "no " + quoted (key));
             return {};
         }
         if (!v.isString ())
-            problems.add (quoted (key) + " is not a string");
+            note (key, quoted (key) + " is not a string");
         return v.toString ();
     }
 
@@ -109,7 +119,7 @@ public:
             return otherwise;
         if (!v.isBool ())
         {
-            problems.add (quoted (key) + " is not true or false");
+            note (key, quoted (key) + " is not true or false");
             return otherwise;
         }
         return static_cast<bool> (v);
@@ -123,15 +133,15 @@ public:
         if (isNumber (v))
         {
             if (static_cast<double> (v) != static_cast<double> (static_cast<int> (v)))
-                problems.add (quoted (key) + " is not a whole number");
+                note (key, quoted (key) + " is not a whole number");
             return static_cast<int> (v);
         }
         if (v.isString () && v.toString ().trim ().containsOnly ("-0123456789") && v.toString ().isNotEmpty ())
         {
-            problems.add (quoted (key) + " is a string, not a number");
+            note (key, quoted (key) + " is a string, not a number");
             return v.toString ().getIntValue ();
         }
-        problems.add (quoted (key) + " is not a number");
+        note (key, quoted (key) + " is not a number");
         return std::nullopt;
     }
 
@@ -143,17 +153,23 @@ public:
         const auto* items = v.getArray ();
         if (items == nullptr)
         {
-            problems.add (quoted (key) + " is not an array of strings");
+            note (key, quoted (key) + " is not an array of strings");
             return { otherwise };
         }
         juce::StringArray list;
         for (const auto& item : *items)
         {
             if (!item.isString ())
-                problems.add (quoted (key) + " holds something that is not a string");
+                note (key, quoted (key) + " holds something that is not a string");
             list.add (item.toString ());
         }
         return list;
+    }
+
+    /// A spec problem with this property.
+    void note (const juce::Identifier& key, const juce::String& what)
+    {
+        problems.push_back ({ what, sectionOf (key) });
     }
 
     /// The property as it is, whatever its type, or void.
@@ -171,6 +187,22 @@ public:
     }
 
 private:
+    /// The section that defines a property.
+    const char* sectionOf (const juce::Identifier& key) const
+    {
+        if (key == kOffset || key == kLimit || key == kTotalCount)
+            return "8.6.2";
+        if (key == kMediaType)
+            return "7.5";
+        if (key == kSetPartial)
+            return "10";
+        if (key == kCommand || key == kSubscribeId || key == kEndedBy)
+            return "11.1";
+        if (key == kCanPaginate)
+            return "14.2.1";
+        return section;
+    }
+
     juce::var take (const juce::Identifier& key)
     {
         read.push_back (key);
@@ -178,7 +210,8 @@ private:
     }
 
     const juce::var& value;
-    juce::StringArray& problems;
+    PeSpecProblems& problems;
+    const char* section;
     std::vector<juce::Identifier> read;
 };
 
@@ -225,6 +258,19 @@ bool isAscii (const juce::String& encoding)
 }
 } // namespace
 
+juce::String PeSpecProblem::cited () const
+{
+    return what + juce::String::fromUTF8 (" (M2-103 \xc2\xa7") + section + ")";
+}
+
+juce::StringArray peCited (const PeSpecProblems& problems)
+{
+    juce::StringArray cited;
+    for (const auto& problem : problems)
+        cited.add (problem.cited ());
+    return cited;
+}
+
 juce::String peMutualEncodingIn (const juce::var& header)
 {
     return header.isObject () ? header.getProperty (kMutualEncoding, {}).toString () : juce::String {};
@@ -254,7 +300,7 @@ juce::String PeGetInquiry::encode () const
 PeParsed<PeGetInquiry> PeGetInquiry::parse (const juce::var& header)
 {
     PeParsed<PeGetInquiry> parsed;
-    Reader r { header, parsed.problems, "header" };
+    Reader r { header, parsed.problems, { "header", "7.1" }, "7.2" };
     auto& v          = parsed.value;
     v.resource       = r.string (kResource, true);
     v.resId          = r.string (kResId);
@@ -281,7 +327,7 @@ juce::String PeSetInquiry::encode () const
 PeParsed<PeSetInquiry> PeSetInquiry::parse (const juce::var& header)
 {
     PeParsed<PeSetInquiry> parsed;
-    Reader r { header, parsed.problems, "header" };
+    Reader r { header, parsed.problems, { "header", "7.1" }, "7.2" };
     auto& v          = parsed.value;
     v.resource       = r.string (kResource, true);
     v.resId          = r.string (kResId);
@@ -325,13 +371,13 @@ juce::String PeSubscription::encode () const
 PeParsed<PeSubscription> PeSubscription::parse (const juce::var& header)
 {
     PeParsed<PeSubscription> parsed;
-    Reader r { header, parsed.problems, "header" };
+    Reader r { header, parsed.problems, { "header", "7.1" }, "11.1" };
     auto& v            = parsed.value;
     const auto command = r.string (kCommand, true);
     const int index    = kCommands.indexOf (command);
     v.command          = index >= 0 ? static_cast<PeCommand> (index) : PeCommand::unknown;
     if (index < 0 && command.isNotEmpty ())
-        parsed.problems.add ("Unknown command \"" + command + "\"");
+        r.note (kCommand, "unknown command \"" + command + "\"");
     v.resource    = r.string (kResource, v.command == PeCommand::start);
     v.resId       = r.string (kResId);
     v.subscribeId = r.string (kSubscribeId, index >= 0 && v.command != PeCommand::start);
@@ -357,14 +403,14 @@ juce::String PeReply::encode () const
 PeParsed<PeReply> PeReply::parse (const juce::var& header)
 {
     PeParsed<PeReply> parsed;
-    Reader r { header, parsed.problems, "header" };
+    Reader r { header, parsed.problems, { "header", "7.1" }, "7.3" };
     auto& v  = parsed.value;
     v.status = r.integer (kStatus);
     // a header that is not an object has been said to be one problem already
-    if (header.isObject () && !header.hasProperty (kStatus))
-        parsed.problems.add (peNoStatus);
+    if (header.getDynamicObject () != nullptr && !header.hasProperty (kStatus))
+        parsed.problems.push_back (peNoStatusProblem);
     else if (v.status && !isPeReplyStatus (*v.status))
-        parsed.problems.add ("Status " + juce::String (*v.status) + " is not one of the reply statuses (M2-103 7.4.1)");
+        parsed.problems.push_back ({ "status " + juce::String (*v.status) + " is not one of the reply statuses", "7.4.1" });
     v.message        = r.string (kMessage);
     v.totalCount     = r.integer (kTotalCount);
     v.subscribeId    = r.string (kSubscribeId);
@@ -398,7 +444,7 @@ juce::var PeResourceEntry::toVar () const
 PeParsed<PeResourceEntry> PeResourceEntry::parse (const juce::var& entry)
 {
     PeParsed<PeResourceEntry> parsed;
-    Reader r { entry, parsed.problems, "ResourceList entry" };
+    Reader r { entry, parsed.problems, { "ResourceList entry", "14.2" }, "14.2" };
     auto& v    = parsed.value;
     v.resource = r.string (kResource, true);
     v.canGet   = r.flag (kCanGet, true);
@@ -408,7 +454,7 @@ PeParsed<PeResourceEntry> PeResourceEntry::parse (const juce::var& entry)
         if (canSet.isString () && kCanSetValues.contains (canSet.toString ()))
             v.canSet = canSet.toString ();
         else
-            parsed.problems.add (quoted (kCanSet) + " is not \"none\", \"full\" or \"partial\"");
+            r.note (kCanSet, quoted (kCanSet) + " is not \"none\", \"full\" or \"partial\"");
     }
     v.canSubscribe = r.flag (kCanSubscribe, false);
     v.requireResId = r.flag (kRequireResId, false);
@@ -437,7 +483,7 @@ juce::var PeLink::toVar () const
 PeParsed<PeLink> PeLink::parse (const juce::var& link)
 {
     PeParsed<PeLink> parsed;
-    Reader r { link, parsed.problems, "link" };
+    Reader r { link, parsed.problems, { "link", "13" }, "13" };
     auto& v    = parsed.value;
     v.resource = r.string (kResource, true);
     v.resId    = r.string (kResId);
@@ -492,7 +538,7 @@ std::vector<PeLink> peLinksIn (const juce::var& data)
     return links;
 }
 
-juce::StringArray peSpecProblems (int ciType, const juce::var& header)
+PeSpecProblems peSpecProblems (int ciType, const juce::var& header)
 {
     switch (ciType)
     {

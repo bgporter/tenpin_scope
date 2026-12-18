@@ -52,8 +52,9 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     showProfilesButton.setTooltip ("Add to each channel voice event what a profile enabled on its channel says it "
                                    "means. It only changes what is shown; nothing captured is lost.");
     setupButton (specProblemsButton, "Check for spec problems", eventViewContext.checkSpecProblems.getId ());
-    specProblemsButton.setTooltip ("Mark received packets that have reserved bits set or values out of range. It only "
-                                   "changes what is shown; nothing captured is lost.");
+    specProblemsButton.setTooltip ("Mark what devices send that breaks the MIDI specs: reserved bits set, values "
+                                   "out of range, and bad Property Exchange headers. It only changes what is shown; "
+                                   "nothing captured is lost.");
     setupButton (announceTrafficButton, "Screen reader: summarise new events every 5 s",
                  eventViewContext.announceTraffic.getId ());
     announceTrafficButton.setTooltip ("With a screen reader on, say how many new events each endpoint added to the "

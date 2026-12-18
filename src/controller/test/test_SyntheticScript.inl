@@ -26,6 +26,8 @@
 
 #include "midi/capture/capture.h"
 #include "midi/check/packetCheck.h"
+#include "midi/ci/peHeader.h"
+#include "midi/ci/peMessage.h"
 
 class Test_SyntheticScript : public TestSuite
 {
@@ -68,6 +70,35 @@ public:
                       if (!scope::umpSpecProblems (event.packet).empty ())
                           marked.add (juce::String::toHexString (static_cast<juce::int64> (event.packet.word (0))));
                   expectEquals (marked.joinIntoString (" "), juce::String ("1f1234 10f80102 20c0057f 30027d01"));
+              });
+
+        test ("the only PE headers with spec problems are the ones meant to have them",
+              [&] ()
+              {
+                  scope::Capture capture;
+                  const int endpoint = capture.addEndpoint ("Script");
+                  for (const auto& event : syntheticScript ())
+                  {
+                      auto packet          = event.packet;
+                      packet.endpointIndex = endpoint;
+                      capture.ingest.receive (packet);
+                  }
+
+                  juce::StringArray marked;
+                  for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
+                  {
+                      if (capture.log.kind (seq) != scope::RecordKind::message)
+                          continue;
+                      const auto message = capture.log.message (seq);
+                      if (message.type != scope::MessageType::propertyExchange)
+                          continue;
+                      const scope::PeMessage pe { message };
+                      for (const auto& problem : scope::peSpecProblems (pe.ciType (), pe.header ()))
+                          marked.add (problem.what);
+                  }
+                  expectEquals (marked.joinIntoString ("; "),
+                                juce::String ("\"status\" is a string, not a number; no status in the reply; "
+                                              "status 299 is not one of the reply statuses"));
               });
     }
 };

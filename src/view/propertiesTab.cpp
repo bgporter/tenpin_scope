@@ -152,7 +152,8 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
         const auto status = block.propertiesStatus (now);
         title.status      = deviceInfoText::propertiesStatusText (status);
         title.level       = deviceInfoText::featureStatusLevel (status);
-        title.specProblems = block.listSpecProblems ();
+        if (checkSpecProblems)
+            title.specProblems = block.listSpecProblems ();
         snap.lines.push_back (title);
 
         if (status != FeatureStatus::data)
@@ -177,7 +178,8 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
             const auto read = requestStatus::readLine (resource, now);
             line.status      = read.text;
             line.level       = read.level;
-            line.specProblems = resource.allSpecProblems ();
+            if (checkSpecProblems)
+                line.specProblems = resource.allSpecProblems ();
             line.subscribed  = resource.isSubscribed ();
             auto sub        = resource.subscription ();
             if (sub)

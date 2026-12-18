@@ -107,17 +107,17 @@ void addHeader (RowBuilder& row, std::span<const uint8_t> headerData)
     }
 }
 
-/// Written in full, the header's spec problems, each as the parser words it, one a line. Only the record shown in
-/// full parses its header for them; an event list row is never marked.
-void addSpecProblems (RowBuilder& row, const scope::PeMessage& m)
+/// The header's spec problems, one a line, as a packet's are: only while the check is on, and only for a message a
+/// device sent. Written in full, each cites its section.
+void addSpecProblems (RowBuilder& row, const scope::PeMessage& m, const RenderSettings& settings)
 {
-    if (!row.full () || m.headerData ().empty ())
+    if (!settings.checkSpecProblems || m.direction != scope::Direction::rx)
         return;
-    const auto problems = scope::peSpecProblems (m.ciType (), m.header ());
-    if (problems.isEmpty ())
-        return;
-    row.addLine ();
-    row.addValue (problems.size () == 1 ? "spec problem" : "spec problems", problems.joinIntoString ("\n"));
+    for (const auto& problem : scope::peSpecProblems (m.ciType (), m.header ()))
+    {
+        row.addLine ();
+        row.addProblem (row.full () ? problem.cited () : problem.what);
+    }
 }
 
 /// What a non-JSON body is and how big: "image/png, 1200 bytes".
@@ -190,13 +190,13 @@ juce::String chunkSummary (const scope::PeMessage& m)
 
 namespace peFields
 {
-void renderPeMessage (RowBuilder& row, const scope::PeMessage& message, const fmt::Settings& settings)
+void renderPeMessage (RowBuilder& row, const scope::PeMessage& message, const RenderSettings& settings)
 {
     addAddress (row, message);
     row.addValue ("chunks", chunkSummary (message));
     addHeader (row, message.headerData ());
-    addSpecProblems (row, message);
-    addBody (row, message, settings);
+    addSpecProblems (row, message, settings);
+    addBody (row, message, settings.format);
 }
 
 void renderPeChunk (RowBuilder& row, const scope::CiPeData& chunk, const fmt::Settings& settings)

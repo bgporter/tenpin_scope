@@ -751,7 +751,7 @@ public:
                   expect (!text.contains (juce::String::fromUTF8 ("\u2026")), text);
               });
 
-        test ("a PE reply's full text lists its header's spec problems under the header; a clean one lists none",
+        test ("a PE header's spec problems are under the header in the row and the full text, only while the check is on",
               [&] ()
               {
                   Capture capture;
@@ -760,18 +760,21 @@ public:
                                                                          R"({"a":1})"));
                   RecordRenderer renderer { capture };
                   const auto broken = lastOf (capture, MessageType::propertyExchange);
-                  const auto text   = renderer.fullText (broken, RenderSettings {}, anyWidth);
-                  const auto lines  = juce::StringArray::fromLines (text);
-                  const auto at     = text.indexOf ("\nspec problem: No status in the reply\n");
+                  RenderSettings check;
+                  check.checkSpecProblems = true;
+                  const auto text   = renderer.fullText (broken, check, anyWidth);
+                  const auto at     = text.indexOf (
+                      juce::String::fromUTF8 ("\nspec problem: no status in the reply (M2-103 \xc2\xa7""7.4)\n"));
                   expect (at > text.indexOf ("\nheader:"), text);
                   expect (at < text.indexOf ("\ndata:"), text);
-                  expect (!renderer.render (broken, RenderSettings {}).text ("spec problem").contains ("status"),
-                          "an event list row is not marked");
+                  expectEquals (renderer.render (broken, check).text ("spec problem"),
+                                juce::String ("no status in the reply"), "a row cites no section");
+                  expect (!renderer.render (broken, RenderSettings {}).has ("spec problem"));
+                  expect (!renderer.fullText (broken, RenderSettings {}, anyWidth).contains ("spec problem"));
 
                   receiveSysex (capture, CiPeGetPropertyDataReply::make (1, 0x100, 0x200, 6, R"({"status":200})", 1, 1,
                                                                          R"({"a":1})"));
-                  const auto clean = renderer.fullText (lastOf (capture, MessageType::propertyExchange),
-                                                        RenderSettings {}, anyWidth);
+                  const auto clean = renderer.fullText (lastOf (capture, MessageType::propertyExchange), check, anyWidth);
                   expect (!clean.contains ("spec problem"), clean);
               });
 
@@ -781,10 +784,12 @@ public:
                   Capture capture;
                   capture.addEndpoint ("A");
                   receiveSysex (capture, CiPeGetPropertyDataInquiry::make (1, 0x100, 0x200, 5, R"({"resId":"x"})"));
+                  RenderSettings check;
+                  check.checkSpecProblems = true;
                   const auto text = RecordRenderer { capture }.fullText (lastOf (capture, MessageType::propertyExchange),
-                                                                         RenderSettings {}, anyWidth);
-                  expect (text.contains ("spec problem"), text);
-                  expect (!text.contains (scope::peNoStatus), text);
+                                                                         check, anyWidth);
+                  expect (text.contains ("no \"resource\""), text);
+                  expect (!text.contains (scope::peNoStatusProblem.what), text);
               });
 
         test ("a 1-of-1 chunk with zlib+Mcoded7 data shows the decoded JSON",

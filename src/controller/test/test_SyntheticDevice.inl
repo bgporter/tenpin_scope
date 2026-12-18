@@ -518,13 +518,13 @@ public:
                   expect (rig.log.size () == 0);
               });
 
-        test ("the ResourceList lists the six resources with what each allows",
+        test ("the ResourceList lists the seven resources with what each allows",
               [&] ()
               {
                   Rig rig;
                   const auto list = rig.get ("ResourceList");
-                  expect (list.isArray () && list.size () == 6, juce::JSON::toString (list, true));
-                  if (!list.isArray () || list.size () != 6)
+                  expect (list.isArray () && list.size () == 7, juce::JSON::toString (list, true));
+                  if (!list.isArray () || list.size () != 7)
                       return;
                   const auto entry = [&] (const char* name)
                   {
@@ -543,6 +543,7 @@ public:
                   expectEquals (entry ("X-Program")["canSet"].toString (), juce::String ("partial"));
                   expect (static_cast<bool> (entry ("X-Program")["canSubscribe"]));
                   expect (entry ("X-ProgramList").isObject ());
+                  expectEquals (entry ("X-Quirks")["canSet"].toString (), juce::String ("no"), "broken on purpose");
               });
 
         test ("X-ProgramList lists 128 programs, each with a title and a link to its X-Program, half link, half links",

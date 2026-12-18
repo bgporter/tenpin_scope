@@ -151,6 +151,9 @@ public:
     /// resource is no longer selected or the device took its Set; a full edit turns partial when the list is only
     /// partly read. \c info none: there is no device.
     void sync (DeviceInfo* info, double now);
+    /// The "Check for spec problems" setting: while it is off, no line or detail has any.
+    bool checkSpecProblems { false };
+
     /// What the tab shows now. \c sendReason is why nothing can be sent to the device, if it can't. Writes nothing.
     Snapshot snapshot (DeviceInfo* info, SendReason sendReason, double now) const;
 

@@ -218,7 +218,7 @@ private:
             request.failed (scope::peNoStatus);
         else
             request.answered ();
-        request.noteSpecProblems (parsed.problems);
+        request.noteSpecProblems (scope::peCited (parsed.problems));
         return parsed.value.status.has_value ();
     }
 
@@ -237,7 +237,7 @@ private:
             request->failed (scope::peNoStatus);
         else
             ResourceInfo { request->owner () }.setAnswered (*reply.status, reply.message);
-        request->noteSpecProblems (parsed.problems);
+        request->noteSpecProblems (scope::peCited (parsed.problems));
         if (reply.ok ())
             ResourceInfo { request->owner () }.readAgain ();
         return Result::ok;
@@ -259,9 +259,9 @@ private:
             sub.failed (scope::peNoStatus);
         else
             sub.answered (*reply.status, reply.message, reply.subscribeId);
-        request->noteSpecProblems (parsed.problems);
+        request->noteSpecProblems (scope::peCited (parsed.problems));
         if (reply.ok () && sub.isStart () && reply.subscribeId.isEmpty ())
-            request->noteSpecProblems ({ scope::peNoSubscribeId });
+            request->noteSpecProblems ({ scope::peNoSubscribeId.cited () });
         return Result::ok;
     }
 
@@ -291,7 +291,7 @@ private:
             replies.push_back (reply);
             return Result::ok;
         }
-        sub->subscribeRequest ().noteSpecProblems (parsed.problems);
+        sub->subscribeRequest ().noteSpecProblems (scope::peCited (parsed.problems));
 
         auto resource = resourceOf (*sub);
         if (command == scope::PeCommand::full)
@@ -422,7 +422,7 @@ private:
             resource.encodings    = entry.encodings;
             resource.schema       = jsonText (entry.schema);
             resource.columns      = jsonText (entry.columns);
-            resource.entryProblems = problems.joinIntoString ("\n");
+            resource.entryProblems = scope::peCited (problems).joinIntoString ("\n");
             // its resIds have the entry it has, as long as it still needs them
             if (!resource.requireResId.get ())
                 resource.removeResIds ();
