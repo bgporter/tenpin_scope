@@ -25,7 +25,9 @@ _Avoid_: isReceived, input/output
 Stopping the capture from growing, for all endpoints or one. Traffic still flows in both directions; it is just
 not recorded. Because what arrives is not heard either, each Property Exchange subscription is ended as recording
 pauses (it is **suspended**) and started again when it resumes. The app still answers MIDI-CI while paused, as a
-**Responder** must: its replies go out unrecorded, and an Invalidate MUID still takes effect.
+**Responder** must: its replies go out unrecorded, and an Invalidate MUID still takes effect. The one thing a pause
+adds to the capture is each message that was in progress when a packet was first dropped, kept as an
+**Incomplete message**.
 _Avoid_: mute, stop, hold
 
 **Hide**:

@@ -53,6 +53,12 @@ juce::String textOf (const scope::TextMessage& m)
     const auto text = m.incomplete ? wholeCharacters (m.text ()) : m.text ();
     return juce::String::fromUTF8 (text.data (), static_cast<int> (text.size ()));
 }
+
+void noteIfIncomplete (RowBuilder& row, const scope::Message& m)
+{
+    if (m.incomplete)
+        row.addValue ("", "(incomplete)");
+}
 } // namespace
 
 EventListViewMsgHandler::EventListViewMsgHandler (const scope::Capture& theCapture)
@@ -101,8 +107,7 @@ Handler::Result EventListViewMsgHandler::onSysex7Message (const scope::Sysex7Mes
         const auto& p = m.payload;
         row->addValue ("mfr", fmt::manufacturerId (p[0], p.size () > 1 ? p[1] : 0, p.size () > 2 ? p[2] : 0));
     }
-    if (m.incomplete)
-        row->addValue ("", "(incomplete)");
+    noteIfIncomplete (*row, m);
     addData (m.payload);
     return Handler::Result::ok;
 }
@@ -112,8 +117,7 @@ Handler::Result EventListViewMsgHandler::onSysex8Message (const scope::Sysex8Mes
     row->setEvent (scope::messageName (m));
     row->addValue ("grp", fmt::number (m.userGroup ()));
     row->addValue ("sid", fmt::number (m.streamId ()));
-    if (m.incomplete)
-        row->addValue ("", "(incomplete)");
+    noteIfIncomplete (*row, m);
     addData (m.payload);
     return Handler::Result::ok;
 }
@@ -131,8 +135,7 @@ Handler::Result EventListViewMsgHandler::onMixedDataSetMessage (const scope::Mix
     row->addLine ();
     row->addValue ("bytes", fmt::number (static_cast<int> (m.payload.size ())));
     row->addValue ("chunks", fmt::number (m.numChunks ()));
-    if (m.incomplete)
-        row->addValue ("", "(incomplete)");
+    noteIfIncomplete (*row, m);
     row->addLine ();
     row->addData ("data", m.payload, settings->format, RowBuilder::Wrap::columns);
     return Handler::Result::ok;
@@ -143,8 +146,7 @@ Handler::Result EventListViewMsgHandler::onFlexDataTextMessage (const scope::Tex
     row->setEvent (scope::messageName (m));
     row->addValue ("grp", fmt::number (m.userGroup ()));
     row->addValue ("ch", fmt::number (m.channel () + 1));
-    if (m.incomplete)
-        row->addValue ("", "(incomplete)");
+    noteIfIncomplete (*row, m);
     row->addValue ("text", textOf (m));
     return Handler::Result::ok;
 }
@@ -154,8 +156,7 @@ Handler::Result EventListViewMsgHandler::onStreamTextMessage (const scope::TextM
     row->setEvent (scope::messageName (m));
     if (m.status () == StreamStatus::functionBlockNameNotification)
         row->addValue ("fb", fmt::number (m.functionBlockNumber ()));
-    if (m.incomplete)
-        row->addValue ("", "(incomplete)");
+    noteIfIncomplete (*row, m);
     row->addValue ("text", textOf (m));
     return Handler::Result::ok;
 }
