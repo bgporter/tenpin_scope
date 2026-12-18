@@ -365,10 +365,10 @@ void ScriptBuilder::addCiPeSubscriptionEvents ()
 {
     // Inquiry: subscribe to "X-State" property updates
     addCiMessage (scope::CiPeSubscriptionInquiry::make (ciFormat, initiatorMuid, responderMuid, 3,
-                                                        R"({"resource":"X-State","command":"start"})", 1, 1, {}));
+                                                        R"({"command":"start","resource":"X-State"})", 1, 1, {}));
     // Reply: subscription confirmed, current value included
     addCiMessage (scope::CiPeSubscriptionReply::make (ciFormat, responderMuid, initiatorMuid, 3,
-                                                      R"({"status":200,"command":"start"})", 1, 1,
+                                                      R"({"status":200,"subscribeId":"sub1"})", 1, 1,
                                                       R"({"active":true})"));
 }
 
@@ -607,6 +607,7 @@ void ScriptBuilder::addSpecProblemEvents ()
     getReply (16, R"({"status":"200"})");  // the status is a string
     getReply (17, R"({"message":"ok"})");  // no status
     getReply (18, R"({"status":299})");    // not a reply status
+    getReply (19, R"({"cacheTime":60, "status":200})"); // whitespace, and status is not first
 
     // MIDI-CI messages that break M2-101
     const scope::CiDeviceIdentity identity { { 0x41, 0x00, 0x00 }, 0x42, 0x12, { 3, 1, 0, 0 } };
@@ -617,6 +618,19 @@ void ScriptBuilder::addSpecProblemEvents ()
     addCiMessage (setOff);
     addCiMessage (scope::CiNak::make (ciFormat, responderMuid, initiatorMuid, scope::CiType::profileSetOn, 0x60, 0, {},
                                       "Reserved status"));
+    // a reserved Process Inquiry feature, then a reserved data control value and a reserved note bit
+    addCiMessage (scope::CiPiCapabilitiesReply::make (ciFormat, responderMuid, initiatorMuid, 0x03));
+    addCiMessage (scope::CiPiMessageReportInquiry::make (ciFormat, initiatorMuid, responderMuid, 0x7F, 0x05,
+                                                         { 0x07, 0x00, 0x3F, 0x3F }));
+    // a reply to a Set, which never has property data, with some
+    auto setReply = scope::CiPeGetPropertyDataReply::make (ciFormat, responderMuid, initiatorMuid, 20,
+                                                           R"({"status":200})", 1, 1, R"({"active":true})");
+    setReply[3]   = scope::CiType::peSetPropertyDataReply;
+    addCiMessage (setReply);
+    // Property Exchange addressed to channel 16, not the Function Block
+    auto capabilities = scope::CiPeCapabilitiesReply::make (ciFormat, responderMuid, initiatorMuid, 4, 0, 0);
+    capabilities[1]   = 0x0F;
+    addCiMessage (capabilities);
 }
 
 #if RUN_UNIT_TESTS

@@ -27,6 +27,7 @@
 #include "midi/ci/ciMessage.h"
 #include "midi/ci/discovery.h"
 #include "midi/ci/management.h"
+#include "midi/ci/processInquiry.h"
 
 namespace scope
 {
@@ -222,8 +223,117 @@ private:
                 return checkLength (
                     { { "profile ID", 5 }, { "data length", 4 }, { "data", static_cast<size_t> (u28 (18)) } }, "7.12");
 
-            default: return; // Property Exchange, Process Inquiry and the deprecated Protocol Negotiation
+            case CiType::peCapabilitiesInquiry: return checkPeCapabilities ("8.5");
+            case CiType::peCapabilitiesReply: return checkPeCapabilities ("8.6");
+            case CiType::peGetPropertyDataInquiry: return checkPeData ("8.7", true);
+            case CiType::peGetPropertyDataReply: return checkPeData ("8.8", false);
+            case CiType::peSetPropertyDataInquiry: return checkPeData ("8.9", false);
+            case CiType::peSetPropertyDataReply: return checkPeData ("8.10", true);
+            case CiType::peSubscriptionInquiry: return checkPeData ("8.11", false);
+            case CiType::peSubscriptionReply: return checkPeData ("8.12", false);
+            case CiType::peNotify: return checkPeData ("8.13", false);
+
+            case CiType::piCapabilitiesInquiry:
+                checkFunctionBlockAddress ("9.2");
+                return checkLength ({}, "9.2");
+            case CiType::piCapabilitiesReply:
+                checkFunctionBlockAddress ("9.3");
+                if (known && has (14) && (u7 (13) & ~CiPiFeature::definedBits) != 0)
+                    add ("reserved bits set in features", "9.3");
+                return checkLength ({ { "features", 1 } }, "9.3");
+            case CiType::piMessageReportInquiry: return checkReportInquiry ();
+            case CiType::piMessageReportReply:
+                checkBitmaps (13, "9.6");
+                return checkLength (
+                    { { "system bitmap", 1 }, { "reserved system byte", 1 }, { "channel bitmap", 1 }, { "note bitmap", 1 } },
+                    "9.6");
+            case CiType::piMessageReportEnd: return checkLength ({}, "9.8");
+
+            default: return; // the deprecated Protocol Negotiation
         }
+    }
+
+    /// 8.2 says 0x0F, which is taken for a mistake: 5.2.1 and every message's table give 0x7F.
+    void checkPeAddress () { checkFunctionBlockAddress ("5.2.1"); }
+
+    void checkPeCapabilities (const char* section)
+    {
+        checkPeAddress ();
+        std::vector<FieldSize> fields { { "simultaneous requests", 1 } };
+        if (messageFormat () >= 2)
+            fields.insert (fields.end (), { { "PE major version", 1 }, { "PE minor version", 1 } });
+        checkLength (fields, section);
+    }
+
+    /// One chunk of a Property Exchange message that carries a header and property data. \c headerOnly: of a kind
+    /// that never has property data.
+    void checkPeData (const char* section, bool headerOnly)
+    {
+        checkPeAddress ();
+        const auto headerLength = static_cast<size_t> (u14 (14));
+        const size_t chunks     = 16 + headerLength;
+        const int total         = u14 (chunks);
+        const int number        = u14 (chunks + 2);
+        const auto dataLength   = static_cast<size_t> (u14 (chunks + 4));
+
+        // a header-only message says so as a wrong chunk number
+        if (!headerOnly && number >= 2 && headerLength != 0)
+            add ("header data in a chunk after the first", "8.3.1");
+        if (headerOnly)
+        {
+            // a later version may give these property data
+            if (known && has (chunks + 6))
+            {
+                if (total != 1)
+                    add ("number of chunks is not 1", "8.3.2");
+                if (number != 1)
+                    add ("chunk number is not 1", "8.3.2");
+                if (dataLength != 0)
+                    add ("property data in a message that carries none", section);
+            }
+        }
+        // a total of 0 is one not known yet, and a chunk number of 0 ends data that may be incomplete
+        else if (total != 0 && number > total)
+            add ("chunk number is above the number of chunks", "8.3");
+        checkLength ({ { "request ID", 1 },
+                       { "header length", 2 },
+                       { "header data", headerLength },
+                       { "number of chunks", 2 },
+                       { "chunk number", 2 },
+                       { "property data length", 2 },
+                       { "property data", dataLength } },
+                     section);
+    }
+
+    void checkReportInquiry ()
+    {
+        const int control = u7 (13);
+        if (known && has (14) && control > CiPiDataControl::nonDefault && control < CiPiDataControl::full)
+            add ("reserved data control value", "9.5.1");
+        if (has (15) && u7 (14) != 0 && deviceId () != CiDeviceId::functionBlock && !isReservedDeviceId (deviceId ()))
+            add ("device ID is not 0x7F for system messages", "9.5");
+        checkBitmaps (14, "9.5");
+        checkLength ({ { "data control", 1 },
+                       { "system bitmap", 1 },
+                       { "reserved system byte", 1 },
+                       { "channel bitmap", 1 },
+                       { "note bitmap", 1 } },
+                     "9.5");
+    }
+
+    /// The four bytes of a MIDI Message Report's bitmaps, from \c at.
+    void checkBitmaps (size_t at, const char* section)
+    {
+        if (!known || !has (at + 4))
+            return;
+        if ((u7 (at) & ~CiPiSystem::definedBits) != 0)
+            add ("reserved bits set in system messages", section);
+        if (u7 (at + 1) != 0)
+            add ("bits set in the reserved system byte", section);
+        if ((u7 (at + 2) & ~CiPiChannel::definedBits) != 0)
+            add ("reserved bits set in channel messages", section);
+        if ((u7 (at + 3) & ~CiPiNote::definedBits) != 0)
+            add ("reserved bits set in note messages", section);
     }
 
     /// Discovery and its reply, which adds a Function Block to the same fields.

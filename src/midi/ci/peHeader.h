@@ -31,6 +31,7 @@
 #include <JuceHeader.h>
 
 #include "midi/check/specProblem.h"
+#include "midi/ci/peMessage.h"
 
 namespace scope
 {
@@ -220,10 +221,11 @@ juce::String peMutualEncodingIn (const juce::var& header);
 juce::String peMediaTypeIn (const juce::var& header);
 
 /**
- * @brief The spec problems in the header of a PE message of this MIDI-CI type, read with the parser for it: a Get or
- * Set inquiry's, a Subscription message's, or a reply's. None for a type with no header parser here (a Notify).
+ * @brief The spec problems in a PE message's header: what the parser for its type finds (a Get or Set inquiry's, a
+ * Subscription message's, or a reply's), then what every header is held to (no whitespace, the property it begins
+ * with, its property names and types). None for a type with no header parser here (a Notify).
  */
-SpecProblems peSpecProblems (int ciType, const juce::var& header);
+SpecProblems peSpecProblems (const PeMessage& message);
 
 /// True for a status 7.4.1's table has.
 bool isPeReplyStatus (int status);

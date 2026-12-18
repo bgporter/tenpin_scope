@@ -1,7 +1,9 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/management.h"
+#include "midi/ci/processInquiry.h"
 #include "midi/ci/profile.h"
+#include "midi/ci/propertyExchange.h"
 
 class Test_CiCheck : public TestSuite
 {
@@ -216,13 +218,92 @@ public:
                   passes (CiProfileSpecificData::make (2, app, ciBroadcastMuid, profile, someData));
               });
 
-        test ("the fields of Property Exchange and Process Inquiry are not checked, their header is",
+        test ("Property Exchange capabilities",
               [&] ()
               {
-                  passes (CiWriter { CiType::peGetPropertyDataInquiry, 2, app, device }.take ());
-                  passes (CiWriter { CiType::piCapabilitiesInquiry, 2, app, device }.u7 (1).u7 (2).take ());
-                  fails (CiWriter { CiType::piCapabilitiesInquiry, 2, 0x0FFFFF00, device }.take (),
-                         "reserved source MUID [3.3]");
+                  passes (CiPeCapabilitiesInquiry::make (2, app, device, 4, 0, 0));
+                  passes (CiPeCapabilitiesReply::make (1, device, app, 4, 0, 0));
+                  fails (longer (CiPeCapabilitiesReply::make (2, device, app, 4, 0, 0)),
+                         "1 extra byte after the PE minor version [8.6]");
+                  fails (shorter (CiPeCapabilitiesInquiry::make (2, app, device, 4, 0, 0)),
+                         "PE minor version is missing [8.5]");
+              });
+
+        test ("a Property Exchange message goes to or from the whole Function Block",
+              [&] ()
+              {
+                  const auto reply = CiPeCapabilitiesReply::make (2, device, app, 4, 0, 0);
+                  // 8.2 names this one
+                  fails (with (reply, 1, 0x0F), "device ID is not 0x7F [5.2.1]");
+                  fails (with (reply, 1, 0x7E), "device ID is not 0x7F [5.2.1]");
+                  fails (with (CiPeGetPropertyDataInquiry::make (2, app, device, 1, "{}"), 1, 0),
+                         "device ID is not 0x7F [5.2.1]");
+                  // said once
+                  fails (with (reply, 1, 0x10), "reserved device ID [5.2.1]");
+              });
+
+        test ("a chunk of a Property Exchange message",
+              [&] ()
+              {
+                  const char* header = "{}";
+                  const auto get     = CiPeGetPropertyDataInquiry::make (2, app, device, 1, header);
+                  const auto set     = [&] (int chunks, int number, const char* head, const char* data)
+                  { return CiPeSetPropertyDataInquiry::make (2, app, device, 1, head, chunks, number, data); };
+
+                  passes (get);
+                  passes (set (1, 1, header, "1"));
+                  passes (set (3, 1, header, "1"));
+                  passes (set (3, 3, "", "1"));
+                  // a total not known yet, and the last chunk of data that may be incomplete
+                  passes (set (0, 2, "", "1"));
+                  passes (set (3, 0, "", ""));
+                  passes (CiPeSetPropertyDataReply::make (2, device, app, 1, header));
+
+                  fails (set (3, 2, header, "1"), "header data in a chunk after the first [8.3.1]");
+                  fails (set (2, 3, "", "1"), "chunk number is above the number of chunks [8.3]");
+
+                  // the header is two bytes: the number of chunks is at 18, the chunk number at 20
+                  fails (with (get, 18, 2), "number of chunks is not 1 [8.3.2]");
+                  fails (with (get, 20, 2), "chunk number is not 1 [8.3.2]");
+                  auto withData = get;
+                  withData[22]  = 1;
+                  withData.push_back ('1');
+                  fails (withData, "property data in a message that carries none [8.7]");
+                  withData[3] = static_cast<uint8_t> (CiType::peSetPropertyDataReply);
+                  fails (withData, "property data in a message that carries none [8.10]");
+
+                  fails (shorter (get), "property data length is cut short [8.7]");
+                  fails (shorter (set (1, 1, header, "1")), "property data is missing [8.9]");
+                  fails (longer (get), "1 extra byte after the property data [8.7]");
+                  passes (longer (with (get, 4, 3)));
+              });
+
+        test ("Process Inquiry",
+              [&] ()
+              {
+                  const auto inquiry = [&] (int control, const CiPiMessageBitmaps& bitmaps, int deviceId = 0x7F)
+                  { return CiPiMessageReportInquiry::make (2, app, device, deviceId, control, bitmaps); };
+                  const auto report = [&] (const CiPiMessageBitmaps& bitmaps)
+                  { return CiPiMessageReportReply::make (2, device, app, 0x7F, bitmaps); };
+
+                  passes (CiPiCapabilitiesInquiry::make (2, app, device));
+                  passes (CiPiCapabilitiesReply::make (2, device, app, 0x01));
+                  passes (inquiry (0x7F, { 0x07, 0, 0x3F, 0x1F }));
+                  passes (inquiry (0x00, { 0, 0, 0x3F, 0x1F }, 3));
+                  passes (report ({ 0x07, 0, 0x3F, 0x1F }));
+                  passes (CiPiMessageReportEnd::make (2, device, app, 3));
+
+                  fails (with (CiPiCapabilitiesInquiry::make (2, app, device), 1, 0), "device ID is not 0x7F [9.2]");
+                  fails (CiPiCapabilitiesReply::make (2, device, app, 0x03), "reserved bits set in features [9.3]");
+                  fails (inquiry (0x02, {}), "reserved data control value [9.5.1]");
+                  fails (inquiry (0x7E, {}), "reserved data control value [9.5.1]");
+                  fails (inquiry (0x01, { 0x01, 0, 0, 0 }, 3), "device ID is not 0x7F for system messages [9.5]");
+                  fails (inquiry (0x01, { 0x08, 0, 0, 0 }), "reserved bits set in system messages [9.5]");
+                  fails (inquiry (0x01, { 0, 1, 0, 0 }), "bits set in the reserved system byte [9.5]");
+                  fails (inquiry (0x01, { 0, 0, 0x40, 0 }), "reserved bits set in channel messages [9.5]");
+                  fails (report ({ 0, 0, 0, 0x20 }), "reserved bits set in note messages [9.6]");
+                  fails (shorter (inquiry (0x01, {})), "note bitmap is missing [9.5]");
+                  fails (longer (CiPiMessageReportEnd::make (2, device, app, 3)), "1 extra byte after the header [9.8]");
               });
 
         test ("a message that is not MIDI-CI has none",
