@@ -936,6 +936,25 @@ public:
                   expectEquals (reply->subscribeId, juce::String ("sub1"));
               });
 
+        test ("a full update cut off on the way does not replace the value: answered 200, the resource is read again",
+              [&] ()
+              {
+                  Rig rig;
+                  auto r = subscribed (rig);
+                  static std::vector<uint8_t> payload;
+                  payload = PeMessage::make (R"({"command":"full","subscribeId":"sub1"})", R"({"mode":"mu)");
+                  PeMessage message { 0, { CiType::peSubscriptionInquiry, 2, 0x7F, 0x42, appMuid (), 50 }, payload };
+                  message.endpointIndex = mine;
+                  message.direction     = Direction::rx;
+                  message.incomplete    = true;
+                  expect (rig.updater.apply (message));
+                  expectEquals (r.body.get ().toString (), juce::String (R"({"mode":"single","volume":10})"));
+                  expect (!r.incomplete.get ());
+                  expect (!isRead (r), "so the initiator asks for it again");
+                  const auto reply = onlyReply (rig);
+                  expect (reply && reply->status == 200);
+              });
+
         test ("a partial update changes what its pointers name, and is answered 200",
               [&] ()
               {
