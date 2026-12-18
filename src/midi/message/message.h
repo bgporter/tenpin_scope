@@ -130,6 +130,7 @@ struct MixedDataSetMessage : public Message
     }
 
     int mdsId () const { return static_cast<int> (meta[0] & 0xF); }
+    /// How many chunks the payload was joined from.
     int numChunks () const { return static_cast<int> (meta[0] >> 16); }
     int manufacturerId () const { return static_cast<int> (meta[1] >> 16); }
     int deviceId () const { return static_cast<int> (meta[1] & 0xFFFF); }

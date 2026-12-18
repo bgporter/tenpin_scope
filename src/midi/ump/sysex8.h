@@ -126,7 +126,10 @@ inline std::tuple<MidiByte, MidiByte, MidiByte> mdsFormatToMfrId (int mdsId)
     return { MidiByte { mdsId & 0x7F }, MidiByte { 0 }, MidiByte { 0 } };
 }
 
-/// UMP message type 0x5, status 0x8: the header chunk of a Mixed Data Set.
+/// What each UMP of a Mixed Data Set chunk, its Header too, counts toward the chunk's valid byte count (M2-104 7.9).
+inline constexpr int mixedDataSetPacketBytes = 16;
+
+/// UMP message type 0x5, status 0x8: the Header UMP that starts a chunk of a Mixed Data Set.
 struct MixedDataSetHeader : public Packet
 {
     explicit MixedDataSetHeader (const Packet& p)
@@ -161,10 +164,12 @@ struct MixedDataSetHeader : public Packet
     SCOPE_FIELD (int, subId2, 3, 16, 0)
 };
 
-/// UMP message type 0x5, status 0x9: a payload chunk of a Mixed Data Set (up to 14 bytes).
+/// UMP message type 0x5, status 0x9: a Payload UMP of a Mixed Data Set chunk (up to 14 data bytes).
 struct MixedDataSetPayload : public Packet
 {
     static constexpr int maxDataBytes = 14;
+    /// The bytes of a Payload UMP that are counted but carry no data.
+    static constexpr int prefixBytes = mixedDataSetPacketBytes - maxDataBytes;
 
     explicit MixedDataSetPayload (const Packet& p)
     : Packet (p)
@@ -189,20 +194,39 @@ struct MixedDataSetPayload : public Packet
     int operator[] (int index) const { return byte (2 + index); }
 };
 
-/// Splits a payload into one Mixed Data Set header followed by its payload packets.
+/**
+ * @brief Splits data into the packets of a Mixed Data Set: one or more chunks, each a Header followed by the
+ * Payload UMPs that carry its part of the data (M2-104 7.9). A chunk takes as much as its 16 bit valid byte count
+ * allows.
+ */
 inline std::vector<Packet> makeMixedDataSetPackets (MidiGroup group, int mdsId, int manufacturerId, int deviceId,
                                                     int subId1, int subId2, std::span<const uint8_t> data)
 {
+    using Payload = MixedDataSetPayload;
+    // what 65535 valid bytes leave for data after the Header, the last Payload UMP being part full
+    constexpr int afterHeader    = 0xFFFF - mixedDataSetPacketBytes;
+    constexpr size_t maxInAChunk = afterHeader / mixedDataSetPacketBytes * Payload::maxDataBytes
+                                   + afterHeader % mixedDataSetPacketBytes - Payload::prefixBytes;
+    // no data is still one chunk, a Header alone
+    const int numChunks = data.empty () ? 1 : static_cast<int> ((data.size () + maxInAChunk - 1) / maxInAChunk);
+
     std::vector<Packet> packets;
-    const int numPayloads = (static_cast<int> (data.size ()) + MixedDataSetPayload::maxDataBytes - 1)
-                            / MixedDataSetPayload::maxDataBytes;
-    packets.push_back (MixedDataSetHeader (group, mdsId, static_cast<int> (data.size ()), numPayloads, 1,
-                                           manufacturerId, deviceId, subId1, subId2));
-    while (!data.empty ())
+    for (int chunk = 1; chunk <= numChunks; ++chunk)
     {
-        auto chunk = data.first (std::min<size_t> (data.size (), MixedDataSetPayload::maxDataBytes));
-        packets.push_back (MixedDataSetPayload (group, mdsId, chunk));
-        data = data.subspan (chunk.size ());
+        auto part = data.first (std::min (data.size (), maxInAChunk));
+        data      = data.subspan (part.size ());
+
+        const int numPayloads = (static_cast<int> (part.size ()) + Payload::maxDataBytes - 1) / Payload::maxDataBytes;
+        const int validBytes  = mixedDataSetPacketBytes + numPayloads * Payload::prefixBytes
+                               + static_cast<int> (part.size ());
+        packets.push_back (MixedDataSetHeader (group, mdsId, validBytes, numChunks, chunk, manufacturerId, deviceId,
+                                               subId1, subId2));
+        while (!part.empty ())
+        {
+            const auto bytes = part.first (std::min<size_t> (part.size (), Payload::maxDataBytes));
+            packets.push_back (Payload (group, mdsId, bytes));
+            part = part.subspan (bytes.size ());
+        }
     }
     return packets;
 }

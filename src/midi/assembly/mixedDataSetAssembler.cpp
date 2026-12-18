@@ -40,54 +40,67 @@ void MixedDataSetAssembler::process (const Packet& packet, const EmitMessage& em
 
     const MixedDataSetHeader header { packet };
     const Key key { header.group (), header.mdsId () };
+    auto it = inProgress.find (key);
 
-    auto toMessage = [&key] (const InProgress& ip, bool incomplete)
+    auto finish = [this, &emit, &key, &it] (bool incomplete)
     {
-        return ip.message.toMessage (MessageType::mixedDataSet, key.first, incomplete);
+        emit (it->second.message.toMessage (MessageType::mixedDataSet, key.first, incomplete));
+        inProgress.erase (it);
+        it = inProgress.end ();
     };
 
     if (header.status () == SysexStatus::mdsHeader)
     {
-        if (auto it = inProgress.find (key); it != inProgress.end ())
+        const int number = header.chunkNumber ();
+        if (it != inProgress.end () && !it->second.goesOnWith (number))
+            finish (true);
+
+        const bool isFirst = it == inProgress.end ();
+        if (isFirst)
         {
-            emit (toMessage (it->second, true));
-            inProgress.erase (it);
+            if (number != 1)
+                return;
+            it = inProgress.try_emplace (key).first;
+            it->second.message.begin (packet);
         }
-        auto& ip = inProgress[key];
-        ip.message.begin (packet);
-        ip.numChunks      = header.numChunks ();
-        ip.numValidBytes  = header.numValidBytes ();
-        ip.chunksReceived = 0;
-        // same layout as MixedDataSetMessage's meta words
+        else
+        {
+            it->second.message.add (packet);
+        }
+
+        // same layout as MixedDataSetMessage's meta words; the IDs are the first Header's
         const MixedDataSetMessage layout { key.first, key.second, header.manufacturerId (), header.deviceId (),
-                                           header.subId1 (), header.subId2 (), header.numChunks (), {} };
-        ip.message.meta = layout.meta;
-        return;
+                                           header.subId1 (), header.subId2 (), ++it->second.chunksJoined, {} };
+        if (isFirst)
+            it->second.message.meta = layout.meta;
+        else
+            it->second.message.meta[0] = layout.meta[0];
+        it->second.chunkNumber = number;
+        it->second.numChunks   = header.numChunks ();
+        it->second.bytesDue    = header.numValidBytes () - mixedDataSetPacketBytes;
     }
-
-    if (header.status () != SysexStatus::mdsPayload)
-        return;
-
-    auto it = inProgress.find (key);
-    if (it == inProgress.end ())
-        return;
-
-    auto& ip = it->second;
-    const MixedDataSetPayload payload { packet };
-    ip.message.add (packet);
-    ++ip.chunksReceived;
-    const bool isLast = ip.chunksReceived >= ip.numChunks;
-    // The final chunk carries only the remaining valid bytes; earlier chunks are full.
-    const int count = isLast ? ip.numValidBytes - (ip.numChunks - 1) * MixedDataSetPayload::maxDataBytes
-                             : MixedDataSetPayload::maxDataBytes;
-    for (int i = 0; i < std::clamp (count, 0, MixedDataSetPayload::maxDataBytes); ++i)
-        ip.message.bytes.push_back (static_cast<uint8_t> (payload[i]));
-
-    if (isLast)
+    else if (header.status () == SysexStatus::mdsPayload && it != inProgress.end () && it->second.bytesDue > 0)
     {
-        emit (toMessage (ip, false));
-        inProgress.erase (it);
+        const MixedDataSetPayload payload { packet };
+        it->second.message.add (packet);
+        const int counted = std::min (it->second.bytesDue, mixedDataSetPacketBytes);
+        it->second.bytesDue -= counted;
+        for (int i = 0; i < counted - MixedDataSetPayload::prefixBytes; ++i)
+            it->second.message.bytes.push_back (static_cast<uint8_t> (payload[i]));
     }
+    else
+    {
+        return;
+    }
+
+    const auto& ip = it->second;
+    // 0 is the number of a chunk that ends a set which may be bad (M2-104 7.9.1)
+    const bool isLast = ip.chunkNumber == 0 || (ip.numChunks != 0 && ip.chunkNumber >= ip.numChunks);
+    // bytes due are negative only for a valid byte count smaller than the Header
+    if (ip.bytesDue < 0)
+        finish (true);
+    else if (ip.bytesDue == 0 && isLast)
+        finish (ip.chunkNumber == 0 || ip.chunkNumber > ip.numChunks);
 }
 } // namespace scope
 

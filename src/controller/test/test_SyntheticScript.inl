@@ -64,6 +64,35 @@ public:
                   expect (messages > 0);
               });
 
+        test ("the scripted Mixed Data Sets are joined whole, but for the ones broken on purpose",
+              [&] ()
+              {
+                  scope::Capture capture;
+                  const int endpoint = capture.addEndpoint ("Script");
+                  for (const auto& event : syntheticScript ())
+                  {
+                      auto packet          = event.packet;
+                      packet.endpointIndex = endpoint;
+                      capture.ingest.receive (packet);
+                  }
+
+                  juce::StringArray sets;
+                  for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
+                  {
+                      if (capture.log.kind (seq) != scope::RecordKind::message
+                          || capture.log.message (seq).type != scope::MessageType::mixedDataSet)
+                          continue;
+                      const scope::MixedDataSetMessage m { capture.log.message (seq) };
+                      sets.add ("ID " + juce::String (m.mdsId ()) + ", "
+                                + juce::String (static_cast<int> (m.payload.size ())) + " bytes, chunks "
+                                + juce::String (m.numChunks ()) + (m.incomplete ? ", incomplete" : ""));
+                  }
+                  expectEquals (sets.joinIntoString ("; "),
+                                juce::String ("ID 1, 19 bytes, chunks 2; ID 2, 30 bytes, chunks 1; "
+                                              "ID 4, 0 bytes, chunks 1, incomplete; "
+                                              "ID 3, 14 bytes, chunks 1, incomplete"));
+              });
+
         test ("the only packets with spec problems are the ones meant to have them",
               [&] ()
               {
@@ -71,7 +100,8 @@ public:
                   for (const auto& event : syntheticScript ())
                       if (!scope::umpSpecProblems (event.packet).empty ())
                           marked.add (juce::String::toHexString (static_cast<juce::int64> (event.packet.word (0))));
-                  expectEquals (marked.joinIntoString (" "), juce::String ("1f1234 10f80102 20c0057f 30027d01"));
+                  expectEquals (marked.joinIntoString (" "),
+                                juce::String ("1f1234 10f80102 20c0057f 30027d01 5084000e"));
               });
 
         test ("the only MIDI-CI messages with spec problems are the ones meant to have them",
@@ -126,7 +156,8 @@ public:
                                               "sent in the middle of a SysEx 7 message; message has no End; "
                                               "Continue with no Start; sent before the last message's End; "
                                               "product instance ID is longer than 42 bytes; chunk 3 follows chunk 1; "
-                                              "chunk with no first chunk"));
+                                              "chunk with no first chunk; chunk 3 follows chunk 1; "
+                                              "data set is missing a chunk"));
               });
 
         test ("the only PE headers with spec problems are the ones meant to have them",
