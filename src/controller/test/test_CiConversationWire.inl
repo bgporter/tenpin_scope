@@ -23,6 +23,7 @@
  */
 
 
+#include "midi/check/ciCheck.h"
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/discovery.h"
@@ -672,6 +673,37 @@ public:
                   expectEquals (requestStatus::profileSwitchLine (fixed, DeviceInfo::now ()).text, juce::String ("Rejected: the device kept it off"));
                   expect (!fixed.enabled.get ());
                   expectEquals ((int) block->profiles ().size (), 11, "every report came from a profile's own address");
+              });
+
+        test ("neither the app nor a Synthetic Device sends a MIDI-CI message with a spec problem",
+              [&] ()
+              {
+                  SyntheticRig rig;
+                  rig.info.wanted = true;
+                  rig.ticks (60);
+                  auto block = rig.info.findFunctionBlock (0);
+                  expect (block.has_value () && block->supportsProfiles ());
+                  if (!block)
+                      return;
+                  auto channel = block->profile (SyntheticDevice::kChannelProfile, 0);
+                  expect (channel.requestSwitch (true, DeviceInfo::now ()));
+                  rig.ticks (5);
+
+                  int sent = 0, received = 0;
+                  for (auto seq = rig.log.firstSequence (); seq < rig.log.endSequence (); ++seq)
+                  {
+                      if (rig.log.kind (seq) != scope::RecordKind::message)
+                          continue;
+                      const auto message = rig.log.message (seq);
+                      if (message.type != scope::MessageType::ci)
+                          continue;
+                      ++(message.direction == Direction::tx ? sent : received);
+                      for (const auto& problem : scope::ciSpecProblems (message))
+                          expect (false, juce::String (message.direction == Direction::tx ? "the app, " : "the device, ")
+                                             + "type " + juce::String::toHexString (scope::CiMessage { message }.ciType ())
+                                             + ": " + problem.cited ());
+                  }
+                  expect (sent > 5 && received > 5, juce::String (sent) + " sent, " + juce::String (received) + " received");
               });
 
         test ("on a Synthetic Device, X-ProgramList's links give X-Program its resIds, each read, set and subscribed to by itself",

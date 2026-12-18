@@ -25,6 +25,7 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/capture/capture.h"
+#include "midi/check/ciCheck.h"
 #include "midi/check/packetCheck.h"
 #include "midi/ci/peHeader.h"
 #include "midi/ci/peMessage.h"
@@ -70,6 +71,28 @@ public:
                       if (!scope::umpSpecProblems (event.packet).empty ())
                           marked.add (juce::String::toHexString (static_cast<juce::int64> (event.packet.word (0))));
                   expectEquals (marked.joinIntoString (" "), juce::String ("1f1234 10f80102 20c0057f 30027d01"));
+              });
+
+        test ("the only MIDI-CI messages with spec problems are the ones meant to have them",
+              [&] ()
+              {
+                  scope::Capture capture;
+                  const int endpoint = capture.addEndpoint ("Script");
+                  for (const auto& event : syntheticScript ())
+                  {
+                      auto packet          = event.packet;
+                      packet.endpointIndex = endpoint;
+                      capture.ingest.receive (packet);
+                  }
+
+                  juce::StringArray marked;
+                  for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
+                      if (capture.log.kind (seq) == scope::RecordKind::message)
+                          for (const auto& problem : scope::ciSpecProblems (capture.log.message (seq)))
+                              marked.add (problem.what);
+                  expectEquals (marked.joinIntoString ("; "),
+                                juce::String ("reserved bits set in CI categories; function block above 31; "
+                                              "reserved bits set after the profile ID; reserved NAK status"));
               });
 
         test ("the only PE headers with spec problems are the ones meant to have them",

@@ -24,6 +24,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include "midi/check/ciCheck.h"
 #include "midi/ci/processInquiry.h"
 #include "midi/ci/propertyExchange.h"
 
@@ -50,7 +51,10 @@ public:
     {
         expectEquals ((int) a.replies.size (), 1, "one reply");
         replyHeld = a.replies.empty () ? std::vector<uint8_t> {} : a.replies.front ().bytes;
-        return scope::CiMessage { scope::Message { scope::MessageType::ci, a.replies.empty () ? 0 : a.replies.front ().group, replyHeld } };
+        const scope::Message reply { scope::MessageType::ci, a.replies.empty () ? 0 : a.replies.front ().group, replyHeld };
+        for (const auto& problem : scope::ciSpecProblems (reply))
+            expect (false, "the app's reply: " + problem.cited ());
+        return scope::CiMessage { reply };
     }
 
     /// A Discovery from them, to everyone, on Output Path 3.

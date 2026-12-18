@@ -76,6 +76,11 @@ juce::String quoted (const juce::Identifier& key)
     return "\"" + key.toString () + "\"";
 }
 
+SpecProblem peProblem (const juce::String& what, const char* section)
+{
+    return { what, section, "M2-103" };
+}
+
 /// What a Reader reads, and the section that says it is a JSON object.
 struct Subject
 {
@@ -88,14 +93,14 @@ class Reader
 {
 public:
     /// \c theSection defines the properties read, but for those sectionOf () places elsewhere.
-    Reader (const juce::var& theValue, PeSpecProblems& theProblems, Subject subject, const char* theSection)
+    Reader (const juce::var& theValue, SpecProblems& theProblems, Subject subject, const char* theSection)
     : value { theValue }
     , problems { theProblems }
     , section { theSection }
     {
         // an array is an isObject () to juce::var, too
         if (value.getDynamicObject () == nullptr)
-            problems.push_back ({ juce::String (subject.name) + " is not a JSON object", subject.section });
+            problems.push_back (peProblem (juce::String (subject.name) + " is not a JSON object", subject.section));
     }
 
     juce::String string (const juce::Identifier& key, bool required = false)
@@ -169,7 +174,7 @@ public:
     /// A spec problem with this property.
     void note (const juce::Identifier& key, const juce::String& what)
     {
-        problems.push_back ({ what, sectionOf (key) });
+        problems.push_back (peProblem (what, sectionOf (key)));
     }
 
     /// The property as it is, whatever its type, or void.
@@ -210,7 +215,7 @@ private:
     }
 
     const juce::var& value;
-    PeSpecProblems& problems;
+    SpecProblems& problems;
     const char* section;
     std::vector<juce::Identifier> read;
 };
@@ -257,19 +262,6 @@ bool isAscii (const juce::String& encoding)
     return encoding.isEmpty () || encoding.equalsIgnoreCase ("ASCII");
 }
 } // namespace
-
-juce::String PeSpecProblem::cited () const
-{
-    return what + juce::String::fromUTF8 (" (M2-103 \xc2\xa7") + section + ")";
-}
-
-juce::StringArray peCited (const PeSpecProblems& problems)
-{
-    juce::StringArray cited;
-    for (const auto& problem : problems)
-        cited.add (problem.cited ());
-    return cited;
-}
 
 juce::String peMutualEncodingIn (const juce::var& header)
 {
@@ -410,7 +402,8 @@ PeParsed<PeReply> PeReply::parse (const juce::var& header)
     if (header.getDynamicObject () != nullptr && !header.hasProperty (kStatus))
         parsed.problems.push_back (peNoStatusProblem);
     else if (v.status && !isPeReplyStatus (*v.status))
-        parsed.problems.push_back ({ "status " + juce::String (*v.status) + " is not one of the reply statuses", "7.4.1" });
+        parsed.problems.push_back (
+            peProblem ("status " + juce::String (*v.status) + " is not one of the reply statuses", "7.4.1"));
     v.message        = r.string (kMessage);
     v.totalCount     = r.integer (kTotalCount);
     v.subscribeId    = r.string (kSubscribeId);
@@ -538,7 +531,7 @@ std::vector<PeLink> peLinksIn (const juce::var& data)
     return links;
 }
 
-PeSpecProblems peSpecProblems (int ciType, const juce::var& header)
+SpecProblems peSpecProblems (int ciType, const juce::var& header)
 {
     switch (ciType)
     {
