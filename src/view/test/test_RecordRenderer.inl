@@ -751,6 +751,24 @@ public:
                   expect (!text.contains (juce::String::fromUTF8 ("\u2026")), text);
               });
 
+        test ("an MDS Message row says how many bytes its data set holds and how many chunks it took",
+              [&] ()
+              {
+                  Capture capture;
+                  const int endpoint = capture.addEndpoint ("A");
+                  // more than one chunk holds, and far more than a row shows
+                  const std::vector<uint8_t> data (60000, 0x55);
+                  for (auto packet : makeMixedDataSetPackets (1_gr, 1, 0x0041, 0x10, 1, 2, data))
+                  {
+                      packet.endpointIndex = endpoint;
+                      capture.ingest.receive (packet);
+                  }
+                  const RecordRenderer renderer { capture };
+                  const auto row = renderer.render (lastOf (capture, MessageType::mixedDataSet), RenderSettings {});
+                  expectEquals (row.text ("bytes"), juce::String ("60000"));
+                  expectEquals (row.text ("chunks"), juce::String ("2"));
+              });
+
         test ("a PE header's spec problems are under the header in the row and the full text, only while the check is on",
               [&] ()
               {

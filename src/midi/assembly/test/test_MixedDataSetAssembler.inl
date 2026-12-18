@@ -130,6 +130,20 @@ public:
                   expect (out[0].bytes == seq (28));
               });
 
+        test ("the chunk count of a data set is of the chunks joined, whatever its Headers declared",
+              [&] ()
+              {
+                  // the third of four is missing; then a count never known, ended by a chunk numbered 0
+                  for (const auto& packets :
+                       { join ({ chunk (32, 4, 1, seq (14)), chunk (32, 4, 2, seq (14)), chunk (32, 4, 4, seq (14)) }),
+                         join ({ chunk (32, 0, 1, seq (14)), chunk (16, 0, 0, {}) }) })
+                  {
+                      const auto out = assemble<MixedDataSetAssembler> (packets);
+                      expectEquals ((int) out.size (), 1);
+                      expectEquals (MixedDataSetMessage (out[0].message).numChunks (), 2);
+                  }
+              });
+
         test ("a missing chunk ends the data set as incomplete, and what follows is ignored",
               [&] ()
               {
