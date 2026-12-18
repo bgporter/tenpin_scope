@@ -19,7 +19,13 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
 
 - `src/midi/` — the capture model: `packet.h` (one UMP packet record), `midiTypes.h` (range-clamped MIDI value
   types), `address.h` (`groupOf` / `channelOf`: the group and channel a record carries, for filtering,
-  and `addressOf` for both), `ump/`
+  and `addressOf` for both), `check/` (`umpSpecProblems`: the reserved bits and values of one packet, from M2-104 and
+  what profile specs have since defined; `ciSpecProblems`: the header and fields of a MIDI-CI message, a Property
+  Exchange one a chunk at a time, from M2-101 and M2-102, as `SpecProblem`s, which `peHeader.h`'s parsers and
+  `peSpecProblems` list theirs as too; what one record shows is checked as its row is rendered, not stored.
+  `SequenceCheck` follows what spans packets (no Start, no End, something inside a SysEx 7 message, PE chunks out of
+  order), which `Ingest` feeds and `CaptureLog` keeps by sequence number; whatever drops received packets must call
+  `Ingest::missed`), `ump/`
   (typed packet value classes, one file per UMP message type), `message/` (`Message` record and its assembled-message views), `assembly/` (assemblers
   that join packets into sysex7/8, Mixed Data Set and text messages, and `PeAssembler`, which joins Property Exchange
   MIDI-CI chunks into `PeMessage`s), `ci/` (MIDI-CI view structs over a message payload; `classifyCi` reads a

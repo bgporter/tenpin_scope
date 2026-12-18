@@ -51,7 +51,7 @@ template <typename T> void addCiAddress (RowBuilder& row, const T& m)
 }
 
 /// The fields of a joined PE message. The caller sets the row's name.
-void renderPeMessage (RowBuilder& row, const scope::PeMessage& message, const fmt::Settings& settings);
+void renderPeMessage (RowBuilder& row, const scope::PeMessage& message, const RenderSettings& settings);
 
 /// The fields of one PE data chunk (0x34-0x39, 0x3F). The caller sets the row's name.
 void renderPeChunk (RowBuilder& row, const scope::CiPeData& chunk, const fmt::Settings& settings);

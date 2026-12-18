@@ -37,6 +37,14 @@ juce::AttributedString labeledText (const juce::String& label, juce::Colour labe
                                     juce::Colour valueColour, const juce::Font& labelFont,
                                     const juce::Font& valueFont);
 
+/**
+ * @brief As labeledText (), for a value that is bits written in binary: the digits \c badBits marks, bit 0 being the
+ * last one, are underlined in \c badColour. Spaces in \c bits are not digits. It measures the same as labeledText ().
+ */
+juce::AttributedString bitsText (const juce::String& label, juce::Colour labelColour, const juce::String& bits,
+                                 juce::uint32 badBits, juce::Colour bitColour, juce::Colour badColour,
+                                 const juce::Font& labelFont, const juce::Font& valueFont);
+
 /// Lays out labelled text on one unbroken line.
 juce::TextLayout singleLineLayout (const juce::AttributedString& text);
 } // namespace valueText

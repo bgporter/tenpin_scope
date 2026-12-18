@@ -30,6 +30,7 @@
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 #include "lookAndFeel.h"
+#include "labeledText.h"
 #include "recordRenderer.h"
 #include "rowLayout.h"
 
@@ -318,7 +319,7 @@ void EventView::show (const Row& row)
         if (i > 0)
             addLine ();
         for (const auto& field : row.lines[i])
-            addValue (field.label, field.value);
+            addField (field, pal);
     }
 
     setTitle (spokenText (row));
@@ -358,9 +359,34 @@ void EventView::setEvent (const juce::String& value)
 
 void EventView::addValue (const juce::String& label, const juce::String& value)
 {
-    auto lv = std::make_unique<LabeledValue> (appContext, label, labelColour, value, valueColour);
-    addUnspokenValue (*lv);
-    dataValues.push_back (std::move (lv));
+    addValue (std::make_unique<LabeledValue> (appContext, label, labelColour, value, valueColour));
+}
+
+void EventView::addValue (std::unique_ptr<LabeledValue> value)
+{
+    addUnspokenValue (*value);
+    dataValues.push_back (std::move (value));
+}
+
+void EventView::addField (const Field& field, const Palette& palette)
+{
+    if (field.badBits)
+    {
+        // not the row's value colour: on some rows that is warningText's, and the bad bits would not stand out
+        const auto& lnf = dynamic_cast<_10PinLookAndFeel&> (getLookAndFeel ());
+        addValue (std::make_unique<LabeledValue> (valueText::bitsText (
+            field.label, labelColour, field.value, *field.badBits, palette.defaultText.get (),
+            palette.warningText.get (), lnf.getLabelFont (), lnf.getValueFont ())));
+    }
+    else if (field.problem)
+    {
+        const auto warning = palette.warningText.get ();
+        addValue (std::make_unique<LabeledValue> (appContext, field.label, warning, field.value, warning));
+    }
+    else
+    {
+        addValue (field.label, field.value);
+    }
 }
 
 void EventView::addUnspokenValue (LabeledValue& value)

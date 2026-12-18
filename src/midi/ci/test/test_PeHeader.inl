@@ -108,7 +108,7 @@ public:
 
                   const auto a = PeGetInquiry::parse (json (resourceList));
                   expectEquals (a.value.resource, juce::String ("ResourceList"));
-                  expect (a.value.resId.isEmpty () && !a.value.page && a.problems.isEmpty ());
+                  expect (a.value.resId.isEmpty () && !a.value.page && a.problems.empty ());
                   expect (encodesAs (a.value.encode (), resourceList));
 
                   const auto b = PeGetInquiry::parse (json (linked));
@@ -117,7 +117,7 @@ public:
 
                   const auto c = PeGetInquiry::parse (json (paged));
                   expect (c.value.page.has_value () && c.value.page->offset == 10 && c.value.page->limit == 5);
-                  expect (c.problems.isEmpty ());
+                  expect (c.problems.empty ());
                   expect (encodesAs (PeGetInquiry { "ExampleList", {}, PePage { 10, 5 } }.encode (), paged));
               });
 
@@ -130,7 +130,7 @@ public:
                   const char* partial = R"({"resource":"X-ProgramEdit","resId":"abcd","setPartial":true})";
 
                   const auto f = PeSetInquiry::parse (json (full));
-                  expect (!f.value.setPartial && f.problems.isEmpty ());
+                  expect (!f.value.setPartial && f.problems.empty ());
                   expect (encodesAs (f.value.encode (), full));
                   const auto p = PeSetInquiry::parse (json (partial));
                   expect (p.value.setPartial);
@@ -158,19 +158,19 @@ public:
                   const char* end = R"({"command":"end","subscribeId":"sub138047"})";
 
                   const auto s = PeSubscription::parse (json (start));
-                  expect (s.value.command == PeCommand::start && s.problems.isEmpty ());
+                  expect (s.value.command == PeCommand::start && s.problems.empty ());
                   expectEquals (s.value.resource, juce::String ("CurrentMode"));
                   expect (encodesAs (PeSubscription::start ("CurrentMode").encode (), start));
                   expect (encodesAs (PeSubscription::start ("X-ProgramEdit", "abcd").encode (), startResId));
 
                   const auto f = PeSubscription::parse (json (full));
-                  expect (f.value.command == PeCommand::full && f.problems.isEmpty ());
+                  expect (f.value.command == PeCommand::full && f.problems.empty ());
                   expectEquals (f.value.subscribeId, juce::String ("sub328"));
                   expect (PeSubscription::parse (json (partial)).value.command == PeCommand::partial);
                   expect (PeSubscription::parse (json (notify)).value.command == PeCommand::notify);
 
                   const auto e = PeSubscription::parse (json (end));
-                  expect (e.value.command == PeCommand::end && e.problems.isEmpty ());
+                  expect (e.value.command == PeCommand::end && e.problems.empty ());
                   expect (encodesAs (PeSubscription::end ("sub138047").encode (), end));
                   expect (encodesAs (PeSubscription::end ("s1", "responder").encode (),
                                      R"({"command":"end","subscribeId":"s1","endedBy":"responder"})"));
@@ -189,11 +189,11 @@ public:
                   const char* subscribed = R"({"status":200,"subscribeId":"sub328"})";
 
                   const auto a = PeReply::parse (json (ok));
-                  expect (a.value.status == 200 && a.value.ok () && a.problems.isEmpty ());
+                  expect (a.value.status == 200 && a.value.ok () && a.problems.empty ());
                   expect (encodesAs (a.value.encode (), ok));
 
                   const auto b = PeReply::parse (json (error));
-                  expect (b.value.status == 400 && !b.value.ok () && b.problems.isEmpty ());
+                  expect (b.value.status == 400 && !b.value.ok () && b.problems.empty ());
                   expectEquals (b.value.message, juce::String ("Inquiry Header does not specify the Resource."));
                   expect (encodesAs (b.value.encode (), error));
 
@@ -226,7 +226,7 @@ public:
                   for (const auto& item : *list.getArray ())
                   {
                       const auto parsed = PeResourceEntry::parse (item);
-                      expect (parsed.problems.isEmpty (), parsed.problems.joinIntoString ("; "));
+                      expect (parsed.problems.empty (), citations (parsed.problems).joinIntoString ("; "));
                       entries.push_back (parsed.value);
                   }
                   expectEquals ((int) entries.size (), 5);
@@ -266,7 +266,7 @@ public:
                   const auto minimized = json (R"({"resource":"ChannelList"})");
                   const auto a = PeResourceEntry::parse (spelledOut);
                   const auto b = PeResourceEntry::parse (minimized);
-                  expect (a.problems.isEmpty () && b.problems.isEmpty ());
+                  expect (a.problems.empty () && b.problems.empty ());
                   expect (a.value.canGet == b.value.canGet && a.value.canSet == b.value.canSet
                           && a.value.canSubscribe == b.value.canSubscribe && a.value.canPaginate == b.value.canPaginate);
                   expectEquals (a.value.schema["title"].toString (), juce::String ("Channel List"));
@@ -335,7 +335,7 @@ public:
                                            PeSubscription { PeCommand::partial, "sub7" } })
                   {
                       const auto back = PeSubscription::parse (json (sub.encode ()));
-                      expect (back.problems.isEmpty (), back.problems.joinIntoString ("; "));
+                      expect (back.problems.empty (), citations (back.problems).joinIntoString ("; "));
                       expect (back.value.command == sub.command && back.value.subscribeId == sub.subscribeId
                               && back.value.resource == sub.resource && back.value.resId == sub.resId
                               && back.value.endedBy == sub.endedBy);
@@ -374,7 +374,7 @@ public:
               {
                   const auto none = PeReply::parse (json (R"({"message":"hello"})"));
                   expect (!none.value.status.has_value () && !none.value.ok ());
-                  expect (none.problems == juce::StringArray { "No status in the reply" });
+                  expect (none.problems == SpecProblems { peNoStatusProblem });
 
                   const auto text = PeReply::parse (json (R"({"status":"200"})"));
                   expectEquals ((int) text.problems.size (), 1);
@@ -383,14 +383,14 @@ public:
                   const auto odd = PeReply::parse (json (R"({"status":299})"));
                   expect (odd.value.status == 299);
                   expectEquals ((int) odd.problems.size (), 1);
-                  expect (odd.problems[0].contains ("299"));
+                  expect (odd.problems[0].what.contains ("299"));
 
                   const auto fraction = PeReply::parse (json (R"({"status":200.5})"));
                   expect (fraction.value.status == 200);
                   expectEquals ((int) fraction.problems.size (), 1, "Table 14: an integer");
 
                   for (const int status : { 200, 201, 341, 342, 343, 400, 403, 404, 405, 406, 407, 413, 415, 445, 500 })
-                      expect (PeReply::parse (json (R"({"status":)" + juce::String (status) + "}")).problems.isEmpty (),
+                      expect (PeReply::parse (json (R"({"status":)" + juce::String (status) + "}")).problems.empty (),
                               juce::String (status));
               });
 
@@ -406,12 +406,139 @@ public:
                   expect (!flag.value.canSubscribe);
 
                   const auto custom = PeResourceEntry::parse (json (R"({"resource":"X-Thing","x-colour":"red"})"));
-                  expect (custom.problems.isEmpty ());
+                  expect (custom.problems.empty ());
                   expectEquals (custom.value.custom["x-colour"].toString (), juce::String ("red"));
                   expect (same (custom.value.toVar (), json (R"({"resource":"X-Thing","x-colour":"red"})")), "and written back");
 
                   const auto nameless = PeResourceEntry::parse (json (R"({"canGet":true})"));
                   expectEquals ((int) nameless.problems.size (), 1);
+              });
+
+        test ("spec problems: each is worded as a row words any, and cites the M2-103 section it breaks",
+              [&] ()
+              {
+                  const auto check = [this] (const SpecProblems& problems, const char* expected)
+                  {
+                      const auto cited = citations (problems).joinIntoString (" / ");
+                      expectEquals (cited, juce::String::fromUTF8 (expected));
+                  };
+                  check (PeGetInquiry::parse (json (R"({"resId":"a"})")).problems, "no \"resource\" (M2-103 \xc2\xa7""7.2)");
+                  check (PeGetInquiry::parse (json (R"({"resource":"a","offset":"1","limit":2})")).problems,
+                         "\"offset\" is a string, not a number (M2-103 \xc2\xa7""8.6.2)");
+                  check (PeSetInquiry::parse (json (R"({"resource":"a","setPartial":1})")).problems,
+                         "\"setPartial\" is not true or false (M2-103 \xc2\xa7""10)");
+                  check (PeSubscription::parse (json (R"({"command":"refresh","subscribeId":"s1"})")).problems,
+                         "unknown command \"refresh\" (M2-103 \xc2\xa7""11.1)");
+                  check (PeReply::parse (json (R"({"status":200,"cacheTime":"60"})")).problems,
+                         "\"cacheTime\" is a string, not a number (M2-103 \xc2\xa7""7.3)");
+                  check (PeReply::parse (json (R"({"status":299})")).problems,
+                         "status 299 is not one of the reply statuses (M2-103 \xc2\xa7""7.4.1)");
+                  check (PeReply::parse (json ("[1,2]")).problems, "header is not a JSON object (M2-103 \xc2\xa7""7.1)");
+                  check (PeResourceEntry::parse (json (R"({"resource":"a","canSet":"no"})")).problems,
+                         "\"canSet\" is not \"none\", \"full\" or \"partial\" (M2-103 \xc2\xa7""14.2)");
+              });
+
+        test ("spec problems: values out of the range or characters M2-103 gives them",
+              [&] ()
+              {
+                  const auto found = [] (const SpecProblems& problems)
+                  {
+                      juce::StringArray what;
+                      for (const auto& p : problems)
+                          what.add (p.what + " [" + p.section + "]");
+                      return what.joinIntoString (" / ");
+                  };
+                  const auto get = [&] (const juce::String& header)
+                  { return found (PeGetInquiry::parse (json (header)).problems); };
+                  const auto reply = [&] (const juce::String& header)
+                  { return found (PeReply::parse (json (header)).problems); };
+                  const auto message = [&] (const juce::String& header)
+                  { return found (PeSubscription::parse (json (header)).problems); };
+                  const auto of = [] (int n) { return juce::String::repeatedString ("a", n); };
+                  const juce::String none;
+
+                  expectEquals (get (R"({"resource":"X-Abc9","resId":"a_B9","offset":0,"limit":1})"), none);
+                  expectEquals (get (R"({"resource":")" + of (36) + R"(","mutualEncoding":"zlib+Mcoded7"})"), none);
+                  expectEquals (get (R"({"resource":")" + of (37) + R"("})"),
+                                juce::String ("\"resource\" is longer than 36 characters [7.2]"));
+                  expectEquals (get (R"({"resource":"Ab-c"})"),
+                                juce::String ("\"resource\" has characters other than letters and numbers [7.2]"));
+                  expectEquals (get (R"({"resource":"a","resId":"a-b"})"),
+                                juce::String ("\"resId\" has characters other than letters, numbers and \"_\" [7.2]"));
+                  expectEquals (get (R"({"resource":"a","offset":-1,"limit":0})"),
+                                juce::String ("\"offset\" is below 0 [8.6.2] / \"limit\" is below 1 [8.6.2]"));
+                  expectEquals (get (R"({"resource":"a","offset":0})"),
+                                juce::String ("\"offset\" without \"limit\" [8.6.2]"));
+                  expectEquals (get (R"({"resource":"a","limit":5})"),
+                                juce::String ("\"limit\" without \"offset\" [8.6.2]"));
+                  expectEquals (get (R"({"resource":"a","mutualEncoding":"gzip"})"),
+                                juce::String ("unknown mutualEncoding \"gzip\" [7.2]"));
+
+                  // the spec's own examples have 9 characters, though it allows 8, so the length is not judged
+                  expectEquals (message (R"({"command":"end","subscribeId":"sub138047"})"), none);
+                  expectEquals (message (R"({"command":"end","subscribeId":"Sub1"})"),
+                                juce::String ("\"subscribeId\" has characters other than a-z, 0-9 and \"_\" [11.1]"));
+                  expectEquals (message (R"({"command":"end","subscribeId":"s1","endedBy":"me"})"),
+                                juce::String ("unknown endedBy \"me\" [11.1]"));
+
+                  expectEquals (reply (R"({"status":200,"totalCount":0,"cacheTime":0})"), none);
+                  expectEquals (reply (R"({"status":200,"totalCount":-1})"),
+                                juce::String ("\"totalCount\" is below 0 [8.6.2]"));
+                  expectEquals (reply (R"({"status":200,"cacheTime":-1})"),
+                                juce::String ("\"cacheTime\" is below 0 [7.3]"));
+                  expectEquals (reply (R"({"status":400,"message":")" + of (512) + R"("})"), none);
+                  expectEquals (reply (R"({"status":400,"message":")" + of (513) + R"("})"),
+                                juce::String ("\"message\" is longer than 512 bytes [7.3]"));
+                  expectEquals (reply (R"({"status":200,"mediaType":")" + of (76) + R"("})"),
+                                juce::String ("\"mediaType\" is longer than 75 characters [7.5]"));
+              });
+
+        test ("spec problems: what every header's text and properties are held to",
+              [&] ()
+              {
+                  const auto found = [] (int ciType, const juce::String& header)
+                  {
+                      const auto text    = header.toStdString ();
+                      const auto payload = PeMessage::makePayload (
+                          { reinterpret_cast<const uint8_t*> (text.data ()), text.size () }, {}, 1);
+                      PeAddress address;
+                      address.ciType = ciType;
+                      juce::StringArray what;
+                      for (const auto& p : peSpecProblems (PeMessage { 0, address, payload }))
+                          what.add (p.what + " [" + p.section + "]");
+                      return what.joinIntoString (" / ");
+                  };
+                  const auto reply = [&] (const char* header) { return found (CiType::peGetPropertyDataReply, header); };
+                  const juce::String none;
+                  const juce::String space { "whitespace in the header [7.1.1]" };
+
+                  expectEquals (reply (R"({"status":200,"x-note":"a b","n":1.5,"on":true})"), none);
+                  // inside a string it is left alone: the spec's own example has it
+                  expectEquals (reply (R"({"status":400,"message":"Inquiry Header does not specify the Resource."})"), none);
+                  expectEquals (reply (R"({"status":400,"message":"a \"quoted\" word"})"), none);
+                  expectEquals (reply (R"({"status": 200})"), space);
+                  expectEquals (reply ("{\"status\":200}\n"), space);
+                  expectEquals (reply ("{\"status\":200,\t\"a\":\"b\"}"), space);
+
+                  expectEquals (reply (R"({"cacheTime":1,"status":200})"),
+                                juce::String ("\"status\" is not the first property [7.1.1]"));
+                  expectEquals (found (CiType::peGetPropertyDataInquiry, R"({"resId":"a","resource":"b"})"),
+                                juce::String ("\"resource\" is not the first property [7.1.1]"));
+                  expectEquals (found (CiType::peSubscriptionInquiry, R"({"resource":"b","command":"start"})"),
+                                juce::String ("\"command\" is not the first property [7.1.1]"));
+                  // a missing one is said once
+                  expectEquals (found (CiType::peGetPropertyDataInquiry, R"({"resId":"a"})"),
+                                juce::String ("no \"resource\" [7.2]"));
+
+                  expectEquals (reply (R"({"status":200,"abcdefghijklmnopqrstu":1})"),
+                                juce::String ("property name \"abcdefghijklmnopqrstu\" is longer than 20 characters [7.1.1]"));
+                  expectEquals (reply (R"({"status":200,"a_b":1})"),
+                                juce::String ("property name \"a_b\" has characters other than letters and numbers [6.1]"));
+                  expectEquals (reply (R"({"status":200,"12":1})"),
+                                juce::String ("property name \"12\" is just a number [6.1]"));
+                  expectEquals (reply (R"({"status":200,"list":[1]})"),
+                                juce::String ("\"list\" is not a number, boolean or string [7.1.1]"));
+                  expectEquals (reply ("[1]"), juce::String ("header is not a JSON object [7.1]"));
               });
 
         test ("spec problems: a required property missing from an inquiry or a Subscription message",

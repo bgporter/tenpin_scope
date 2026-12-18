@@ -25,6 +25,7 @@
 
 #include <juce_core/juce_core.h>
 
+#include "midi/check/packetCheck.h"
 #include "midi/message/message.h"
 #include "midi/capture/ingest.h"
 #include "midi/ump/stream.h"
@@ -236,6 +237,25 @@ public:
                       expectEquals (config.protocol (), 0x02);
                       expect (!config.rxJrTimestamp () && !config.txJrTimestamp ());
                   }
+              });
+
+        test ("nothing it answers with has a spec problem", [&] ()
+              {
+                  // a name long enough to take several packets, in characters of more than one byte
+                  const StreamResponder responder { self (juce::String::repeatedString (juce::CharPointer_UTF8 ("\xc3\xa9"), 40)) };
+                  int checked = 0;
+                  for (const Packet& ask : std::initializer_list<Packet> {
+                           endpointDiscovery (true, true, true, true, true), FunctionBlockDiscovery (0xFF, true, true),
+                           StreamConfigurationRequest (0x02, false, false) })
+                  {
+                      expect (umpSpecProblems (ask).empty ());
+                      for (const auto& answer : responder.answer (ask))
+                      {
+                          expect (umpSpecProblems (answer).empty (), juce::String::toHexString ((int) answer.word (0)));
+                          ++checked;
+                      }
+                  }
+                  expect (checked > 10);
               });
 
         test ("what it does not answer gets nothing: notifications, and messages that are not Stream messages", [&] ()

@@ -77,7 +77,8 @@ _Avoid_: partial, abandoned, dropped message
 Sending packets directly rather than a message; recorded as packets only.
 
 **Spec problem**:
-A way something a device sent breaks a rule of the MIDI specs, such as a Property Exchange reply with no status.
+A way something a device sent breaks a rule of the MIDI specs, such as a packet with a reserved bit set or a Property
+Exchange reply with no status. A value one spec reserves and a later one defines is not reserved any more.
 What was sent is still read as far as it can be; the problem is noted beside it, not used to throw it away. A reply
 with no status can't be read as saying the request worked, so that request fails as well.
 _Avoid_: error (that is a status the device reports itself), violation, invalid message
@@ -232,10 +233,11 @@ its name and raw contents (for a MIDI-CI message, its address, then the rest of 
 _Avoid_: event view (that is the component that draws a row), cell
 
 **Expandable row**:
-A row that shows less than its whole record: something in it was cut short, or it holds Property Exchange JSON
-written on one line. An expandable row carries an icon at the end of its first line that shows its record in the
-detail panel, filled while that record is in the panel. Any row can be shown there from the keyboard; the icon marks
-the rows that have more to show. Changing a display setting can change which rows are expandable.
+A row that shows less than its whole record: something in it was cut short, it holds Property Exchange JSON written on
+one line, or it has a spec problem, whose section only the record shown in full gives. An expandable row carries an
+icon at the end of its first line that shows its record in the detail panel, filled while that record is in the panel.
+Any row can be shown there from the keyboard; the icon marks the rows that have more to show. Changing a display
+setting can change which rows are expandable.
 _Avoid_: truncated row, detailed row
 
 **Selected row**:

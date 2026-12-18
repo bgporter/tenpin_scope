@@ -738,19 +738,19 @@ public:
                   expect (getReply (rig, 10, R"({"message":"here you are"})", R"({"x":1})"));
                   expect (r.getRequest ().status (1.5) == RequestStatus::failed);
                   expectEquals (r.getRequest ().failure (), juce::String ("No status in the reply"));
-                  expect (r.getRequest ().specProblems ().contains ("No status in the reply"));
+                  expect (r.getRequest ().specProblems ().contains (scope::peNoStatusProblem.cited ()));
                   expect (!r.hasReply.get (), "not read as a success");
 
                   auto set = setting (rig);
                   expect (setReply (rig, 20, R"({})"));
                   expectEquals (set.setRequest ().failure (), juce::String ("No status in the reply"));
-                  expect (set.setRequest ().specProblems ().contains ("No status in the reply"));
+                  expect (set.setRequest ().specProblems ().contains (scope::peNoStatusProblem.cited ()));
 
                   block.listRequest ().sent (1.0, 5);
                   getReply (rig, 5, R"({})", R"([{"resource":"B"}])");
                   expect (!block.hasResourceList.get ());
                   expectEquals (block.listRequest ().failure (), juce::String ("No status in the reply"));
-                  expect (block.listRequest ().specProblems ().contains ("No status in the reply"));
+                  expect (block.listRequest ().specProblems ().contains (scope::peNoStatusProblem.cited ()));
               });
 
         test ("a status outside the spec's table is read as it is, and noted as a spec problem",
@@ -797,9 +797,9 @@ public:
                   auto r = subscribing (rig);
                   expect (peFromBlock (rig, CiType::peSubscriptionReply, 30, R"({"status":200})"));
                   auto request = r.subscription ()->subscribeRequest ();
-                  expect (request.specProblems () == juce::StringArray { scope::peNoSubscribeId });
+                  expect (request.specProblems () == juce::StringArray { scope::peNoSubscribeId.cited () });
 
-                  request.noteSpecProblems ({ scope::peNoSubscribeId, "another" });
+                  request.noteSpecProblems ({ scope::peNoSubscribeId.cited (), "another" });
                   expectEquals ((int) request.specProblems ().size (), 2);
               });
 
