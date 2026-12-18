@@ -38,12 +38,14 @@ namespace scope
  * @brief Joins flex data text and stream text packets into TextMessages.
  *
  * Flex data text is keyed by group, channel, status bank and status; stream text by status and function block
- * number. A Start or Complete packet discards any unfinished text with the same key.
+ * number. A Start or Complete packet discards any unfinished text with the same key; only cutOff () emits one.
  */
 class TextAssembler
 {
 public:
     void process (const Packet& packet, const EmitMessage& emit);
+    /// Emits each text in progress as incomplete and forgets it: nothing more is added to it.
+    void cutOff (const EmitMessage& emit);
     void reset ()
     {
         flexInProgress.clear ();

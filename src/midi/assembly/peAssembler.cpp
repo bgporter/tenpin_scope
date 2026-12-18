@@ -122,6 +122,13 @@ void PeAssembler::processData (const Message& ci, const EmitMessage& emit)
     }
 }
 
+void PeAssembler::cutOff (const EmitMessage& emit)
+{
+    for (const auto& [key, ip] : inProgress)
+        emitMessage (key, ip, true, false, emit);
+    inProgress.clear ();
+}
+
 template <typename Match>
 void PeAssembler::terminate (const Message& ci, int requestId, Match matches, const EmitMessage& emit)
 {

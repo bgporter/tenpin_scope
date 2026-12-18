@@ -102,6 +102,13 @@ void MixedDataSetAssembler::process (const Packet& packet, const EmitMessage& em
     else if (ip.bytesDue == 0 && isLast)
         finish (ip.chunkNumber == 0 || ip.chunkNumber > ip.numChunks);
 }
+
+void MixedDataSetAssembler::cutOff (const EmitMessage& emit)
+{
+    for (const auto& [key, set] : inProgress)
+        emit (set.message.toMessage (MessageType::mixedDataSet, key.first, true));
+    inProgress.clear ();
+}
 } // namespace scope
 
 #if RUN_UNIT_TESTS
