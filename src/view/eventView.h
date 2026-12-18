@@ -33,6 +33,8 @@
 #include "rowLayout.h"
 #include "model/appContext.h"
 
+class Palette;
+
 class EventView : public juce::Component
 {
 public:
@@ -105,6 +107,10 @@ private:
     void setEndpoint (const juce::String& value);
     void setEvent (const juce::String& value);
     void addValue (const juce::String& label, const juce::String& value);
+    /// Adds a data field of a Row, coloured as what it reports: a spec problem, bits, or anything else.
+    void addField (const Field& field, const Palette& palette);
+    /// Adds a data value already built.
+    void addValue (std::unique_ptr<LabeledValue> value);
     /// Adds a value to the row, hidden from assistive technology: the row's title speaks for it.
     void addUnspokenValue (LabeledValue& value);
     /// A row put on the list tells assistive technology its title: a pooled view shows a different record each time.

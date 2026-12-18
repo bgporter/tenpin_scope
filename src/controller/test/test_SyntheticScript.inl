@@ -25,6 +25,7 @@
 #include <juce_core/juce_core.h>
 
 #include "midi/capture/capture.h"
+#include "midi/check/packetCheck.h"
 
 class Test_SyntheticScript : public TestSuite
 {
@@ -57,6 +58,16 @@ public:
                   expectEquals (packets, static_cast<int> (script.size ()));
                   // sysex, Mixed Data Sets, text and MIDI-CI are assembled into messages too
                   expect (messages > 0);
+              });
+
+        test ("the only packets with spec problems are the ones meant to have them",
+              [&] ()
+              {
+                  juce::StringArray marked;
+                  for (const auto& event : syntheticScript ())
+                      if (!scope::umpSpecProblems (event.packet).empty ())
+                          marked.add (juce::String::toHexString (static_cast<juce::int64> (event.packet.word (0))));
+                  expectEquals (marked.joinIntoString (" "), juce::String ("1f1234 10f80102 20c0057f 30027d01"));
               });
     }
 };

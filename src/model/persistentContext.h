@@ -68,6 +68,9 @@ struct EventViewContext : public cello::Object
     /// Show what an enabled profile says a channel voice record means. Only the display: what was worked out when
     /// the record arrived is kept either way.
     MAKE_VALUE_MEMBER (bool, showProfileInterpretation, true);
+    /// Mark received packets that break a rule of the UMP format: reserved bits set, values out of range. Only the
+    /// display: the check runs as a row is written, so it marks what is already captured too.
+    MAKE_VALUE_MEMBER (bool, checkSpecProblems, false);
 
     /// @brief Maximum number of data bytes to display for assembled messages (e.g. Sysex7Message).
     MAKE_VALUE_MEMBER (int, maxDataBytes, 32);

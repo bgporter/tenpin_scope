@@ -39,6 +39,10 @@ class Packet;
 /// A packet's raw words, as a row shows them.
 juce::String rawWords (const scope::Packet& packet);
 
+/// Adds what is wrong with a received packet, then its bits with the bad ones marked, and makes the row expandable.
+/// Nothing for a sent packet, a packet with no problem, or while RenderSettings::checkSpecProblems is off.
+void addUmpSpecProblems (RowBuilder& row, const scope::Packet& packet, const RenderSettings& settings);
+
 /// The style for a packet row, by message type.
 RowStyle rowStyleFor (const scope::Packet& packet);
 /// The style for a message row, by message type.

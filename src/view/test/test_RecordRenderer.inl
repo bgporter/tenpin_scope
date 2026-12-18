@@ -886,6 +886,172 @@ public:
                                 juce::String::fromUTF8 ("1 \u2014 incomplete"));
               });
 
+        // a packet of these words, rendered with "Check for spec problems" as given
+        auto checkedRow = [] (std::initializer_list<uint32_t> words, bool check, Direction direction, auto use)
+        {
+            Capture capture;
+            const auto ep = capture.addEndpoint ("Synth");
+            const std::vector<uint32_t> data { words };
+            Packet p { data.data (), data.size () };
+            p.endpointIndex = ep;
+            if (direction == Direction::tx)
+                capture.ingest.transmit (p);
+            else
+                capture.ingest.receive (p);
+            const RecordRenderer renderer { capture };
+            RenderSettings settings;
+            settings.checkSpecProblems = check;
+            // the packet, ahead of any message it completes
+            const auto seq = capture.log.firstSequence ();
+            use (renderer.render (seq, settings), renderer.fullText (seq, settings, anyWidth));
+        };
+        const auto bitsOf = [] (const Row& row)
+        {
+            std::vector<Field> out;
+            for (const auto& field : row.fields ())
+                if (field.badBits)
+                    out.push_back (field);
+            return out;
+        };
+
+        test ("a packet with a spec problem is marked only while the check is on",
+              [&] ()
+              {
+                  // off unless asked for
+                  expect (!RenderSettings {}.checkSpecProblems);
+                  checkedRow ({ 0x10F80102u }, false, Direction::rx,
+                              [&] (const Row& row, const juce::String& full)
+                              {
+                                  expect (!row.has ("spec problem"));
+                                  expect (bitsOf (row).empty ());
+                                  expect (!row.expandable);
+                                  expect (!full.contains ("spec problem"));
+                              });
+                  checkedRow ({ 0x10F80102u }, true, Direction::rx,
+                              [&] (const Row& row, const juce::String&)
+                              {
+                                  expectEquals (row.text ("spec problem"), juce::String ("reserved bits set"));
+                                  // the detail panel says which rule it breaks
+                                  expect (row.expandable);
+                              });
+              });
+
+        test ("the row shows the packet's bits, a half word to a field, with the bad ones marked",
+              [&] ()
+              {
+                  checkedRow ({ 0x10F80102u }, true, Direction::rx,
+                              [&] (const Row& row, const juce::String&)
+                              {
+                                  const auto bits = bitsOf (row);
+                                  expectEquals (static_cast<int> (bits.size ()), 2);
+                                  if (bits.size () != 2)
+                                      return;
+                                  expectEquals (bits[0].label, juce::String ("bits"));
+                                  expectEquals (bits[0].value, juce::String ("0001 0000 1111 1000"));
+                                  expect (*bits[0].badBits == 0u);
+                                  // led by a space, to stand apart from the half it continues
+                                  expectEquals (bits[1].value, juce::String (" 0000 0001 0000 0010"));
+                                  expect (*bits[1].badBits == 0x0102u);
+                              });
+                  // a longer packet: a line for each word, numbered
+                  checkedRow ({ 0x30027D01u, 0x00000100u }, true, Direction::rx,
+                              [&] (const Row& row, const juce::String&)
+                              {
+                                  const auto bits = bitsOf (row);
+                                  expectEquals (static_cast<int> (bits.size ()), 4);
+                                  if (bits.size () != 4)
+                                      return;
+                                  expectEquals (bits[0].label, juce::String ("bits 1"));
+                                  expectEquals (bits[2].label, juce::String ("bits 2"));
+                                  expect (*bits[3].badBits == 0x0100u);
+                              });
+              });
+
+        test ("a screen reader hears what is wrong, not the digits",
+              [&] ()
+              {
+                  checkedRow ({ 0x10F80102u }, true, Direction::rx,
+                              [&] (const Row& row, const juce::String&)
+                              {
+                                  const auto spoken = spokenText (row);
+                                  expect (spoken.contains ("spec problem reserved bits set"), spoken);
+                                  expect (!spoken.contains ("0001 0000"), spoken);
+                              });
+              });
+
+        test ("written in full, a problem names its section, with a ^ under each bad bit",
+              [&] ()
+              {
+                  checkedRow ({ 0x10F80102u }, true, Direction::rx,
+                              [&] (const Row&, const juce::String& full)
+                              {
+                                  const auto section = juce::String::fromUTF8 ("(M2-104 \u00a77.6)");
+                                  expect (full.contains ("reserved bits set " + section), full);
+                                  const auto lines = juce::StringArray::fromLines (full);
+                                  int at           = -1;
+                                  for (int i = 0; i < lines.size (); ++i)
+                                      if (lines[i].contains ("0001 0000 1111 1000 0000 0001 0000 0010"))
+                                          at = i;
+                                  expect (at >= 0 && at + 1 < lines.size (), full);
+                                  if (at < 0 || at + 1 >= lines.size ())
+                                      return;
+                                  const int start  = lines[at].indexOf ("0001 0000");
+                                  const auto under = lines[at + 1];
+                                  // bit 8 and bit 1, counting from the right
+                                  expectEquals (under.indexOfChar ('^') - start, 28);
+                                  expectEquals (under.lastIndexOfChar ('^') - start, 37);
+                              });
+              });
+
+        test ("written too narrow for 32 bits, each half has its own carets under it",
+              [&] ()
+              {
+                  Capture capture;
+                  Packet packet { { 0x10F80102u, 0, 0, 0 } };
+                  packet.endpointIndex = capture.addEndpoint ("Device");
+                  capture.ingest.receive (packet);
+                  RenderSettings settings;
+                  settings.checkSpecProblems = true;
+
+                  const RecordRenderer renderer { capture };
+                  for (const int width : { 40, 24 })
+                  {
+                      const auto full  = renderer.fullText (capture.log.firstSequence (), settings, width);
+                      const auto lines = juce::StringArray::fromLines (full);
+                      int first        = -1;
+                      for (int i = 0; i < lines.size (); ++i)
+                          if (lines[i].endsWith ("0001 0000 1111 1000"))
+                              first = i;
+                      expect (first >= 0 && first + 2 < lines.size (), full);
+                      if (first < 0 || first + 2 >= lines.size ())
+                          continue;
+                      // the first half is clean, so the second follows at once, with its carets under it
+                      const auto second = lines[first + 1];
+                      const int start   = second.indexOf ("0000 0001 0000 0010");
+                      expect (start >= 0, full);
+                      expectEquals (lines[first + 2].indexOfChar ('^') - start, 8);
+                      expectEquals (lines[first + 2].lastIndexOfChar ('^') - start, 17);
+                      for (const auto& line : lines)
+                          if (line.containsChar ('^') || line.endsWith ("1000") || line.endsWith ("0010"))
+                              expect (line.length () <= width, full);
+                  }
+              });
+
+        test ("sent packets and clean packets are never marked; a reserved message type is",
+              [&] ()
+              {
+                  const auto unmarked = [&] (const Row& row, const juce::String&)
+                  {
+                      expect (!row.has ("spec problem"));
+                      expect (bitsOf (row).empty ());
+                  };
+                  checkedRow ({ 0x10F80102u }, true, Direction::tx, unmarked);
+                  checkedRow ({ 0x10F80000u }, true, Direction::rx, unmarked);
+                  checkedRow ({ 0x60000000u }, true, Direction::rx,
+                              [&] (const Row& row, const juce::String&)
+                              { expectEquals (row.text ("spec problem"), juce::String ("reserved message type")); });
+              });
+
         test ("every record of the scripted test traffic has a specific row, not the raw fallback",
               [&] ()
               {
