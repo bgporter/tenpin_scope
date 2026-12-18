@@ -168,7 +168,7 @@ public:
     /// at scope::kPeViewMaxChars characters, with a note.
     void addData (const juce::String& label, std::span<const uint8_t> bytes, const fmt::Settings& settings,
                   Wrap wrap = Wrap::words);
-    /// Appends a "spec problem" field saying what it is, which may wrap between words.
+    /// Appends a "spec problem" field saying what it is, which may wrap between words, and marks the row expandable.
     void addProblem (const juce::String& what);
     /// Appends the low \c count bits of \c value written in binary, in groups of four, marking \c badBits. Written
     /// in full, a ^ goes under each marked bit, on a line of its own.

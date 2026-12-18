@@ -226,7 +226,7 @@ public:
                   for (const auto& item : *list.getArray ())
                   {
                       const auto parsed = PeResourceEntry::parse (item);
-                      expect (parsed.problems.empty (), peCited (parsed.problems).joinIntoString ("; "));
+                      expect (parsed.problems.empty (), citations (parsed.problems).joinIntoString ("; "));
                       entries.push_back (parsed.value);
                   }
                   expectEquals ((int) entries.size (), 5);
@@ -335,7 +335,7 @@ public:
                                            PeSubscription { PeCommand::partial, "sub7" } })
                   {
                       const auto back = PeSubscription::parse (json (sub.encode ()));
-                      expect (back.problems.empty (), peCited (back.problems).joinIntoString ("; "));
+                      expect (back.problems.empty (), citations (back.problems).joinIntoString ("; "));
                       expect (back.value.command == sub.command && back.value.subscribeId == sub.subscribeId
                               && back.value.resource == sub.resource && back.value.resId == sub.resId
                               && back.value.endedBy == sub.endedBy);
@@ -374,7 +374,7 @@ public:
               {
                   const auto none = PeReply::parse (json (R"({"message":"hello"})"));
                   expect (!none.value.status.has_value () && !none.value.ok ());
-                  expect (none.problems == PeSpecProblems { peNoStatusProblem });
+                  expect (none.problems == SpecProblems { peNoStatusProblem });
 
                   const auto text = PeReply::parse (json (R"({"status":"200"})"));
                   expectEquals ((int) text.problems.size (), 1);
@@ -417,9 +417,9 @@ public:
         test ("spec problems: each is worded as a row words any, and cites the M2-103 section it breaks",
               [&] ()
               {
-                  const auto check = [this] (const PeSpecProblems& problems, const char* expected)
+                  const auto check = [this] (const SpecProblems& problems, const char* expected)
                   {
-                      const auto cited = peCited (problems).joinIntoString (" / ");
+                      const auto cited = citations (problems).joinIntoString (" / ");
                       expectEquals (cited, juce::String::fromUTF8 (expected));
                   };
                   check (PeGetInquiry::parse (json (R"({"resId":"a"})")).problems, "no \"resource\" (M2-103 \xc2\xa7""7.2)");

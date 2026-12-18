@@ -491,25 +491,25 @@ void ScriptBuilder::addCiProfileEvents ()
 
 void ScriptBuilder::addCiProfileSetEvents ()
 {
-    // Initiator enables the Piano profile on 2 channels, then disables it
-    addCiMessage (scope::CiProfileSetOn::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 2));
-    addCiMessage (scope::CiProfileSetOff::make (ciFormat, initiatorMuid, responderMuid, pianoProfile));
+    // Initiator enables the Piano profile on channel 1, then disables it
+    addCiMessage (scope::CiProfileSetOn::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 1, 0x00));
+    addCiMessage (scope::CiProfileSetOff::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 0x00));
 }
 
 void ScriptBuilder::addCiProfileDetailsEvents ()
 {
-    // Inquiry: initiator asks for registered target data (0x01)
-    addCiMessage (scope::CiProfileDetailsInquiry::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 0x01));
-    // Reply: responder provides 4 bytes of target data
+    // Inquiry: initiator asks for the number of MIDI Channels (target 0x00)
+    addCiMessage (scope::CiProfileDetailsInquiry::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 0x00));
+    // Reply: 1 channel in use of at most 16
     const std::vector<uint8_t> data { 0x01, 0x00, 0x10, 0x00 };
-    addCiMessage (scope::CiProfileDetailsInquiryReply::make (responderMuid, initiatorMuid, pianoProfile, 0x01, data));
+    addCiMessage (scope::CiProfileDetailsInquiryReply::make (responderMuid, initiatorMuid, pianoProfile, 0x00, data));
 }
 
 void ScriptBuilder::addCiProfileEnabledDisabledEvents ()
 {
-    // Responder reports the Piano profile enabled on 2 channels, then disabled on them
-    addCiMessage (scope::CiProfileEnabled::make (ciFormat, responderMuid, pianoProfile, 2));
-    addCiMessage (scope::CiProfileDisabled::make (ciFormat, responderMuid, pianoProfile, 2));
+    // Responder reports the Piano profile enabled on channel 1, then disabled
+    addCiMessage (scope::CiProfileEnabled::make (ciFormat, responderMuid, pianoProfile, 1, 0x00));
+    addCiMessage (scope::CiProfileDisabled::make (ciFormat, responderMuid, pianoProfile, 1, 0x00));
 }
 
 void ScriptBuilder::addCiProfileReportEvents ()
@@ -607,6 +607,16 @@ void ScriptBuilder::addSpecProblemEvents ()
     getReply (16, R"({"status":"200"})");  // the status is a string
     getReply (17, R"({"message":"ok"})");  // no status
     getReply (18, R"({"status":299})");    // not a reply status
+
+    // MIDI-CI messages that break M2-101
+    const scope::CiDeviceIdentity identity { { 0x41, 0x00, 0x00 }, 0x42, 0x12, { 3, 1, 0, 0 } };
+    // a reserved category bit, and a Function Block that can't exist
+    addCiMessage (scope::CiDiscoveryReply::make (ciFormat, responderMuid, initiatorMuid, identity, 0x0D, 512, 0, 40));
+    auto setOff = scope::CiProfileSetOff::make (ciFormat, initiatorMuid, responderMuid, pianoProfile);
+    setOff[18]  = 1; // the first of its reserved bytes
+    addCiMessage (setOff);
+    addCiMessage (scope::CiNak::make (ciFormat, responderMuid, initiatorMuid, scope::CiType::profileSetOn, 0x60, 0, {},
+                                      "Reserved status"));
 }
 
 #if RUN_UNIT_TESTS

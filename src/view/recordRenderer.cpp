@@ -28,6 +28,7 @@
 #include "eventListViewHandler.h"
 #include "eventListViewMsgHandler.h"
 #include "midi/capture/capture.h"
+#include "midi/check/ciCheck.h"
 #include "midi/check/packetCheck.h"
 #include "midi/ci/peDisplay.h"
 #include "midi/handler/dispatcher.h"
@@ -226,6 +227,8 @@ void RowBuilder::addProblem (const juce::String& what)
     addWords ("spec problem", what);
     for (auto i = before; i < row.lines.back ().size (); ++i)
         row.lines.back ()[i].problem = true;
+    // only the record written in full says which rule is broken
+    markExpandable ();
 }
 
 void RowBuilder::addBits (const juce::String& label, uint32_t value, int count, uint32_t badBits)
@@ -298,8 +301,6 @@ void addUmpSpecProblems (RowBuilder& row, const scope::Packet& packet, const Ren
             row.addBits ({}, value & 0xFFFF, 16, mask & 0xFFFF);
         }
     }
-    // the detail panel says which rule each problem breaks
-    row.markExpandable ();
 }
 
 juce::String rawWords (const scope::Packet& packet)
@@ -352,6 +353,23 @@ RecordRenderer::RecordRenderer (const scope::Capture& theCapture)
 
 RecordRenderer::~RecordRenderer () = default;
 
+namespace
+{
+/// A MIDI-CI message's spec problems, one a line: only while the check is on, and only for one a device sent. Written
+/// in full, each cites its section.
+void addCiSpecProblems (RowBuilder& row, const scope::Message& message, const RenderSettings& settings)
+{
+    if (!settings.checkSpecProblems || message.direction != scope::Direction::rx)
+        return;
+    for (const auto& problem : scope::ciSpecProblems (message))
+    {
+        if (row.hasData ())
+            row.addLine ();
+        row.addProblem (row.full () ? problem.cited () : problem.what);
+    }
+}
+} // namespace
+
 Row RecordRenderer::render (uint64_t sequence, const RenderSettings& settings) const
 {
     Row row;
@@ -359,7 +377,10 @@ Row RecordRenderer::render (uint64_t sequence, const RenderSettings& settings) c
     Target target { builder, settings };
 
     if (dispatcher->dispatch (capture.log, sequence, &target) != Handler::Result::ok)
-        return fallback (sequence, settings);
+        row = fallback (sequence, settings);
+    // whatever its type, after its fields
+    if (capture.log.kind (sequence) == scope::RecordKind::message)
+        addCiSpecProblems (builder, capture.log.message (sequence), settings);
     return row;
 }
 

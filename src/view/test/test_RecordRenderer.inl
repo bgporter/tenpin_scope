@@ -778,6 +778,61 @@ public:
                   expect (!clean.contains ("spec problem"), clean);
               });
 
+        test ("a MIDI-CI message's spec problems are in its row only while the check is on, and only if received",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  auto bytes = CiProfileInquiry::make (2, 0x100, 0x200);
+                  bytes[1]   = 0x10;
+                  receiveSysex (capture, bytes);
+                  RecordRenderer renderer { capture };
+                  const auto at = lastOf (capture, MessageType::ci);
+                  RenderSettings check;
+                  check.checkSpecProblems = true;
+                  expectEquals (renderer.render (at, check).text ("spec problem"), juce::String ("reserved device ID"));
+                  expect (renderer.fullText (at, check, anyWidth)
+                              .contains (juce::String::fromUTF8 ("reserved device ID (M2-101 \xc2\xa7""5.2.1)")));
+                  expect (!renderer.render (at, RenderSettings {}).has ("spec problem"));
+
+                  // a type with no display of its own is marked too
+                  bytes[1] = 0x7F;
+                  bytes[3] = 0x2A;
+                  receiveSysex (capture, bytes);
+                  const auto unknown = renderer.render (lastOf (capture, MessageType::ci), check);
+                  expect (unknown.fallback);
+                  expectEquals (unknown.text ("spec problem"), juce::String ("reserved message type"));
+
+                  const auto packets = makeSysex7Packets (1_gr, bytes);
+                  std::vector<Packet> sent (packets.begin (), packets.end ());
+                  capture.ingest.transmit (scope::Message { MessageType::ci, 0, bytes }, sent);
+                  const auto tx = lastOf (capture, MessageType::ci);
+                  expect (capture.log.message (tx).direction == Direction::tx);
+                  expect (!renderer.render (tx, check).has ("spec problem"));
+              });
+
+        test ("a row with a spec problem is expandable: only the record written in full says which section it breaks",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  capture.ingest.receive (Packet { { 0x10F80102u, 0, 0, 0 } });
+                  const auto packet = capture.log.endSequence () - 1;
+                  auto bytes        = CiProfileInquiry::make (2, 0x100, 0x200);
+                  bytes[1]          = 0x10;
+                  receiveSysex (capture, bytes);
+                  const auto message = lastOf (capture, MessageType::ci);
+
+                  RecordRenderer renderer { capture };
+                  RenderSettings check;
+                  check.checkSpecProblems = true;
+                  for (const auto record : { packet, message })
+                  {
+                      expect (renderer.render (record, check).expandable, juce::String (record));
+                      expect (!renderer.render (record, RenderSettings {}).expandable, juce::String (record));
+                  }
+              });
+
         test ("an inquiry's full text is checked as an inquiry: a Get with no resource says so",
               [&] ()
               {

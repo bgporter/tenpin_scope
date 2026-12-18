@@ -30,6 +30,8 @@
 
 #include <JuceHeader.h>
 
+#include "midi/check/specProblem.h"
+
 namespace scope
 {
 /**
@@ -45,29 +47,11 @@ namespace scope
  * status or the command.
  */
 
-/// One way a header breaks M2-103.
-struct PeSpecProblem
-{
-    /// What is wrong, in the words a row uses for any spec problem.
-    juce::String what;
-    /// The M2-103 section that says so.
-    juce::String section;
-
-    /// Both, for the detail panel: "no status in the reply (M2-103 §7.4)".
-    juce::String cited () const;
-    bool operator== (const PeSpecProblem&) const = default;
-};
-
-using PeSpecProblems = std::vector<PeSpecProblem>;
-
-/// Each problem as cited (), in order.
-juce::StringArray peCited (const PeSpecProblems& problems);
-
 /// What a parser read, and the spec problems it found reading it (none if the header follows the spec).
 template <typename Value> struct PeParsed
 {
     Value value;
-    PeSpecProblems problems;
+    SpecProblems problems;
 };
 
 /// The part of a List Resource a Get asks for (8.6.2).
@@ -225,10 +209,10 @@ std::vector<PeLink> peLinksIn (const juce::var& data);
 inline const juce::String peNoStatus { "No status in the reply" };
 
 /// The spec problem of that reply.
-inline const PeSpecProblem peNoStatusProblem { "no status in the reply", "7.4" };
+inline const SpecProblem peNoStatusProblem { "no status in the reply", "7.4", "M2-103" };
 
 /// The spec problem of a successful reply to a subscription start that gives no subscribeId (Table 39).
-inline const PeSpecProblem peNoSubscribeId { "no subscribeId in the reply to a start", "11.1" };
+inline const SpecProblem peNoSubscribeId { "no subscribeId in the reply to a start", "11.1", "M2-103" };
 
 /// Any header's "mutualEncoding", or empty if it has none (or is not a header).
 juce::String peMutualEncodingIn (const juce::var& header);
@@ -239,7 +223,7 @@ juce::String peMediaTypeIn (const juce::var& header);
  * @brief The spec problems in the header of a PE message of this MIDI-CI type, read with the parser for it: a Get or
  * Set inquiry's, a Subscription message's, or a reply's. None for a type with no header parser here (a Notify).
  */
-PeSpecProblems peSpecProblems (int ciType, const juce::var& header);
+SpecProblems peSpecProblems (int ciType, const juce::var& header);
 
 /// True for a status 7.4.1's table has.
 bool isPeReplyStatus (int status);
