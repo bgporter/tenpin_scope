@@ -32,6 +32,7 @@
 #include <vector>
 
 #include "midi/message/message.h"
+#include "midi/check/specProblem.h"
 #include "midi/profile/interpretation.h"
 
 namespace scope
@@ -109,7 +110,13 @@ public:
     /// What a profile made of the record at \c seq when it arrived; nothing if none did, or \c seq is not in the log.
     std::optional<Interpretation> interpretation (uint64_t seq) const;
 
-    /// Removes every record, payload and interpretation. Sequence numbers carry on from where they were.
+    /// Keeps spec problems found in the record at \c seq, which must be in the log, by looking beyond it (see
+    /// SequenceCheck): those one record shows are not stored.
+    void addSpecProblems (uint64_t seq, const SpecProblems& found);
+    /// Those kept for the record at \c seq.
+    SpecProblems specProblems (uint64_t seq) const;
+
+    /// Removes every record, payload, interpretation and problem. Sequence numbers carry on from where they were.
     void clear ();
 
 private:
@@ -120,6 +127,7 @@ private:
     std::deque<Record> records;
     /// A side table, so records do not grow: keyed by sequence number.
     std::unordered_map<uint64_t, Interpretation> interpretations;
+    std::unordered_map<uint64_t, SpecProblems> keptProblems;
     uint64_t firstSeq { 1 };
 
     static constexpr size_t payloadChunkSize = 64 * 1024;

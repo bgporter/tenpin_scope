@@ -195,7 +195,9 @@ void ScriptBuilder::addSysex8Events ()
     addEvent (100, scope::Sysex8 (1, SysexStatus::end,       0x02, std::span (endBytes)));
 
     // Special early-termination end packets
+    addEvent (100, scope::Sysex8 (1, SysexStatus::start, 0x03, std::span (startBytes)));
     addEvent (100, scope::Sysex8 (1, 0x03, scope::Sysex8EndType::valid));
+    addEvent (100, scope::Sysex8 (1, SysexStatus::start, 0x03, std::span (startBytes)));
     addEvent (100, scope::Sysex8 (1, 0x03, scope::Sysex8EndType::unknown));
 
     // Factory: 30-byte payload auto-sliced into start / continue / end (stream ID 0x04)
@@ -631,6 +633,38 @@ void ScriptBuilder::addSpecProblemEvents ()
     auto capabilities = scope::CiPeCapabilitiesReply::make (ciFormat, responderMuid, initiatorMuid, 4, 0, 0);
     capabilities[1]   = 0x0F;
     addCiMessage (capabilities);
+
+    // what only shows across packets
+    // SysEx 7: a note in the middle of one, an End with no Start, and one not ended before the next
+    addEvent (100, scope::Sysex7 (1, SysexStatus::start, 2, 0x7D, 0x01));
+    addEvent (100, scope::Midi2NoteOn (1, 1, 60, MidiUnipolarFloat (0.5f)));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::end, 1, 0x02));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::end, 1, 0x03));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::start, 2, 0x7D, 0x04));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::start, 2, 0x7D, 0x05));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::end, 1, 0x06));
+    // SysEx 8: a Continue with no Start
+    const uint8_t stray[] = { 0x7D, 0x07 };
+    addEvent (100, scope::Sysex8 (1, SysexStatus::continue_, 0x07, std::span (stray)));
+    // a title started again before its End
+    const auto title = scope::makeFlexDataTextPackets (1, FlexDataStatusBank::metadataText,
+                                                       static_cast<int> (MetadataTextStatus::compositionName),
+                                                       "A title that starts over");
+    addEvent (100, title.front ());
+    addPackets (title);
+    // a Product Instance ID of 43 bytes, one more than is allowed
+    addPackets (scope::makeStreamTextPackets (StreamStatus::productInstanceId, 0,
+                                              "0123456789012345678901234567890123456789012"));
+    // Property Exchange replies with chunk 2 missing, and with chunk 1 never sent
+    const auto chunk = [this] (int requestId, int number, int total)
+    {
+        addCiMessage (scope::CiPeGetPropertyDataReply::make (ciFormat, responderMuid, initiatorMuid, requestId,
+                                                             number == 1 ? R"({"status":200})" : "", total, number,
+                                                             R"([1,2,3])"));
+    };
+    chunk (21, 1, 3);
+    chunk (21, 3, 3);
+    chunk (22, 2, 2);
 }
 
 #if RUN_UNIT_TESTS

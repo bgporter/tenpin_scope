@@ -180,6 +180,8 @@ set(SOURCES_MIDI
     src/midi/check/specProblem.h
     src/midi/check/ciCheck.h
     src/midi/check/ciCheck.cpp
+    src/midi/check/sequenceCheck.h
+    src/midi/check/sequenceCheck.cpp
     src/midi/message/message.h
     src/midi/message/messageName.h
     src/midi/message/messageName.cpp

@@ -24,6 +24,7 @@
 
 
 #include "midi/check/ciCheck.h"
+#include "midi/check/sequenceCheck.h"
 #include "midi/ci/peHeader.h"
 #include "midi/ci/propertyExchange.h"
 #include <juce_core/juce_core.h>
@@ -692,13 +693,27 @@ public:
                   rig.ticks (5);
 
                   int sent = 0, received = 0, headersSent = 0, headersReceived = 0;
+                  // the log has what the device's traffic showed across packets; the app's is followed here
+                  scope::SequenceCheck appSequence;
                   for (auto seq = rig.log.firstSequence (); seq < rig.log.endSequence (); ++seq)
                   {
+                      for (const auto& problem : rig.log.specProblems (seq))
+                          expect (false, "the device: " + problem.cited ());
                       if (rig.log.kind (seq) != scope::RecordKind::message)
+                      {
+                          if (const auto packet = rig.log.packet (seq); packet.direction == Direction::tx)
+                              for (const auto& problem : appSequence.hear (packet).problems)
+                                  expect (false, "the app: " + problem.cited ());
                           continue;
+                      }
                       const auto message = rig.log.message (seq);
+                      for (const auto& problem : scope::assembledSpecProblems (message))
+                          expect (false, problem.cited ());
                       if (message.type != scope::MessageType::ci)
                           continue;
+                      if (message.direction == Direction::tx)
+                          for (const auto& problem : appSequence.hear (message))
+                              expect (false, "the app: " + problem.cited ());
                       ++(message.direction == Direction::tx ? sent : received);
                       // a Property Exchange header is all in the first chunk
                       const scope::CiPeData chunk { message };

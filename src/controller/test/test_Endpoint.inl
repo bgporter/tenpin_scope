@@ -176,6 +176,32 @@ public:
                   expectEquals (rig.packetAt (0).timestamp, 0.0);
               });
 
+        test ("after packets were dropped while paused, a message's end is not blamed for having no start",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto packets = makeSysex7Packets (MidiGroup { 1 }, std::vector<uint8_t> (8, 1));
+                  const auto problems = [&rig]
+                  {
+                      int count = 0;
+                      for (auto seq = rig.log ().firstSequence (); seq < rig.log ().endSequence (); ++seq)
+                          count += static_cast<int> (rig.log ().specProblems (seq).size ());
+                      return count;
+                  };
+
+                  rig.source->waiting = { { Packet { packets[1] }, 1.0 } };
+                  rig.endpoint->processPackets ();
+                  expectEquals (problems (), 1, "an End with no Start");
+
+                  rig.midiProperties.pause = true;
+                  rig.source->waiting      = { { Packet { packets[0] }, 2.0 } };
+                  rig.endpoint->processPackets ();
+                  rig.midiProperties.pause = false;
+                  rig.source->waiting      = { { Packet { packets[1] }, 3.0 } };
+                  rig.endpoint->processPackets ();
+                  expectEquals (problems (), 1, "its Start came while paused");
+              });
+
         test ("its tap is handed every packet received, with the endpoint's index, even while recording is paused",
               [&] ()
               {

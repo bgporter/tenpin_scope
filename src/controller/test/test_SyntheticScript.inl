@@ -27,6 +27,7 @@
 #include "midi/capture/capture.h"
 #include "midi/check/ciCheck.h"
 #include "midi/check/packetCheck.h"
+#include "midi/check/sequenceCheck.h"
 #include "midi/ci/peHeader.h"
 #include "midi/ci/peMessage.h"
 
@@ -97,6 +98,35 @@ public:
                                               "reserved bits set in note messages; "
                                               "property data in a message that carries none; "
                                               "device ID is not 0x7F"));
+              });
+
+        test ("the only traffic with problems across packets is the traffic meant to have them",
+              [&] ()
+              {
+                  scope::Capture capture;
+                  const int endpoint = capture.addEndpoint ("Script");
+                  for (const auto& event : syntheticScript ())
+                  {
+                      auto packet          = event.packet;
+                      packet.endpointIndex = endpoint;
+                      capture.ingest.receive (packet);
+                  }
+
+                  juce::StringArray marked;
+                  for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
+                  {
+                      for (const auto& problem : capture.log.specProblems (seq))
+                          marked.add (problem.what);
+                      if (capture.log.kind (seq) == scope::RecordKind::message)
+                          for (const auto& problem : scope::assembledSpecProblems (capture.log.message (seq)))
+                              marked.add (problem.what);
+                  }
+                  expectEquals (marked.joinIntoString ("; "),
+                                juce::String ("sent in the middle of a SysEx 7 message; End with no Start; "
+                                              "sent in the middle of a SysEx 7 message; message has no End; "
+                                              "Continue with no Start; sent before the last message's End; "
+                                              "product instance ID is longer than 42 bytes; chunk 3 follows chunk 1; "
+                                              "chunk with no first chunk"));
               });
 
         test ("the only PE headers with spec problems are the ones meant to have them",
