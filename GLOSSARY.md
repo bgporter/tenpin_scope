@@ -71,7 +71,9 @@ _Avoid_: building, parsing
 
 **Incomplete message**:
 A message without a good end, kept as what arrived rather than discarded: packets it should have had never arrived,
-or it is a Mixed Data Set that its sender ended as not known to be good (a chunk numbered 0).
+or arrived and were not recorded (the endpoint was paused or reconnecting), or it is a Mixed Data Set that its sender
+ended as not known to be good (a chunk numbered 0). Any packet not recorded cuts off every message in progress on its
+endpoint, whether or not it was part of one, so a whole message may be kept as incomplete.
 _Avoid_: partial, abandoned, dropped message
 
 **Raw send**:

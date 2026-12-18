@@ -42,6 +42,8 @@ class Sysex7Assembler
 {
 public:
     void process (const Packet& packet, const EmitMessage& emit);
+    /// Emits each message in progress as incomplete and forgets it: nothing more is added to it.
+    void cutOff (const EmitMessage& emit);
     void reset () { inProgress.clear (); }
 
 private:

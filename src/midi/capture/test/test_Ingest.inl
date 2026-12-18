@@ -31,6 +31,35 @@ public:
                 s += log.kind (seq) == RecordKind::packet ? 'p' : 'm';
             return s;
         };
+        /// The bytes \c first to \c last.
+        auto counted = [] (int first, int last)
+        {
+            std::vector<uint8_t> v;
+            for (int i = first; i <= last; ++i)
+                v.push_back (static_cast<uint8_t> (i));
+            return v;
+        };
+        auto bytesOf = [] (const scope::Message& m) { return std::vector<uint8_t> (m.payload.begin (), m.payload.end ()); };
+        auto onEndpoint = [] (const auto& typed, int endpoint)
+        {
+            std::vector<Packet> out;
+            for (const auto& t : typed)
+            {
+                Packet p { t };
+                p.endpointIndex = endpoint;
+                out.push_back (p);
+            }
+            return out;
+        };
+        /// The message records in the log, oldest first.
+        auto messagesIn = [] (const CaptureLog& log)
+        {
+            std::vector<std::pair<uint64_t, scope::Message>> found;
+            for (auto seq = log.firstSequence (); seq < log.endSequence (); ++seq)
+                if (log.kind (seq) == RecordKind::message)
+                    found.emplace_back (seq, log.message (seq));
+            return found;
+        };
 
         test ("received packets are recorded, then the message they complete",
               [&] ()
@@ -363,6 +392,184 @@ public:
                   receiveCi (ingest, CiProfileEnabled::make (2, 0x100, piano, 1, 0));
                   ingest.receive (noteOn (1));
                   expect (!log.interpretation (lastPacket (log)));
+              });
+
+        test ("a SysEx 7 message cut off by missed packets is recorded as incomplete, holding what arrived before them",
+              [&] ()
+              {
+                  // the end of another message, and the end of the same one with its middle lost
+                  const auto a = packetsFor (counted (1, 18), 0);
+                  const auto b = packetsFor (counted (101, 118), 0);
+                  for (const auto& later : { b[2], a[2] })
+                  {
+                      CaptureLog log;
+                      Ingest ingest { log };
+                      ingest.receive (a[0]);
+                      ingest.missed (0);
+                      ingest.missed (0); // every packet dropped is told of
+                      ingest.receive (later);
+                      expect (kinds (log) == "pmp");
+                      const auto m = log.message (2);
+                      expect (m.type == MessageType::sysex7);
+                      expect (m.incomplete);
+                      expect (bytesOf (m) == counted (1, 6));
+                      expectEquals ((int) m.firstPacket, 1);
+                      expectEquals ((int) m.packetCount, 1);
+                      for (auto seq = log.firstSequence (); seq < log.endSequence (); ++seq)
+                          expect (log.specProblems (seq).empty ());
+                  }
+              });
+
+        test ("a SysEx 8 message cut off by missed packets is recorded as incomplete, on its stream",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const auto a = onEndpoint (makeSysex8Packets (1_gr, 7, counted (1, 40)), 0);
+                  const auto b = onEndpoint (makeSysex8Packets (1_gr, 7, counted (101, 140)), 0);
+                  ingest.receive (a[0]);
+                  ingest.missed (0);
+                  ingest.receive (b.back ());
+                  expect (kinds (log) == "pmp");
+                  const auto m = log.message (2);
+                  expect (m.type == MessageType::sysex8);
+                  expect (m.incomplete);
+                  expect (bytesOf (m) == counted (1, 13));
+                  expectEquals (Sysex8Message (m).streamId (), 7);
+              });
+
+        test ("a Mixed Data Set cut off by missed packets is recorded as incomplete, with what its Header said",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const auto a = onEndpoint (makeMixedDataSetPackets (1_gr, 3, 0x41, 0x10, 1, 2, counted (1, 40)), 0);
+                  const auto b = onEndpoint (makeMixedDataSetPackets (1_gr, 3, 0x41, 0x10, 1, 2, counted (101, 140)), 0);
+                  ingest.receive (a[0]); // Header
+                  ingest.receive (a[1]); // Payload UMP
+                  ingest.missed (0);
+                  ingest.receive (b[2]);
+                  ingest.receive (b[3]);
+                  expect (kinds (log) == "ppmpp");
+                  const MixedDataSetMessage m { log.message (3) };
+                  expect (m.type == MessageType::mixedDataSet);
+                  expect (m.incomplete);
+                  expect (bytesOf (m) == counted (1, 14));
+                  expectEquals (m.mdsId (), 3);
+                  expectEquals (m.manufacturerId (), 0x41);
+                  expectEquals ((int) m.packetCount, 2);
+                  for (auto seq = log.firstSequence (); seq < log.endSequence (); ++seq)
+                      expect (log.specProblems (seq).empty ());
+              });
+
+        test ("stream text cut off by missed packets is recorded as incomplete",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const int name = StreamStatus::endpointNameNotification;
+                  const auto a = onEndpoint (makeStreamTextPackets (name, 0, std::string (16, 'A')), 0);
+                  const auto b = onEndpoint (makeStreamTextPackets (name, 0, std::string (16, 'B')), 0);
+                  ingest.receive (a[0]);
+                  ingest.missed (0);
+                  ingest.receive (b[1]);
+                  expect (kinds (log) == "pmp");
+                  const TextMessage m { log.message (2) };
+                  expect (m.type == MessageType::streamText);
+                  expect (m.incomplete);
+                  expect (m.text () == std::string (14, 'A'));
+                  expectEquals (m.status (), name);
+              });
+
+        test ("Flex Data text cut off by missed packets is recorded as incomplete, on its group",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const auto bank = FlexDataStatusBank::metadataText;
+                  const int composer = static_cast<int> (MetadataTextStatus::composerName);
+                  const auto a = onEndpoint (makeFlexDataTextPackets (3_gr, bank, composer, std::string (20, 'A')), 0);
+                  const auto b = onEndpoint (makeFlexDataTextPackets (3_gr, bank, composer, std::string (20, 'B')), 0);
+                  ingest.receive (a[0]);
+                  ingest.missed (0);
+                  ingest.receive (b[1]);
+                  expect (kinds (log) == "pmp");
+                  const TextMessage m { log.message (2) };
+                  expect (m.type == MessageType::flexDataText);
+                  expect (m.incomplete);
+                  expect (m.text () == std::string (12, 'A'));
+                  expectEquals (m.userGroup (), 3);
+                  expectEquals (m.status (), composer);
+                  expectEquals (m.statusBank (), static_cast<int> (bank));
+                  expectEquals (m.address (), static_cast<int> (FlexDataAddress::group));
+              });
+
+        test ("a PE message cut off by missed packets is recorded as incomplete, though the next chunk number follows",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const auto c1 = packetsFor (CiPeGetPropertyDataReply::make (2, 0x100, 0x200, 1, "{}", 2, 1, "ab"), 0);
+                  const auto c2 = packetsFor (CiPeGetPropertyDataReply::make (2, 0x100, 0x200, 1, "", 2, 2, "cd"), 0);
+                  for (const auto& p : c1)
+                      ingest.receive (p);
+                  ingest.missed (0);
+                  const PeMessage pe { log.message (log.endSequence () - 1) };
+                  expect (pe.type == MessageType::propertyExchange);
+                  expect (pe.incomplete);
+                  const auto data = pe.propertyData ();
+                  expect (std::string (data.begin (), data.end ()) == "ab");
+                  expectEquals ((int) pe.packetCount, (int) c1.size ());
+
+                  for (const auto& p : c2)
+                      ingest.receive (p);
+                  int peMessages = 0;
+                  for (const auto& [seq, m] : messagesIn (log))
+                      peMessages += m.type == MessageType::propertyExchange ? 1 : 0;
+                  expectEquals (peMessages, 1);
+                  for (auto seq = log.firstSequence (); seq < log.endSequence (); ++seq)
+                      expect (log.specProblems (seq).empty ());
+              });
+
+        test ("a gap inside a PE chunk records its SysEx 7 message and then the PE message, neither read on",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const auto c1 = packetsFor (CiPeGetPropertyDataReply::make (2, 0x100, 0x200, 1, "{}", 2, 1, "ab"), 0);
+                  const auto c2 = packetsFor (CiPeGetPropertyDataReply::make (2, 0x100, 0x200, 1, "", 2, 2, "cd"), 0);
+                  for (const auto& p : c1)
+                      ingest.receive (p);
+                  ingest.receive (c2[0]);
+                  const auto before = log.endSequence ();
+                  ingest.missed (0);
+                  expectEquals ((int) (log.endSequence () - before), 2);
+                  const auto sysex = log.message (before);
+                  expect (sysex.type == MessageType::sysex7);
+                  expect (sysex.incomplete);
+                  const auto pe = log.message (before + 1);
+                  expect (pe.type == MessageType::propertyExchange);
+                  expect (pe.incomplete);
+              });
+
+        test ("missed packets cut off only their own endpoint's messages",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const auto a = packetsFor (counted (1, 18), 0);
+                  const auto b = packetsFor (counted (101, 118), 1);
+                  ingest.receive (a[0]);
+                  ingest.receive (b[0]);
+                  ingest.missed (0);
+                  ingest.receive (b[1]);
+                  ingest.receive (b[2]);
+                  const auto messages = messagesIn (log);
+                  expectEquals ((int) messages.size (), 2);
+                  expect (messages[0].second.incomplete);
+                  expectEquals (messages[0].second.endpointIndex, 0);
+                  expect (!messages[1].second.incomplete);
+                  expect (bytesOf (messages[1].second) == counted (101, 118));
               });
 
         test ("clear empties the log, the counts and unfinished messages",

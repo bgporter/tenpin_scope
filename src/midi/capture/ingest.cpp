@@ -153,6 +153,22 @@ void Ingest::transmit (const Packet& packet)
     interpret (p);
 }
 
+void Ingest::missed (int endpointIndex)
+{
+    checks[endpointIndex].missed ();
+    const auto found = assemblers.find (endpointIndex);
+    if (found == assemblers.end ())
+        return;
+    auto& a        = found->second;
+    const auto cut = [this] (const Message& m) { record (m, std::nullopt); };
+    a.sysex7.cutOff (cut);
+    a.sysex8.cutOff (cut);
+    a.mixedDataSet.cutOff (cut);
+    a.text.cutOff (cut);
+    // last: a SysEx 7 message cut off above may be the chunk that was on its way
+    a.propertyExchange.cutOff ([this] (const Message& pe) { log.append (pe); });
+}
+
 void Ingest::interpret (const Packet& packet)
 {
     if (const auto interpretation = profiles.interpret (packet))
@@ -192,6 +208,9 @@ void Ingest::countPacket (int endpointIndex, Direction direction)
 #include "midi/ci/propertyExchange.h"
 #include "midi/profile/test/profileTestHelpers.h"
 #include "midi/ump/channelVoice2.h"
+#include "midi/ump/flexData.h"
+#include "midi/ump/stream.h"
 #include "midi/ump/sysex7.h"
+#include "midi/ump/sysex8.h"
 #include "test/test_Ingest.inl"
 #endif
