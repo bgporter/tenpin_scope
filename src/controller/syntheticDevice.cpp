@@ -45,6 +45,9 @@ using HandlerResult = Handler::Result;
 /// The modes CurrentMode can be in, in the order its clock goes through them.
 const juce::StringArray kModes { "single", "multi", "drum" };
 
+/// The resource that breaks M2-103.
+const char* const kQuirks = "X-Quirks";
+
 juce::var json (const char* text)
 {
     return juce::JSON::parse (juce::String (text));
@@ -161,6 +164,8 @@ public:
         add ({ "X-PatchNames", patchNames (), "none", true });
         add ({ "X-ProgramList", programList (), "none", false, { "ASCII" }, false, true });
         add ({ "X-Program", programs (), "partial", true, { "ASCII" }, true });
+        // its ResourceList entry and the header of its reply break M2-103, for "Check for spec problems" to mark
+        add ({ kQuirks, json (R"({"note":"This resource breaks M2-103 on purpose"})") });
         subscriptions.clear ();
         nextSubscribeId = 1;
         nextRequestId   = 0;
@@ -645,10 +650,14 @@ private:
     {
         header.status  = status;
         header.message = message;
-        sendPe (request.group,
-                { replyType, formatFor (request.messageFormat ()), scope::CiDeviceId::functionBlock, device.deviceMuid,
-                  request.sourceMuid (), request.requestId () },
-                header.encode (), body, now + kReplyDelay);
+        sendPe (request.group, replyTo (request, replyType), header.encode (), body, now + kReplyDelay);
+    }
+
+    /// Where the reply to a request goes.
+    scope::PeAddress replyTo (const scope::PeMessage& request, int replyType) const
+    {
+        return { replyType, formatFor (request.messageFormat ()), scope::CiDeviceId::functionBlock, device.deviceMuid,
+                 request.sourceMuid (), request.requestId () };
     }
 
     /// The reply header of a page of a list: how many entries it has in all.
@@ -679,6 +688,8 @@ private:
             entry.requireResId = r.requireResId;
             entry.canPaginate  = r.canPaginate;
             entry.encodings    = r.encodings;
+            if (r.name == kQuirks)
+                entry.canSet = "no";
             list.add (entry.toVar ());
         }
         return list;
@@ -704,6 +715,9 @@ private:
                 return reply (m, type, 404, "No such resId");
             return reply (m, type, 200, {}, text (entry));
         }
+        if (name == kQuirks) // a number sent as a string
+            return sendPe (m.group, replyTo (m, type), R"({"status":200,"cacheTime":"60"})", text (resource->value),
+                           now + kReplyDelay);
         if (resource->canPaginate)
             return reply (m, type, 200, {}, text (page (resource->value, header.page)), pageReply (resource->value.size ()));
         reply (m, type, 200, {}, text (resource->value));

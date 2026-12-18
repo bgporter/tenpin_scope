@@ -324,6 +324,7 @@ public:
                   r.entryProblems = "\"canSet\" is not one of none, full or partial";
                   Fixture::answer (r, R"({"a":1})");
                   Tab tab;
+                  tab.checkSpecProblems = true;
                   tab.select (d.info, { 0, "X-State", {} });
                   const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
                   const auto& line = snap.lines[1];
@@ -353,6 +354,7 @@ public:
                   sub.answered (200, {}, "sub1");
                   sub.subscribeRequest ().noteSpecProblems ({ "subscription problem" });
                   Tab tab;
+                  tab.checkSpecProblems = true;
                   tab.select (d.info, { 0, "X-State", {} });
                   const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
                   expect (snap.lines[1].specProblems
@@ -369,6 +371,7 @@ public:
                   auto r = d.resource ("X-State");
                   Fixture::answer (r, R"({"a":1})");
                   Tab tab;
+                  tab.checkSpecProblems = true;
                   tab.select (d.info, { 0, "X-State", {} });
                   const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
                   expectEquals (snap.lines[1].specProblemWarning (), juce::String ());
@@ -388,6 +391,7 @@ public:
                   Fixture::answer (p01, R"({"a":1})");
                   p01.getRequest ().noteSpecProblems ({ "get problem" });
                   Tab tab;
+                  tab.checkSpecProblems = true;
                   const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
                   expect (snap.lines[1].specProblems == juce::StringArray { "entry problem" });
                   expect (snap.lines[2].specProblems == juce::StringArray { "get problem" });
@@ -400,6 +404,7 @@ public:
                   d.resource ("X-State");
                   d.block.listRequest ().noteSpecProblems ({ scope::peNoStatus });
                   Tab tab;
+                  tab.checkSpecProblems = true;
                   const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
                   expect (snap.lines[0].kind == Tab::Line::Kind::block);
                   expect (snap.lines[0].specProblems == juce::StringArray { scope::peNoStatus });
@@ -425,6 +430,7 @@ public:
               {
                   Fixture d;
                   Tab tab;
+                  tab.checkSpecProblems = true;
                   expectEquals (d.info.specProblemCount (now), 0);
                   expectEquals (deviceInfoText::specProblemCountText (0), juce::String ());
 
@@ -452,6 +458,22 @@ public:
                       shown += line.specProblems.size ();
                   expectEquals (shown, 3);
                   expectEquals (d.info.specProblemCount (now), shown);
+              });
+
+        test ("with the check off, no line or detail has a spec problem",
+              [&] ()
+              {
+                  Fixture d;
+                  auto r          = d.resource ("X-State");
+                  r.entryProblems = "entry problem";
+                  Fixture::answer (r, R"({"a":1})");
+                  d.block.listRequest ().noteSpecProblems ({ "list problem" });
+                  Tab tab;
+                  tab.select (d.info, { 0, "X-State", {} });
+                  const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
+                  for (const auto& line : snap.lines)
+                      expect (line.specProblems.isEmpty (), line.text);
+                  expect (snap.specProblems.isEmpty ());
               });
 
         test ("a snapshot writes nothing to the DeviceInfo",

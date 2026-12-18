@@ -76,6 +76,9 @@ public:
     /// nothing may be sent to the device now, if it can't be: editing cannot start, nor Send, and the edit says why.
     void update (std::optional<DeviceInfo> info, SendReason sendReason = SendReason::canSend);
 
+    /// Whether spec problems are shown (PropertiesTab::checkSpecProblems), from the next update () on.
+    void setCheckSpecProblems (bool check) { tab.checkSpecProblems = check; }
+
     void resized () override;
     void paint (juce::Graphics& g) override;
     void lookAndFeelChanged () override;

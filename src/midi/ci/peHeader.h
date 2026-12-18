@@ -39,16 +39,35 @@ namespace scope
  *
  * A parser is lenient. It reads what it can, applies the spec's default where one is given (a default is not a
  * problem), keeps any property it does not know (the spec allows custom ones), and lists each spec problem it found
- * (see the glossary): a required property missing, a value of the wrong type, a status not in 7.4.1's table.
+ * (see the glossary) with the section that says so: a required property missing, a value of the wrong type, a status
+ * not in 7.4.1's table.
  * An encoder writes the header as 7.1.1 asks: on one line with no whitespace, its first property the resource, the
  * status or the command.
  */
+
+/// One way a header breaks M2-103.
+struct PeSpecProblem
+{
+    /// What is wrong, in the words a row uses for any spec problem.
+    juce::String what;
+    /// The M2-103 section that says so.
+    juce::String section;
+
+    /// Both, for the detail panel: "no status in the reply (M2-103 §7.4)".
+    juce::String cited () const;
+    bool operator== (const PeSpecProblem&) const = default;
+};
+
+using PeSpecProblems = std::vector<PeSpecProblem>;
+
+/// Each problem as cited (), in order.
+juce::StringArray peCited (const PeSpecProblems& problems);
 
 /// What a parser read, and the spec problems it found reading it (none if the header follows the spec).
 template <typename Value> struct PeParsed
 {
     Value value;
-    juce::StringArray problems;
+    PeSpecProblems problems;
 };
 
 /// The part of a List Resource a Get asks for (8.6.2).
@@ -202,11 +221,14 @@ inline const juce::Identifier peLinkKey { "link" };
  */
 std::vector<PeLink> peLinksIn (const juce::var& data);
 
-/// The spec problem of a reply with no status, which also reads as its request's failure.
+/// Why a request whose reply had no status failed.
 inline const juce::String peNoStatus { "No status in the reply" };
 
-/// The spec problem of a successful reply to a subscription start that gives no subscribeId (M2-103 Table 39).
-inline const juce::String peNoSubscribeId { "No subscribeId in the reply to a start" };
+/// The spec problem of that reply.
+inline const PeSpecProblem peNoStatusProblem { "no status in the reply", "7.4" };
+
+/// The spec problem of a successful reply to a subscription start that gives no subscribeId (Table 39).
+inline const PeSpecProblem peNoSubscribeId { "no subscribeId in the reply to a start", "11.1" };
 
 /// Any header's "mutualEncoding", or empty if it has none (or is not a header).
 juce::String peMutualEncodingIn (const juce::var& header);
@@ -217,7 +239,7 @@ juce::String peMediaTypeIn (const juce::var& header);
  * @brief The spec problems in the header of a PE message of this MIDI-CI type, read with the parser for it: a Get or
  * Set inquiry's, a Subscription message's, or a reply's. None for a type with no header parser here (a Notify).
  */
-juce::StringArray peSpecProblems (int ciType, const juce::var& header);
+PeSpecProblems peSpecProblems (int ciType, const juce::var& header);
 
 /// True for a status 7.4.1's table has.
 bool isPeReplyStatus (int status);
