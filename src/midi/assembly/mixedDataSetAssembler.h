@@ -60,6 +60,9 @@ private:
         int numChunks { 0 };
         /// How many of that chunk's valid bytes are still to come in Payload UMPs.
         int bytesDue { 0 };
+        /// How many chunks have gone into the message, which for a set kept without its end may not be what any
+        /// Header declared.
+        int chunksJoined { 0 };
 
         /// True if a Header with this Number of This Chunk goes on with the set: the next chunk, or one numbered 0,
         /// once the last has had all its Payload UMPs.

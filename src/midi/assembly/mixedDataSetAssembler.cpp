@@ -55,23 +55,26 @@ void MixedDataSetAssembler::process (const Packet& packet, const EmitMessage& em
         if (it != inProgress.end () && !it->second.goesOnWith (number))
             finish (true);
 
-        // same layout as MixedDataSetMessage's meta words
-        const MixedDataSetMessage layout { key.first, key.second, header.manufacturerId (), header.deviceId (),
-                                           header.subId1 (), header.subId2 (), header.numChunks (), {} };
-        if (it == inProgress.end ())
+        const bool isFirst = it == inProgress.end ();
+        if (isFirst)
         {
             if (number != 1)
                 return;
             it = inProgress.try_emplace (key).first;
             it->second.message.begin (packet);
-            it->second.message.meta = layout.meta;
         }
         else
         {
             it->second.message.add (packet);
-            // the last Header says how many chunks there turned out to be
-            it->second.message.meta[0] = layout.meta[0];
         }
+
+        // same layout as MixedDataSetMessage's meta words; the IDs are the first Header's
+        const MixedDataSetMessage layout { key.first, key.second, header.manufacturerId (), header.deviceId (),
+                                           header.subId1 (), header.subId2 (), ++it->second.chunksJoined, {} };
+        if (isFirst)
+            it->second.message.meta = layout.meta;
+        else
+            it->second.message.meta[0] = layout.meta[0];
         it->second.chunkNumber = number;
         it->second.numChunks   = header.numChunks ();
         it->second.bytesDue    = header.numValidBytes () - mixedDataSetPacketBytes;

@@ -90,7 +90,7 @@ public:
                   expectEquals (sets.joinIntoString ("; "),
                                 juce::String ("ID 1, 19 bytes, chunks 2; ID 2, 30 bytes, chunks 1; "
                                               "ID 4, 0 bytes, chunks 1, incomplete; "
-                                              "ID 3, 14 bytes, chunks 3, incomplete"));
+                                              "ID 3, 14 bytes, chunks 1, incomplete"));
               });
 
         test ("the only packets with spec problems are the ones meant to have them",

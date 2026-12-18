@@ -113,6 +113,9 @@ Handler::Result EventListViewMsgHandler::onMixedDataSetMessage (const scope::Mix
     row->addValue ("dev", fmt::identifier (static_cast<uint32_t> (m.deviceId ()), 16));
     row->addValue ("sub1", fmt::identifier (static_cast<uint32_t> (m.subId1 ()), 16));
     row->addValue ("sub2", fmt::identifier (static_cast<uint32_t> (m.subId2 ()), 16));
+    // the size of the whole, which the data shown after may only be the start of
+    row->addValue ("bytes", fmt::number (static_cast<int> (m.payload.size ())));
+    row->addValue ("chunks", fmt::number (m.numChunks ()));
     if (m.incomplete)
         row->addValue ("", "(incomplete)");
     addData (m.payload);
