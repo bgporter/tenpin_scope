@@ -114,8 +114,8 @@ private:
     /// Adds an endpoint for a device the session can see, and connects it.
     void addDeviceEndpoint (juce::ump::EndpointId endpointId);
     /// (Re)connects a device endpoint, and updates its properties with what the connection found. False if the
-    /// device was not found.
-    bool connect (Endpoint& endpoint, DeviceSource& device);
+    /// device was not found. See DeviceSource::connect for betweenInputs.
+    bool connect (Endpoint& endpoint, DeviceSource& device, const std::function<void ()>& betweenInputs = {});
     /// Adds an endpoint on this source to the list, keeping the filter in step with its hide flag.
     Endpoint& addEndpoint (std::unique_ptr<TrafficSource> source, const Endpoint::Identity& identity);
     /// Adds the synthetic endpoint, which plays syntheticScript () when its Play button is pressed. Debug builds
