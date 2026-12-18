@@ -152,12 +152,12 @@ public:
                               marked.add (problem.what);
                   }
                   expectEquals (marked.joinIntoString ("; "),
-                                juce::String ("chunk 3 follows chunk 1; data set is missing a chunk; "
-                                              "sent in the middle of a SysEx 7 message; End with no Start; "
+                                juce::String ("sent in the middle of a SysEx 7 message; End with no Start; "
                                               "sent in the middle of a SysEx 7 message; message has no End; "
                                               "Continue with no Start; sent before the last message's End; "
                                               "product instance ID is longer than 42 bytes; chunk 3 follows chunk 1; "
-                                              "chunk with no first chunk"));
+                                              "chunk with no first chunk; chunk 3 follows chunk 1; "
+                                              "data set is missing a chunk"));
               });
 
         test ("the only PE headers with spec problems are the ones meant to have them",
