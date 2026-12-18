@@ -34,9 +34,23 @@
 
 namespace
 {
+/// \c text without a last character that stops part way through, as the text of a cut-off message may.
+std::string_view wholeCharacters (std::string_view text)
+{
+    // back over the continuation bytes to the byte that starts the last character
+    auto start = text.size ();
+    while (start > 0 && (static_cast<uint8_t> (text[start - 1]) & 0xC0) == 0x80)
+        --start;
+    if (start == 0)
+        return text;
+    const auto first  = static_cast<uint8_t> (text[--start]);
+    const size_t size = first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : first >= 0xC0 ? 2 : 1;
+    return start + size > text.size () ? text.substr (0, start) : text;
+}
+
 juce::String textOf (const scope::TextMessage& m)
 {
-    const auto text = m.text ();
+    const auto text = m.incomplete ? wholeCharacters (m.text ()) : m.text ();
     return juce::String::fromUTF8 (text.data (), static_cast<int> (text.size ()));
 }
 } // namespace
@@ -129,6 +143,8 @@ Handler::Result EventListViewMsgHandler::onFlexDataTextMessage (const scope::Tex
     row->setEvent (scope::messageName (m));
     row->addValue ("grp", fmt::number (m.userGroup ()));
     row->addValue ("ch", fmt::number (m.channel () + 1));
+    if (m.incomplete)
+        row->addValue ("", "(incomplete)");
     row->addValue ("text", textOf (m));
     return Handler::Result::ok;
 }
@@ -138,6 +154,8 @@ Handler::Result EventListViewMsgHandler::onStreamTextMessage (const scope::TextM
     row->setEvent (scope::messageName (m));
     if (m.status () == StreamStatus::functionBlockNameNotification)
         row->addValue ("fb", fmt::number (m.functionBlockNumber ()));
+    if (m.incomplete)
+        row->addValue ("", "(incomplete)");
     row->addValue ("text", textOf (m));
     return Handler::Result::ok;
 }

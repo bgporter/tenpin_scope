@@ -620,6 +620,44 @@ public:
                   expect (row.valuesOf ("").contains ("(incomplete)"));
               });
 
+        test ("an incomplete stream or Flex Data text says so",
+              [&] ()
+              {
+                  Capture capture;
+                  const std::vector<uint8_t> bytes { 'G', 'r', 'a', 'n', 'd' };
+                  TextMessage stream { StreamStatus::endpointNameNotification, 0, bytes };
+                  TextMessage flex { 0, 0, 1, static_cast<int> (FlexDataStatusBank::metadataText),
+                                     static_cast<int> (MetadataTextStatus::composerName), bytes };
+                  for (auto m : { stream, flex })
+                  {
+                      const auto whole = RecordRenderer { capture }.render (capture.log.append (m), RenderSettings {});
+                      expect (!whole.valuesOf ("").contains ("(incomplete)"));
+                      m.incomplete   = true;
+                      const auto row = RecordRenderer { capture }.render (capture.log.append (m), RenderSettings {});
+                      expect (row.valuesOf ("").contains ("(incomplete)"));
+                      expectEquals (row.valuesOf ("text")[0], juce::String ("Grand"));
+                  }
+              });
+
+        test ("an incomplete text that stops part way through a character shows the whole ones before it",
+              [&] ()
+              {
+                  Capture capture;
+                  const auto shown = [&capture] (const std::string& text)
+                  {
+                      const std::vector<uint8_t> bytes { text.begin (), text.end () };
+                      TextMessage m { StreamStatus::endpointNameNotification, 0, bytes };
+                      m.incomplete   = true;
+                      const auto row = RecordRenderer { capture }.render (capture.log.append (m), RenderSettings {});
+                      return row.valuesOf ("text")[0];
+                  };
+                  // one of each length of character, each a byte short, then one that is all there
+                  expectEquals (shown ("Caf\xc3"), juce::String ("Caf"));
+                  expectEquals (shown ("A\xe2\x99"), juce::String ("A"));
+                  expectEquals (shown ("B\xf0\x9f\x8e"), juce::String ("B"));
+                  expectEquals (shown ("Caf\xc3\xa9"), juce::String::fromUTF8 ("Caf\xc3\xa9"));
+              });
+
         test ("a MIDI-CI message renders with its specific name",
               [&] ()
               {
