@@ -90,6 +90,8 @@ public:
         juce::StringArray said;
         int publishedCalls { 0 };
         int unpublishedCalls { 0 };
+        /// For each time the endpoint was said to be withdrawn, whether the system still had one then.
+        std::vector<bool> liveWhenWithdrawn;
         std::unique_ptr<AppEndpoint> endpoint;
 
         /// The app starting: a new AppEndpoint over the same saved settings.
@@ -99,7 +101,8 @@ public:
             endpoint = std::make_unique<AppEndpoint> (settings, state, system, ourIdentity (),
                                                       AppEndpoint::Hooks { [this] (const juce::String& t) { said.add (t); },
                                                                            [this] (const StreamDescription&) { ++publishedCalls; },
-                                                                           [this] { ++unpublishedCalls; } });
+                                                                           [this] { ++unpublishedCalls; },
+                                                                           [this] { liveWhenWithdrawn.push_back (system.live.has_value ()); } });
             endpoint->start ();
         }
         bool published () const { return system.live.has_value () && state.published.get (); }
@@ -322,6 +325,23 @@ public:
 
                   rig.endpoint->heardOf (other, "00112233445566AA", true);
                   expectEquals (rig.system.live->productInstanceId, fresh, "the clash is over");
+              });
+
+        test ("the published endpoint being taken away is told of, before it is published afresh or left away", [&] ()
+              {
+                  Rig rig;
+                  rig.settings.publish           = true;
+                  rig.settings.productInstanceId = "00112233445566AA";
+                  rig.launch ();
+                  expect (rig.liveWhenWithdrawn.empty (), "publishing it takes nothing away");
+
+                  auto other     = ourIdentity ();
+                  other.revision = { 0, 8, 0, 0 };
+                  rig.endpoint->heardOf (other, "00112233445566AA", true);
+                  expect (rig.liveWhenWithdrawn == std::vector<bool> { false });
+
+                  rig.settings.publish = false;
+                  expect (rig.liveWhenWithdrawn == std::vector<bool> { false, false });
               });
 
         test ("an endpoint with our identity and ID that came after ours yields: ours keeps its ID", [&] ()

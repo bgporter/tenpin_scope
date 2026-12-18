@@ -273,7 +273,13 @@ void MidiController::addAppEndpoint ()
                                          listedBeforePublish.insert (endpoint->getEndpointIndex ());
                                  online (true);
                              },
-                             [online] { online (false); } });
+                             [online] { online (false); },
+                             // what was on its way to it is cut off, as for a device that reconnects
+                             [this, &row]
+                             {
+                                 row.missed ();
+                                 responder.missed (ownIndex);
+                             } });
 
     persistentContext.appEndpoint.name.onPropertyChange ([this, &row] (const juce::Identifier&)
                                                          { row.setName (appRowName ()); });

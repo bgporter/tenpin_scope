@@ -77,6 +77,9 @@ public:
         /// The endpoint was published, as described, or taken away.
         std::function<void (const StreamDescription&)> published;
         std::function<void ()> unpublished;
+        /// The published endpoint was taken away, to stay away or to be published afresh: called while there is
+        /// none, so nothing more can arrive at the old one.
+        std::function<void ()> withdrawn;
     };
 
     /**
