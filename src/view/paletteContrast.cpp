@@ -81,6 +81,11 @@ const std::vector<DrawnPair>& drawnPairs ()
         ROW_KIND (undefined)
 #undef ROW_KIND
 
+        // the note on an incomplete message's row
+        { "errorText", "deepBackground", COLOUR_OF (errorText), COLOUR_OF (deepBackground) },
+        { "errorText", "raised deepBackground", COLOUR_OF (errorText),
+          [] (const Palette& p) { return raised (p.deepBackground.get ()); } },
+
         // the record and property viewers
         { "defaultText", "deepBackground", COLOUR_OF (defaultText), COLOUR_OF (deepBackground) },
 

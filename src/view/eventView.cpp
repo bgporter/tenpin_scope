@@ -382,6 +382,11 @@ void EventView::addField (const Field& field, const Palette& palette)
             field.label, labelColour, field.value, *field.badBits, palette.defaultText.get (),
             palette.warningText.get (), lnf.getLabelFont (), lnf.getValueFont ())));
     }
+    else if (field.incomplete)
+    {
+        const auto error = palette.errorText.get ();
+        addValue (std::make_unique<LabeledValue> (appContext, field.label, error, field.value, error));
+    }
     else if (field.problem)
     {
         const auto warning = palette.warningText.get ();
