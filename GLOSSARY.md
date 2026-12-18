@@ -70,7 +70,8 @@ first (a MIDI-CI message as its SysEx 7 message and then as MIDI-CI), then the p
 _Avoid_: building, parsing
 
 **Incomplete message**:
-A message whose packets stopped arriving before its end, kept as what arrived rather than discarded.
+A message without a good end, kept as what arrived rather than discarded: packets it should have had never arrived,
+or it is a Mixed Data Set that its sender ended as not known to be good (a chunk numbered 0).
 _Avoid_: partial, abandoned, dropped message
 
 **Raw send**:
