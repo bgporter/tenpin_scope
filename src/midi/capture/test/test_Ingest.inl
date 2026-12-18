@@ -13,17 +13,19 @@ public:
         using namespace midi_literals;
         using namespace scope;
 
-        auto packetsFor = [] (std::span<const uint8_t> bytes, int endpoint)
+        auto onEndpoint = [] (const auto& typed, int endpoint)
         {
             std::vector<Packet> out;
-            for (const auto& s : makeSysex7Packets (1_gr, bytes))
+            for (const auto& t : typed)
             {
-                Packet p { s };
+                Packet p { t };
                 p.endpointIndex = endpoint;
                 out.push_back (p);
             }
             return out;
         };
+        auto packetsFor = [onEndpoint] (std::span<const uint8_t> bytes, int endpoint)
+        { return onEndpoint (makeSysex7Packets (1_gr, bytes), endpoint); };
         auto kinds = [] (const CaptureLog& log)
         {
             std::string s;
@@ -40,17 +42,6 @@ public:
             return v;
         };
         auto bytesOf = [] (const scope::Message& m) { return std::vector<uint8_t> (m.payload.begin (), m.payload.end ()); };
-        auto onEndpoint = [] (const auto& typed, int endpoint)
-        {
-            std::vector<Packet> out;
-            for (const auto& t : typed)
-            {
-                Packet p { t };
-                p.endpointIndex = endpoint;
-                out.push_back (p);
-            }
-            return out;
-        };
         /// The message records in the log, oldest first.
         auto messagesIn = [] (const CaptureLog& log)
         {
