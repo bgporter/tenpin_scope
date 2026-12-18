@@ -154,6 +154,47 @@ public:
                   expectEquals (placements.back ().line, 0);
               });
 
+        test ("columns of data stand apart, and one that wraps starts under the first one's bytes",
+              [&] ()
+              {
+                  // 350 for Data after the saved columns, and no padding
+                  const int width = columns ().valuesOriginX () + 350;
+                  const std::vector<rowLayout::ValueWidth> widths { 200, 100, 100, 100 };
+                  const std::vector<rowLayout::Spacing> spacing { { 0, 10 }, { 50, 10 }, { 50, 10 }, { 50, 10 } };
+                  juce::StringArray placed;
+                  for (const auto& p : rowLayout::place (widths, width, columns (), 0, 0, spacing))
+                      placed.add (juce::String (p.line) + ":" + juce::String (p.x));
+                  expectEquals (placed.joinIntoString (" "), juce::String ("0:0 0:210 1:50 1:160"));
+
+                  // one wider than the row stays where it starts
+                  const auto wide = rowLayout::place ({ 900, 900 }, width, columns (), 0, 0, { { 0, 0 }, { 50, 0 } });
+                  expectEquals (wide.back ().line, 1);
+                  expectEquals (wide.back ().x, 50);
+              });
+
+        test ("a column is indented by the first one's label, and padded numbers are as wide as long ones",
+              [&] ()
+              {
+                  const auto row = makeRow ({ { { "grp", "1" } }, { column ("data", "  5   6"), column ("", "100 200") } });
+                  const auto spacing = rowLayout::spacingFor (row, lookAndFeel->getLabelFont (),
+                                                              lookAndFeel->getValueFont ());
+                  expectEquals ((int) spacing.size (), 4);
+                  for (const size_t plain : { size_t { 0 }, size_t { 1 } })
+                  {
+                      expectEquals (spacing[plain].indent, 0);
+                      expectEquals (spacing[plain].gap, 0);
+                  }
+                  expectEquals (spacing[2].indent, 0);
+                  expect (spacing[3].indent > 0);
+                  expect (spacing[2].gap > 0 && spacing[3].gap == spacing[2].gap);
+
+                  const auto widthOf = [&] (const juce::String& label, const juce::String& value)
+                  { return LabeledValue { *context, label, {}, value, {} }.getWidth (); };
+                  expectWithinAbsoluteError (widthOf ("", "  5   6"), widthOf ("", "100 200"), 0.5f);
+                  expectWithinAbsoluteError (widthOf ("data", "  5   6") - widthOf ("", "  5   6"),
+                                             static_cast<float> (spacing[3].indent), 1.0f);
+              });
+
         test ("an expandable row's first line leaves room for its icon, so its values wrap sooner",
               [&] ()
               {
@@ -183,6 +224,11 @@ public:
                       makeRow ({ {}, { { "", "a value alone" } }, { { "a label alone", "" } } }),
                       expandable (longRow ()),
                       expandable (makeRow ({ { { "grp", "1" } }, { { "ump", "40903C00" } } })),
+                      makeRow ({ { { "grp", "1" } },
+                                 { column ("data", "00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F"),
+                                   column ("", "10 11 12 13 14 15 16 17 18 19 1A 1B 1C 1D 1E 1F"),
+                                   column ("", "20 21 22 23") },
+                                 { { "spec problem", "data set is missing a chunk" } } }),
                   };
                   for (float textHeight : { 11.f, 14.f, 20.f })
                   {
@@ -238,6 +284,13 @@ private:
         row.style    = RowStyle::midi2;
         row.lines    = std::move (lines);
         return row;
+    }
+
+    static Field column (const juce::String& label, const juce::String& value)
+    {
+        Field field { label, value };
+        field.column = true;
+        return field;
     }
 
     static Row expandable (Row row)

@@ -799,12 +799,56 @@ public:
                   for (const auto& packet : makeMixedDataSetPackets (1_gr, 1, 0x0041, 0x10, 1, 2,
                                                                      std::vector<uint8_t> { 1, 2, 3 }))
                       receive (packet);
-                  expectEquals (lines (), ids + "bytes 3, chunks 1\ndata 01, 02, 03");
+                  expectEquals (lines (), ids + "bytes 3, chunks 1\ndata 01 02 03");
 
                   // one its sender gave up on
                   receive (MixedDataSetHeader (1_gr, 1, 16, 0, 1, 0x0041, 0x10, 1, 2));
                   receive (MixedDataSetHeader (1_gr, 1, 16, 0, 0, 0x0041, 0x10, 1, 2));
                   expectEquals (lines (), ids + "bytes 0, chunks 2, (incomplete)\ndata");
+              });
+
+        test ("an MDS Message row's data is a field for each column of 16 bytes, written as the detail panel writes them",
+              [&] ()
+              {
+                  Capture capture;
+                  const int endpoint = capture.addEndpoint ("A");
+                  std::vector<uint8_t> data;
+                  for (int i = 0; i < 40; ++i)
+                      data.push_back (static_cast<uint8_t> (i));
+                  for (auto packet : makeMixedDataSetPackets (1_gr, 1, 0x0041, 0x10, 1, 2, data))
+                  {
+                      packet.endpointIndex = endpoint;
+                      capture.ingest.receive (packet);
+                  }
+                  const RecordRenderer renderer { capture };
+                  const auto at      = lastOf (capture, MessageType::mixedDataSet);
+                  const auto columns = [&] (const RenderSettings& settings)
+                  {
+                      juce::StringArray out;
+                      const auto row = renderer.render (at, settings);
+                      for (const auto& field : row.lines.back ())
+                      {
+                          expect (field.column);
+                          out.add ((field.label + "|" + field.value));
+                      }
+                      return out.joinIntoString ("\n");
+                  };
+
+                  RenderSettings settings;
+                  settings.format.maxDataBytes = 40;
+                  expectEquals (columns (settings),
+                                juce::String ("data|00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\n"
+                                              "|10 11 12 13 14 15 16 17 18 19 1A 1B 1C 1D 1E 1F\n"
+                                              "|20 21 22 23 24 25 26 27"));
+                  expect (!renderer.render (at, settings).expandable);
+
+                  settings.format.maxDataBytes = 18;
+                  settings.format.data         = DataFormat::Decimal;
+                  expectEquals (columns (settings),
+                                juce::String::fromUTF8 ("data|  0   1   2   3   4   5   6   7   8   9  10  11  12  13  14  15\n"
+                                                        "| 16  17\n"
+                                                        "|(+22 bytes\xe2\x80\xa6)"));
+                  expect (renderer.render (at, settings).expandable);
               });
 
         test ("a PE header's spec problems are under the header in the row and the full text, only while the check is on",

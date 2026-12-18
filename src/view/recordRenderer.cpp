@@ -105,7 +105,7 @@ juce::String spokenText (const Row& row)
     for (const auto& line : row.lines)
     {
         juce::String field;
-        for (const auto& [label, value, inColumns, problem, badBits] : line)
+        for (const auto& [label, value, inColumns, problem, badBits, column] : line)
         {
             // a run of binary digits says nothing useful aloud: the problem is said in words, the packet in hex
             if (badBits)
@@ -169,6 +169,50 @@ void RowBuilder::addPieces (const juce::String& label, const juce::StringArray& 
         row.lines.back ().push_back ({ i == 0 ? label : juce::String (), pieces[i] });
 }
 
+namespace
+{
+/// Data is laid out in columns of this many bytes, side by side.
+constexpr int bytesPerColumn = 16;
+/// The spaces between two columns of data.
+constexpr int columnGap = 3;
+
+/// How many characters a byte takes in its column: a decimal one is padded to the widest.
+int charsPerByte (DataFormat format)
+{
+    return format == DataFormat::Decimal ? 3 : 2;
+}
+
+/// The bytes of \c list in lines of at most \c width characters: as many whole 16-byte columns as fit, or as many
+/// whole bytes when not even one column does (never fewer than one).
+juce::StringArray dataLines (const juce::String& list, DataFormat format, int width)
+{
+    const int byteChars   = charsPerByte (format);
+    const int columnChars = bytesPerColumn * (byteChars + 1) - 1;
+    const int columns     = (width + columnGap) / (columnChars + columnGap);
+    const int perLine     = columns > 0 ? columns * bytesPerColumn : std::max (1, (width + 1) / (byteChars + 1));
+
+    juce::StringArray bytes;
+    bytes.addTokens (list, " ", "");
+    bytes.removeEmptyStrings ();
+
+    juce::StringArray out;
+    juce::String line;
+    for (int i = 0; i < bytes.size (); ++i)
+    {
+        const int at = i % perLine;
+        if (at > 0)
+            line << (at % bytesPerColumn == 0 ? juce::String::repeatedString (" ", columnGap) : juce::String (" "));
+        line << bytes[i].paddedLeft (' ', byteChars);
+        if (at == perLine - 1 || i == bytes.size () - 1)
+        {
+            out.add (line);
+            line.clear ();
+        }
+    }
+    return out;
+}
+} // namespace
+
 void RowBuilder::addData (const juce::String& label, std::span<const uint8_t> bytes, const fmt::Settings& settings,
                           Wrap wrap)
 {
@@ -197,6 +241,24 @@ void RowBuilder::addData (const juce::String& label, std::span<const uint8_t> by
     }
     if (bytes.size () > static_cast<size_t> (std::max (0, settings.maxDataBytes)))
         markExpandable ();
+    if (wrap == Wrap::columns && !bytes.empty ())
+    {
+        const auto shown = std::min (bytes.size (), static_cast<size_t> (std::max (0, settings.maxDataBytes)));
+        auto name        = label;
+        const auto add   = [this, &name] (const juce::String& value)
+        {
+            addValue (name, value);
+            row.lines.back ().back ().column = true;
+            name.clear ();
+        };
+        // at the width of one column, each line of the detail panel's layout is a column
+        const int oneColumn = bytesPerColumn * (charsPerByte (settings.data) + 1) - 1;
+        for (const auto& column : dataLines (fmt::data (bytes.first (shown), settings), settings.data, oneColumn))
+            add (column);
+        if (bytes.size () > shown)
+            add (fmt::bytesLeftOut (bytes.size () - shown));
+        return;
+    }
     const auto text = fmt::data (bytes, settings);
     if (wrap == Wrap::words)
         addWords (label, text);
@@ -406,47 +468,6 @@ juce::String labelText (const juce::String& label)
 {
     // a numbered entry's label ("1.") reads as its own separator
     return label.isEmpty () || label.endsWith (".") ? label : label + ":";
-}
-
-/// Data is laid out in columns of this many bytes, side by side.
-constexpr int bytesPerColumn = 16;
-/// The spaces between two columns of data.
-constexpr int columnGap = 3;
-
-/// How many characters a byte takes in its column: a decimal one is padded to the widest.
-int charsPerByte (DataFormat format)
-{
-    return format == DataFormat::Decimal ? 3 : 2;
-}
-
-/// The bytes of \c list in lines of at most \c width characters: as many whole 16-byte columns as fit, or as many
-/// whole bytes when not even one column does (never fewer than one).
-juce::StringArray dataLines (const juce::String& list, DataFormat format, int width)
-{
-    const int byteChars   = charsPerByte (format);
-    const int columnChars = bytesPerColumn * (byteChars + 1) - 1;
-    const int columns     = (width + columnGap) / (columnChars + columnGap);
-    const int perLine     = columns > 0 ? columns * bytesPerColumn : std::max (1, (width + 1) / (byteChars + 1));
-
-    juce::StringArray bytes;
-    bytes.addTokens (list, " ", "");
-    bytes.removeEmptyStrings ();
-
-    juce::StringArray out;
-    juce::String line;
-    for (int i = 0; i < bytes.size (); ++i)
-    {
-        const int at = i % perLine;
-        if (at > 0)
-            line << (at % bytesPerColumn == 0 ? juce::String::repeatedString (" ", columnGap) : juce::String (" "));
-        line << bytes[i].paddedLeft (' ', byteChars);
-        if (at == perLine - 1 || i == bytes.size () - 1)
-        {
-            out.add (line);
-            line.clear ();
-        }
-    }
-    return out;
 }
 
 /// A spec problem's bits, and the carets under them, as two lines of 16 bits each with its own carets, so that text

@@ -120,7 +120,7 @@ Handler::Result EventListViewMsgHandler::onMixedDataSetMessage (const scope::Mix
     if (m.incomplete)
         row->addValue ("", "(incomplete)");
     row->addLine ();
-    addData (m.payload);
+    row->addData ("data", m.payload, settings->format, RowBuilder::Wrap::columns);
     return Handler::Result::ok;
 }
 

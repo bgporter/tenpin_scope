@@ -229,7 +229,7 @@ void EventView::resized ()
         eventValue->setBounds (columns.eventX (), padding, columns.event, contentH);
 
     const auto widths     = valueWidths ();
-    const auto placements = rowLayout::place (widths, getWidth (), columns, padding, iconReserve ());
+    const auto placements = rowLayout::place (widths, getWidth (), columns, padding, iconReserve (), spacing);
     for (size_t i = 0; i < dataValues.size (); ++i)
         if (widths[i])
             dataValues[i]->setBounds (valuesX + placements[i].x, placements[i].line * lineH + padding, *widths[i],
@@ -258,6 +258,7 @@ void EventView::reset ()
     endpointValue.reset ();
     eventValue.reset ();
     dataValues.clear ();
+    spacing.clear ();
     onExpand    = nullptr;
     onScreenReaderSelect = nullptr;
     onScreenReaderToggle = nullptr;
@@ -321,6 +322,9 @@ void EventView::show (const Row& row)
         for (const auto& field : row.lines[i])
             addField (field, pal);
     }
+
+    const auto& lnf = dynamic_cast<const _10PinLookAndFeel&> (getLookAndFeel ());
+    spacing         = rowLayout::spacingFor (row, lnf.getLabelFont (), lnf.getValueFont ());
 
     setTitle (spokenText (row));
 
@@ -408,6 +412,6 @@ int EventView::getContentHeight (int width) const
 
     RuntimeContext rc { appContext };
     return rowLayout::lineCount (valueWidths (), width, rowLayout::Columns::from (rc),
-                                 rowLayout::padding (timeValue->getHeight ()), iconReserve ())
+                                 rowLayout::padding (timeValue->getHeight ()), iconReserve (), spacing)
            * lineH;
 }

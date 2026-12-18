@@ -114,6 +114,18 @@ struct Placement
     int x;
 };
 
+/// What a value that is a column of data (Field::column) adds to its place in a row; nothing for any other value.
+struct Spacing
+{
+    /// Where it starts when it has to wrap: under the first column's bytes, past that one's label.
+    int indent { 0 };
+    /// The room kept after it, so that columns side by side stand apart.
+    int gap { 0 };
+};
+
+/// The Spacing of each value a view shows for \c row, line breaks included, in order.
+std::vector<Spacing> spacingFor (const Row& row, const juce::Font& labelFont, const juce::Font& valueFont);
+
 /**
  * @brief Places a row's values, after the columns as fitted to the row's width: each starts a new line after a line
  * break, or when the row is at least minWrapWidth wide and the value would overflow it.
@@ -122,14 +134,15 @@ struct Placement
  * @param width the row's width.
  * @param columns saved or fitted widths.
  * @param firstLineReserve room kept at the right-hand end of the first line (an expandable row's icon).
+ * @param spacing spacingFor () the row; values past its end have none.
  * @return one Placement per value, line breaks included.
  */
 std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding,
-                              int firstLineReserve = 0);
+                              int firstLineReserve = 0, const std::vector<Spacing>& spacing = {});
 
 /// How many lines a row's values take, as place () lays them out.
 int lineCount (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding,
-               int firstLineReserve = 0);
+               int firstLineReserve = 0, const std::vector<Spacing>& spacing = {});
 } // namespace rowLayout
 
 /**
