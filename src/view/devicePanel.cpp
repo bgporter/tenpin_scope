@@ -107,6 +107,8 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
     runtimeContext.midiProperties.endpoints.onChildRemoved = [this] (juce::ValueTree&, int, int) { update (); };
     // what can be asked depends on recording being paused
     runtimeContext.midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { triggerAsyncUpdate (); });
+    persistentContext.eventViewContext.checkSpecProblems.onPropertyChange (
+        [this] (const juce::Identifier&) { triggerAsyncUpdate (); });
 
     lookAndFeelChanged ();
     update ();
@@ -327,7 +329,8 @@ void DevicePanel::update ()
         resized ();
     }
     // the same count the Properties tab's lines add up to; a screen reader hears it with the title
-    const auto problems = deviceInfoText::specProblemCountText (info ? info->specProblemCount () : 0);
+    const bool check    = persistentContext.eventViewContext.checkSpecProblems.get ();
+    const auto problems = deviceInfoText::specProblemCountText (check && info ? info->specProblemCount () : 0);
     titleLabel.setTitle (problems.isEmpty () ? title : title + ", " + problems);
     if (specProblemsLabel.getText () != problems || specProblemsLabel.isVisible () != problems.isNotEmpty ())
     {
@@ -341,6 +344,7 @@ void DevicePanel::update ()
     // a switch, a Set or a subscription sends a message
     const auto sendReason = device ? device->sendReason : SendReason::cantBeAsked;
     profilesView.update (info, sendReason);
+    propertiesView.setCheckSpecProblems (check);
     propertiesView.update (info, sendReason);
     layoutBody ();
 }

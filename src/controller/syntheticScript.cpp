@@ -80,6 +80,7 @@ private:
     void addCiNakEvent ();
     void addCiAckEvent ();
     void addMixedDataSetEvents ();
+    void addSpecProblemEvents ();
 
     void addEvent (uint32_t deltaTimeMs, const scope::Packet& packet) { events.push_back ({ deltaTimeMs, packet }); }
     template <typename PacketRange> void addPackets (const PacketRange& packets)
@@ -127,6 +128,7 @@ void ScriptBuilder::build ()
     addCiInvalidateMuidEvent ();
     addCiNakEvent ();
     addCiAckEvent ();
+    addSpecProblemEvents ();
 }
 
 void ScriptBuilder::addUtilityEvents ()
@@ -193,7 +195,9 @@ void ScriptBuilder::addSysex8Events ()
     addEvent (100, scope::Sysex8 (1, SysexStatus::end,       0x02, std::span (endBytes)));
 
     // Special early-termination end packets
+    addEvent (100, scope::Sysex8 (1, SysexStatus::start, 0x03, std::span (startBytes)));
     addEvent (100, scope::Sysex8 (1, 0x03, scope::Sysex8EndType::valid));
+    addEvent (100, scope::Sysex8 (1, SysexStatus::start, 0x03, std::span (startBytes)));
     addEvent (100, scope::Sysex8 (1, 0x03, scope::Sysex8EndType::unknown));
 
     // Factory: 30-byte payload auto-sliced into start / continue / end (stream ID 0x04)
@@ -363,10 +367,10 @@ void ScriptBuilder::addCiPeSubscriptionEvents ()
 {
     // Inquiry: subscribe to "X-State" property updates
     addCiMessage (scope::CiPeSubscriptionInquiry::make (ciFormat, initiatorMuid, responderMuid, 3,
-                                                        R"({"resource":"X-State","command":"start"})", 1, 1, {}));
+                                                        R"({"command":"start","resource":"X-State"})", 1, 1, {}));
     // Reply: subscription confirmed, current value included
     addCiMessage (scope::CiPeSubscriptionReply::make (ciFormat, responderMuid, initiatorMuid, 3,
-                                                      R"({"status":200,"command":"start"})", 1, 1,
+                                                      R"({"status":200,"subscribeId":"sub1"})", 1, 1,
                                                       R"({"active":true})"));
 }
 
@@ -489,25 +493,25 @@ void ScriptBuilder::addCiProfileEvents ()
 
 void ScriptBuilder::addCiProfileSetEvents ()
 {
-    // Initiator enables the Piano profile on 2 channels, then disables it
-    addCiMessage (scope::CiProfileSetOn::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 2));
-    addCiMessage (scope::CiProfileSetOff::make (ciFormat, initiatorMuid, responderMuid, pianoProfile));
+    // Initiator enables the Piano profile on channel 1, then disables it
+    addCiMessage (scope::CiProfileSetOn::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 1, 0x00));
+    addCiMessage (scope::CiProfileSetOff::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 0x00));
 }
 
 void ScriptBuilder::addCiProfileDetailsEvents ()
 {
-    // Inquiry: initiator asks for registered target data (0x01)
-    addCiMessage (scope::CiProfileDetailsInquiry::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 0x01));
-    // Reply: responder provides 4 bytes of target data
+    // Inquiry: initiator asks for the number of MIDI Channels (target 0x00)
+    addCiMessage (scope::CiProfileDetailsInquiry::make (ciFormat, initiatorMuid, responderMuid, pianoProfile, 0x00));
+    // Reply: 1 channel in use of at most 16
     const std::vector<uint8_t> data { 0x01, 0x00, 0x10, 0x00 };
-    addCiMessage (scope::CiProfileDetailsInquiryReply::make (responderMuid, initiatorMuid, pianoProfile, 0x01, data));
+    addCiMessage (scope::CiProfileDetailsInquiryReply::make (responderMuid, initiatorMuid, pianoProfile, 0x00, data));
 }
 
 void ScriptBuilder::addCiProfileEnabledDisabledEvents ()
 {
-    // Responder reports the Piano profile enabled on 2 channels, then disabled on them
-    addCiMessage (scope::CiProfileEnabled::make (ciFormat, responderMuid, pianoProfile, 2));
-    addCiMessage (scope::CiProfileDisabled::make (ciFormat, responderMuid, pianoProfile, 2));
+    // Responder reports the Piano profile enabled on channel 1, then disabled
+    addCiMessage (scope::CiProfileEnabled::make (ciFormat, responderMuid, pianoProfile, 1, 0x00));
+    addCiMessage (scope::CiProfileDisabled::make (ciFormat, responderMuid, pianoProfile, 1, 0x00));
 }
 
 void ScriptBuilder::addCiProfileReportEvents ()
@@ -585,6 +589,82 @@ void ScriptBuilder::addMixedDataSetEvents ()
         0xEC, 0xEB
     };
     addPackets (scope::makeMixedDataSetPackets (1, 2, 0x0041, 0x0010, 0x02, 0x03, std::span (payload)));
+}
+
+void ScriptBuilder::addSpecProblemEvents ()
+{
+    // traffic that breaks the specs on purpose, for "Check for spec problems" to mark
+    // UMP packets
+    addEvent (100, scope::Packet { { 0x001F1234u, 0, 0, 0 } });          // JR Clock with reserved bits set
+    addEvent (100, scope::Packet { { 0x10F80102u, 0, 0, 0 } });          // Timing Clock with data bytes
+    addEvent (100, scope::Packet { { 0x20C0057Fu, 0, 0, 0 } });          // MIDI 1.0 Program Change, byte 4 set
+    addEvent (100, scope::Packet { { 0x30027D01u, 0x00000100u, 0, 0 } }); // SysEx7 with an unused byte set
+
+    // Property Exchange replies whose headers break M2-103
+    const auto getReply = [this] (int requestId, std::string_view header)
+    {
+        addCiMessage (scope::CiPeGetPropertyDataReply::make (ciFormat, responderMuid, initiatorMuid, requestId, header,
+                                                             1, 1, R"({"active":true})"));
+    };
+    getReply (16, R"({"status":"200"})");  // the status is a string
+    getReply (17, R"({"message":"ok"})");  // no status
+    getReply (18, R"({"status":299})");    // not a reply status
+    getReply (19, R"({"cacheTime":60, "status":200})"); // whitespace, and status is not first
+
+    // MIDI-CI messages that break M2-101
+    const scope::CiDeviceIdentity identity { { 0x41, 0x00, 0x00 }, 0x42, 0x12, { 3, 1, 0, 0 } };
+    // a reserved category bit, and a Function Block that can't exist
+    addCiMessage (scope::CiDiscoveryReply::make (ciFormat, responderMuid, initiatorMuid, identity, 0x0D, 512, 0, 40));
+    auto setOff = scope::CiProfileSetOff::make (ciFormat, initiatorMuid, responderMuid, pianoProfile);
+    setOff[18]  = 1; // the first of its reserved bytes
+    addCiMessage (setOff);
+    addCiMessage (scope::CiNak::make (ciFormat, responderMuid, initiatorMuid, scope::CiType::profileSetOn, 0x60, 0, {},
+                                      "Reserved status"));
+    // a reserved Process Inquiry feature, then a reserved data control value and a reserved note bit
+    addCiMessage (scope::CiPiCapabilitiesReply::make (ciFormat, responderMuid, initiatorMuid, 0x03));
+    addCiMessage (scope::CiPiMessageReportInquiry::make (ciFormat, initiatorMuid, responderMuid, 0x7F, 0x05,
+                                                         { 0x07, 0x00, 0x3F, 0x3F }));
+    // a reply to a Set, which never has property data, with some
+    auto setReply = scope::CiPeGetPropertyDataReply::make (ciFormat, responderMuid, initiatorMuid, 20,
+                                                           R"({"status":200})", 1, 1, R"({"active":true})");
+    setReply[3]   = scope::CiType::peSetPropertyDataReply;
+    addCiMessage (setReply);
+    // Property Exchange addressed to channel 16, not the Function Block
+    auto capabilities = scope::CiPeCapabilitiesReply::make (ciFormat, responderMuid, initiatorMuid, 4, 0, 0);
+    capabilities[1]   = 0x0F;
+    addCiMessage (capabilities);
+
+    // what only shows across packets
+    // SysEx 7: a note in the middle of one, an End with no Start, and one not ended before the next
+    addEvent (100, scope::Sysex7 (1, SysexStatus::start, 2, 0x7D, 0x01));
+    addEvent (100, scope::Midi2NoteOn (1, 1, 60, MidiUnipolarFloat (0.5f)));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::end, 1, 0x02));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::end, 1, 0x03));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::start, 2, 0x7D, 0x04));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::start, 2, 0x7D, 0x05));
+    addEvent (100, scope::Sysex7 (1, SysexStatus::end, 1, 0x06));
+    // SysEx 8: a Continue with no Start
+    const uint8_t stray[] = { 0x7D, 0x07 };
+    addEvent (100, scope::Sysex8 (1, SysexStatus::continue_, 0x07, std::span (stray)));
+    // a title started again before its End
+    const auto title = scope::makeFlexDataTextPackets (1, FlexDataStatusBank::metadataText,
+                                                       static_cast<int> (MetadataTextStatus::compositionName),
+                                                       "A title that starts over");
+    addEvent (100, title.front ());
+    addPackets (title);
+    // a Product Instance ID of 43 bytes, one more than is allowed
+    addPackets (scope::makeStreamTextPackets (StreamStatus::productInstanceId, 0,
+                                              "0123456789012345678901234567890123456789012"));
+    // Property Exchange replies with chunk 2 missing, and with chunk 1 never sent
+    const auto chunk = [this] (int requestId, int number, int total)
+    {
+        addCiMessage (scope::CiPeGetPropertyDataReply::make (ciFormat, responderMuid, initiatorMuid, requestId,
+                                                             number == 1 ? R"({"status":200})" : "", total, number,
+                                                             R"([1,2,3])"));
+    };
+    chunk (21, 1, 3);
+    chunk (21, 3, 3);
+    chunk (22, 2, 2);
 }
 
 #if RUN_UNIT_TESTS

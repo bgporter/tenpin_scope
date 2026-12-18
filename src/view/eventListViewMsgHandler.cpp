@@ -140,6 +140,6 @@ Handler::Result EventListViewMsgHandler::onStreamTextMessage (const scope::TextM
 Handler::Result EventListViewMsgHandler::onPeMessage (const scope::PeMessage& m)
 {
     row->setEvent (scope::messageName (m));
-    peFields::renderPeMessage (*row, m, settings->format);
+    peFields::renderPeMessage (*row, m, *settings);
     return Handler::Result::ok;
 }

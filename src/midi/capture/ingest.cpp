@@ -65,8 +65,12 @@ void Ingest::receive (const Packet& packet)
     countPacket (p.endpointIndex, Direction::rx);
     interpret (p);
 
+    const auto found = checks[p.endpointIndex].hear (p);
+    log.addSpecProblems (p.sequence, found.problems);
+
     auto& a         = assemblers[p.endpointIndex];
-    const auto emit = [this] (const Message& m) { record (m); };
+    const auto emit = [this, &found] (const Message& m)
+    { record (m, m.incomplete ? found.unfinished : std::nullopt); };
     switch (p.messageType ())
     {
         case MessageTypes::sysex7: a.sysex7.process (p, emit); break;
@@ -80,16 +84,21 @@ void Ingest::receive (const Packet& packet)
     }
 }
 
-void Ingest::record (const Message& message)
+void Ingest::record (const Message& message, const std::optional<SpecProblem>& unfinished)
 {
     const auto records = recordsOf (message);
-    log.append (records.asSent);
+    const auto noEnd   = unfinished ? SpecProblems { *unfinished } : SpecProblems {};
+    log.addSpecProblems (log.append (records.asSent), noEnd);
     if (!records.asCi)
         return;
-    log.append (*records.asCi);
+    const auto ci = log.append (*records.asCi);
+    log.addSpecProblems (ci, noEnd);
     // only what a device reports is what it has enabled; what the app sends is a request
     if (records.asCi->direction == Direction::rx)
+    {
         profiles.hear (*records.asCi);
+        log.addSpecProblems (ci, checks[message.endpointIndex].hear (*records.asCi));
+    }
     assemblers[message.endpointIndex].propertyExchange.process (*records.asCi,
                                                                [this] (const Message& pe) { log.append (pe); });
 }
@@ -152,6 +161,9 @@ void Ingest::clear ()
 {
     log.clear ();
     assemblers.clear ();
+    // what was open has gone from the log
+    for (auto& [endpoint, check] : checks)
+        check.missed ();
     endpointCounts.clear ();
 }
 

@@ -49,6 +49,9 @@ public:
     LabeledValue (AppContext& ctx, juce::StringRef label, juce::Colour labelColor, juce::StringRef value,
                   juce::Colour valueColor);
 
+    /// Text styled already, for a value that is not all one colour.
+    explicit LabeledValue (const juce::AttributedString& styled);
+
     /** @return The natural rendered height of this component's text layout. */
     float getHeight () const { return text.getHeight (); }
 
@@ -59,6 +62,7 @@ public:
 
 private:
     juce::TextLayout text;
+    float baselineBelowMiddle { 0.0f };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LabeledValue)
 };

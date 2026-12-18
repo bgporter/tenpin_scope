@@ -23,6 +23,10 @@
  */
 
 
+#include "midi/check/ciCheck.h"
+#include "midi/check/sequenceCheck.h"
+#include "midi/ci/peHeader.h"
+#include "midi/ci/propertyExchange.h"
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/discovery.h"
@@ -672,6 +676,71 @@ public:
                   expectEquals (requestStatus::profileSwitchLine (fixed, DeviceInfo::now ()).text, juce::String ("Rejected: the device kept it off"));
                   expect (!fixed.enabled.get ());
                   expectEquals ((int) block->profiles ().size (), 11, "every report came from a profile's own address");
+              });
+
+        test ("neither the app nor a Synthetic Device sends a spec problem, but for its X-Quirks resource",
+              [&] ()
+              {
+                  SyntheticRig rig;
+                  rig.info.wanted = true;
+                  rig.ticks (60);
+                  auto block = rig.info.findFunctionBlock (0);
+                  expect (block.has_value () && block->supportsProfiles ());
+                  if (!block)
+                      return;
+                  auto channel = block->profile (SyntheticDevice::kChannelProfile, 0);
+                  expect (channel.requestSwitch (true, DeviceInfo::now ()));
+                  rig.ticks (5);
+
+                  int sent = 0, received = 0, headersSent = 0, headersReceived = 0;
+                  // the log has what the device's traffic showed across packets; the app's is followed here
+                  scope::SequenceCheck appSequence;
+                  for (auto seq = rig.log.firstSequence (); seq < rig.log.endSequence (); ++seq)
+                  {
+                      for (const auto& problem : rig.log.specProblems (seq))
+                          expect (false, "the device: " + problem.cited ());
+                      if (rig.log.kind (seq) != scope::RecordKind::message)
+                      {
+                          if (const auto packet = rig.log.packet (seq); packet.direction == Direction::tx)
+                              for (const auto& problem : appSequence.hear (packet).problems)
+                                  expect (false, "the app: " + problem.cited ());
+                          continue;
+                      }
+                      const auto message = rig.log.message (seq);
+                      for (const auto& problem : scope::assembledSpecProblems (message))
+                          expect (false, problem.cited ());
+                      if (message.type != scope::MessageType::ci)
+                          continue;
+                      if (message.direction == Direction::tx)
+                          for (const auto& problem : appSequence.hear (message))
+                              expect (false, "the app: " + problem.cited ());
+                      ++(message.direction == Direction::tx ? sent : received);
+                      // a Property Exchange header is all in the first chunk
+                      const scope::CiPeData chunk { message };
+                      if (chunk.ciType () >= scope::CiType::peGetPropertyDataInquiry
+                          && chunk.ciType () <= scope::CiType::peSubscriptionReply && chunk.chunkNumber () == 1)
+                      {
+                          ++(message.direction == Direction::tx ? headersSent : headersReceived);
+                          const auto payload = scope::PeMessage::makePayload (chunk.headerData (), {}, 1);
+                          scope::PeAddress address;
+                          address.ciType = chunk.ciType ();
+                          for (const auto& problem : scope::peSpecProblems (scope::PeMessage { 0, address, payload }))
+                              expect (message.direction == Direction::rx
+                                          && problem.what == "\"cacheTime\" is a string, not a number",
+                                      juce::String (message.direction == Direction::tx ? "the app: " : "the device: ")
+                                          + juce::String::fromUTF8 (
+                                              reinterpret_cast<const char*> (chunk.headerData ().data ()),
+                                              static_cast<int> (chunk.headerData ().size ()))
+                                          + " " + problem.cited ());
+                      }
+                      for (const auto& problem : scope::ciSpecProblems (message))
+                          expect (false, juce::String (message.direction == Direction::tx ? "the app, " : "the device, ")
+                                             + "type " + juce::String::toHexString (scope::CiMessage { message }.ciType ())
+                                             + ": " + problem.cited ());
+                  }
+                  expect (sent > 5 && received > 5, juce::String (sent) + " sent, " + juce::String (received) + " received");
+                  expect (headersSent > 0 && headersReceived > 0, juce::String (headersSent) + " PE headers sent, "
+                                                                       + juce::String (headersReceived) + " received");
               });
 
         test ("on a Synthetic Device, X-ProgramList's links give X-Program its resIds, each read, set and subscribed to by itself",

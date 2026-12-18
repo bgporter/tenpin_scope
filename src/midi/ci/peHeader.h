@@ -30,6 +30,9 @@
 
 #include <JuceHeader.h>
 
+#include "midi/check/specProblem.h"
+#include "midi/ci/peMessage.h"
+
 namespace scope
 {
 /**
@@ -39,7 +42,8 @@ namespace scope
  *
  * A parser is lenient. It reads what it can, applies the spec's default where one is given (a default is not a
  * problem), keeps any property it does not know (the spec allows custom ones), and lists each spec problem it found
- * (see the glossary): a required property missing, a value of the wrong type, a status not in 7.4.1's table.
+ * (see the glossary) with the section that says so: a required property missing, a value of the wrong type, a status
+ * not in 7.4.1's table.
  * An encoder writes the header as 7.1.1 asks: on one line with no whitespace, its first property the resource, the
  * status or the command.
  */
@@ -48,7 +52,7 @@ namespace scope
 template <typename Value> struct PeParsed
 {
     Value value;
-    juce::StringArray problems;
+    SpecProblems problems;
 };
 
 /// The part of a List Resource a Get asks for (8.6.2).
@@ -202,11 +206,14 @@ inline const juce::Identifier peLinkKey { "link" };
  */
 std::vector<PeLink> peLinksIn (const juce::var& data);
 
-/// The spec problem of a reply with no status, which also reads as its request's failure.
+/// Why a request whose reply had no status failed.
 inline const juce::String peNoStatus { "No status in the reply" };
 
-/// The spec problem of a successful reply to a subscription start that gives no subscribeId (M2-103 Table 39).
-inline const juce::String peNoSubscribeId { "No subscribeId in the reply to a start" };
+/// The spec problem of that reply.
+inline const SpecProblem peNoStatusProblem { "no status in the reply", "7.4", "M2-103" };
+
+/// The spec problem of a successful reply to a subscription start that gives no subscribeId (Table 39).
+inline const SpecProblem peNoSubscribeId { "no subscribeId in the reply to a start", "11.1", "M2-103" };
 
 /// Any header's "mutualEncoding", or empty if it has none (or is not a header).
 juce::String peMutualEncodingIn (const juce::var& header);
@@ -214,10 +221,11 @@ juce::String peMutualEncodingIn (const juce::var& header);
 juce::String peMediaTypeIn (const juce::var& header);
 
 /**
- * @brief The spec problems in the header of a PE message of this MIDI-CI type, read with the parser for it: a Get or
- * Set inquiry's, a Subscription message's, or a reply's. None for a type with no header parser here (a Notify).
+ * @brief The spec problems in a PE message's header: what the parser for its type finds (a Get or Set inquiry's, a
+ * Subscription message's, or a reply's), then what every header is held to (no whitespace, the property it begins
+ * with, its property names and types). None for a type with no header parser here (a Notify).
  */
-juce::StringArray peSpecProblems (int ciType, const juce::var& header);
+SpecProblems peSpecProblems (const PeMessage& message);
 
 /// True for a status 7.4.1's table has.
 bool isPeReplyStatus (int status);

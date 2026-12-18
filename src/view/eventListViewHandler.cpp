@@ -105,6 +105,8 @@ Handler::Result EventListViewHandler::postDispatch (const scope::Packet& event, 
 
             row->addValue ("ump", rawWords (event));
         }
+
+        addUmpSpecProblems (*row, event, *settings);
     }
     return pendingResult;
 }

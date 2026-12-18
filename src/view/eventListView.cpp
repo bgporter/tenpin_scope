@@ -292,12 +292,11 @@ void EventListView::resizeViewport (juce::Rectangle<int> viewportBounds, int lis
         return;
 
     // ask before resizing: the viewport reports its new area while it is being resized
-    const bool following    = rows.isFollowing ();
-    const bool widthChanges = listWidth != getWidth ();
+    const bool following = rows.isFollowing ();
     viewport->setBounds (viewportBounds);
     widthChanged (listWidth);
-    // a shorter viewport would otherwise leave the last row below it
-    if (following && widthChanges)
+    // a shorter viewport would otherwise leave the last row below it, whether or not the width changed too
+    if (following)
         scrollToBottom ();
     visibleAreaChanged (viewport->getViewArea ());
 }

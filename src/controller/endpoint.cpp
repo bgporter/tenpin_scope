@@ -77,7 +77,10 @@ void Endpoint::processPackets ()
                 tap (endpointIndex, received);
             // dropped before it is timed, so packets that arrive while paused do not start the capture clock
             if (isPaused ())
+            {
+                capture->ingest.missed (endpointIndex);
                 return;
+            }
             auto packet          = received;
             packet.timestamp     = clock.elapsed (arrivalTime);
             packet.endpointIndex = endpointIndex;

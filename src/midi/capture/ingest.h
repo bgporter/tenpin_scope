@@ -27,6 +27,7 @@
 
 #include <map>
 
+#include "midi/check/sequenceCheck.h"
 #include "captureLog.h"
 #include "midi/assembly/mixedDataSetAssembler.h"
 #include "midi/assembly/peAssembler.h"
@@ -47,6 +48,9 @@ namespace scope
  * message of the chunk that completed it. Sent traffic is never assembled: a sent message is recorded first,
  * then the packets it was split into (a sent PE message: first, then each chunk's CI message and its packets),
  * and a raw send is recorded as packets only.
+ *
+ * Each endpoint's received traffic is also followed by a SequenceCheck, whose spec problems the log keeps with the
+ * record that shows them, whether or not the views are showing problems. It is told of packets that were not recorded.
  *
  * It also keeps which profiles each endpoint's device has enabled, from the profile reports it records, and what
  * the enabled profiles make of each channel voice packet, received or sent, which the log keeps with the packet. That
@@ -86,6 +90,10 @@ public:
     /// Records a sent message that was split into parts (a PE message into CI chunks), then each part.
     void transmit (const Message& message, std::span<const SentPart> parts);
 
+    /// Packets from this endpoint were not recorded (it is paused, or was disconnected): no message begun or ended
+    /// among them is blamed on the device.
+    void missed (int endpointIndex) { checks[endpointIndex].missed (); }
+
     /// Clears the capture log, the counts and every message still being assembled. What the devices have enabled is
     /// kept: clearing the log does not switch their profiles off.
     void clear ();
@@ -109,7 +117,9 @@ private:
         PeAssembler propertyExchange;
     };
 
-    void record (const Message& message);
+    /// Records a received message and, when it is MIDI-CI, what follows from that. \c unfinished is the spec problem
+    /// of a message that was kept without its end.
+    void record (const Message& message, const std::optional<SpecProblem>& unfinished);
     /// Asks the tracker what the profiles that cover a recorded channel voice packet make of it, and keeps that.
     void interpret (const Packet& packet);
     void countPacket (int endpointIndex, Direction direction);
@@ -117,6 +127,7 @@ private:
     CaptureLog& log;
     ProfileTracker profiles;
     std::map<int, Assemblers> assemblers;
+    std::map<int, SequenceCheck> checks;
     std::map<int, Counts> endpointCounts;
 };
 

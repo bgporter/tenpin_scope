@@ -127,6 +127,20 @@ void CaptureLog::setInterpretation (uint64_t seq, const Interpretation& interpre
         interpretations.insert_or_assign (seq, interpretation);
 }
 
+void CaptureLog::addSpecProblems (uint64_t seq, const SpecProblems& found)
+{
+    if (found.empty () || !contains (seq))
+        return;
+    auto& kept = keptProblems[seq];
+    kept.insert (kept.end (), found.begin (), found.end ());
+}
+
+SpecProblems CaptureLog::specProblems (uint64_t seq) const
+{
+    const auto it = keptProblems.find (seq);
+    return it == keptProblems.end () ? SpecProblems {} : it->second;
+}
+
 std::optional<Interpretation> CaptureLog::interpretation (uint64_t seq) const
 {
     const auto it = interpretations.find (seq);
@@ -138,6 +152,7 @@ void CaptureLog::clear ()
     firstSeq = endSequence ();
     records.clear ();
     interpretations.clear ();
+    keptProblems.clear ();
     payloadChunks.clear ();
     currentChunk = nullptr;
     chunkUsed    = 0;
