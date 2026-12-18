@@ -200,6 +200,18 @@ public:
                   expect (isAtBottom ());
               });
 
+        test ("a list showing the last row stays at the bottom when it only gets shorter, and still follows",
+              [&] ()
+              {
+                  scrollTo (list->getHeight ());
+                  ScrollForwarder forwarder { *list, *viewport };
+                  // the detail panel opening, or the window's bottom edge dragged up: the width stays
+                  list->resizeViewport ({ wide, viewH / 3 }, wide);
+                  expect (isAtBottom ());
+                  addRows (1);
+                  expect (isAtBottom ());
+              });
+
         test ("a list scrolled away from the bottom keeps its proportional position",
               [&] ()
               {
