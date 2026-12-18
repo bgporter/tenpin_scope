@@ -39,8 +39,8 @@ namespace scope
 /**
  * @brief Spec problems that take more than one packet to see, in one endpoint's received traffic: a message continued
  * or ended that was never started, one started again before its end, a SysEx 7 message with something else in it
- * (M2-104), and Property Exchange chunks that are missing or out of order (M2-101 8.3). Mixed Data Sets are not
- * checked.
+ * (M2-104), Mixed Data Set chunks that are missing or have the wrong Payload UMPs (M2-104 7.9), and Property Exchange
+ * chunks that are missing or out of order (M2-101 8.3).
  *
  * It follows which messages are open, apart from the assemblers, so that it can be told when packets were lost. After
  * that it blames nothing on a message until it has seen where one starts or ends. There is no timeout: a message is
@@ -83,6 +83,23 @@ private:
         bool ignored { false };
     };
 
+    /// A Mixed Data Set, as far as its latest chunk.
+    struct DataSet
+    {
+        Open open { Open::no };
+        int chunkNumber { 0 };
+        int numChunks { 0 };
+        /// How many of that chunk's valid bytes are still to come in Payload UMPs.
+        int bytesDue { 0 };
+        /// Something was already wrong: what is left of the data set is not judged.
+        bool ignored { false };
+    };
+
+    void hearHeader (const Packet& packet, Finding& found);
+    void hearPayload (const Packet& packet, Finding& found);
+    DataSet& dataSetOf (int group, int mdsId);
+    /// Closes a data set whose last chunk is all in.
+    static void closeIfWhole (DataSet& set);
     /// A part of a message: \c format 0 complete, 1 start, 2 continue, 3 end.
     static void part (Open& open, int format, const char* section, Finding& found);
     template <typename Map> Open& openIn (Map& map, const typename Map::key_type& key);
@@ -93,6 +110,7 @@ private:
 
     std::map<int, Open> sysex7;                              // group
     std::map<std::pair<int, int>, Open> sysex8;              // group, stream ID
+    std::map<std::pair<int, int>, DataSet> dataSets;         // group, MDS ID
     std::map<std::tuple<int, int, int, int>, Open> flexText; // group, channel, bank, status
     std::map<std::pair<int, int>, Open> streamText;          // status, Function Block
     std::map<ChunkKey, Chunks> chunks;
