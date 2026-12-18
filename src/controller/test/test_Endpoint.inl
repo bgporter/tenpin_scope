@@ -202,6 +202,63 @@ public:
                   expectEquals (problems (), 1, "its Start came while paused");
               });
 
+        test ("a pause during which nothing is dropped leaves a message in progress to be completed",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto packets = makeSysex7Packets (MidiGroup { 1 }, std::vector<uint8_t> (8, 1));
+                  rig.source->waiting = { { Packet { packets[0] }, 1.0 } };
+                  rig.endpoint->processPackets ();
+                  rig.midiProperties.pause = true;
+                  rig.endpoint->processPackets ();
+                  rig.midiProperties.pause = false;
+                  rig.source->waiting      = { { Packet { packets[1] }, 2.0 } };
+                  rig.endpoint->processPackets ();
+
+                  expectEquals ((int) rig.log ().size (), 3);
+                  const auto m = rig.log ().message (rig.log ().endSequence () - 1);
+                  expect (!m.incomplete);
+                  expectEquals ((int) m.size (), 8);
+              });
+
+        test ("a packet dropped while paused, even an unrelated one, ends a message in progress as incomplete",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto packets = makeSysex7Packets (MidiGroup { 1 }, std::vector<uint8_t> (8, 1));
+                  rig.source->waiting = { { Packet { packets[0] }, 1.0 } };
+                  rig.endpoint->processPackets ();
+                  rig.endpoint->getMidiEndpointProperties ().pause = true;
+                  rig.source->waiting                              = { { TimingClock (1), 2.0 } };
+                  rig.endpoint->processPackets ();
+                  rig.endpoint->getMidiEndpointProperties ().pause = false;
+                  rig.source->waiting                              = { { Packet { packets[1] }, 3.0 } };
+                  rig.endpoint->processPackets ();
+
+                  // its Start, what had arrived of it, then the End on its own
+                  expectEquals ((int) rig.log ().size (), 3);
+                  const auto m = rig.log ().message (rig.log ().firstSequence () + 1);
+                  expect (m.incomplete);
+                  expectEquals ((int) m.size (), 6);
+              });
+
+        test ("before a gap, what is waiting is recorded, and what it began is cut off with it",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto packets = makeSysex7Packets (MidiGroup { 1 }, std::vector<uint8_t> (8, 1));
+                  rig.source->waiting = { { Packet { packets[0] }, 1.0 } };
+                  rig.endpoint->missed ();
+                  rig.source->waiting = { { Packet { packets[1] }, 2.0 } };
+                  rig.endpoint->processPackets ();
+
+                  // the Start that was waiting, what it began, then the End on its own
+                  expectEquals ((int) rig.log ().size (), 3);
+                  const auto m = rig.log ().message (rig.log ().firstSequence () + 1);
+                  expect (m.incomplete);
+                  expectEquals ((int) m.size (), 6);
+              });
+
         test ("its tap is handed every packet received, with the endpoint's index, even while recording is paused",
               [&] ()
               {

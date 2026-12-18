@@ -58,10 +58,12 @@ public:
     /**
      * @brief Makes fresh input and output connections: an input if the endpoint has a function block that sends,
      * an output if it has one that receives.
-     * @return What it found; nothing, with the connections left as they were, if the session is dead or no longer
-     * lists the endpoint.
+     * @param betweenInputs Called once the old input is closed and before a new one opens: what is waiting for
+     * poll () then all arrived ahead of whatever is lost in between.
+     * @return What it found; nothing, with the connections left as they were and betweenInputs not called, if the
+     * session is dead or no longer lists the endpoint.
      */
-    std::optional<Connection> connect (juce::ump::Session& session);
+    std::optional<Connection> connect (juce::ump::Session& session, const std::function<void ()>& betweenInputs = {});
 
     /// Drops the connections; the device has gone.
     void disconnect ();
