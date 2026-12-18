@@ -769,6 +769,44 @@ public:
                   expectEquals (row.text ("chunks"), juce::String ("2"));
               });
 
+        test ("an MDS Message row is three lines: what it is, how big it is, then its data",
+              [&] ()
+              {
+                  Capture capture;
+                  const int endpoint = capture.addEndpoint ("A");
+                  const auto receive = [&] (Packet packet)
+                  {
+                      packet.endpointIndex = endpoint;
+                      capture.ingest.receive (packet);
+                  };
+                  const RecordRenderer renderer { capture };
+                  // the last data set's row, a line of text for each of its lines
+                  const auto lines = [&] ()
+                  {
+                      const auto row = renderer.render (lastOf (capture, MessageType::mixedDataSet), RenderSettings {});
+                      juce::StringArray out;
+                      for (const auto& line : row.lines)
+                      {
+                          juce::StringArray fields;
+                          for (const auto& field : line)
+                              fields.add ((field.label + " " + field.value).trim ());
+                          out.add (fields.joinIntoString (", "));
+                      }
+                      return out.joinIntoString ("\n");
+                  };
+                  const juce::String ids { "grp 1, id 1, mfr 0x0041, dev 0x0010, sub1 0x0001, sub2 0x0002\n" };
+
+                  for (const auto& packet : makeMixedDataSetPackets (1_gr, 1, 0x0041, 0x10, 1, 2,
+                                                                     std::vector<uint8_t> { 1, 2, 3 }))
+                      receive (packet);
+                  expectEquals (lines (), ids + "bytes 3, chunks 1\ndata 01, 02, 03");
+
+                  // one its sender gave up on
+                  receive (MixedDataSetHeader (1_gr, 1, 16, 0, 1, 0x0041, 0x10, 1, 2));
+                  receive (MixedDataSetHeader (1_gr, 1, 16, 0, 0, 0x0041, 0x10, 1, 2));
+                  expectEquals (lines (), ids + "bytes 0, chunks 2, (incomplete)\ndata");
+              });
+
         test ("a PE header's spec problems are under the header in the row and the full text, only while the check is on",
               [&] ()
               {
