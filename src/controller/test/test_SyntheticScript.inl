@@ -64,6 +64,33 @@ public:
                   expect (messages > 0);
               });
 
+        test ("the scripted Mixed Data Sets are joined whole",
+              [&] ()
+              {
+                  scope::Capture capture;
+                  const int endpoint = capture.addEndpoint ("Script");
+                  for (const auto& event : syntheticScript ())
+                  {
+                      auto packet          = event.packet;
+                      packet.endpointIndex = endpoint;
+                      capture.ingest.receive (packet);
+                  }
+
+                  juce::StringArray sets;
+                  for (auto seq = capture.log.firstSequence (); seq < capture.log.endSequence (); ++seq)
+                  {
+                      if (capture.log.kind (seq) != scope::RecordKind::message
+                          || capture.log.message (seq).type != scope::MessageType::mixedDataSet)
+                          continue;
+                      const scope::MixedDataSetMessage m { capture.log.message (seq) };
+                      sets.add ("ID " + juce::String (m.mdsId ()) + ", "
+                                + juce::String (static_cast<int> (m.payload.size ())) + " bytes, chunks "
+                                + juce::String (m.numChunks ()) + (m.incomplete ? ", incomplete" : ""));
+                  }
+                  expectEquals (sets.joinIntoString ("; "),
+                                juce::String ("ID 1, 19 bytes, chunks 2; ID 2, 30 bytes, chunks 1"));
+              });
+
         test ("the only packets with spec problems are the ones meant to have them",
               [&] ()
               {
