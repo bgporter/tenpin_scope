@@ -94,6 +94,8 @@ enum class Scale
 juce::String identifier (uint32_t raw, int bitWidth);
 /// A multi-byte identifier (a 3-byte manufacturer ID, a software revision): upper-case hex bytes, no prefix.
 juce::String identifierBytes (std::span<const uint8_t> bytes);
+/// What stands for the bytes a row leaves out of a byte list: "(+N bytes…)".
+juce::String bytesLeftOut (size_t count);
 /// A byte list in the Data format, capped at maxDataBytes.
 juce::String data (std::span<const uint8_t> bytes, const Settings& settings);
 /// Raw UMP words: 8 upper-case hex digits each, no prefix.

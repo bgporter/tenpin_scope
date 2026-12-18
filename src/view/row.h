@@ -86,6 +86,9 @@ struct Field
     /// Set on a field whose value is bits written in binary: the ones that break a rule, bit 0 the last digit. They
     /// are underlined in warningText and the rest drawn in defaultText. Not read to a screen reader.
     std::optional<uint32_t> badBits {};
+    /// Set only in a row, on a Data field: \c value is one column of up to 16 bytes, as the detail panel writes it.
+    /// Columns sit side by side, and one that has to wrap starts under the first one's bytes.
+    bool column { false };
 
     bool operator== (const Field&) const = default;
 };
@@ -160,10 +163,12 @@ public:
     enum class Wrap
     {
         words,
-        whole
+        whole,
+        columns
     };
 
-    /// Appends a byte list in the Data format, split into words as addWords () does, or as one value. A list
+    /// Appends a byte list in the Data format, split into words as addWords () does, as one value, or as a field
+    /// for each column of 16 bytes. A list
     /// cut at maxDataBytes makes the row expandable. Written in full, the list ignores maxDataBytes and stops only
     /// at scope::kPeViewMaxChars characters, with a note.
     void addData (const juce::String& label, std::span<const uint8_t> bytes, const fmt::Settings& settings,

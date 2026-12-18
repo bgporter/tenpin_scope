@@ -82,8 +82,40 @@ int iconReserve (float naturalTextHeight)
     return iconSize (naturalTextHeight) + padding (naturalTextHeight);
 }
 
+std::vector<Spacing> spacingFor (const Row& row, const juce::Font& labelFont, const juce::Font& valueFont)
+{
+    const auto widthOf = [&] (const juce::String& label, const juce::String& value)
+    {
+        return static_cast<int> (
+            valueText::singleLineLayout (valueText::labeledText (label, {}, value, {}, labelFont, valueFont))
+                .getWidth ());
+    };
+    const int gap = widthOf ({}, "00");
+
+    std::vector<Spacing> out;
+    for (size_t i = 0; i < row.lines.size (); ++i)
+    {
+        if (i > 0)
+            out.push_back ({}); // the line break
+        std::optional<int> indent; // of the run of columns this field is in
+        for (const auto& field : row.lines[i])
+        {
+            if (!field.column)
+            {
+                indent.reset ();
+                out.push_back ({});
+                continue;
+            }
+            out.push_back ({ indent.value_or (0), gap });
+            if (!indent)
+                indent = widthOf (field.label, "0") - widthOf ({}, "0");
+        }
+    }
+    return out;
+}
+
 std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding,
-                              int firstLineReserve)
+                              int firstLineReserve, const std::vector<Spacing>& spacing)
 {
     const bool wrap          = width >= minWrapWidth;
     const int availableWidth = width - columns.fitted (width).valuesOriginX ();
@@ -91,26 +123,28 @@ std::vector<Placement> place (const std::vector<ValueWidth>& valueWidths, int wi
     placements.reserve (valueWidths.size ());
     int line = 0;
     int x    = 0;
-    for (const auto& valueWidth : valueWidths)
+    for (size_t i = 0; i < valueWidths.size (); ++i)
     {
+        const auto& valueWidth = valueWidths[i];
+        const auto [indent, gap] = i < spacing.size () ? spacing[i] : Spacing {};
         const int spanned = valueWidth.value_or (0) + padding;
         const int lineWidth = line == 0 ? availableWidth - firstLineReserve : availableWidth;
-        if (!valueWidth || (wrap && x > 0 && x + spanned > lineWidth))
+        if (!valueWidth || (wrap && x > indent && x + spanned > lineWidth))
         {
             ++line;
-            x = 0;
+            x = valueWidth ? indent : 0;
         }
         placements.push_back ({ line, x });
         if (valueWidth)
-            x += spanned;
+            x += spanned + gap;
     }
     return placements;
 }
 
 int lineCount (const std::vector<ValueWidth>& valueWidths, int width, const Columns& columns, int padding,
-               int firstLineReserve)
+               int firstLineReserve, const std::vector<Spacing>& spacing)
 {
-    const auto placements = place (valueWidths, width, columns, padding, firstLineReserve);
+    const auto placements = place (valueWidths, width, columns, padding, firstLineReserve, spacing);
     return placements.empty () ? 1 : placements.back ().line + 1;
 }
 
@@ -141,7 +175,9 @@ int RowMeasure::height (const Row& row, int width, const rowLayout::Columns& col
     }
 
     const int reserve = row.expandable ? iconReserve (naturalHeight) : 0;
-    return lineCount (widths, width, columns, padding (naturalHeight), reserve) * lineHeight (naturalHeight);
+    return lineCount (widths, width, columns, padding (naturalHeight), reserve,
+                      spacingFor (row, labelFont, valueFont))
+           * lineHeight (naturalHeight);
 }
 
 #if RUN_UNIT_TESTS
