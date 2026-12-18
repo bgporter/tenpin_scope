@@ -600,10 +600,6 @@ void ScriptBuilder::addSpecProblemEvents ()
     addEvent (100, scope::Packet { { 0x10F80102u, 0, 0, 0 } });          // Timing Clock with data bytes
     addEvent (100, scope::Packet { { 0x20C0057Fu, 0, 0, 0 } });          // MIDI 1.0 Program Change, byte 4 set
     addEvent (100, scope::Packet { { 0x30027D01u, 0x00000100u, 0, 0 } }); // SysEx7 with an unused byte set
-    // Mixed Data Set, MDS ID 4: a valid byte count of the data alone, leaving out the Header and what else is counted
-    const std::vector<uint8_t> fourteen (14, 0x55);
-    addEvent (100, scope::MixedDataSetHeader (1, 4, 14, 1, 1, 0x0041, 0x0010, 0x01, 0x01));
-    addEvent (100, scope::MixedDataSetPayload (1, 4, fourteen));
 
     // Property Exchange replies whose headers break M2-103
     const auto getReply = [this] (int requestId, std::string_view header)
@@ -640,11 +636,6 @@ void ScriptBuilder::addSpecProblemEvents ()
     addCiMessage (capabilities);
 
     // what only shows across packets
-    // Mixed Data Set, MDS ID 3: chunk 2 of 3 is never sent, so what chunk 1 carried is kept as an incomplete data set
-    addEvent (100, scope::MixedDataSetHeader (1, 3, 32, 3, 1, 0x0041, 0x0010, 0x01, 0x01));
-    addEvent (100, scope::MixedDataSetPayload (1, 3, fourteen));
-    addEvent (100, scope::MixedDataSetHeader (1, 3, 23, 3, 3, 0x0041, 0x0010, 0x01, 0x01));
-    addEvent (100, scope::MixedDataSetPayload (1, 3, std::span (fourteen).first (5)));
     // SysEx 7: a note in the middle of one, an End with no Start, and one not ended before the next
     addEvent (100, scope::Sysex7 (1, SysexStatus::start, 2, 0x7D, 0x01));
     addEvent (100, scope::Midi2NoteOn (1, 1, 60, MidiUnipolarFloat (0.5f)));
@@ -675,6 +666,17 @@ void ScriptBuilder::addSpecProblemEvents ()
     chunk (21, 1, 3);
     chunk (21, 3, 3);
     chunk (22, 2, 2);
+
+    // Mixed Data Sets last, so that they are on screen when the script has played
+    const std::vector<uint8_t> fourteen (14, 0x55);
+    // MDS ID 4: a valid byte count of the data alone, leaving out the Header and what else is counted
+    addEvent (100, scope::MixedDataSetHeader (1, 4, 14, 1, 1, 0x0041, 0x0010, 0x01, 0x01));
+    addEvent (100, scope::MixedDataSetPayload (1, 4, fourteen));
+    // MDS ID 3: chunk 2 of 3 is never sent, so what chunk 1 carried is kept as an incomplete data set
+    addEvent (100, scope::MixedDataSetHeader (1, 3, 32, 3, 1, 0x0041, 0x0010, 0x01, 0x01));
+    addEvent (100, scope::MixedDataSetPayload (1, 3, fourteen));
+    addEvent (100, scope::MixedDataSetHeader (1, 3, 23, 3, 3, 0x0041, 0x0010, 0x01, 0x01));
+    addEvent (100, scope::MixedDataSetPayload (1, 3, std::span (fourteen).first (5)));
 }
 
 #if RUN_UNIT_TESTS
