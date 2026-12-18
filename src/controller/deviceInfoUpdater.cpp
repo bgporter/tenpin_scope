@@ -146,6 +146,9 @@ public:
 protected:
     Result onStreamTextMessage (const scope::TextMessage& m) override
     {
+        // only the start of a name is not the name
+        if (m.incomplete)
+            return Result::notHandled;
         const auto text = juce::String::fromUTF8 (m.text ().data (), static_cast<int> (m.text ().size ()));
         switch (m.status ())
         {
@@ -400,11 +403,12 @@ private:
     Result recordList (FunctionBlockInfo& block, const scope::PeMessage& message, const scope::PeReply& reply)
     {
         const auto body = message.body ();
-        if (!reply.ok () || !body.isArray ())
+        if (!reply.ok () || message.incomplete || !body.isArray ())
         {
-            // what the device said instead of a list
-            block.listError = !reply.ok () ? peStatusText (reply.status.value_or (0), reply.message)
-                                           : juce::String ("The ResourceList was not a list");
+            // what the device said instead of a list, or that not all of it arrived
+            block.listError = !reply.ok ()         ? peStatusText (reply.status.value_or (0), reply.message)
+                              : message.incomplete ? juce::String ("Incomplete reply")
+                                                   : juce::String ("The ResourceList was not a list");
             info.gotReply ();
             return Result::ok;
         }
