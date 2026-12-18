@@ -113,7 +113,7 @@ void addSpecProblems (RowBuilder& row, const scope::PeMessage& m, const RenderSe
 {
     if (!settings.checkSpecProblems || m.direction != scope::Direction::rx)
         return;
-    for (const auto& problem : scope::peSpecProblems (m.ciType (), m.header ()))
+    for (const auto& problem : scope::peSpecProblems (m))
     {
         row.addLine ();
         row.addProblem (row.full () ? problem.cited () : problem.what);

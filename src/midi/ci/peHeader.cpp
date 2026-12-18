@@ -65,6 +65,18 @@ const juce::Identifier kRole { "role" };
 
 const juce::StringArray kCommands { "start", "partial", "full", "notify", "end" };
 const juce::StringArray kCanSetValues { "none", "full", "partial" };
+const juce::StringArray kEncodingValues { "ASCII", "Mcoded7", "zlib+Mcoded7" };
+const juce::StringArray kEndedByValues { "initiator", "responder" };
+
+const juce::String kDigits { "0123456789" };
+const juce::String kLettersAndDigits { "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789" };
+
+/// The most characters of a resource or resId, a mediaType and a property name, and the most bytes of a message once
+/// escaped.
+constexpr int maxNameLength      = 36;
+constexpr int maxMediaTypeLength = 75;
+constexpr int maxKeyLength       = 20;
+constexpr int maxMessageBytes    = 512;
 
 bool isNumber (const juce::var& v)
 {
@@ -171,6 +183,48 @@ public:
         return list;
     }
 
+    /// A Resource's name: letters and numbers, after the "X-" of a manufacturer's own.
+    void checkResource (const juce::String& name)
+    {
+        checkLength (kResource, name, maxNameLength);
+        if (!(name.startsWith ("X-") ? name.substring (2) : name).containsOnly (kLettersAndDigits))
+            note (kResource, quoted (kResource) + " has characters other than letters and numbers");
+    }
+
+    /// M2-103 allows capitals in one place and not in another, so they are not marked.
+    void checkResId (const juce::String& id)
+    {
+        checkLength (kResId, id, maxNameLength);
+        if (!id.containsOnly (kLettersAndDigits + "_"))
+            note (kResId, quoted (kResId) + " has characters other than letters, numbers and \"_\"");
+    }
+
+    /// Its length is not judged: 11.1 allows 8 characters, but the examples in 11.4 have 9.
+    void checkSubscribeId (const juce::String& id)
+    {
+        if (!id.containsOnly ("abcdefghijklmnopqrstuvwxyz_" + kDigits))
+            note (kSubscribeId, quoted (kSubscribeId) + " has characters other than a-z, 0-9 and \"_\"");
+    }
+
+    void checkLength (const juce::Identifier& key, const juce::String& text, int most)
+    {
+        if (text.length () > most)
+            note (key, quoted (key) + " is longer than " + juce::String (most) + " characters");
+    }
+
+    void checkAtLeast (const juce::Identifier& key, std::optional<int> number, int least)
+    {
+        if (number && *number < least)
+            note (key, quoted (key) + " is below " + juce::String (least));
+    }
+
+    /// A property that takes one of \c values, if present.
+    void checkOneOf (const juce::Identifier& key, const juce::String& text, const juce::StringArray& values)
+    {
+        if (text.isNotEmpty () && !values.contains (text, true))
+            note (key, "unknown " + key.toString () + " \"" + text + "\"");
+    }
+
     /// A spec problem with this property.
     void note (const juce::Identifier& key, const juce::String& what)
     {
@@ -261,6 +315,64 @@ bool isAscii (const juce::String& encoding)
 {
     return encoding.isEmpty () || encoding.equalsIgnoreCase ("ASCII");
 }
+
+/// M2-103 7.1.1 allows no whitespace at all, but its own example in 7.4 has spaces in a message, so those inside a
+/// string are not marked.
+bool hasWhitespaceOutsideStrings (std::string_view text)
+{
+    bool inString = false;
+    bool escaped  = false;
+    for (const char c : text)
+    {
+        if (escaped)
+            escaped = false;
+        else if (inString)
+        {
+            escaped  = c == '\\';
+            inString = c != '"';
+        }
+        else if (c == '"')
+            inString = true;
+        else if (c == ' ' || c == '\t' || c == '\n' || c == '\r')
+            return true;
+    }
+    return false;
+}
+
+/// The rules every header is held to (6.1, 7.1.1). \c first is the property it shall begin with, and \c custom its
+/// properties that no parser reads.
+void checkForm (std::string_view text, const juce::var& header, const juce::Identifier& first,
+                const juce::NamedValueSet& custom, SpecProblems& problems)
+{
+    const auto* object = header.getDynamicObject ();
+    if (object == nullptr) // the parser has said it is not a JSON object
+        return;
+    if (hasWhitespaceOutsideStrings (text))
+        problems.push_back (peProblem ("whitespace in the header", "7.1.1"));
+
+    const auto& properties = object->getProperties ();
+    if (properties.contains (first) && properties.getName (0) != first)
+        problems.push_back (peProblem (quoted (first) + " is not the first property", "7.1.1"));
+
+    for (const auto& property : properties)
+    {
+        const auto name  = property.name.toString ();
+        const auto named = "property name \"" + name + "\"";
+        // "x-" marks a manufacturer's own
+        const auto word = name.startsWith ("x-") ? name.substring (2) : name;
+        if (name.length () > maxKeyLength)
+            problems.push_back (peProblem (named + " is longer than 20 characters", "7.1.1"));
+        if (word.isEmpty () || !word.containsOnly (kLettersAndDigits))
+            problems.push_back (peProblem (named + " has characters other than letters and numbers", "6.1"));
+        else if (word.containsOnly (kDigits))
+            problems.push_back (peProblem (named + " is just a number", "6.1"));
+    }
+
+    for (const auto& property : custom)
+        if (!isNumber (property.value) && !property.value.isBool () && !property.value.isString ())
+            problems.push_back (
+                peProblem (quoted (property.name) + " is not a number, boolean or string", "7.1.1"));
+}
 } // namespace
 
 juce::String peMutualEncodingIn (const juce::var& header)
@@ -302,6 +414,13 @@ PeParsed<PeGetInquiry> PeGetInquiry::parse (const juce::var& header)
         v.page = PePage { off.value_or (0), lim.value_or (0) };
     v.mutualEncoding = r.string (kMutualEncoding);
     v.custom         = r.rest ();
+    r.checkResource (v.resource);
+    r.checkResId (v.resId);
+    r.checkAtLeast (kOffset, off, 0);
+    r.checkAtLeast (kLimit, lim, 1);
+    if (off.has_value () != lim.has_value ())
+        r.note (kOffset, off ? "\"offset\" without \"limit\"" : "\"limit\" without \"offset\"");
+    r.checkOneOf (kMutualEncoding, v.mutualEncoding, kEncodingValues);
     return parsed;
 }
 
@@ -326,6 +445,9 @@ PeParsed<PeSetInquiry> PeSetInquiry::parse (const juce::var& header)
     v.setPartial     = r.flag (kSetPartial, false);
     v.mutualEncoding = r.string (kMutualEncoding);
     v.custom         = r.rest ();
+    r.checkResource (v.resource);
+    r.checkResId (v.resId);
+    r.checkOneOf (kMutualEncoding, v.mutualEncoding, kEncodingValues);
     return parsed;
 }
 
@@ -375,6 +497,10 @@ PeParsed<PeSubscription> PeSubscription::parse (const juce::var& header)
     v.subscribeId = r.string (kSubscribeId, index >= 0 && v.command != PeCommand::start);
     v.endedBy     = r.string (kEndedBy);
     v.custom      = r.rest ();
+    r.checkResource (v.resource);
+    r.checkResId (v.resId);
+    r.checkSubscribeId (v.subscribeId);
+    r.checkOneOf (kEndedBy, v.endedBy, kEndedByValues);
     return parsed;
 }
 
@@ -411,6 +537,16 @@ PeParsed<PeReply> PeReply::parse (const juce::var& header)
     v.mediaType      = r.string (kMediaType);
     v.cacheTime      = r.integer (kCacheTime);
     v.custom         = r.rest ();
+    const auto escaped = juce::JSON::toString (juce::var (v.message),
+                                               juce::JSON::FormatOptions {}.withEncoding (juce::JSON::Encoding::ascii));
+    // less its quotes
+    if (static_cast<int> (escaped.length ()) - 2 > maxMessageBytes)
+        r.note (kMessage, quoted (kMessage) + " is longer than 512 bytes");
+    r.checkAtLeast (kTotalCount, v.totalCount, 0);
+    r.checkSubscribeId (v.subscribeId);
+    r.checkOneOf (kMutualEncoding, v.mutualEncoding, kEncodingValues);
+    r.checkLength (kMediaType, v.mediaType, maxMediaTypeLength);
+    r.checkAtLeast (kCacheTime, v.cacheTime, 0);
     return parsed;
 }
 
@@ -531,16 +667,23 @@ std::vector<PeLink> peLinksIn (const juce::var& data)
     return links;
 }
 
-SpecProblems peSpecProblems (int ciType, const juce::var& header)
+SpecProblems peSpecProblems (const PeMessage& message)
 {
-    switch (ciType)
+    const auto header = message.header ();
+    const auto judged = [&] (const auto& parsed, const juce::Identifier& first)
     {
-        case CiType::peGetPropertyDataInquiry: return PeGetInquiry::parse (header).problems;
-        case CiType::peSetPropertyDataInquiry: return PeSetInquiry::parse (header).problems;
-        case CiType::peSubscriptionInquiry: return PeSubscription::parse (header).problems;
+        auto problems = parsed.problems;
+        checkForm (message.headerText (), header, first, parsed.value.custom, problems);
+        return problems;
+    };
+    switch (message.ciType ())
+    {
+        case CiType::peGetPropertyDataInquiry: return judged (PeGetInquiry::parse (header), kResource);
+        case CiType::peSetPropertyDataInquiry: return judged (PeSetInquiry::parse (header), kResource);
+        case CiType::peSubscriptionInquiry: return judged (PeSubscription::parse (header), kCommand);
         case CiType::peGetPropertyDataReply:
         case CiType::peSetPropertyDataReply:
-        case CiType::peSubscriptionReply: return PeReply::parse (header).problems;
+        case CiType::peSubscriptionReply: return judged (PeReply::parse (header), kStatus);
         default: return {};
     }
 }

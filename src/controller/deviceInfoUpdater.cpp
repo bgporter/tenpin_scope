@@ -184,7 +184,7 @@ protected:
         if (auto request = toUs ? block->peRequests ().find (id) : std::nullopt)
         {
             const bool ours = request->kind () == FunctionBlockInfo::listKind || request->kind () == ResourceInfo::getKind;
-            if (ours && !answer (*request, parsed))
+            if (ours && !answer (*request, message, parsed))
             {
                 info.gotReply ();
                 return Result::ok;
@@ -207,18 +207,25 @@ protected:
     }
 
 private:
+    /// The spec problems in this message's header, as the tabs list them.
+    static juce::StringArray headerProblems (const scope::PeMessage& message)
+    {
+        return scope::citations (scope::peSpecProblems (message));
+    }
+
     /**
      * Records that a reply came for one of our requests, with the spec problems in its header. A reply with no
      * status (which M2-103 7.4 says it shall have) does not say whether the request worked: it fails, and false is
      * returned.
      */
-    static bool answer (Request& request, const scope::PeParsed<scope::PeReply>& parsed)
+    static bool answer (Request& request, const scope::PeMessage& message,
+                        const scope::PeParsed<scope::PeReply>& parsed)
     {
         if (!parsed.value.status)
             request.failed (scope::peNoStatus);
         else
             request.answered ();
-        request.noteSpecProblems (scope::citations (parsed.problems));
+        request.noteSpecProblems (headerProblems (message));
         return parsed.value.status.has_value ();
     }
 
@@ -237,7 +244,7 @@ private:
             request->failed (scope::peNoStatus);
         else
             ResourceInfo { request->owner () }.setAnswered (*reply.status, reply.message);
-        request->noteSpecProblems (scope::citations (parsed.problems));
+        request->noteSpecProblems (headerProblems (message));
         if (reply.ok ())
             ResourceInfo { request->owner () }.readAgain ();
         return Result::ok;
@@ -259,7 +266,7 @@ private:
             sub.failed (scope::peNoStatus);
         else
             sub.answered (*reply.status, reply.message, reply.subscribeId);
-        request->noteSpecProblems (scope::citations (parsed.problems));
+        request->noteSpecProblems (headerProblems (message));
         if (reply.ok () && sub.isStart () && reply.subscribeId.isEmpty ())
             request->noteSpecProblems ({ scope::peNoSubscribeId.cited () });
         return Result::ok;
@@ -291,7 +298,7 @@ private:
             replies.push_back (reply);
             return Result::ok;
         }
-        sub->subscribeRequest ().noteSpecProblems (scope::citations (parsed.problems));
+        sub->subscribeRequest ().noteSpecProblems (headerProblems (message));
 
         auto resource = resourceOf (*sub);
         if (command == scope::PeCommand::full)

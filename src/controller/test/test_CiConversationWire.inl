@@ -24,6 +24,8 @@
 
 
 #include "midi/check/ciCheck.h"
+#include "midi/ci/peHeader.h"
+#include "midi/ci/propertyExchange.h"
 #include <juce_core/juce_core.h>
 
 #include "midi/ci/discovery.h"
@@ -675,7 +677,7 @@ public:
                   expectEquals ((int) block->profiles ().size (), 11, "every report came from a profile's own address");
               });
 
-        test ("neither the app nor a Synthetic Device sends a MIDI-CI message with a spec problem",
+        test ("neither the app nor a Synthetic Device sends a spec problem, but for its X-Quirks resource",
               [&] ()
               {
                   SyntheticRig rig;
@@ -689,7 +691,7 @@ public:
                   expect (channel.requestSwitch (true, DeviceInfo::now ()));
                   rig.ticks (5);
 
-                  int sent = 0, received = 0;
+                  int sent = 0, received = 0, headersSent = 0, headersReceived = 0;
                   for (auto seq = rig.log.firstSequence (); seq < rig.log.endSequence (); ++seq)
                   {
                       if (rig.log.kind (seq) != scope::RecordKind::message)
@@ -698,12 +700,32 @@ public:
                       if (message.type != scope::MessageType::ci)
                           continue;
                       ++(message.direction == Direction::tx ? sent : received);
+                      // a Property Exchange header is all in the first chunk
+                      const scope::CiPeData chunk { message };
+                      if (chunk.ciType () >= scope::CiType::peGetPropertyDataInquiry
+                          && chunk.ciType () <= scope::CiType::peSubscriptionReply && chunk.chunkNumber () == 1)
+                      {
+                          ++(message.direction == Direction::tx ? headersSent : headersReceived);
+                          const auto payload = scope::PeMessage::makePayload (chunk.headerData (), {}, 1);
+                          scope::PeAddress address;
+                          address.ciType = chunk.ciType ();
+                          for (const auto& problem : scope::peSpecProblems (scope::PeMessage { 0, address, payload }))
+                              expect (message.direction == Direction::rx
+                                          && problem.what == "\"cacheTime\" is a string, not a number",
+                                      juce::String (message.direction == Direction::tx ? "the app: " : "the device: ")
+                                          + juce::String::fromUTF8 (
+                                              reinterpret_cast<const char*> (chunk.headerData ().data ()),
+                                              static_cast<int> (chunk.headerData ().size ()))
+                                          + " " + problem.cited ());
+                      }
                       for (const auto& problem : scope::ciSpecProblems (message))
                           expect (false, juce::String (message.direction == Direction::tx ? "the app, " : "the device, ")
                                              + "type " + juce::String::toHexString (scope::CiMessage { message }.ciType ())
                                              + ": " + problem.cited ());
                   }
                   expect (sent > 5 && received > 5, juce::String (sent) + " sent, " + juce::String (received) + " received");
+                  expect (headersSent > 0 && headersReceived > 0, juce::String (headersSent) + " PE headers sent, "
+                                                                       + juce::String (headersReceived) + " received");
               });
 
         test ("on a Synthetic Device, X-ProgramList's links give X-Program its resIds, each read, set and subscribed to by itself",

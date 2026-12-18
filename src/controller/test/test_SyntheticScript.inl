@@ -92,7 +92,11 @@ public:
                               marked.add (problem.what);
                   expectEquals (marked.joinIntoString ("; "),
                                 juce::String ("reserved bits set in CI categories; function block above 31; "
-                                              "reserved bits set after the profile ID; reserved NAK status"));
+                                              "reserved bits set after the profile ID; reserved NAK status; "
+                                              "reserved bits set in features; reserved data control value; "
+                                              "reserved bits set in note messages; "
+                                              "property data in a message that carries none; "
+                                              "device ID is not 0x7F"));
               });
 
         test ("the only PE headers with spec problems are the ones meant to have them",
@@ -116,12 +120,13 @@ public:
                       if (message.type != scope::MessageType::propertyExchange)
                           continue;
                       const scope::PeMessage pe { message };
-                      for (const auto& problem : scope::peSpecProblems (pe.ciType (), pe.header ()))
+                      for (const auto& problem : scope::peSpecProblems (pe))
                           marked.add (problem.what);
                   }
                   expectEquals (marked.joinIntoString ("; "),
                                 juce::String ("\"status\" is a string, not a number; no status in the reply; "
-                                              "status 299 is not one of the reply statuses"));
+                                              "status 299 is not one of the reply statuses; "
+                                              "whitespace in the header; \"status\" is not the first property"));
               });
     }
 };

@@ -438,6 +438,109 @@ public:
                          "\"canSet\" is not \"none\", \"full\" or \"partial\" (M2-103 \xc2\xa7""14.2)");
               });
 
+        test ("spec problems: values out of the range or characters M2-103 gives them",
+              [&] ()
+              {
+                  const auto found = [] (const SpecProblems& problems)
+                  {
+                      juce::StringArray what;
+                      for (const auto& p : problems)
+                          what.add (p.what + " [" + p.section + "]");
+                      return what.joinIntoString (" / ");
+                  };
+                  const auto get = [&] (const juce::String& header)
+                  { return found (PeGetInquiry::parse (json (header)).problems); };
+                  const auto reply = [&] (const juce::String& header)
+                  { return found (PeReply::parse (json (header)).problems); };
+                  const auto message = [&] (const juce::String& header)
+                  { return found (PeSubscription::parse (json (header)).problems); };
+                  const auto of = [] (int n) { return juce::String::repeatedString ("a", n); };
+                  const juce::String none;
+
+                  expectEquals (get (R"({"resource":"X-Abc9","resId":"a_B9","offset":0,"limit":1})"), none);
+                  expectEquals (get (R"({"resource":")" + of (36) + R"(","mutualEncoding":"zlib+Mcoded7"})"), none);
+                  expectEquals (get (R"({"resource":")" + of (37) + R"("})"),
+                                juce::String ("\"resource\" is longer than 36 characters [7.2]"));
+                  expectEquals (get (R"({"resource":"Ab-c"})"),
+                                juce::String ("\"resource\" has characters other than letters and numbers [7.2]"));
+                  expectEquals (get (R"({"resource":"a","resId":"a-b"})"),
+                                juce::String ("\"resId\" has characters other than letters, numbers and \"_\" [7.2]"));
+                  expectEquals (get (R"({"resource":"a","offset":-1,"limit":0})"),
+                                juce::String ("\"offset\" is below 0 [8.6.2] / \"limit\" is below 1 [8.6.2]"));
+                  expectEquals (get (R"({"resource":"a","offset":0})"),
+                                juce::String ("\"offset\" without \"limit\" [8.6.2]"));
+                  expectEquals (get (R"({"resource":"a","limit":5})"),
+                                juce::String ("\"limit\" without \"offset\" [8.6.2]"));
+                  expectEquals (get (R"({"resource":"a","mutualEncoding":"gzip"})"),
+                                juce::String ("unknown mutualEncoding \"gzip\" [7.2]"));
+
+                  // the spec's own examples have 9 characters, though it allows 8, so the length is not judged
+                  expectEquals (message (R"({"command":"end","subscribeId":"sub138047"})"), none);
+                  expectEquals (message (R"({"command":"end","subscribeId":"Sub1"})"),
+                                juce::String ("\"subscribeId\" has characters other than a-z, 0-9 and \"_\" [11.1]"));
+                  expectEquals (message (R"({"command":"end","subscribeId":"s1","endedBy":"me"})"),
+                                juce::String ("unknown endedBy \"me\" [11.1]"));
+
+                  expectEquals (reply (R"({"status":200,"totalCount":0,"cacheTime":0})"), none);
+                  expectEquals (reply (R"({"status":200,"totalCount":-1})"),
+                                juce::String ("\"totalCount\" is below 0 [8.6.2]"));
+                  expectEquals (reply (R"({"status":200,"cacheTime":-1})"),
+                                juce::String ("\"cacheTime\" is below 0 [7.3]"));
+                  expectEquals (reply (R"({"status":400,"message":")" + of (512) + R"("})"), none);
+                  expectEquals (reply (R"({"status":400,"message":")" + of (513) + R"("})"),
+                                juce::String ("\"message\" is longer than 512 bytes [7.3]"));
+                  expectEquals (reply (R"({"status":200,"mediaType":")" + of (76) + R"("})"),
+                                juce::String ("\"mediaType\" is longer than 75 characters [7.5]"));
+              });
+
+        test ("spec problems: what every header's text and properties are held to",
+              [&] ()
+              {
+                  const auto found = [] (int ciType, const juce::String& header)
+                  {
+                      const auto text    = header.toStdString ();
+                      const auto payload = PeMessage::makePayload (
+                          { reinterpret_cast<const uint8_t*> (text.data ()), text.size () }, {}, 1);
+                      PeAddress address;
+                      address.ciType = ciType;
+                      juce::StringArray what;
+                      for (const auto& p : peSpecProblems (PeMessage { 0, address, payload }))
+                          what.add (p.what + " [" + p.section + "]");
+                      return what.joinIntoString (" / ");
+                  };
+                  const auto reply = [&] (const char* header) { return found (CiType::peGetPropertyDataReply, header); };
+                  const juce::String none;
+                  const juce::String space { "whitespace in the header [7.1.1]" };
+
+                  expectEquals (reply (R"({"status":200,"x-note":"a b","n":1.5,"on":true})"), none);
+                  // inside a string it is left alone: the spec's own example has it
+                  expectEquals (reply (R"({"status":400,"message":"Inquiry Header does not specify the Resource."})"), none);
+                  expectEquals (reply (R"({"status":400,"message":"a \"quoted\" word"})"), none);
+                  expectEquals (reply (R"({"status": 200})"), space);
+                  expectEquals (reply ("{\"status\":200}\n"), space);
+                  expectEquals (reply ("{\"status\":200,\t\"a\":\"b\"}"), space);
+
+                  expectEquals (reply (R"({"cacheTime":1,"status":200})"),
+                                juce::String ("\"status\" is not the first property [7.1.1]"));
+                  expectEquals (found (CiType::peGetPropertyDataInquiry, R"({"resId":"a","resource":"b"})"),
+                                juce::String ("\"resource\" is not the first property [7.1.1]"));
+                  expectEquals (found (CiType::peSubscriptionInquiry, R"({"resource":"b","command":"start"})"),
+                                juce::String ("\"command\" is not the first property [7.1.1]"));
+                  // a missing one is said once
+                  expectEquals (found (CiType::peGetPropertyDataInquiry, R"({"resId":"a"})"),
+                                juce::String ("no \"resource\" [7.2]"));
+
+                  expectEquals (reply (R"({"status":200,"abcdefghijklmnopqrstu":1})"),
+                                juce::String ("property name \"abcdefghijklmnopqrstu\" is longer than 20 characters [7.1.1]"));
+                  expectEquals (reply (R"({"status":200,"a_b":1})"),
+                                juce::String ("property name \"a_b\" has characters other than letters and numbers [6.1]"));
+                  expectEquals (reply (R"({"status":200,"12":1})"),
+                                juce::String ("property name \"12\" is just a number [6.1]"));
+                  expectEquals (reply (R"({"status":200,"list":[1]})"),
+                                juce::String ("\"list\" is not a number, boolean or string [7.1.1]"));
+                  expectEquals (reply ("[1]"), juce::String ("header is not a JSON object [7.1]"));
+              });
+
         test ("spec problems: a required property missing from an inquiry or a Subscription message",
               [&] ()
               {
