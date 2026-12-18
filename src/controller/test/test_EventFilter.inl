@@ -529,7 +529,7 @@ private:
         return scope::makeSysex8Packets (1, 0, data).front ();
     }
 
-    static scope::Packet mdsHeaderPacket () { return scope::MixedDataSetHeader (1, 0, 14, 1, 1, 0, 0, 0, 0); }
+    static scope::Packet mdsHeaderPacket () { return scope::MixedDataSetHeader (1, 0, 16, 1, 1, 0, 0, 0, 0); }
 
     static scope::Packet flexPacket (FlexDataAddress address, int channel)
     {

@@ -134,6 +134,8 @@ private:
     std::unique_ptr<LabeledValue> endpointValue;
     std::unique_ptr<LabeledValue> eventValue;
     std::vector<std::unique_ptr<LabeledValue>> dataValues;
+    /// rowLayout::spacingFor () the Row shown.
+    std::vector<rowLayout::Spacing> spacing;
     /// The expandable row's icon; hidden on other rows.
     juce::ImageButton expandButton;
     bool expandable { false };

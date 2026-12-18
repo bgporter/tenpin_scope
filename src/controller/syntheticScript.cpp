@@ -573,16 +573,17 @@ void ScriptBuilder::addCiAckEvent ()
 
 void ScriptBuilder::addMixedDataSetEvents ()
 {
-    // Hand-constructed: header + 2 payloads (20 bytes total, MDS ID 1)
+    // Hand-constructed, MDS ID 1: 19 bytes in two chunks, the first sent before the sender knows how many there
+    // will be. A chunk's valid byte count is 16 for its Header, then 2 and its data for each Payload UMP.
     const uint8_t p1[] = { 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
                             0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E };
     const uint8_t p2[] = { 0x0F, 0x10, 0x11, 0x12, 0x13 };
-    // totalBytes = 14 + 5 = 19, 2 payload packets
-    addEvent (100, scope::MixedDataSetHeader  (1, 1, 19, 2, 1, 0x0041, 0x0010, 0x01, 0x01));
+    addEvent (100, scope::MixedDataSetHeader  (1, 1, 32, 0, 1, 0x0041, 0x0010, 0x01, 0x01));
     addEvent (100, scope::MixedDataSetPayload (1, 1, std::span (p1)));
+    addEvent (100, scope::MixedDataSetHeader  (1, 1, 23, 2, 2, 0x0041, 0x0010, 0x01, 0x01));
     addEvent (100, scope::MixedDataSetPayload (1, 1, std::span (p2)));
 
-    // Factory: 30-byte payload → 1 header + 3 payloads (last has 2 bytes), MDS ID 2
+    // Factory: 30-byte payload → one chunk, 1 header + 3 payloads (last has 2 bytes), MDS ID 2
     const uint8_t payload[] = {
         0x41, 0x10, 0x42, 0x12, 0x40, 0x00, 0x7F, 0x00, 0x41, 0xFF, 0xFE, 0xFD, 0xFC, 0xFB,
         0xFA, 0xF9, 0xF8, 0xF7, 0xF6, 0xF5, 0xF4, 0xF3, 0xF2, 0xF1, 0xF0, 0xEF, 0xEE, 0xED,
@@ -665,6 +666,17 @@ void ScriptBuilder::addSpecProblemEvents ()
     chunk (21, 1, 3);
     chunk (21, 3, 3);
     chunk (22, 2, 2);
+
+    // Mixed Data Sets last, so that they are on screen when the script has played
+    const std::vector<uint8_t> fourteen (14, 0x55);
+    // MDS ID 4: a valid byte count of the data alone, leaving out the Header and what else is counted
+    addEvent (100, scope::MixedDataSetHeader (1, 4, 14, 1, 1, 0x0041, 0x0010, 0x01, 0x01));
+    addEvent (100, scope::MixedDataSetPayload (1, 4, fourteen));
+    // MDS ID 3: chunk 2 of 3 is never sent, so what chunk 1 carried is kept as an incomplete data set
+    addEvent (100, scope::MixedDataSetHeader (1, 3, 32, 3, 1, 0x0041, 0x0010, 0x01, 0x01));
+    addEvent (100, scope::MixedDataSetPayload (1, 3, fourteen));
+    addEvent (100, scope::MixedDataSetHeader (1, 3, 23, 3, 3, 0x0041, 0x0010, 0x01, 0x01));
+    addEvent (100, scope::MixedDataSetPayload (1, 3, std::span (fourteen).first (5)));
 }
 
 #if RUN_UNIT_TESTS

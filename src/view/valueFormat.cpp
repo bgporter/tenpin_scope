@@ -199,6 +199,11 @@ juce::String identifierBytes (std::span<const uint8_t> bytes)
     return parts.joinIntoString (" ");
 }
 
+juce::String bytesLeftOut (size_t count)
+{
+    return "(+" + juce::String (static_cast<juce::int64> (count)) + juce::String::fromUTF8 (" bytes\u2026)");
+}
+
 juce::String data (std::span<const uint8_t> bytes, const Settings& settings)
 {
     const auto shown = std::min (bytes.size (), static_cast<size_t> (std::max (0, settings.maxDataBytes)));
@@ -206,8 +211,7 @@ juce::String data (std::span<const uint8_t> bytes, const Settings& settings)
     for (size_t i = 0; i < shown; ++i)
         parts.add (settings.data == DataFormat::Decimal ? juce::String (bytes[i]) : hexDigits (bytes[i], 2));
     if (bytes.size () > shown)
-        parts.add ("(+" + juce::String (static_cast<juce::int64> (bytes.size () - shown))
-                   + juce::String::fromUTF8 (" bytes\u2026)"));
+        parts.add (bytesLeftOut (bytes.size () - shown));
     return parts.joinIntoString (" ");
 }
 

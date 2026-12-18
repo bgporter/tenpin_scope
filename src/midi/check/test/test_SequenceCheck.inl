@@ -230,6 +230,82 @@ public:
                   expectEquals (chunks (check, { chunk (2, 4) }), juce::String ("0: chunk with no first chunk [8.3]"));
               });
 
+        // ---- Mixed Data Set chunks, on group 1
+        const auto header = [] (int number, int total, int validBytes = 16, int mdsId = 0)
+        { return Packet { MixedDataSetHeader (1_gr, mdsId, validBytes, total, number, 0x7D, 0, 0, 0) }; };
+        const auto payload = [] (int bytes, int mdsId = 0)
+        { return Packet { MixedDataSetPayload (1_gr, mdsId, std::vector<uint8_t> (static_cast<size_t> (bytes), 1)) }; };
+
+        test ("Mixed Data Set chunks that follow the rules have no problem",
+              [&] ()
+              {
+                  expectEquals (fresh ({ header (1, 2, 32), payload (14), header (2, 2, 19), payload (1),
+                                         header (1, 1) }),
+                                juce::String ());
+                  expectEquals (fresh ({ header (1, 0), header (2, 0), header (3, 3) }), juce::String (),
+                                "a count not known until the end");
+                  expectEquals (fresh ({ header (1, 3), header (0, 3), header (1, 0), header (0, 0, 19), payload (1) }),
+                                juce::String (), "ended early by a chunk numbered 0");
+                  expectEquals (fresh ({ header (1, 2, 32, 1), header (1, 2, 32, 2), payload (14, 2), payload (14, 1),
+                                         header (2, 2, 16, 1), header (2, 2, 16, 2) }),
+                                juce::String (), "two data sets at once");
+              });
+
+        test ("a Mixed Data Set chunk that is missing is a problem",
+              [&] ()
+              {
+                  expectEquals (fresh ({ header (1, 4), header (3, 4), header (4, 4), header (1, 1) }),
+                                juce::String ("1: chunk 3 follows chunk 1 [7.9] / earlier: data set is missing a chunk "
+                                              "[7.9]"),
+                                "said once for the data set");
+                  expectEquals (fresh ({ header (2, 3) }), juce::String ("0: chunk with no first chunk [7.9]"));
+                  expectEquals (fresh ({ header (1, 4), header (1, 1) }),
+                                juce::String ("1: new data set before the last one's final chunk [7.9] / "
+                                              "earlier: data set has no final chunk [7.9]"));
+              });
+
+        test ("a Mixed Data Set chunk takes the Payload UMPs its valid byte count calls for, no more or fewer",
+              [&] ()
+              {
+                  expectEquals (fresh ({ header (1, 1, 52), payload (14), payload (14), header (1, 1) }),
+                                juce::String ("3: sent before the last chunk had all its Payload UMPs [7.9] / earlier: "
+                                              "chunk is short of Payload UMPs [7.9]"));
+                  expectEquals (fresh ({ header (1, 1, 32), payload (14), payload (14) }),
+                                juce::String ("2: Payload UMP that no chunk calls for [7.9]"));
+                  expectEquals (fresh ({ header (1, 2), payload (1), header (2, 2) }),
+                                juce::String ("1: Payload UMP that no chunk calls for [7.9]"));
+                  expectEquals (fresh ({ payload (14) }),
+                                juce::String ("0: Payload UMP that no chunk calls for [7.9]"));
+              });
+
+        test ("the pad bytes of a Mixed Data Set chunk are zero",
+              [&] ()
+              {
+                  expectEquals (fresh ({ header (1, 1, 21), payload (3) }), juce::String ());
+                  expectEquals (fresh ({ header (1, 1, 21), payload (4) }),
+                                juce::String ("1: pad bytes are not zero [7.9]"));
+              });
+
+        test ("what follows a Header that is wrong by itself is not blamed",
+              [&] ()
+              {
+                  // fewer valid bytes than a Header, and a chunk numbered past the count
+                  expectEquals (fresh ({ header (1, 1, 14), payload (14), header (1, 1) }), juce::String ());
+                  expectEquals (fresh ({ header (1, 3), header (2, 1, 32), payload (14), header (1, 1) }),
+                                juce::String ());
+              });
+
+        test ("after packets were missed, a Mixed Data Set is not blamed for what went before",
+              [&] ()
+              {
+                  SequenceCheck check;
+                  check.missed ();
+                  expectEquals (heard (check, { payload (14), header (2, 4), payload (14), header (3, 4) }),
+                                juce::String ());
+                  expectEquals (heard (check, { header (4, 4), header (2, 4) }),
+                                juce::String ("1: chunk with no first chunk [7.9]"));
+              });
+
         // ---- the length of a joined message
         test ("a joined message longer than M2-104 allows is a problem",
               [&] ()
@@ -285,6 +361,25 @@ public:
                   expectEquals (kept (log), juce::String ());
                   ingest.receive (stop);
                   expectEquals (kept (log), juce::String (), "what was open went with the log");
+              });
+
+        test ("Ingest marks the data set it keeps without its end, and only that one",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  for (const auto& p : { header (1, 4), header (3, 4) })
+                      ingest.receive (p);
+                  expectEquals (kept (log),
+                                juce::String ("1p: chunk 3 follows chunk 1\n2m: data set is missing a chunk"));
+
+                  // the Header that cuts one off may start another that is incomplete for its own reason
+                  ingest.clear ();
+                  for (const auto& p : { header (1, 4), header (1, 1, 14) })
+                      ingest.receive (p);
+                  expect (log.message (log.endSequence () - 1).incomplete);
+                  expectEquals (kept (log), juce::String ("1p: new data set before the last one's final chunk\n"
+                                                          "2m: data set has no final chunk"));
               });
 
         test ("Ingest follows the chunks of what each endpoint sends",

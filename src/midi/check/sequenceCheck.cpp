@@ -79,6 +79,95 @@ void SequenceCheck::part (Open& open, int format, const char* section, Finding& 
         open = Open::no;
 }
 
+SequenceCheck::DataSet& SequenceCheck::dataSetOf (int group, int mdsId)
+{
+    return dataSets.try_emplace ({ group, mdsId }, DataSet { gapped ? Open::unknown : Open::no }).first->second;
+}
+
+void SequenceCheck::closeIfWhole (DataSet& set)
+{
+    const bool isLast = set.chunkNumber == 0 || (set.numChunks != 0 && set.chunkNumber >= set.numChunks);
+    if (set.bytesDue == 0 && isLast)
+        set = {};
+}
+
+void SequenceCheck::hearHeader (const Packet& packet, Finding& found)
+{
+    const MixedDataSetHeader header { packet };
+    auto& set        = dataSetOf (header.group (), header.mdsId ());
+    const int number = header.chunkNumber ();
+
+    // what is wrong here, and with what was kept of the data set this cuts off
+    bool cut          = false;
+    const auto cutOff = [&found, &cut] (const juce::String& here, const char* kept)
+    {
+        found.problems.push_back (umpProblem (here, "7.9"));
+        found.unfinished = umpProblem (kept, "7.9");
+        cut              = true;
+    };
+    if (set.open == Open::yes && !set.ignored)
+    {
+        if (set.bytesDue > 0)
+            cutOff ("sent before the last chunk had all its Payload UMPs", "chunk is short of Payload UMPs");
+        else if (number == 1)
+            cutOff ("new data set before the last one's final chunk", "data set has no final chunk");
+        else if (number != 0 && number != set.chunkNumber + 1)
+            cutOff ("chunk " + juce::String (number) + " follows chunk " + juce::String (set.chunkNumber),
+                    "data set is missing a chunk");
+    }
+
+    if (number == 1)
+    {
+        set = { Open::yes };
+    }
+    else
+    {
+        if (set.open == Open::no)
+            found.problems.push_back (umpProblem ("chunk with no first chunk", "7.9"));
+        set.ignored = set.ignored || set.open != Open::yes || cut;
+        set.open    = Open::yes;
+    }
+    set.chunkNumber = number;
+    set.numChunks   = header.numChunks ();
+    set.bytesDue    = header.numValidBytes () - mixedDataSetPacketBytes;
+    // wrong by itself, which umpSpecProblems says
+    if (set.bytesDue < 0 || (set.numChunks != 0 && number > set.numChunks))
+        set.ignored = true;
+    closeIfWhole (set);
+}
+
+void SequenceCheck::hearPayload (const Packet& packet, Finding& found)
+{
+    const MixedDataSetPayload payload { packet };
+    auto& set = dataSetOf (payload.group (), payload.mdsId ());
+    if (set.open == Open::unknown)
+        return;
+    if (set.open == Open::no || (!set.ignored && set.bytesDue == 0))
+    {
+        found.problems.push_back (umpProblem ("Payload UMP that no chunk calls for", "7.9"));
+        return;
+    }
+    if (set.bytesDue <= 0)
+        return;
+
+    const int counted = std::min (set.bytesDue, mixedDataSetPacketBytes);
+    set.bytesDue -= counted;
+    if (!set.ignored)
+    {
+        // the data bytes of this UMP that the chunk's count does not reach
+        const int firstPad = std::max (0, counted - MixedDataSetPayload::prefixBytes);
+        for (int i = firstPad; i < MixedDataSetPayload::maxDataBytes; ++i)
+        {
+            if (payload[i] != 0)
+            {
+                found.problems.push_back (umpProblem ("pad bytes are not zero", "7.9"));
+                break;
+            }
+        }
+    }
+    closeIfWhole (set);
+}
+
 template <typename Map> SequenceCheck::Open& SequenceCheck::openIn (Map& map, const typename Map::key_type& key)
 {
     return map.try_emplace (key, gapped ? Open::unknown : Open::no).first->second;
@@ -119,8 +208,12 @@ SequenceCheck::Finding SequenceCheck::hear (const Packet& packet)
         {
             const Sysex8 sysex { packet };
             const auto format = static_cast<int> (sysex.status ());
-            if (format <= static_cast<int> (SysexStatus::end)) // else a Mixed Data Set
+            if (format <= static_cast<int> (SysexStatus::end))
                 part (openIn (sysex8, { sysex.group (), sysex.streamId () }), format, "7.8", found);
+            else if (sysex.status () == SysexStatus::mdsHeader)
+                hearHeader (packet, found);
+            else if (sysex.status () == SysexStatus::mdsPayload)
+                hearPayload (packet, found);
             break;
         }
         case MessageTypes::flexData:
@@ -239,6 +332,7 @@ void SequenceCheck::missed ()
 {
     sysex7.clear ();
     sysex8.clear ();
+    dataSets.clear ();
     flexText.clear ();
     streamText.clear ();
     chunks.clear ();

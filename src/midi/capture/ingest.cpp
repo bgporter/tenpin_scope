@@ -68,9 +68,11 @@ void Ingest::receive (const Packet& packet)
     const auto found = checks[p.endpointIndex].hear (p);
     log.addSpecProblems (p.sequence, found.problems);
 
-    auto& a         = assemblers[p.endpointIndex];
-    const auto emit = [this, &found] (const Message& m)
-    { record (m, m.incomplete ? found.unfinished : std::nullopt); };
+    auto& a = assemblers[p.endpointIndex];
+    // the message cut off is the first an assembler emits: one the same packet starts may be incomplete too
+    auto unfinished = found.unfinished;
+    const auto emit = [this, &unfinished] (const Message& m)
+    { record (m, m.incomplete ? std::exchange (unfinished, std::nullopt) : std::nullopt); };
     switch (p.messageType ())
     {
         case MessageTypes::sysex7: a.sysex7.process (p, emit); break;

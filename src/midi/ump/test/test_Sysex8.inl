@@ -288,102 +288,87 @@ public:
               });
 
 
-        test ("factory: ≤14 bytes → 1 header + 1 payload",
+        // bytes 1, 2, 3... of the given length
+        auto counting = [] (int n)
+        {
+            std::vector<uint8_t> v;
+            for (int i = 0; i < n; ++i)
+                v.push_back (static_cast<uint8_t> (i + 1));
+            return v;
+        };
+
+        test ("factory: a chunk's valid byte count takes in its Header and every byte of its Payload UMPs",
               [&] ()
               {
-                  const uint8_t buf[] = { 0x41, 0x10, 0x42 };
-                  int headers = 0, payloads = 0;
-                  auto onHeader = [&] (MixedDataSetHeader h)
-                      {
-                          ++headers;
-                          expect (h.numValidBytes () == 3);
-                          expect (h.numChunks ()     == 1);
-                          expect (h.chunkNumber ()   == 1);
-                          expect (h.manufacturerId () == 0x0041);
-                      };
-                      auto onPayload = [&] (MixedDataSetPayload p)
-                      {
-                          ++payloads;
-                          expect (p[0] == 0x41);
-                          expect (p[1] == 0x10);
-                          expect (p[2] == 0x42);
-                      };
-                  for (const auto& packet : makeMixedDataSetPackets (1_gr, 2, 0x0041, 0x10, 0x01, 0x02, std::span (buf)))
+                  // data bytes, valid bytes (16 for the Header, 2 more than its data for each Payload UMP), payloads
+                  for (const auto& [length, validBytes, numPayloads] :
+                       { std::tuple { 3, 21, 1 }, std::tuple { 14, 32, 1 }, std::tuple { 15, 35, 2 },
+                         std::tuple { 30, 52, 3 } })
                   {
-                      if (MixedDataSetHeader (packet).status () == SysexStatus::mdsHeader)
-                          onHeader (MixedDataSetHeader (packet));
-                      else
-                          onPayload (MixedDataSetPayload (packet));
+                      const auto data    = counting (length);
+                      const auto packets = makeMixedDataSetPackets (1_gr, 2, 0x0041, 0x10, 0x01, 0x02, data);
+                      expectEquals ((int) packets.size (), 1 + numPayloads);
+
+                      const MixedDataSetHeader h { packets[0] };
+                      expect (h.status () == SysexStatus::mdsHeader);
+                      expectEquals ((int) h.mdsId (), 2);
+                      expectEquals ((int) h.numValidBytes (), validBytes);
+                      expectEquals ((int) h.numChunks (), 1);
+                      expectEquals ((int) h.chunkNumber (), 1);
+                      expectEquals ((int) h.manufacturerId (), 0x0041);
+
+                      std::vector<uint8_t> sent;
+                      for (size_t i = 1; i < packets.size (); ++i)
+                          for (int b = 0; b < MixedDataSetPayload::maxDataBytes; ++b)
+                              sent.push_back (static_cast<uint8_t> (MixedDataSetPayload (packets[i])[b]));
+                      expect (std::equal (data.begin (), data.end (), sent.begin ()));
+                      expect (std::all_of (sent.begin () + length, sent.end (), [] (uint8_t b) { return b == 0; }),
+                              "pad bytes are zero");
                   }
-                  expect (headers  == 1);
-                  expect (payloads == 1);
               });
 
-        test ("factory: 15-byte span → 1 header + 2 payloads",
+        test ("factory: no data is a Header alone",
               [&] ()
               {
-                  const uint8_t buf[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
-                  int headers = 0, payloads = 0;
-                  auto onHeader = [&] (MixedDataSetHeader h)
-                      {
-                          ++headers;
-                          expect (h.numValidBytes () == 15);
-                          expect (h.numChunks ()     == 2);
-                      };
-                      auto onPayload = [&] (MixedDataSetPayload p)
-                      {
-                          if (payloads == 0)
-                          {
-                              expect (p[0] == 1);
-                              expect (p[13] == 14);
-                          }
-                          else
-                          {
-                              expect (p[0] == 15);
-                              expect (p[1] == 0);
-                          }
-                          ++payloads;
-                      };
-                  for (const auto& packet : makeMixedDataSetPackets (1_gr, 1, 0, 0, 0, 0, std::span (buf)))
-                  {
-                      if (MixedDataSetHeader (packet).status () == SysexStatus::mdsHeader)
-                          onHeader (MixedDataSetHeader (packet));
-                      else
-                          onPayload (MixedDataSetPayload (packet));
-                  }
-                  expect (headers  == 1);
-                  expect (payloads == 2);
+                  const auto packets = makeMixedDataSetPackets (1_gr, 2, 0x0041, 0x10, 0x01, 0x02, {});
+                  expectEquals ((int) packets.size (), 1);
+                  const MixedDataSetHeader h { packets[0] };
+                  expectEquals ((int) h.numValidBytes (), 16);
+                  expectEquals ((int) h.numChunks (), 1);
+                  expectEquals ((int) h.chunkNumber (), 1);
               });
 
-        test ("factory: 28-byte span → 1 header + 2 full payloads",
+        test ("factory: data too big for one chunk's 16 bit valid byte count is split into chunks",
               [&] ()
               {
-                  uint8_t buf[28];
-                  for (int i = 0; i < 28; ++i) buf[i] = (uint8_t) (i + 1);
-                  int headers = 0, payloads = 0;
-                  auto onHeader = [&] (MixedDataSetHeader h)
-                      {
-                          ++headers;
-                          expect (h.numValidBytes () == 28);
-                          expect (h.numChunks ()     == 2);
-                      };
-                      auto onPayload = [&] (MixedDataSetPayload p)
-                      {
-                          if (payloads == 0)
-                              expect (p[0] == 1);
-                          else
-                              expect (p[0] == 15);
-                          ++payloads;
-                      };
-                  for (const auto& packet : makeMixedDataSetPackets (1_gr, 1, 0, 0, 0, 0, std::span (buf)))
-                  {
-                      if (MixedDataSetHeader (packet).status () == SysexStatus::mdsHeader)
-                          onHeader (MixedDataSetHeader (packet));
-                      else
-                          onPayload (MixedDataSetPayload (packet));
-                  }
-                  expect (headers  == 1);
-                  expect (payloads == 2);
+                  // 65535 valid bytes are a Header, 4094 full Payload UMPs and one with 13 data bytes
+                  constexpr int most = 4094 * 14 + 13;
+
+                  const auto one = makeMixedDataSetPackets (1_gr, 2, 0x0041, 0x10, 0x01, 0x02, counting (most));
+                  expectEquals ((int) one.size (), 1 + 4095);
+                  expectEquals ((int) MixedDataSetHeader (one[0]).numValidBytes (), 0xFFFF);
+                  expectEquals ((int) MixedDataSetHeader (one[0]).numChunks (), 1);
+
+                  const auto data = counting (most + 1);
+                  const auto two  = makeMixedDataSetPackets (1_gr, 2, 0x0041, 0x10, 0x01, 0x02, data);
+                  expectEquals ((int) two.size (), 1 + 4095 + 2);
+
+                  const MixedDataSetHeader first { two[0] };
+                  expectEquals ((int) first.numValidBytes (), 0xFFFF);
+                  expectEquals ((int) first.numChunks (), 2);
+                  expectEquals ((int) first.chunkNumber (), 1);
+
+                  const MixedDataSetHeader second { two[1 + 4095] };
+                  expect (second.status () == SysexStatus::mdsHeader);
+                  expectEquals ((int) second.numValidBytes (), 16 + 2 + 1);
+                  expectEquals ((int) second.numChunks (), 2);
+                  expectEquals ((int) second.chunkNumber (), 2);
+                  expectEquals ((int) second.mdsId (), 2);
+                  expectEquals ((int) second.manufacturerId (), 0x0041);
+                  expectEquals ((int) second.deviceId (), 0x10);
+                  expectEquals ((int) second.subId1 (), 1);
+                  expectEquals ((int) second.subId2 (), 2);
+                  expectEquals (MixedDataSetPayload (two.back ())[0], (int) data.back ());
               });
 
         test ("wire layout",
