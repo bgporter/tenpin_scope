@@ -59,6 +59,8 @@ public:
 
     /// Hears a packet an endpoint received (see Endpoint::setTap).
     void receive (int endpointIndex, const scope::Packet& packet);
+    /// Packets from this endpoint were not heard (it was away): a message begun before them is not continued.
+    void missed (int endpointIndex) { assemblers.erase (endpointIndex); }
 
     /// Answers each MIDI-CI message that has arrived since the last call, oldest first.
     void answerAll ();

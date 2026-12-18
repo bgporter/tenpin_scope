@@ -73,6 +73,8 @@ void AppEndpoint::stop ()
         return;
     publisher.unpublish ();
     state.published = false;
+    if (hooks.withdrawn)
+        hooks.withdrawn ();
     if (hooks.unpublished)
         hooks.unpublished ();
 }
@@ -91,6 +93,8 @@ void AppEndpoint::heardOf (const scope::CiDeviceIdentity& other, const juce::Str
     publisher.unpublish ();
     state.published         = false;
     state.productInstanceId = fresh;
+    if (hooks.withdrawn)
+        hooks.withdrawn ();
     if (publisher.publish (description ()))
     {
         state.published = true;

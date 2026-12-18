@@ -90,9 +90,10 @@ public:
     /// Records a sent message that was split into parts (a PE message into CI chunks), then each part.
     void transmit (const Message& message, std::span<const SentPart> parts);
 
-    /// Packets from this endpoint were not recorded (it is paused, or was disconnected): no message begun or ended
-    /// among them is blamed on the device.
-    void missed (int endpointIndex) { checks[endpointIndex].missed (); }
+    /// Packets from this endpoint were not recorded (it is paused, or was disconnected). Each message in progress is
+    /// recorded as incomplete, holding what arrived before them, and no message begun or ended among them is blamed
+    /// on the device.
+    void missed (int endpointIndex);
 
     /// Clears the capture log, the counts and every message still being assembled. What the devices have enabled is
     /// kept: clearing the log does not switch their profiles off.

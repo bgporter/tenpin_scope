@@ -34,9 +34,23 @@
 
 namespace
 {
+/// \c text without a last character that stops part way through, as the text of a cut-off message may.
+std::string_view wholeCharacters (std::string_view text)
+{
+    // back over the continuation bytes to the byte that starts the last character
+    auto start = text.size ();
+    while (start > 0 && (static_cast<uint8_t> (text[start - 1]) & 0xC0) == 0x80)
+        --start;
+    if (start == 0)
+        return text;
+    const auto first  = static_cast<uint8_t> (text[--start]);
+    const size_t size = first >= 0xF0 ? 4 : first >= 0xE0 ? 3 : first >= 0xC0 ? 2 : 1;
+    return start + size > text.size () ? text.substr (0, start) : text;
+}
+
 juce::String textOf (const scope::TextMessage& m)
 {
-    const auto text = m.text ();
+    const auto text = m.incomplete ? wholeCharacters (m.text ()) : m.text ();
     return juce::String::fromUTF8 (text.data (), static_cast<int> (text.size ()));
 }
 } // namespace
@@ -87,8 +101,6 @@ Handler::Result EventListViewMsgHandler::onSysex7Message (const scope::Sysex7Mes
         const auto& p = m.payload;
         row->addValue ("mfr", fmt::manufacturerId (p[0], p.size () > 1 ? p[1] : 0, p.size () > 2 ? p[2] : 0));
     }
-    if (m.incomplete)
-        row->addValue ("", "(incomplete)");
     addData (m.payload);
     return Handler::Result::ok;
 }
@@ -98,8 +110,6 @@ Handler::Result EventListViewMsgHandler::onSysex8Message (const scope::Sysex8Mes
     row->setEvent (scope::messageName (m));
     row->addValue ("grp", fmt::number (m.userGroup ()));
     row->addValue ("sid", fmt::number (m.streamId ()));
-    if (m.incomplete)
-        row->addValue ("", "(incomplete)");
     addData (m.payload);
     return Handler::Result::ok;
 }
@@ -117,8 +127,6 @@ Handler::Result EventListViewMsgHandler::onMixedDataSetMessage (const scope::Mix
     row->addLine ();
     row->addValue ("bytes", fmt::number (static_cast<int> (m.payload.size ())));
     row->addValue ("chunks", fmt::number (m.numChunks ()));
-    if (m.incomplete)
-        row->addValue ("", "(incomplete)");
     row->addLine ();
     row->addData ("data", m.payload, settings->format, RowBuilder::Wrap::columns);
     return Handler::Result::ok;

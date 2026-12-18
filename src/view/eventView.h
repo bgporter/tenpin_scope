@@ -107,7 +107,8 @@ private:
     void setEndpoint (const juce::String& value);
     void setEvent (const juce::String& value);
     void addValue (const juce::String& label, const juce::String& value);
-    /// Adds a data field of a Row, coloured as what it reports: a spec problem, bits, or anything else.
+    /// Adds a data field of a Row, coloured as what it reports: a spec problem, an incomplete message, bits, or
+    /// anything else.
     void addField (const Field& field, const Palette& palette);
     /// Adds a data value already built.
     void addValue (std::unique_ptr<LabeledValue> value);

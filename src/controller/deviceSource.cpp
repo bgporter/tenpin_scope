@@ -77,7 +77,8 @@ void DeviceSource::closeInput ()
     input = {};
 }
 
-std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Session& session)
+std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Session& session,
+                                                               const std::function<void ()>& betweenInputs)
 {
     auto endpoint = juce::ump::Endpoints::getInstance ()->getEndpoint (endpointId);
     if (!endpoint)
@@ -98,6 +99,8 @@ std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Sessio
     // us here; we will be doing CI ourselves, so what we really want to know is
     // whether the endpoint supports comms for that purpose, not the UI hint.
     closeInput ();
+    if (betweenInputs)
+        betweenInputs ();
     if (hasFunctionBlockInDirection (*endpoint, ump::IOKind::src))
     {
         input = session.connectInput (endpointId, juce::ump::PacketProtocol::MIDI_2_0);

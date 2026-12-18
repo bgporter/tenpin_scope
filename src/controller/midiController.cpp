@@ -207,12 +207,15 @@ void MidiController::applyEndpointList ()
                                          });
         if (known != recordedEndpoints.end ())
         {
-            if (connect (**known, *deviceOf (**known)))
+            auto& endpoint = **known;
+            // its input is opened again, or it was away: what arrives in between is not heard
+            const auto gap = [this, &endpoint]
             {
-                // its input was opened again, or it was away: what arrived in between was not heard
-                capture->ingest.missed ((*known)->getEndpointIndex ());
-                connected.push_back ((*known)->getEndpointIndex ());
-            }
+                endpoint.missed ();
+                responder.missed (endpoint.getEndpointIndex ());
+            };
+            if (connect (endpoint, *deviceOf (endpoint), gap))
+                connected.push_back (endpoint.getEndpointIndex ());
         }
         else
             addDeviceEndpoint (endpointId);
@@ -270,7 +273,13 @@ void MidiController::addAppEndpoint ()
                                          listedBeforePublish.insert (endpoint->getEndpointIndex ());
                                  online (true);
                              },
-                             [online] { online (false); } });
+                             [online] { online (false); },
+                             // what was on its way to it is cut off, as for a device that reconnects
+                             [this, &row]
+                             {
+                                 row.missed ();
+                                 responder.missed (ownIndex);
+                             } });
 
     persistentContext.appEndpoint.name.onPropertyChange ([this, &row] (const juce::Identifier&)
                                                          { row.setName (appRowName ()); });
@@ -371,9 +380,9 @@ void MidiController::addDeviceEndpoint (juce::ump::EndpointId endpointId)
     }
 }
 
-bool MidiController::connect (Endpoint& endpoint, DeviceSource& device)
+bool MidiController::connect (Endpoint& endpoint, DeviceSource& device, const std::function<void ()>& betweenInputs)
 {
-    const auto found = device.connect (session);
+    const auto found = device.connect (session, betweenInputs);
     if (!found)
         return false;
     const auto& connection = *found;

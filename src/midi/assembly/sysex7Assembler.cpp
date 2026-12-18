@@ -82,6 +82,13 @@ void Sysex7Assembler::process (const Packet& packet, const EmitMessage& emit)
     }
 }
 
+void Sysex7Assembler::cutOff (const EmitMessage& emit)
+{
+    for (const auto& [group, pm] : inProgress)
+        emit (pm.toMessage (MessageType::sysex7, group, true));
+    inProgress.clear ();
+}
+
 void Sysex7Assembler::flushIncomplete (int group, const EmitMessage& emit)
 {
     auto it = inProgress.find (group);

@@ -176,13 +176,12 @@ void addBody (RowBuilder& row, const scope::PeMessage& m, const fmt::Settings& s
     row.addData ("", decoded.bytes, preview);
 }
 
-/// How many chunks a joined message came in, and whether it ended cleanly: "3 — incomplete".
+/// How many chunks a joined message came in, and whether its sender said it may not be good: "3 — uncertain end".
+/// One that is incomplete has a note of its own (see RecordRenderer).
 juce::String chunkSummary (const scope::PeMessage& m)
 {
     juce::String txt = fmt::number (m.chunkCount ());
-    if (m.incomplete)
-        txt += juce::String::fromUTF8 (" — incomplete");
-    else if (m.isUncertain ())
+    if (m.isUncertain () && !m.incomplete)
         txt += juce::String::fromUTF8 (" — uncertain end");
     return txt;
 }

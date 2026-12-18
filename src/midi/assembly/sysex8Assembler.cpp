@@ -45,11 +45,7 @@ void Sysex8Assembler::process (const Packet& packet, const EmitMessage& emit)
 
     const Key key { sysex.group (), sysex.streamId () };
     auto toMessage = [&key] (const MessageInProgress& pm, bool incomplete)
-    {
-        auto m    = pm.toMessage (MessageType::sysex8, key.first, incomplete);
-        m.meta[0] = static_cast<uint32_t> (key.second);
-        return m;
-    };
+    { return pm.toMessage (MessageType::sysex8, key.first, incomplete); };
     auto append = [&sysex] (MessageInProgress& pm)
     {
         // numBytes counts the stream ID; an End packet with no data uses 1 (valid) or 15 (unknown)
@@ -67,6 +63,7 @@ void Sysex8Assembler::process (const Packet& packet, const EmitMessage& emit)
         }
         auto& pm = inProgress[key];
         pm.begin (packet);
+        pm.meta[0] = static_cast<uint32_t> (key.second);
         append (pm);
         if (status == static_cast<int> (SysexStatus::complete))
         {
@@ -87,6 +84,13 @@ void Sysex8Assembler::process (const Packet& packet, const EmitMessage& emit)
         emit (toMessage (it->second, false));
         inProgress.erase (it);
     }
+}
+
+void Sysex8Assembler::cutOff (const EmitMessage& emit)
+{
+    for (const auto& [key, pm] : inProgress)
+        emit (pm.toMessage (MessageType::sysex8, key.first, true));
+    inProgress.clear ();
 }
 } // namespace scope
 
