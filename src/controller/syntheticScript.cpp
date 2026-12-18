@@ -590,6 +590,13 @@ void ScriptBuilder::addMixedDataSetEvents ()
         0xEC, 0xEB
     };
     addPackets (scope::makeMixedDataSetPackets (1, 2, 0x0041, 0x0010, 0x02, 0x03, std::span (payload)));
+
+    // Broken on purpose, MDS ID 3: chunk 2 of 3 is never sent, so what chunk 1 carried is kept as an incomplete data
+    // set and chunk 3 is ignored
+    addEvent (100, scope::MixedDataSetHeader  (1, 3, 32, 3, 1, 0x0041, 0x0010, 0x01, 0x01));
+    addEvent (100, scope::MixedDataSetPayload (1, 3, std::span (p1)));
+    addEvent (100, scope::MixedDataSetHeader  (1, 3, 23, 3, 3, 0x0041, 0x0010, 0x01, 0x01));
+    addEvent (100, scope::MixedDataSetPayload (1, 3, std::span (p2)));
 }
 
 void ScriptBuilder::addSpecProblemEvents ()

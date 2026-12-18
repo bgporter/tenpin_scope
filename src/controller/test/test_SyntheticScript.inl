@@ -64,7 +64,7 @@ public:
                   expect (messages > 0);
               });
 
-        test ("the scripted Mixed Data Sets are joined whole",
+        test ("the scripted Mixed Data Sets are joined whole, but for the one that misses a chunk",
               [&] ()
               {
                   scope::Capture capture;
@@ -88,7 +88,8 @@ public:
                                 + juce::String (m.numChunks ()) + (m.incomplete ? ", incomplete" : ""));
                   }
                   expectEquals (sets.joinIntoString ("; "),
-                                juce::String ("ID 1, 19 bytes, chunks 2; ID 2, 30 bytes, chunks 1"));
+                                juce::String ("ID 1, 19 bytes, chunks 2; ID 2, 30 bytes, chunks 1; "
+                                              "ID 3, 14 bytes, chunks 3, incomplete"));
               });
 
         test ("the only packets with spec problems are the ones meant to have them",
