@@ -161,10 +161,13 @@ void MainComponent::saveCapture ()
 
     // taken now: capture carries on while the name is chosen
     auto saved = std::make_shared<const scope::SavedCapture> (scope::snapshotOf (*appContext.capture));
-    const auto suggested =
-        juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-            .getNonexistentChildFile (
-                "10-Pin Capture " + juce::Time::getCurrentTime ().formatted ("%Y-%m-%d %H%M%S"), {});
+    const auto folder =
+        juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("10-Pin Scope");
+    // the dialog still opens without it, and the name can be chosen somewhere else
+    if (const auto made = folder.createDirectory (); made.failed ())
+        WARN_ ("Couldn't create " + folder.getFullPathName () + ": " + made.getErrorMessage ());
+    const auto suggested = folder.getNonexistentChildFile (
+        "10-Pin Capture " + juce::Time::getCurrentTime ().formatted ("%Y-%m-%d %H%M%S"), {});
 
     saveChooser = std::make_unique<juce::FileChooser> ("Save Capture", suggested);
     saveChooser->launchAsync (
