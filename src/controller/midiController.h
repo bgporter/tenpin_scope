@@ -96,6 +96,9 @@ public:
     /// For quitting: call it before this controller is destroyed.
     void quitCi ();
 
+    /// Shows every endpoint in the event list again, ending a solo.
+    void showAllEndpoints ();
+
 private:
     /// Marks devices the session no longer lists as disconnected, (re)connects those it lists that need it, and adds
     /// new ones. Called once the list has been quiet for Settling::kQuietPeriod, including the first time.

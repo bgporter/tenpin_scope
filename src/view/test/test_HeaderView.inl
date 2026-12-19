@@ -18,6 +18,14 @@ public:
     }
 
     /// The header button with this screen reader title, or nullptr.
+    static juce::HyperlinkButton* link (HeaderView& view)
+    {
+        for (auto* child : view.getChildren ())
+            if (auto* found = dynamic_cast<juce::HyperlinkButton*> (child))
+                return found;
+        return nullptr;
+    }
+
     static HeaderButton* button (HeaderView& view, const juce::String& title)
     {
         for (auto* c : view.getChildren ())
@@ -26,58 +34,63 @@ public:
         return nullptr;
     }
 
-    /// Lays the header out in the app's own look and feel, and checks what holds at any size: the buttons showing
-    /// these labels (or icons alone), each wide enough for its label, and nothing overlapping or off the edge.
-    void checkLayout (int width, int sidebar, float textHeight, bool captureLabelled, bool filterLabelled)
+    /// Lays the header out in the app's own look and feel, and checks what holds at any size: each button wide
+    /// enough for what it shows, and nothing overlapping or off the edge. Returns how many buttons are labelled.
+    int checkLayout (int width, float textHeight, bool narrowed)
     {
         AppContext context { juce::File () };
         RuntimeContext runtime { context };
         PersistentContext persistent { context };
         persistent.eventViewContext.textHeight = textHeight;
-        runtime.sidebarWidth                   = sidebar;
+        runtime.shownRecords                   = 1234;
+        runtime.totalRecords                   = 98765;
+        runtime.filterNarrowed                 = narrowed;
         _10PinLookAndFeel lookAndFeel { context, juce::File {} };
         HeaderView view { context };
         view.setLookAndFeel (&lookAndFeel);
         view.setSize (width, HeaderView::kHeight);
 
-        const auto where = juce::String (width) + " wide, sidebar " + juce::String (sidebar) + ", text "
-                           + juce::String (textHeight);
+        const auto where = juce::String (width) + " wide, text " + juce::String (textHeight);
+        int labelled     = 0;
         for (const bool paused : { false, true })
         {
             runtime.midiProperties.pause = paused;
-            for (const auto& [title, labelled] : { std::pair { "Clear the capture", captureLabelled },
-                                                   { "Save the capture", captureLabelled },
-                                                   { "Pause recording", captureLabelled },
-                                                   { "Filter & Display", filterLabelled } })
+            labelled                     = 0;
+            for (const auto* title : { "Pause recording", "Clear the capture", "Save the capture", "Detail panel",
+                                       "Filter & Display" })
             {
                 auto* b = button (view, title);
                 expect (b != nullptr, title);
                 if (b == nullptr)
                     continue;
-                expect (b->isLabelShown () == labelled, where + ": " + title);
+                labelled += b->isLabelShown () ? 1 : 0;
                 expectGreaterOrEqual (b->getWidth (), b->isLabelShown () ? b->labelledWidth () : b->getHeight (),
                                       where + ": " + title);
-                expect (view.getLocalBounds ().contains (b->getBounds ()), where + ": " + title);
+            }
+            for (auto* one : view.getChildren ())
+            {
+                if (!one->isVisible ())
+                    continue;
+                expect (view.getLocalBounds ().contains (one->getBounds ()), where + ": " + one->getTitle ());
                 for (auto* other : view.getChildren ())
-                    if (other != b && other->isVisible ())
-                        expect (!other->getBounds ().intersects (b->getBounds ()), where + ": " + title);
+                    if (other != one && other->isVisible ())
+                        expect (!other->getBounds ().intersects (one->getBounds ()), where + ": overlap");
             }
         }
         view.setLookAndFeel (nullptr);
+        return labelled;
     }
 
-    /// The width of the Clear button, label and all, in a wide window at this sidebar width and text size.
-    static int clearWidth (int sidebar, float textHeight)
+    /// The width of the Clear button, label and all, in a wide window at this text size.
+    static int clearWidth (float textHeight)
     {
         AppContext context { juce::File () };
-        RuntimeContext runtime { context };
         PersistentContext persistent { context };
         persistent.eventViewContext.textHeight = textHeight;
-        runtime.sidebarWidth                   = sidebar;
         _10PinLookAndFeel lookAndFeel { context, juce::File {} };
         HeaderView view { context };
         view.setLookAndFeel (&lookAndFeel);
-        view.setSize (900, HeaderView::kHeight);
+        view.setSize (1100, HeaderView::kHeight);
         const int width = button (view, "Clear the capture")->getWidth ();
         view.setLookAndFeel (nullptr);
         return width;
@@ -125,78 +138,138 @@ public:
                   view.setLookAndFeel (nullptr);
               });
 
-        test ("the chip sits beside the pause button, clear of the other controls at any sidebar width", [&] ()
+        test ("capture controls sit together at the left, and save, detail and filter at the right", [&] ()
               {
                   AppContext context { juce::File () };
                   RuntimeContext runtime { context };
-                  runtime.filterNarrowed = true;
                   HeaderView view { context };
-
-                  // 600 is the window's least width
-                  for (const auto [width, sidebar] : { std::pair { 900, 150 }, { 900, 400 }, { 600, 400 } })
+                  view.setSize (1100, HeaderView::kHeight);
+                  auto* chip   = label (view, "Recording");
+                  auto* pause  = button (view, "Pause recording");
+                  auto* clear  = button (view, "Clear the capture");
+                  auto* save   = button (view, "Save the capture");
+                  auto* detail = button (view, "Detail panel");
+                  auto* filter = button (view, "Filter & Display");
+                  if (chip == nullptr || pause == nullptr || clear == nullptr || save == nullptr || detail == nullptr
+                      || filter == nullptr)
                   {
-                      runtime.sidebarWidth = sidebar;
-                      view.setSize (width, HeaderView::kHeight);
-                      view.sidebarWidthChanged ();
-                      auto* chip = label (view, "Recording");
-                      expect (chip != nullptr);
-                      if (chip == nullptr)
-                          return;
-                      expectGreaterOrEqual (chip->getX (), sidebar);
-                      expectLessThan (chip->getX (), sidebar + 16);
-                      for (auto* other : view.getChildren ())
-                          if (other != chip && other->isVisible ())
-                              expect (!other->getBounds ().intersects (chip->getBounds ()));
+                      expect (false, "a control is missing");
+                      return;
                   }
+                  expectLessThan (chip->getRight (), pause->getX ());
+                  expectLessThan (pause->getRight (), clear->getX ());
+                  expectLessThan (clear->getRight (), view.getWidth () / 2);
+                  expectGreaterThan (save->getX (), view.getWidth () / 2);
+                  expectLessThan (save->getRight (), detail->getX ());
+                  expectLessThan (detail->getRight (), filter->getX ());
               });
 
-        test ("every button is labelled at the default width, at any text size", [&] ()
+        test ("the record count shows with no filter, and as shown of total with one", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  HeaderView view { context };
+                  view.setSize (1100, HeaderView::kHeight);
+                  expect (label (view, "0 records") != nullptr);
+                  runtime.totalRecords = 1;
+                  expect (label (view, "1 record") != nullptr);
+                  runtime.totalRecords = 1234567;
+                  expect (label (view, "1,234,567 records") != nullptr);
+
+                  runtime.shownRecords   = 40;
+                  runtime.filterNarrowed = true;
+                  expect (label (view, "showing 40 of 1,234,567 records") != nullptr);
+              });
+
+        test ("clear filters shows only while narrowed, and turns the filters and hidden endpoints back on", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  PersistentContext persistent { context };
+                  HeaderView view { context };
+                  view.setSize (1100, HeaderView::kHeight);
+                  auto* clear = link (view);
+                  expect (clear != nullptr && !clear->isVisible ());
+                  if (clear == nullptr)
+                      return;
+
+                  persistent.eventViewContext.groupMask = 1;
+                  runtime.filterNarrowed                = true;
+                  expect (clear->isVisible ());
+
+                  clear->onClick ();
+                  expectEquals (persistent.eventViewContext.groupMask.get (), FilterSettings::allBits);
+                  expectEquals (runtime.showAllEndpoints.get (), 1);
+              });
+
+        test ("the filter button is dotted while a filter is narrowing the list", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  HeaderView view { context };
+                  auto* filter = button (view, "Filter & Display");
+                  expect (filter != nullptr && !filter->isDotted ());
+                  runtime.filterNarrowed = true;
+                  expect (filter != nullptr && filter->isDotted ());
+              });
+
+        test ("the detail button is down while the detail panel shows", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  PersistentContext persistent { context };
+                  persistent.detailPanelVisible = false;
+                  HeaderView view { context };
+                  auto* detail = button (view, "Detail panel");
+                  expect (detail != nullptr && !detail->getToggleState ());
+                  persistent.detailPanelVisible = true;
+                  expect (detail != nullptr && detail->getToggleState ());
+              });
+
+        test ("every button is labelled where there is room, at any text size", [&] ()
               {
                   for (const float textHeight : { 8.0f, 14.0f, 24.0f })
-                      checkLayout (900, 200, textHeight, true, true);
+                      for (const bool narrowed : { false, true })
+                          expectEquals (checkLayout (1100, textHeight, narrowed), 5);
               });
 
-        test ("labels grow with the text size, up to 16, where the sidebar has room", [&] ()
+        test ("the layout holds at the window's least width", [&] ()
               {
-                  expectGreaterThan (clearWidth (400, 16.0f), clearWidth (400, 14.0f));
-                  expectEquals (clearWidth (400, 24.0f), clearWidth (400, 16.0f));
-                  expectLessThan (clearWidth (400, 8.0f), clearWidth (400, 14.0f));
-                  // in a narrower sidebar they grow only as far as they fit, and never turn into icons for it
-                  bool grewPartWay = false;
-                  for (int sidebar = 150; sidebar <= 200; sidebar += 2)
-                  {
-                      const int usual = clearWidth (sidebar, 14.0f);
-                      const int large = clearWidth (sidebar, 24.0f);
-                      expectGreaterOrEqual (large, usual, juce::String (sidebar));
-                      grewPartWay = grewPartWay || (large > usual && large < clearWidth (400, 24.0f));
-                  }
-                  expect (grewPartWay);
+                  for (const float textHeight : { 8.0f, 14.0f, 24.0f })
+                      for (const bool narrowed : { false, true })
+                          checkLayout (600, textHeight, narrowed);
               });
 
-        test ("the capture buttons collapse to icons together where their labels don't fit the sidebar", [&] ()
-              { checkLayout (900, 150, 14.0f, false, true); });
-
-        test ("the filter button collapses to its icon in a window too narrow for its label", [&] ()
-              { checkLayout (560, 400, 14.0f, true, false); });
-
-        test ("the filter button gives up its label rather than cut off the filter counts", [&] ()
+        test ("labels give way filter first, then save and detail, then pause and clear", [&] ()
               {
                   AppContext context { juce::File () };
                   RuntimeContext runtime { context };
-                  runtime.sidebarWidth = 400;
-                  _10PinLookAndFeel lookAndFeel { context, juce::File {} };
-                  HeaderView view { context };
-                  view.setLookAndFeel (&lookAndFeel);
-                  view.setSize (700, HeaderView::kHeight);
-                  auto* filter = button (view, "Filter & Display");
-                  expect (filter != nullptr && filter->isLabelShown ());
-
-                  runtime.shownRecords   = 1234567;
-                  runtime.totalRecords   = 7654321;
+                  runtime.shownRecords   = 1234;
+                  runtime.totalRecords   = 98765;
                   runtime.filterNarrowed = true;
-                  expect (filter != nullptr && !filter->isLabelShown ());
-                  expect (label (view, "1234567 of 7654321") != nullptr);
-                  view.setLookAndFeel (nullptr);
+                  HeaderView view { context };
+                  int last = 5;
+                  for (int width = 1100; width >= 600; width -= 4)
+                  {
+                      view.setSize (width, HeaderView::kHeight);
+                      const auto shown = [&view] (const char* title) { return button (view, title)->isLabelShown (); };
+                      const bool filter = shown ("Filter & Display"), save = shown ("Save the capture");
+                      const bool detail = shown ("Detail panel"), pause = shown ("Pause recording");
+                      const bool clear  = shown ("Clear the capture");
+                      expect (save == detail && pause == clear);
+                      expect (!filter || save);
+                      expect (!save || pause);
+                      const int count = filter + save + detail + pause + clear;
+                      expectLessOrEqual (count, last);
+                      last = count;
+                  }
+                  expectLessThan (last, 5);
+              });
+
+        test ("labels grow with the text size, up to 16", [&] ()
+              {
+                  expectGreaterThan (clearWidth (16.0f), clearWidth (14.0f));
+                  expectEquals (clearWidth (24.0f), clearWidth (16.0f));
+                  expectLessThan (clearWidth (8.0f), clearWidth (14.0f));
               });
 
         test ("the pause button's label says what a click would do", [&] ()
@@ -217,16 +290,15 @@ public:
               {
                   AppContext context { juce::File () };
                   RuntimeContext runtime { context };
-                  runtime.shownRecords = 3;
-                  runtime.totalRecords = 42;
+                  runtime.shownRecords   = 1234567;
+                  runtime.totalRecords   = 7654321;
                   runtime.filterNarrowed = true;
-                  runtime.sidebarWidth = 400;
                   HeaderView view { context };
 
-                  view.setSize (900, HeaderView::kHeight);
-                  expect (label (view, "showing 3 of 42 records") != nullptr);
-                  view.setSize (600, HeaderView::kHeight);
-                  expect (label (view, "3 of 42") != nullptr);
+                  view.setSize (1100, HeaderView::kHeight);
+                  expect (label (view, "showing 1,234,567 of 7,654,321 records") != nullptr);
+                  view.setSize (460, HeaderView::kHeight);
+                  expect (label (view, "1,234,567 of 7,654,321") != nullptr);
               });
     }
 };

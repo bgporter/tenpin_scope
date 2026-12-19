@@ -111,6 +111,8 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
                                                      clock.reset ();
                                                  });
 
+    runtimeContext.showAllEndpoints.onPropertyChange ([this] (const juce::Identifier&) { showAllEndpoints (); });
+
     // the summary setting has its own handler, so the filter handler above does not hear of it
     auto& announceTraffic = persistentContext.eventViewContext.announceTraffic;
     announcer.setSummaryOn (announceTraffic.get ());
@@ -646,6 +648,16 @@ juce::String MidiController::endpointNameFor (int endpointIndex) const
         if (endpoint->getEndpointIndex () == endpointIndex)
             return endpoint->getMidiEndpointProperties ().name.get ();
     return {};
+}
+
+void MidiController::showAllEndpoints ()
+{
+    const auto soloed  = solo.soloed ();
+    const auto outcome = solo.showAll (hideFlags ());
+    applyHideFlags (outcome.hidden);
+    showSolo ();
+    if (outcome.endedSolo)
+        announcer.soloChanged (EndpointSolo::Event::ended, endpointNameFor (*soloed));
 }
 
 void MidiController::soloRequested (int endpointIndex)

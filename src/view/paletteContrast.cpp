@@ -63,6 +63,9 @@ const std::vector<DrawnPair>& drawnPairs ()
         // the header's "Paused" chip
         { "pausedText", "pausedBackground", COLOUR_OF (pausedText), COLOUR_OF (pausedBackground) },
 
+        // the header's "Clear filters" link
+        { "linkText", "windowBackground", COLOUR_OF (linkText), COLOUR_OF (windowBackground) },
+
         // event list rows: each kind's label and value, on a packet row and on a message row raised from it
 #define ROW_KIND(kind)                                                                                              \
         { #kind "Label", "deepBackground", COLOUR_OF (kind##Label), COLOUR_OF (deepBackground) },                   \
