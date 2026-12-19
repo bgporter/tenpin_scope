@@ -128,11 +128,18 @@ public:
         void getAllCommands (juce::Array<juce::CommandID>& ids) override
         {
             ids.addArray ({ AppCommands::saveCapture, AppCommands::pauseRecording, AppCommands::clearCapture,
-                            AppCommands::filterAndDisplay });
+                            AppCommands::filterAndDisplay, AppCommands::toggleDetailPanel });
         }
         void getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info) override
         {
-            main.getCommandInfo (id, info);
+            // the window's own command, not the main view's
+            if (id == AppCommands::toggleDetailPanel)
+            {
+                info.setInfo ("Detail Panel", "Show or hide the detail panel", "View", 0);
+                info.addDefaultKeypress ('i', juce::ModifierKeys::commandModifier);
+            }
+            else
+                main.getCommandInfo (id, info);
         }
         bool perform (const InvocationInfo& info) override { return main.perform (info.commandID); }
         void applicationCommandInvoked (const InvocationInfo& info) override { invoked.add (info.commandID); }
@@ -201,7 +208,7 @@ public:
                   for (auto* stop : stops)
                       listStops += areaOf (stop) == "list" ? 1 : 0;
                   expectEquals (listStops, 1);
-                  expectEquals (stops.front ()->getTitle (), juce::String ("Clear the capture"));
+                  expectEquals (stops.front ()->getTitle (), juce::String ("Pause recording"));
               });
 
         test ("an endpoint takes the focus itself, before its buttons",
@@ -286,7 +293,7 @@ public:
                   RuntimeContext runtime { *context };
                   MidiProperties { runtime }.endpoints.remove (endpoint.get ());
                   auto* target = main->focusTarget (MainComponent::Area::sidebar);
-                  expect (target != nullptr && target->getTitle () == "Clear the capture");
+                  expect (target != nullptr && target->getTitle () == "Pause recording");
               });
 
         test ("the toolbar's commands: their names and shortcuts, none disabled",
@@ -456,6 +463,7 @@ public:
                   check ("Clear the capture", "Clear the capture", AppCommands::clearCapture);
                   check ("Save the capture", "Save the capture", AppCommands::saveCapture);
                   check ("Pause recording", "Pause recording", AppCommands::pauseRecording);
+                  check ("Detail panel", "Show or hide the detail panel", AppCommands::toggleDetailPanel);
                   check ("Filter & Display", "Display and filter settings", AppCommands::filterAndDisplay);
               });
 
