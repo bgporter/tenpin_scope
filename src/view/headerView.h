@@ -30,6 +30,29 @@
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 
+/**
+ * @brief Says whether traffic is being recorded: a green dot and "Recording", or a filled amber "Paused" pill. It
+ * follows the global pause only; an endpoint paused by itself does not change it.
+ */
+class RecordingChip : public juce::Label
+{
+public:
+    RecordingChip ();
+
+    void setPaused (bool shouldBePaused);
+    /// The width that fits either word in the current font, so the chip does not change size.
+    int idealWidth ();
+
+    void paint (juce::Graphics& g) override;
+    void lookAndFeelChanged () override;
+
+private:
+    /// The look and feel's label font, no taller than the chip.
+    juce::Font chipFont ();
+
+    bool paused { false };
+};
+
 class HeaderView : public juce::Component
 {
 public:
@@ -67,7 +90,7 @@ private:
     void updateFilterStatus ();
     /// Shows the pause icon, or the play icon while paused.
     void applyPauseButtonImage ();
-    /// Shows the button on or off as the global pause is, whatever changed it.
+    /// Shows the button and the chip as the global pause is, whatever changed it.
     void followPause ();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HeaderView)
@@ -78,6 +101,7 @@ private:
     juce::ImageButton saveButton;
     juce::ImageButton pauseButton;
     juce::ImageButton filterButton;
+    RecordingChip recordingChip;
     /// "showing N of M records" while any filter is narrowing the view.
     juce::Label filterStatusLabel;
     /// The palette's text colour, which the icons are drawn in.
