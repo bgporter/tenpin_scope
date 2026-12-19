@@ -17,5 +17,6 @@ enum CommandID
     pauseRecording,
     clearCapture,
     filterAndDisplay,
+    saveCapture,
 };
 } // namespace AppCommands

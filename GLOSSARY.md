@@ -13,6 +13,11 @@ _Avoid_: session (that is the MIDI connection), log file
 The single ordered store of every record in the current capture.
 _Avoid_: event list, midiEvents
 
+**Saved capture**:
+A copy on disk of every packet in the capture as it was when Save was invoked, whatever the filtered view showed:
+a directory of files, one per endpoint and direction, and a manifest naming them. Messages are not stored.
+_Avoid_: recording, log file, clip (each file is laid out as one, but is not a conforming MIDI Clip file)
+
 **Record**:
 One entry in the capture log: either a packet or a message, tagged with its endpoint, direction and time.
 _Avoid_: event, item, entry

@@ -51,6 +51,15 @@ HeaderView::HeaderView (AppContext& context)
     clearButton.onClick = [this] () { ++runtimeContext.clearEvents; };
     addAndMakeVisible (clearButton);
 
+    saveButton.setButtonText ("save");
+    saveButton.setTitle ("Save the capture");
+    saveButton.onClick = [this] ()
+    {
+        if (onSave)
+            onSave ();
+    };
+    addAndMakeVisible (saveButton);
+
     pauseButton.setClickingTogglesState (true);
     pauseButton.setButtonText ("pause");
     pauseButton.setTitle ("Pause recording");
@@ -99,6 +108,16 @@ void HeaderView::lookAndFeelChanged ()
         clearIconImage, 1.0f, juce::Colours::transparentBlack,
         clearIconImage, 1.0f, iconColor.withAlpha (0.2f));
 
+    const auto saveIconImage = renderSvgWithColor (
+        ImageData::save_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
+        ImageData::save_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize,
+        svgFillColor, iconColor, kHeight);
+    saveButton.setImages (
+        false, true, true,
+        saveIconImage, 0.7f, juce::Colours::transparentBlack,
+        saveIconImage, 1.0f, juce::Colours::transparentBlack,
+        saveIconImage, 1.0f, iconColor.withAlpha (0.2f));
+
     pauseImg = renderSvgWithColor (
         ImageData::pause_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
         ImageData::pause_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
@@ -126,6 +145,11 @@ void HeaderView::followPause ()
 {
     pauseButton.setToggleState (runtimeContext.midiProperties.pause.get (), juce::dontSendNotification);
     applyPauseButtonImage ();
+}
+
+void HeaderView::saveCapture ()
+{
+    saveButton.onClick ();
 }
 
 void HeaderView::togglePause ()
@@ -194,6 +218,7 @@ void HeaderView::resized ()
     const int sidebarW   = runtimeContext.sidebarWidth.get ();
 
     clearButton.setBounds  (4, yOffset, buttonSize, buttonSize);
+    saveButton.setBounds (clearButton.getRight () + 4, yOffset, buttonSize, buttonSize);
     filterButton.setBounds (getWidth () - buttonSize - 4, yOffset, buttonSize, buttonSize);
 
     constexpr int labelW = 220;
