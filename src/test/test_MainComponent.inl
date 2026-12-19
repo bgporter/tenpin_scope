@@ -258,7 +258,7 @@ public:
                   expect (!main->keyPressed (escape));
                   juce::Button* settingsButton = nullptr;
                   for (auto* stop : tabOrder (*main).second)
-                      if (stop->getTitle () == "Display and filter settings")
+                      if (stop->getTitle () == "Filter & Display")
                           settingsButton = dynamic_cast<juce::Button*> (stop);
                   expect (settingsButton != nullptr);
                   if (settingsButton == nullptr)
@@ -313,7 +313,11 @@ public:
                   RuntimeContext runtime { *context };
                   MidiProperties midi { runtime };
                   auto& pause = button ("Pause recording");
-                  const auto icon = [&pause] { return dynamic_cast<juce::ImageButton&> (pause).getNormalImage (); };
+                  const auto icon = [&pause]
+                  {
+                      auto* drawn = dynamic_cast<HeaderButton&> (pause).getIcon ();
+                      return drawn->getOutlineAsPath ().toString ();
+                  };
                   const auto recordingIcon = icon ();
                   int changes = 0;
                   main->onCommandStatusChanged = [&changes] { ++changes; };
@@ -348,7 +352,7 @@ public:
         test ("Filter & Display is ticked while the settings panel is open, however it was opened or closed",
               [this] ()
               {
-                  auto& filter = button ("Display and filter settings");
+                  auto& filter = button ("Filter & Display");
                   int changes  = 0;
                   main->onCommandStatusChanged = [&changes] { ++changes; };
 
@@ -392,7 +396,7 @@ public:
                   gone          = nullptr;
                   focus.focused = inPanel;
                   main->perform (AppCommands::filterAndDisplay);
-                  expect (focus.focused == &button ("Display and filter settings"));
+                  expect (focus.focused == &button ("Filter & Display"));
               });
 
         test ("closing by command gives the filter button the focus when what had it is now disabled",
@@ -405,7 +409,7 @@ public:
                   main->perform (AppCommands::filterAndDisplay);
                   editor.setEnabled (false);
                   main->perform (AppCommands::filterAndDisplay);
-                  expect (focus.focused == &button ("Display and filter settings"));
+                  expect (focus.focused == &button ("Filter & Display"));
               });
 
         test ("closing by command leaves the focus alone when it is outside the panel",
@@ -413,7 +417,7 @@ public:
               {
                   FakeFocus focus { *main };
                   auto* list = main->focusTarget (MainComponent::Area::eventList);
-                  commands->click (button ("Display and filter settings"));
+                  commands->click (button ("Filter & Display"));
                   focus.focused = list;
                   main->perform (AppCommands::filterAndDisplay);
                   expect (focus.focused == list);
@@ -424,7 +428,7 @@ public:
               [this] ()
               {
                   FakeFocus focus { *main };
-                  auto& filter = button ("Display and filter settings");
+                  auto& filter = button ("Filter & Display");
                   commands->click (filter);
                   expect (filter.getToggleState ());
                   commands->click (filter);
@@ -452,7 +456,7 @@ public:
                   check ("Clear the capture", "Clear the capture", AppCommands::clearCapture);
                   check ("Save the capture", "Save the capture", AppCommands::saveCapture);
                   check ("Pause recording", "Pause recording", AppCommands::pauseRecording);
-                  check ("Display and filter settings", "Display and filter settings", AppCommands::filterAndDisplay);
+                  check ("Filter & Display", "Display and filter settings", AppCommands::filterAndDisplay);
               });
 
         test ("the pause button's tooltip says Resume while paused; its title stays",
