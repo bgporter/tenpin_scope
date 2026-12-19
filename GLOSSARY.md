@@ -49,7 +49,8 @@ _Avoid_: mute, pause (pause stops recording)
 **Solo**:
 Hiding every endpoint but one, from a shift+click on that endpoint's eye. A shift+click on another endpoint's eye
 moves it; a shift+click on the soloed one ends it, and so does a plain click on any eye, which does nothing else.
-Either way each eye goes back to how it was before the first. An endpoint that appears during a solo is listed with its eye closed,
+Either way each eye goes back to how it was before the first. The header's "Clear filters" also ends it, opening
+every eye instead. An endpoint that appears during a solo is listed with its eye closed,
 and shows when the solo ends. Lasts only until the app quits.
 _Avoid_: mute (a solo hides the others, it does not silence them)
 

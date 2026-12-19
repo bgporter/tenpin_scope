@@ -43,6 +43,20 @@ public:
                   expect (!solo.soloed ().has_value ());
               });
 
+        test ("showing every endpoint opens every eye and ends a solo without bringing the old flags back",
+              [&] ()
+              {
+                  EndpointSolo solo;
+                  const Hidden all { { 0, false }, { 1, false }, { 2, false } };
+                  expect (solo.showAll (Hidden { { 0, false }, { 1, true }, { 2, false } }).hidden == all);
+
+                  const auto soloed = solo.solo (0, Hidden { { 0, false }, { 1, true }, { 2, false } });
+                  const auto out    = solo.showAll (soloed.hidden);
+                  expect (out.hidden == all);
+                  expect (out.endedSolo);
+                  expect (!solo.soloed ().has_value ());
+              });
+
         test ("a click on any eye during a solo ends it and brings back the flags from before; with no solo it does nothing",
               [&] ()
               {

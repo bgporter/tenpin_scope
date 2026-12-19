@@ -58,6 +58,13 @@ public:
         int endpoint { -1 };
     };
 
+    /// The flags that show every endpoint, and whether setting them ended a solo.
+    struct Shown
+    {
+        Hidden hidden;
+        bool endedSolo { false };
+    };
+
     /// The endpoint soloed now, if any.
     std::optional<int> soloed () const { return soloedEndpoint; }
 
@@ -75,6 +82,10 @@ public:
     /// and the answer brings every flag back to how it was before the solo, the click's own change included;
     /// otherwise nothing.
     std::optional<Outcome> eyeClicked (const Hidden& hidden);
+
+    /// Every endpoint is to be shown: a solo ends, and the flags from before it are forgotten. \c hidden are the
+    /// flags as they stand.
+    Shown showAll (const Hidden& hidden);
 
 private:
     /// The flags the endpoints in \c current go back to when the solo ends.

@@ -57,11 +57,14 @@ const std::vector<DrawnPair>& drawnPairs ()
 {
     // clang-format off
     static const std::vector<DrawnPair> pairs {
-        // the window, the event list's header and the filter status
+        // the window, the event list's header and the record count
         { "defaultText", "windowBackground", COLOUR_OF (defaultText), COLOUR_OF (windowBackground) },
 
         // the header's "Paused" chip
         { "pausedText", "pausedBackground", COLOUR_OF (pausedText), COLOUR_OF (pausedBackground) },
+
+        // the header's "Clear filters" link
+        { "linkText", "windowBackground", COLOUR_OF (linkText), COLOUR_OF (windowBackground) },
 
         // event list rows: each kind's label and value, on a packet row and on a message row raised from it
 #define ROW_KIND(kind)                                                                                              \

@@ -11,8 +11,10 @@
   amber. warningText is lime, and errorText pink in the dark set and fuchsia in the light: hues no kind or endpoint
   takes, so a spec problem is never the colour of its row. placeholderText sits on widgetBackground, a slate in the
   dark set and white in the light. The header's recordingDot is green and its pausedBackground amber, in shades no
-  kind or endpoint takes. focusOutline is violet, so it is not mistaken for VoiceOver's dark cursor; a
-  hairline inside it in black or white keeps it 3:1 or better on every background it is drawn on.
+  kind or endpoint takes. linkText is a
+  sky blue, for the header's "Clear filters" link and the dot on its filter button. focusOutline is violet, so it
+  is not mistaken for VoiceOver's dark cursor; a hairline inside it in black or white keeps it 3:1 or better on
+  every background it is drawn on.
 -->
 <Palette name="Default">
   <Dark
@@ -38,6 +40,7 @@
     recordingDot="#4ADE80"
     pausedBackground="#FBBF24"
     pausedText="#1C1917"
+    linkText="#7DD3FC"
     midi2Label="#10B981"
     midi2Value="#4EDE91"
     midi1Label="#D97706"
@@ -90,6 +93,7 @@
     recordingDot="#15803D"
     pausedBackground="#FBBF24"
     pausedText="#1C1917"
+    linkText="#075985"
     midi2Label="#065F46"
     midi2Value="#064E3B"
     midi1Label="#92400E"
