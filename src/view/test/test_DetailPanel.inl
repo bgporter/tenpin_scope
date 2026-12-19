@@ -42,8 +42,49 @@ public:
         return false;
     }
 
+    /// The button with this screen reader title, anywhere under \c parent and showing.
+    static juce::Button* titled (juce::Component& parent, const juce::String& title)
+    {
+        for (auto* child : parent.getChildren ())
+        {
+            if (!child->isVisible ())
+                continue;
+            if (auto* button = dynamic_cast<juce::Button*> (child); button != nullptr && button->getTitle () == title)
+                return button;
+            if (auto* found = titled (*child, title))
+                return found;
+        }
+        return nullptr;
+    }
+
     void runTest () override
     {
+        test ("the device header's tabs join into one control, with refresh and close as icons of one size", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  DetailPanel panel { context };
+                  panel.setVisible (true);
+                  panel.setSize (800, 300);
+
+                  auto* endpoint   = titled (panel, "Endpoint tab");
+                  auto* profiles   = titled (panel, "Profiles tab");
+                  auto* properties = titled (panel, "Properties tab");
+                  auto* refresh    = dynamic_cast<PanelIconButton*> (titled (panel, "Refresh"));
+                  auto* close      = dynamic_cast<PanelIconButton*> (titled (panel, "Hide the detail panel"));
+                  if (endpoint == nullptr || profiles == nullptr || properties == nullptr || refresh == nullptr
+                      || close == nullptr)
+                  {
+                      expect (false, "a control is missing");
+                      return;
+                  }
+                  expectEquals (endpoint->getRight (), profiles->getX ());
+                  expectEquals (profiles->getRight (), properties->getX ());
+                  expect (refresh->getX () > properties->getRight (), "refresh stands apart from the tabs");
+                  expect (refresh->getWidth () == close->getWidth () && refresh->getHeight () == close->getHeight ());
+                  expectEquals (refresh->getTooltip (), juce::String ("Ask the device about itself again"));
+              });
+
         test ("the app's own row selected, the panel shows the app's endpoint; another endpoint, its device", [&] ()
               {
                   AppContext context { juce::File () };

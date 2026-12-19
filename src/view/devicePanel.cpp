@@ -67,12 +67,14 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
     addChildComponent (statusLabel);
 
     // The tabs are in the order of devicePanelTab's values; a tab joins this row when it is built.
-    juce::TextButton* const tabs[] { &endpointTab, &profilesTab, &propertiesTab };
+    SegmentButton* const tabs[] { &endpointTab, &profilesTab, &propertiesTab };
     for (size_t i = 0; i < std::size (tabs); ++i)
     {
         auto* tab = tabs[i];
         tab->setClickingTogglesState (true);
         tab->setRadioGroupId (1);
+        tab->setConnectedEdges ((i > 0 ? juce::Button::ConnectedOnLeft : 0)
+                                | (i + 1 < std::size (tabs) ? juce::Button::ConnectedOnRight : 0));
         tab->setTitle (tab->getButtonText () + " tab");
         tab->onClick = [this, i]
         {
@@ -138,21 +140,31 @@ void DevicePanel::paint (juce::Graphics& g)
     }
 }
 
+void DevicePanel::paintOverChildren (juce::Graphics& g)
+{
+    auto* laf = _10PinLookAndFeel::getFrom (*this);
+    if (laf == nullptr)
+        return;
+    g.setColour (laf->getPalette ().divider.get ());
+    // only between two tabs neither of which is filled
+    const std::pair<const SegmentButton*, const SegmentButton*> joins[] { { &endpointTab, &profilesTab },
+                                                                          { &profilesTab, &propertiesTab } };
+    for (const auto& [left, right] : joins)
+        if (!left->getToggleState () && !right->getToggleState ())
+            g.fillRect (right->getX (), right->getY () + 5, 1, right->getHeight () - 10);
+}
+
 void DevicePanel::resized ()
 {
     auto bounds = getLocalBounds ();
     auto header = bounds.removeFromTop (kHeaderHeight).reduced (6, 2);
-    closeButton.setBounds (header.removeFromRight (PanelCloseButton::kSize).withSizeKeepingCentre (
-        PanelCloseButton::kSize, PanelCloseButton::kSize));
-    header.removeFromRight (6);
-    refreshButton.setBounds (header.removeFromRight (80));
-    header.removeFromRight (6);
-    propertiesTab.setBounds (header.removeFromRight (90));
+    closeButton.setBounds (header.removeFromRight (PanelCloseButton::kSize));
     header.removeFromRight (2);
-    profilesTab.setBounds (header.removeFromRight (90));
-    header.removeFromRight (2);
-    endpointTab.setBounds (header.removeFromRight (90));
-    header.removeFromRight (6);
+    refreshButton.setBounds (header.removeFromRight (PanelIconButton::kSize));
+    header.removeFromRight (8);
+    for (auto* tab : { &propertiesTab, &profilesTab, &endpointTab })
+        tab->setBounds (header.removeFromRight (86).reduced (0, 1));
+    header.removeFromRight (8);
     if (specProblemsLabel.isVisible ())
     {
         const auto font = specProblemsLabel.getFont ();
@@ -191,6 +203,8 @@ void DevicePanel::showTab ()
     propertiesTab.setToggleState (tab == 2, juce::dontSendNotification);
     propertiesView.setVisible (tab == 2);
     viewport.setVisible (tab != 2);
+    // the lines between the tabs
+    repaint ();
     if (tab == 1)
         viewport.setViewedComponent (&profilesView, false);
     else
