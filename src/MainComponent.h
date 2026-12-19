@@ -74,6 +74,12 @@ public:
 private:
     //==============================================================================
     void commandStatusChanged ();
+    /// Asks where to save the capture as it is now, then saves it there; a failure is shown.
+    void saveCapture ();
+    /// The name dialog, kept until the next save: it can't be destroyed from its own callback.
+    std::unique_ptr<juce::FileChooser> saveChooser;
+    /// True while the name dialog is open.
+    bool choosingSaveFile { false };
     /// Opens or closes the settings panel for its command, moving the focus into it and back out.
     void toggleSettingsByCommand ();
     /// Whether the focus can go back to \c component: it is still in the window, and shown.
