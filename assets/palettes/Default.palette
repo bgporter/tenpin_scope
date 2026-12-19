@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
 
 <!--
-  The built-in Default palette. A colour is #RGB, #RRGGBB, #RRGGBBAA, a colour name, or the name of another colour
-  in the same set. Every text colour is at least 4.5:1 on each background it is drawn on (paletteContrast::drawnPairs).
-  Category colours come from the Tailwind scales. A label is the quietest step of its hue that still reaches 4.5:1 on a
-  message row: the 400, 500 or 600 step in the dark set, the 600, 700 or 800 step in the light. A value is one or two steps
-  louder: the 300 or 400 step in the dark set (MIDI 2 and MIDI 1 keep their own green and amber), the 800 or 900 step
-  in the light. A palette that gives a kind's value and leaves its label out gets the value blended toward
+  The built-in Default palette. A colour is #RGB, #RRGGBB, #RRGGBBAA, a colour name, or the name of another colour in
+  the same set. Every text colour is at least 4.5:1 on each background it is drawn on (paletteContrast::drawnPairs).
+  Category colours come from the Tailwind scales. A label is the quietest step of its hue that still reaches 4.5:1 on
+  a message row: the 400, 500 or 600 step in the dark set, the 600, 700 or 800 step in the light. A value is one or
+  two steps louder: the 300 or 400 step in the dark set (MIDI 2 and MIDI 1 keep their own green and amber), the 800 or
+  900 step in the light. A palette that gives a kind's value and leaves its label out gets the value blended toward
   deepBackground as its label. Endpoints take their protocol's hue: MIDI 2 emerald, MIDI 1 (input and output alike)
-  amber. placeholderText sits on widgetBackground, a slate in the dark set and white in the light.
-  focusOutline is violet, so it is not mistaken for VoiceOver's dark cursor; a hairline inside it in black or
-  white keeps it 3:1 or better on every background it is drawn on.
+  amber. warningText is lime, and errorText pink in the dark set and fuchsia in the light: hues no kind or endpoint
+  takes, so a spec problem is never the colour of its row. placeholderText sits on widgetBackground, a slate in the
+  dark set and white in the light. focusOutline is violet, so it is not mistaken for VoiceOver's dark cursor; a
+  hairline inside it in black or white keeps it 3:1 or better on every background it is drawn on.
 -->
 <Palette name="Default">
   <Dark
@@ -31,8 +32,8 @@
     surfaceHigh="#1a2332"
     divider="outline"
     deepBackground="#0f0f0f"
-    warningText="#FFB000"
-    errorText="#FCA5A5"
+    warningText="#A3E635"
+    errorText="#F9A8D4"
     midi2Label="#10B981"
     midi2Value="#4EDE91"
     midi1Label="#D97706"
@@ -80,8 +81,8 @@
     surfaceHigh="#e2e8f0"
     divider="outline"
     deepBackground="#ffffff"
-    warningText="#92400E"
-    errorText="#991B1B"
+    warningText="#3F6212"
+    errorText="#86198F"
     midi2Label="#065F46"
     midi2Value="#064E3B"
     midi1Label="#92400E"

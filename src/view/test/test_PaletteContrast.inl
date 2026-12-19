@@ -105,6 +105,39 @@ public:
                   }
               });
 
+        test ("no record kind or endpoint shares a warning or error colour, and the two differ",
+              [this] ()
+              {
+                  for (const auto* spec : PaletteSpec::builtIns ())
+                      for (const auto shown : { Appearance::light, Appearance::dark })
+                      {
+                          Palette palette;
+                          palette.show (*spec, shown);
+                          const auto where = spec->name + " " + getAppearanceName (shown) + ": ";
+
+                          juce::StringArray taken { "endpointRxData",       "endpointRxBackground",
+                                                    "endpointTxData",       "endpointTxBackground",
+                                                    "endpointBidirData",    "endpointBidirBackground" };
+                          for (const auto* kind : Palette::rowKinds)
+                              taken.addArray ({ juce::String (kind) + "Label", juce::String (kind) + "Value" });
+
+                          const juce::Colour warning = palette.warningText.get ();
+                          const juce::Colour error   = palette.errorText.get ();
+                          expect (warning != error, where + "warningText is errorText");
+                          for (const auto& name : taken)
+                          {
+                              // an endpoint's data colour names another colour, so follow that
+                              juce::Colour colour = palette.getattr (name, PaletteColor {});
+                              if (colour == PaletteColor::invalidColor)
+                                  colour = palette.getattr (palette.getattr (name, PaletteColor {}).toString (),
+                                                            PaletteColor {});
+                              expect (colour != PaletteColor::invalidColor, where + name + " is not a colour");
+                              expect (colour != warning, where + name + " is warningText's colour");
+                              expect (colour != error, where + name + " is errorText's colour");
+                          }
+                      }
+              });
+
         test ("the dark set of each built-in palette has no light control surfaces",
               [this] ()
               {
