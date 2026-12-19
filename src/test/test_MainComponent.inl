@@ -96,6 +96,53 @@ public:
         int moves { 0 };
     };
 
+    /// Stands in for the window: the commands' target, and what hears which were invoked.
+    struct Commands : juce::ApplicationCommandTarget, juce::ApplicationCommandManagerListener
+    {
+        explicit Commands (MainComponent& m)
+        : main (m)
+        {
+            manager->registerAllCommandsForTarget (this);
+            manager->getKeyMappings ()->resetToDefaultMappings ();
+            manager->setFirstCommandTarget (this);
+            manager->addListener (this);
+            main.bindCommands ();
+        }
+        ~Commands () override
+        {
+            manager->removeListener (this);
+            manager->setFirstCommandTarget (nullptr);
+        }
+
+        /// Clicks a button as a screen reader's toggle does, the one click that happens at once. The command it
+        /// invokes would arrive later, so it is delivered here.
+        void click (juce::Button& button)
+        {
+            invoked.clear ();
+            button.setToggleState (!button.getToggleState (), juce::sendNotification);
+            for (const auto id : invoked)
+                main.perform (id, true);
+        }
+
+        ApplicationCommandTarget* getNextCommandTarget () override { return nullptr; }
+        void getAllCommands (juce::Array<juce::CommandID>& ids) override
+        {
+            ids.addArray ({ AppCommands::saveCapture, AppCommands::pauseRecording, AppCommands::clearCapture,
+                            AppCommands::filterAndDisplay });
+        }
+        void getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info) override
+        {
+            main.getCommandInfo (id, info);
+        }
+        bool perform (const InvocationInfo& info) override { return main.perform (info.commandID); }
+        void applicationCommandInvoked (const InvocationInfo& info) override { invoked.add (info.commandID); }
+        void applicationCommandListChanged () override {}
+
+        MainComponent& main;
+        juce::SharedResourcePointer<juce::ApplicationCommandManager> manager;
+        juce::Array<juce::CommandID> invoked;
+    };
+
     /// Where the settings panel's first stop comes in the Tab order.
     size_t firstSettingsStop ()
     {
@@ -131,11 +178,13 @@ public:
                 PersistentContext { *context }.detailPanelVisible = false;
                 main = std::make_unique<MainComponent> (*context);
                 main->setSize (1200, 800);
+                commands = std::make_unique<Commands> (*main);
             });
 
         tearDown (
             [this] ()
             {
+                commands = nullptr;
                 main     = nullptr;
                 endpoint = nullptr;
                 juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
@@ -214,7 +263,7 @@ public:
                   expect (settingsButton != nullptr);
                   if (settingsButton == nullptr)
                       return;
-                  settingsButton->setToggleState (true, juce::sendNotification);
+                  commands->click (*settingsButton);
                   expect (main->keyPressed (escape));
                   expect (!settingsButton->getToggleState ());
               });
@@ -276,7 +325,7 @@ public:
 
                   expect (icon () != recordingIcon, "the play icon while paused");
 
-                  pause.setToggleState (false, juce::sendNotification);
+                  commands->click (pause);
                   expect (icon () == recordingIcon);
                   expect (!midi.pause.get ());
                   expect (!ticked (*main, AppCommands::pauseRecording));
@@ -292,7 +341,7 @@ public:
                   const int before = runtime.clearEvents.get ();
                   expect (main->perform (AppCommands::clearCapture));
                   expectEquals (runtime.clearEvents.get (), before + 1);
-                  button ("Clear the capture").onClick ();
+                  commands->click (button ("Clear the capture"));
                   expectEquals (runtime.clearEvents.get (), before + 2);
               });
 
@@ -310,7 +359,7 @@ public:
                   expect (!ticked (*main, AppCommands::filterAndDisplay));
                   expectEquals (changes, 2);
 
-                  filter.setToggleState (true, juce::sendNotification);
+                  commands->click (filter);
                   expect (ticked (*main, AppCommands::filterAndDisplay));
                   expect (main->perform (AppCommands::filterAndDisplay));
                   expect (!filter.getToggleState ());
@@ -364,7 +413,7 @@ public:
               {
                   FakeFocus focus { *main };
                   auto* list = main->focusTarget (MainComponent::Area::eventList);
-                  button ("Display and filter settings").setToggleState (true, juce::sendNotification);
+                  commands->click (button ("Display and filter settings"));
                   focus.focused = list;
                   main->perform (AppCommands::filterAndDisplay);
                   expect (focus.focused == list);
@@ -376,9 +425,59 @@ public:
               {
                   FakeFocus focus { *main };
                   auto& filter = button ("Display and filter settings");
-                  filter.setToggleState (true, juce::sendNotification);
-                  filter.setToggleState (false, juce::sendNotification);
+                  commands->click (filter);
+                  expect (filter.getToggleState ());
+                  commands->click (filter);
+                  expect (!filter.getToggleState ());
                   expectEquals (focus.moves, 0);
+              });
+
+        test ("each toolbar button's tooltip is its name and its command's shortcut",
+              [this] ()
+              {
+                  const auto check = [this] (const juce::String& title, const juce::String& tip, juce::CommandID id)
+                  {
+                      auto& b         = button (title);
+                      const auto keys = commands->manager->getKeyMappings ()->getKeyPressesAssignedToCommand (id);
+                      expect (b.isEnabled (), title);
+                      expectEquals (b.getCommandID (), id);
+                      expectEquals (keys.size (), 1);
+                      expectEquals (b.getTooltip (), tip + " [" + keys.getFirst ().getTextDescription () + "]");
+                  };
+                  check ("Clear the capture", "Clear the capture", AppCommands::clearCapture);
+                  check ("Save the capture", "Save the capture", AppCommands::saveCapture);
+                  check ("Pause recording", "Pause recording", AppCommands::pauseRecording);
+                  check ("Display and filter settings", "Display and filter settings", AppCommands::filterAndDisplay);
+              });
+
+        test ("the pause button's tooltip says Resume while paused; its title stays",
+              [this] ()
+              {
+                  auto& pause = button ("Pause recording");
+                  main->perform (AppCommands::pauseRecording);
+                  // the manager tells its buttons later; binding again reads the command now
+                  main->bindCommands ();
+                  expect (pause.getTooltip ().startsWith ("Resume recording ["), pause.getTooltip ());
+                  expectEquals (pause.getTitle (), juce::String ("Pause recording"));
+                  main->perform (AppCommands::pauseRecording);
+                  main->bindCommands ();
+                  expect (pause.getTooltip ().startsWith ("Pause recording ["), pause.getTooltip ());
+              });
+
+        test ("a click only invokes the button's command, so its action runs once",
+              [this] ()
+              {
+                  RuntimeContext runtime { *context };
+                  MidiProperties midi { runtime };
+                  auto& pause = button ("Pause recording");
+                  commands->invoked.clear ();
+                  pause.setToggleState (true, juce::sendNotification);
+                  expect (commands->invoked == juce::Array<juce::CommandID> { AppCommands::pauseRecording });
+                  expect (!midi.pause.get (), "not until the command arrives");
+
+                  const int before = runtime.clearEvents.get ();
+                  commands->click (button ("Clear the capture"));
+                  expectEquals (runtime.clearEvents.get (), before + 1);
               });
 
         test ("other commands are not the toolbar's",
@@ -395,6 +494,7 @@ private:
     std::unique_ptr<_10PinLookAndFeel> lookAndFeel;
     std::unique_ptr<MidiEndpointProperties> endpoint;
     std::unique_ptr<MainComponent> main;
+    std::unique_ptr<Commands> commands;
 };
 
 static Test_MainComponent testMainComponent;
