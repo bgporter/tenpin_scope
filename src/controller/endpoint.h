@@ -89,7 +89,7 @@ public:
     /// Records what the source has received since the last call, unless recording is paused. The tap hears it
     /// either way.
     void processPackets ();
-    /// Packets are about to be lost, or have been (the source's input is opened again): records what is waiting,
+    /// Packets are about to be lost, or have been (the source's input is opened or closed): records what is waiting,
     /// which arrived ahead of them, then ends each message in progress as incomplete.
     void missed ();
     /// True while recording is paused, for every endpoint or for this one.

@@ -45,6 +45,25 @@ public:
 
     juce::ump::EndpointId getEndpointId () const { return endpointId; }
 
+    /// An input or output as it is when the endpoint list is looked at again.
+    enum class Held
+    {
+        none,  ///< there is none
+        alive,
+        dead   ///< there is one, but what it led to has gone
+    };
+
+    /// What to do about it.
+    enum class Change
+    {
+        leave,
+        open, ///< a new one, in place of any there is
+        close
+    };
+
+    /// \c needed is whether the endpoint now sends (for the input) or receives (for the output).
+    static Change changeFor (Held held, bool needed);
+
     /// What a connection attempt found.
     struct Connection
     {
@@ -53,13 +72,15 @@ public:
         bool outputAlive { false };
         /// The system carries its messages as UMP, not as a MIDI 1.0 byte stream.
         bool umpTransport { false };
+        /// An input or output was opened or closed.
+        bool changed { false };
     };
 
     /**
-     * @brief Makes fresh input and output connections: an input if the endpoint has a function block that sends,
-     * an output if it has one that receives.
-     * @param betweenInputs Called once the old input is closed and before a new one opens: what is waiting for
-     * poll () then all arrived ahead of whatever is lost in between.
+     * @brief Brings the input and output into line with the endpoint: an input if it has a function block that
+     * sends, an output if it has one that receives. One that is alive and still needed stays open (see changeFor).
+     * @param betweenInputs Called if the input is to be opened or closed, once any old one is closed and before a
+     * new one opens: what is waiting for poll () then all arrived ahead of whatever is lost in between.
      * @return What it found; nothing, with the connections left as they were and betweenInputs not called, if the
      * session is dead or no longer lists the endpoint.
      */
@@ -80,5 +101,9 @@ private:
     juce::ump::EndpointId endpointId;
     juce::ump::Input input;
     juce::ump::Output output;
+    /// True once one is opened, until connect () closes it. disconnect () leaves these, so what a device that has
+    /// gone had reads as dead when it is looked at again.
+    bool inputOpened { false };
+    bool outputOpened { false };
     PendingPackets pending;
 };
