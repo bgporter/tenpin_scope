@@ -33,6 +33,7 @@
 #include "panelCloseButton.h"
 #include "profilesView.h"
 #include "propertiesView.h"
+#include "segmentButton.h"
 #include "model/appContext.h"
 #include "model/device.h"
 #include "model/midiEndpointProperties.h"
@@ -55,6 +56,8 @@ public:
     explicit DevicePanel (AppContext& theAppContext);
 
     void paint (juce::Graphics& g) override;
+    /// The lines between the tabs.
+    void paintOverChildren (juce::Graphics& g) override;
     void resized () override;
     void visibilityChanged () override;
     void lookAndFeelChanged () override;
@@ -101,10 +104,11 @@ private:
     /// How many spec problems the Properties tab shows for the device ("3 spec problems"), in warningText; hidden
     /// when there are none. A screen reader hears it as part of the title, not on its own.
     juce::Label specProblemsLabel;
-    juce::TextButton endpointTab { "Endpoint" };
-    juce::TextButton profilesTab { "Profiles" };
-    juce::TextButton propertiesTab { "Properties" };
-    juce::TextButton refreshButton { "Refresh" };
+    SegmentButton endpointTab { "Endpoint" };
+    SegmentButton profilesTab { "Profiles" };
+    SegmentButton propertiesTab { "Properties" };
+    PanelIconButton refreshButton { "Refresh", ImageData::refresh_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+                                    ImageData::refresh_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize };
     PanelCloseButton closeButton;
     /// The widths of the columns of the tables of the Endpoint and Profiles tabs, kept in the saved settings.
     std::shared_ptr<ColumnSet> infoColumns;
