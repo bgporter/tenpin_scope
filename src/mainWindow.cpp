@@ -383,6 +383,10 @@ void MainWindow::createOptionsMenu (juce::PopupMenu& menu)
     menu.addItem (TRANS ("Ask to Save When Quitting"), true, asking,
                   [context = appContext, asking] () mutable
                   { PersistentContext { context }.askToSaveOnQuit = !asking; });
+    const bool askingOnClear = PersistentContext { appContext }.askToSaveOnClear.get ();
+    menu.addItem (TRANS ("Ask to Save When Clearing"), true, askingOnClear,
+                  [context = appContext, askingOnClear] () mutable
+                  { PersistentContext { context }.askToSaveOnClear = !askingOnClear; });
 }
 
 void MainWindow::createHelpMenu (PopupMenu& menu) {}
