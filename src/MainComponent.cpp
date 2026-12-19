@@ -173,7 +173,7 @@ void MainComponent::toggleSettingsByCommand ()
 
 bool MainComponent::canReturnFocusTo (juce::Component* component) const
 {
-    if (component == nullptr || !isParentOf (component))
+    if (component == nullptr || !isParentOf (component) || !component->isEnabled ())
         return false;
     for (auto* c = component; c != this; c = c->getParentComponent ())
         if (!c->isVisible ())
@@ -221,7 +221,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
         const bool focusInSettings = settingsViewport.hasKeyboardFocus (true);
         headerView.dismissSettings ();
         if (focusInSettings)
-            headerView.focusSettingsButton ();
+            headerView.settingsButton ().grabKeyboardFocus ();
         return true;
     }
     return false;

@@ -80,8 +80,14 @@ public:
         explicit FakeFocus (MainComponent& main)
         {
             main.keyboardFocus.get  = [this] { return focused; };
-            main.keyboardFocus.give = [this] (juce::Component& c)
+            main.keyboardFocus.give = [this, &main] (juce::Component& c)
             {
+                // as JUCE does, nothing hidden or disabled takes it
+                if (!c.isEnabled ())
+                    return;
+                for (auto* shown = &c; shown != &main; shown = shown->getParentComponent ())
+                    if (!shown->isVisible ())
+                        return;
                 focused = &c;
                 ++moves;
             };
@@ -258,6 +264,8 @@ public:
                   RuntimeContext runtime { *context };
                   MidiProperties midi { runtime };
                   auto& pause = button ("Pause recording");
+                  const auto icon = [&pause] { return dynamic_cast<juce::ImageButton&> (pause).getNormalImage (); };
+                  const auto recordingIcon = icon ();
                   int changes = 0;
                   main->onCommandStatusChanged = [&changes] { ++changes; };
 
@@ -266,7 +274,10 @@ public:
                   expect (ticked (*main, AppCommands::pauseRecording));
                   expect (changes > 0);
 
+                  expect (icon () != recordingIcon, "the play icon while paused");
+
                   pause.setToggleState (false, juce::sendNotification);
+                  expect (icon () == recordingIcon);
                   expect (!midi.pause.get ());
                   expect (!ticked (*main, AppCommands::pauseRecording));
 
@@ -331,6 +342,19 @@ public:
                   auto* inPanel = focus.focused;
                   gone          = nullptr;
                   focus.focused = inPanel;
+                  main->perform (AppCommands::filterAndDisplay);
+                  expect (focus.focused == &button ("Display and filter settings"));
+              });
+
+        test ("closing by command gives the filter button the focus when what had it is now disabled",
+              [this] ()
+              {
+                  FakeFocus focus { *main };
+                  juce::TextEditor editor;
+                  main->addAndMakeVisible (editor);
+                  focus.focused = &editor;
+                  main->perform (AppCommands::filterAndDisplay);
+                  editor.setEnabled (false);
                   main->perform (AppCommands::filterAndDisplay);
                   expect (focus.focused == &button ("Display and filter settings"));
               });
