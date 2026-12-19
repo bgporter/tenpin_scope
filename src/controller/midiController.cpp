@@ -208,7 +208,7 @@ void MidiController::applyEndpointList ()
         if (known != recordedEndpoints.end ())
         {
             auto& endpoint = **known;
-            // its input is opened again, or it was away: what arrives in between is not heard
+            // an input that has to be opened or closed loses what arrives meanwhile
             const auto gap = [this, &endpoint]
             {
                 endpoint.missed ();
@@ -223,7 +223,7 @@ void MidiController::applyEndpointList ()
 
     // endpoints came and went, so who is paired with whom may have changed
     updatePairings ();
-    // what each device told us before may no longer hold, and it has not been asked on this connection
+    // what these told us before may no longer hold, and they have not been asked on their new connections
     conversations.reconnect (connected);
 }
 
@@ -395,6 +395,9 @@ bool MidiController::connect (Endpoint& endpoint, DeviceSource& device, const st
     // connect () runs for every known device whenever the list changes: only one that was not there is news
     if (announcing && !wasAlive && properties.isAlive.get ())
         announcer.say (properties.name.get () + " connected", Announcer::Priority::low);
+
+    if (!connection.changed)
+        return false;
 
     INFO_ ({
         {   "msg",                       "Connected endpoint"},
