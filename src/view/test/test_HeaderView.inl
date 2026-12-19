@@ -1,5 +1,7 @@
 #include <juce_core/juce_core.h>
 
+#include "view/paletteContrast.h"
+
 class Test_HeaderView : public TestSuite
 {
 public:
@@ -291,6 +293,28 @@ public:
                               expectEquals (bounds, first, juce::String (width) + " wide");
                           }
                       }
+                  }
+              });
+
+        test ("the line under the header is the palette's divider, which shows against the window", [&] ()
+              {
+                  for (const auto appearance : { Appearance::dark, Appearance::light })
+                  {
+                      AppContext context { juce::File () };
+                      PersistentContext persistent { context };
+                      persistent.appearance = appearance;
+                      _10PinLookAndFeel lookAndFeel { context, juce::File {} };
+                      HeaderView view { context };
+                      view.setLookAndFeel (&lookAndFeel);
+                      view.setSize (900, HeaderView::kHeight);
+
+                      const auto& palette      = lookAndFeel.getPalette ();
+                      const juce::Colour rule   = palette.divider.get ();
+                      const juce::Colour window = palette.windowBackground.get ();
+                      const auto drawn          = view.createComponentSnapshot (view.getLocalBounds ());
+                      expect (drawn.getPixelAt (450, HeaderView::kHeight - 1) == rule);
+                      expectGreaterThan (paletteContrast::ratio (rule, window), 2.0);
+                      view.setLookAndFeel (nullptr);
                   }
               });
 
