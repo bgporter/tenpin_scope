@@ -72,7 +72,9 @@ void DataViewHeader::resized ()
     const int valuesX = origin + columns.valuesOriginX ();
 
     endpointsLabel.setBounds (0, 0, xBase, getHeight ());
-    timeLabel.setBounds (xBase, 0, origin + columns.timeDividerX () - xBase, getHeight ());
+    // over the times, which start after the gutter
+    const int timeX = xBase + rowLayout::gutterWidth - rowLayout::dividerWidth;
+    timeLabel.setBounds (timeX, 0, origin + columns.timeDividerX () - timeX, getHeight ());
     endpointLabel.setBounds (origin + columns.endpointX (), 0, columns.endpoint, getHeight ());
     eventLabel.setBounds (origin + columns.eventX (), 0, columns.event, getHeight ());
     dataLabel.setBounds (valuesX, 0, getWidth () - valuesX, getHeight ());

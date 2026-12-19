@@ -238,7 +238,8 @@ void EventView::resized ()
     const int contentH   = static_cast<int> (std::ceil (naturalH));
     const int lineH      = rowLayout::lineHeight (naturalH);
 
-    timeValue->setBounds (rowLayout::gutterWidth, padding, columns.time - rowLayout::dividerWidth, contentH);
+    timeValue->setBounds (rowLayout::gutterWidth, padding, columns.timeDividerX () - rowLayout::gutterWidth,
+                          contentH);
 
     if (endpointValue)
         endpointValue->setBounds (columns.endpointX (), padding, columns.endpoint, contentH);
