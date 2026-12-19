@@ -47,7 +47,7 @@ void Palette::show (const PaletteSpec& spec, Appearance shown)
     const auto* written = spec.setFor (set);
     if (spec.name != PaletteSpec::defaultName && (written == nullptr || !written->contains ("focusOutline")))
         focusOutline = PaletteColor { "defaultText" };
-    // likewise Default's placeholder colour is chosen for Default's widgetBackground, white in both sets; a palette
+    // likewise Default's placeholder colour is chosen for Default's widgetBackground in each set; a palette
     // that leaves it out uses its own secondaryText, as placeholders always did
     if (spec.name != PaletteSpec::defaultName && (written == nullptr || !written->contains ("placeholderText")))
         placeholderText = PaletteColor { "secondaryText" };

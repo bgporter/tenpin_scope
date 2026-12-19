@@ -105,6 +105,27 @@ public:
                   }
               });
 
+        test ("the dark set of each built-in palette has no light control surfaces",
+              [this] ()
+              {
+                  for (const auto* spec : PaletteSpec::builtIns ())
+                  {
+                      Palette palette;
+                      palette.show (*spec, Appearance::dark);
+                      const std::pair<juce::Colour, const char*> surfaces[] {
+                          { palette.widgetBackground.get (), "widgetBackground" },
+                          { palette.menuBackground.get (), "menuBackground" },
+                          { palette.defaultFill.get (), "defaultFill" },
+                          { palette.highlightedFill.get (), "highlightedFill" },
+                      };
+                      // dark enough that white text reads on it
+                      for (const auto& [surface, name] : surfaces)
+                          expect (paletteContrast::ratio (surface, juce::Colours::white)
+                                      >= paletteContrast::minimumRatio,
+                                  spec->name + ": " + name);
+                  }
+              });
+
         test ("the focus outline's hairline is black on a light outline and white on a dark one",
               [this] ()
               {
