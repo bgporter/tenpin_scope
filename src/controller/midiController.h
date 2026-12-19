@@ -97,8 +97,8 @@ public:
     void quitCi ();
 
 private:
-    /// Marks devices the session no longer lists as disconnected, (re)connects those it lists, and adds new ones.
-    /// Called once the list has been quiet for Settling::kQuietPeriod, including the first time.
+    /// Marks devices the session no longer lists as disconnected, (re)connects those it lists that need it, and adds
+    /// new ones. Called once the list has been quiet for Settling::kQuietPeriod, including the first time.
     void applyEndpointList ();
     /// Tells the app's endpoint the identity and Product Instance ID each device told us, so it can tell when one
     /// listed before ours was published has both (see AppEndpoint::heardOf).
@@ -113,8 +113,9 @@ private:
     void answerStream ();
     /// Adds an endpoint for a device the session can see, and connects it.
     void addDeviceEndpoint (juce::ump::EndpointId endpointId);
-    /// (Re)connects a device endpoint, and updates its properties with what the connection found. False if the
-    /// device was not found. See DeviceSource::connect for betweenInputs.
+    /// Brings a device endpoint's connections up to date, and its properties with what that found. True if an input
+    /// or output was opened or closed; false if they were left as they were, or the device was not found. See
+    /// DeviceSource::connect for betweenInputs.
     bool connect (Endpoint& endpoint, DeviceSource& device, const std::function<void ()>& betweenInputs = {});
     /// Adds an endpoint on this source to the list, keeping the filter in step with its hide flag.
     Endpoint& addEndpoint (std::unique_ptr<TrafficSource> source, const Endpoint::Identity& identity);
