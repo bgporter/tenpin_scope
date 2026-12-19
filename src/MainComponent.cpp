@@ -126,11 +126,14 @@ void MainComponent::getCommandInfo (juce::CommandID commandID, juce::Application
     switch (commandID)
     {
         case AppCommands::saveCapture:
-            result.setInfo ("Save Capture...", "Save a snapshot of the capture", "File", 0);
+            result.setInfo ("Save Capture...", "Save the capture", "File", 0);
             result.addDefaultKeypress ('s', command);
             break;
         case AppCommands::pauseRecording:
-            result.setInfo ("Pause Recording", "Stop or resume recording", "Capture", 0);
+            // the description is the pause button's tooltip, so it says what a click would do
+            result.setInfo ("Pause Recording",
+                            runtimeContext.midiProperties.pause.get () ? "Resume recording" : "Pause recording",
+                            "Capture", 0);
             result.setTicked (runtimeContext.midiProperties.pause.get ());
             result.addDefaultKeypress ('p', command);
             break;
@@ -139,7 +142,7 @@ void MainComponent::getCommandInfo (juce::CommandID commandID, juce::Application
             result.addDefaultKeypress ('k', command);
             break;
         case AppCommands::filterAndDisplay:
-            result.setInfo ("Filter & Display", "Show or hide the display and filter settings", "View", 0);
+            result.setInfo ("Filter & Display", "Display and filter settings", "View", 0);
             result.setTicked (headerView.settingsOpen ());
             result.addDefaultKeypress ('f', command | juce::ModifierKeys::shiftModifier);
             break;
@@ -148,14 +151,19 @@ void MainComponent::getCommandInfo (juce::CommandID commandID, juce::Application
     }
 }
 
-bool MainComponent::perform (juce::CommandID commandID)
+bool MainComponent::perform (juce::CommandID commandID, bool fromButton)
 {
     switch (commandID)
     {
         case AppCommands::saveCapture: headerView.saveCapture (); return true;
         case AppCommands::pauseRecording: headerView.togglePause (); return true;
         case AppCommands::clearCapture: headerView.clearCapture (); return true;
-        case AppCommands::filterAndDisplay: toggleSettingsByCommand (); return true;
+        case AppCommands::filterAndDisplay:
+            if (fromButton)
+                headerView.toggleSettings ();
+            else
+                toggleSettingsByCommand ();
+            return true;
         default: return false;
     }
 }
