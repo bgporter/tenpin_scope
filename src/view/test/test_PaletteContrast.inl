@@ -115,18 +115,7 @@ public:
                           palette.show (*spec, shown);
                           const auto where = spec->name + " " + getAppearanceName (shown) + ": ";
 
-                          // by name, as shown; an endpoint's data colour names another, which the members follow
-                          std::vector<std::pair<juce::String, juce::Colour>> taken {
-                              { "endpointRxData", palette.endpointRxData.get () },
-                              { "endpointRxBackground", palette.endpointRxBackground.get () },
-                              { "endpointTxData", palette.endpointTxData.get () },
-                              { "endpointTxBackground", palette.endpointTxBackground.get () },
-                              { "endpointBidirData", palette.endpointBidirData.get () },
-                              { "endpointBidirBackground", palette.endpointBidirBackground.get () },
-                          };
-                          for (const auto* kind : Palette::rowKinds)
-                              for (const auto& name : { juce::String (kind) + "Label", juce::String (kind) + "Value" })
-                                  taken.emplace_back (name, palette.getattr (name, PaletteColor {}));
+                          auto taken = kindAndEndpointColours (palette);
 
                           const juce::Colour warning = palette.warningText.get ();
                           const juce::Colour error   = palette.errorText.get ();
@@ -136,6 +125,32 @@ public:
                               expect (colour != PaletteColor::invalidColor, where + name + " is not a colour");
                               expect (colour != warning, where + name + " is warningText's colour");
                               expect (colour != error, where + name + " is errorText's colour");
+                          }
+                      }
+              });
+
+        test ("the recording dot and paused chip have colours of their own, and the dot stands out on the window",
+              [this] ()
+              {
+                  for (const auto* spec : PaletteSpec::builtIns ())
+                      for (const auto shown : { Appearance::light, Appearance::dark })
+                      {
+                          Palette palette;
+                          palette.show (*spec, shown);
+                          const auto where = spec->name + " " + getAppearanceName (shown) + ": ";
+                          const juce::Colour dot    = palette.recordingDot.get ();
+                          const juce::Colour paused = palette.pausedBackground.get ();
+                          expect (paletteContrast::ratio (dot, palette.windowBackground.get ())
+                                      >= paletteContrast::nonTextRatio,
+                                  where + "recordingDot on windowBackground");
+                          for (const auto& colour : { dot, paused })
+                          {
+                              expect (colour != PaletteColor::invalidColor, where + "not a colour");
+                              for (const auto& [name, taken] : kindAndEndpointColours (palette))
+                                  expect (colour != taken, where + name + " is the recording state's colour");
+                              expect (colour != juce::Colour (palette.warningText.get ())
+                                          && colour != juce::Colour (palette.errorText.get ()),
+                                      where + "a warning or error colour");
                           }
                       }
               });
@@ -193,6 +208,24 @@ public:
     }
 
 private:
+    /// Every record kind's and endpoint's colour, by name, as shown.
+    static std::vector<std::pair<juce::String, juce::Colour>> kindAndEndpointColours (const Palette& palette)
+    {
+        // an endpoint's data colour names another, which the members follow
+        std::vector<std::pair<juce::String, juce::Colour>> colours {
+            { "endpointRxData", palette.endpointRxData.get () },
+            { "endpointRxBackground", palette.endpointRxBackground.get () },
+            { "endpointTxData", palette.endpointTxData.get () },
+            { "endpointTxBackground", palette.endpointTxBackground.get () },
+            { "endpointBidirData", palette.endpointBidirData.get () },
+            { "endpointBidirBackground", palette.endpointBidirBackground.get () },
+        };
+        for (const auto* kind : Palette::rowKinds)
+            for (const auto& name : { juce::String (kind) + "Label", juce::String (kind) + "Value" })
+                colours.emplace_back (name, palette.getattr (name, PaletteColor {}));
+        return colours;
+    }
+
     static juce::StringArray describe (const std::vector<paletteContrast::Shortfall>& shortfalls)
     {
         juce::StringArray result;

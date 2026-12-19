@@ -27,6 +27,93 @@
 #include "lookAndFeel.h"
 #include <ImageData.h>
 
+namespace
+{
+constexpr int kChipHeight { 20 };
+constexpr int kChipDot { 8 };
+/// Space inside the chip's ends, and between the dot and the word.
+constexpr int kChipPadding { 8 };
+constexpr int kChipGap { 6 };
+/// How thick the header's amber edge is while paused.
+constexpr int kPausedEdge { 2 };
+} // namespace
+
+RecordingChip::RecordingChip ()
+{
+    setJustificationType (juce::Justification::centredLeft);
+    // the dot's room is the border, so the word is drawn after it
+    setBorderSize ({ 0, kChipPadding + kChipDot + kChipGap, 0, kChipPadding });
+    setMinimumHorizontalScale (1.0f);
+    setInterceptsMouseClicks (false, false);
+    setPaused (false);
+}
+
+void RecordingChip::setPaused (bool shouldBePaused)
+{
+    paused = shouldBePaused;
+    setText (paused ? "Paused" : "Recording", juce::dontSendNotification);
+    lookAndFeelChanged ();
+}
+
+juce::Font RecordingChip::chipFont ()
+{
+    auto* lookAndFeel = dynamic_cast<_10PinLookAndFeel*> (&getLookAndFeel ());
+    const auto font   = lookAndFeel != nullptr ? lookAndFeel->getLabelFont () : getFont ();
+    return font.withHeight (juce::jmin (font.getHeight (), static_cast<float> (kChipHeight - 4)));
+}
+
+int RecordingChip::idealWidth ()
+{
+    const auto font  = chipFont ();
+    const auto width = juce::jmax (juce::GlyphArrangement::getStringWidth (font, "Recording"),
+                                   juce::GlyphArrangement::getStringWidth (font, "Paused"));
+    return getBorderSize ().getLeftAndRight () + juce::roundToInt (std::ceil (width)) + 2;
+}
+
+void RecordingChip::lookAndFeelChanged ()
+{
+    const auto& palette = _10PinLookAndFeel::paletteFor (*this);
+    setFont (chipFont ());
+    setColour (juce::Label::textColourId, paused ? palette.pausedText.get () : palette.defaultText.get ());
+    setColour (juce::Label::backgroundColourId,
+               paused ? palette.pausedBackground.get () : juce::Colours::transparentBlack);
+    repaint ();
+}
+
+void RecordingChip::paint (juce::Graphics& g)
+{
+    const auto& palette = _10PinLookAndFeel::paletteFor (*this);
+    const auto bounds   = getLocalBounds ().toFloat ().reduced (0.5f);
+    const auto corner   = bounds.getHeight () / 2.0f;
+    auto dot            = juce::Rectangle<float> (static_cast<float> (kChipPadding), 0.0f, kChipDot, kChipDot)
+                   .withCentre ({ kChipPadding + kChipDot / 2.0f, bounds.getCentreY () });
+
+    // a shape each, as well as a colour: an outlined pill with a dot, or a filled one with two bars
+    if (paused)
+    {
+        g.setColour (findColour (juce::Label::backgroundColourId));
+        g.fillRoundedRectangle (bounds, corner);
+        g.setColour (findColour (juce::Label::textColourId));
+        g.fillRect (dot.removeFromLeft (3.0f));
+        dot.removeFromLeft (2.0f);
+        g.fillRect (dot);
+    }
+    else
+    {
+        // not divider: Default's dark set draws that in the window's own colour
+        g.setColour (juce::Colour (palette.defaultText.get ()).withAlpha (0.35f));
+        g.drawRoundedRectangle (bounds, corner, 1.0f);
+        g.setColour (palette.recordingDot.get ());
+        g.fillEllipse (dot);
+    }
+
+    g.setColour (findColour (juce::Label::textColourId));
+    g.setFont (getFont ());
+    // up a pixel: centred by the font's height, the word looks low beside the dot
+    g.drawText (getText (), getBorderSize ().subtractedFrom (getLocalBounds ()).translated (0, -1),
+                getJustificationType (), false);
+}
+
 
 HeaderView::HeaderView (AppContext& context)
 : appContext { context }
@@ -73,6 +160,8 @@ HeaderView::HeaderView (AppContext& context)
     };
     addAndMakeVisible (pauseButton);
     runtimeContext.midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { followPause (); });
+
+    addAndMakeVisible (recordingChip);
 
     filterStatusLabel.setJustificationType (juce::Justification::centredRight);
     addChildComponent (filterStatusLabel);
@@ -133,6 +222,8 @@ void HeaderView::lookAndFeelChanged ()
     applyPauseButtonImage ();
 
     filterStatusLabel.setColour (juce::Label::textColourId, iconColor);
+    // the chip's width follows the text size
+    resized ();
 }
 
 void HeaderView::applyPauseButtonImage ()
@@ -149,6 +240,8 @@ void HeaderView::followPause ()
 {
     pauseButton.setToggleState (runtimeContext.midiProperties.pause.get (), juce::dontSendNotification);
     applyPauseButtonImage ();
+    recordingChip.setPaused (pauseButton.getToggleState ());
+    repaint ();
 }
 
 void HeaderView::saveCapture ()
@@ -178,8 +271,14 @@ void HeaderView::updateFilterStatus ()
     {
         const auto shown = runtimeContext.shownRecords.get ();
         const auto total = runtimeContext.totalRecords.get ();
-        filterStatusLabel.setText ("showing " + juce::String (shown) + " of " + juce::String (total) + " records",
-                                   juce::dontSendNotification);
+        const auto counts = juce::String (shown) + " of " + juce::String (total);
+        const auto full   = "showing " + counts + " records";
+        // in a narrow window, the counts alone rather than a cut-off sentence
+        const auto font = getLookAndFeel ().getLabelFont (filterStatusLabel);
+        const bool fits = juce::GlyphArrangement::getStringWidth (font, full)
+                          <= filterStatusLabel.getBorderSize ().subtractedFrom (filterStatusLabel.getLocalBounds ())
+                                 .getWidth ();
+        filterStatusLabel.setText (fits ? full : counts, juce::dontSendNotification);
     }
     if (filterStatusLabel.isVisible () != narrowed)
     {
@@ -208,6 +307,14 @@ void HeaderView::paint (juce::Graphics& g)
 
     g.setColour (palette.defaultText.get ());
     g.drawHorizontalLine (getHeight () - 1, 0.0f, static_cast<float> (getWidth ()));
+
+    // paused traffic is lost, so the whole header's edge says so too; the line under it sets the amber off on a
+    // light window
+    if (runtimeContext.midiProperties.pause.get ())
+    {
+        g.setColour (palette.pausedBackground.get ());
+        g.fillRect (0, getHeight () - 1 - kPausedEdge, getWidth (), kPausedEdge);
+    }
 }
 
 void HeaderView::sidebarWidthChanged ()
@@ -218,15 +325,28 @@ void HeaderView::sidebarWidthChanged ()
 void HeaderView::resized ()
 {
     const int buttonSize = kHeight - 8;
-    const int yOffset    = (getHeight () - buttonSize) / 2;
+    // centred above the paused edge, so that the edge does not crowd the controls
+    const int contentH = getHeight () - kPausedEdge;
+    const int yOffset  = (contentH - buttonSize) / 2;
     const int sidebarW   = runtimeContext.sidebarWidth.get ();
 
     clearButton.setBounds  (4, yOffset, buttonSize, buttonSize);
     saveButton.setBounds (clearButton.getRight () + 4, yOffset, buttonSize, buttonSize);
     filterButton.setBounds (getWidth () - buttonSize - 4, yOffset, buttonSize, buttonSize);
 
-    constexpr int labelW = 220;
-    filterStatusLabel.setBounds (filterButton.getX () - labelW - 6, 0, labelW, getHeight ());
-
     pauseButton.setBounds (sidebarW - buttonSize - 4, yOffset, buttonSize, buttonSize);
+    // just past the sidebar's edge and its resize handle, beside the pause button
+    recordingChip.setBounds (sidebarW + 8, (contentH - kChipHeight) / 2, recordingChip.idealWidth (),
+                             kChipHeight);
+
+    // the filter status gives way to the chip in a narrow window
+    constexpr int labelW = 220;
+    const int labelRight = filterButton.getX () - 6;
+    const int labelX     = juce::jmax (labelRight - labelW, recordingChip.getRight () + 6);
+    filterStatusLabel.setBounds (labelX, 0, juce::jmax (0, labelRight - labelX), getHeight ());
+    updateFilterStatus ();
 }
+
+#if RUN_UNIT_TESTS
+#include "test/test_HeaderView.inl"
+#endif
