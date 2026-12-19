@@ -46,6 +46,9 @@ public:
                   runtime.midiProperties.pause = true;
 
                   auto* chip = label (view, "Paused");
+                  expect (chip != nullptr);
+                  if (chip == nullptr)
+                      return;
                   const auto& palette = lookAndFeel.getPalette ();
                   expect (chip->findColour (juce::Label::backgroundColourId)
                           == juce::Colour (palette.pausedBackground.get ()));
@@ -70,12 +73,31 @@ public:
                       view.setSize (width, HeaderView::kHeight);
                       view.sidebarWidthChanged ();
                       auto* chip = label (view, "Recording");
+                      expect (chip != nullptr);
+                      if (chip == nullptr)
+                          return;
                       expectGreaterOrEqual (chip->getX (), sidebar);
                       expectLessThan (chip->getX (), sidebar + 16);
                       for (auto* other : view.getChildren ())
                           if (other != chip && other->isVisible ())
                               expect (!other->getBounds ().intersects (chip->getBounds ()));
                   }
+              });
+
+        test ("a narrow window shows the filter counts alone, and a wide one the whole sentence", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  runtime.shownRecords = 3;
+                  runtime.totalRecords = 42;
+                  runtime.filterNarrowed = true;
+                  runtime.sidebarWidth = 400;
+                  HeaderView view { context };
+
+                  view.setSize (900, HeaderView::kHeight);
+                  expect (label (view, "showing 3 of 42 records") != nullptr);
+                  view.setSize (600, HeaderView::kHeight);
+                  expect (label (view, "3 of 42") != nullptr);
               });
     }
 };
