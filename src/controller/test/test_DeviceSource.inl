@@ -53,7 +53,7 @@ public:
                   expect (DeviceSource::changeFor (Held::dead, false) == Change::close);
               });
 
-        // a port that only receives has no input to close: that must not count as a change
+        // a send only endpoint has no input to close: that must not count as a change
         test ("nothing is done where there is none and none is needed", [&] ()
               { expect (DeviceSource::changeFor (Held::none, false) == Change::leave); });
     }

@@ -193,7 +193,7 @@ void MidiController::applyEndpointList ()
     }
 
     // a device was added, or one we know about was modified
-    std::vector<int> connected;
+    std::vector<int> changed;
     for (const auto& endpointId : available)
     {
         // the app never opens or asks its own endpoint
@@ -215,7 +215,7 @@ void MidiController::applyEndpointList ()
                 responder.missed (endpoint.getEndpointIndex ());
             };
             if (connect (endpoint, *deviceOf (endpoint), gap))
-                connected.push_back (endpoint.getEndpointIndex ());
+                changed.push_back (endpoint.getEndpointIndex ());
         }
         else
             addDeviceEndpoint (endpointId);
@@ -223,8 +223,8 @@ void MidiController::applyEndpointList ()
 
     // endpoints came and went, so who is paired with whom may have changed
     updatePairings ();
-    // what these told us before may no longer hold, and they have not been asked on their new connections
-    conversations.reconnect (connected);
+    // what these told us before may no longer hold
+    conversations.reconnect (changed);
 }
 
 void MidiController::virtualMidiServiceActiveChanged ()
@@ -396,7 +396,8 @@ bool MidiController::connect (Endpoint& endpoint, DeviceSource& device, const st
     if (announcing && !wasAlive && properties.isAlive.get ())
         announcer.say (properties.name.get () + " connected", Announcer::Priority::low);
 
-    if (!connection.changed)
+    // nothing to say about one left as it was; one that has never opened is still reported
+    if (!connection.changed && wasAlive)
         return false;
 
     INFO_ ({
@@ -407,7 +408,7 @@ bool MidiController::connect (Endpoint& endpoint, DeviceSource& device, const st
         { "transport", connection.umpTransport ? "ump" : "bytestream"},
         {"output", connection.outputAlive ? "alive" : "dead"}
     });
-    return true;
+    return connection.changed;
 }
 
 void MidiController::updatePairings ()
