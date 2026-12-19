@@ -55,6 +55,8 @@ public:
                     ticks += clockstamp & 0xFFFFF;
                     if ((clockstamp & 0xFFFFF) != 0xFFFFF)
                         break;
+                    // M2-116 3.2.2: a Null restarts the count after that long without a message
+                    expectEquals (in.readIntBigEndian (), 0, "a NOOP after a maximum Delta Clockstamp");
                 }
                 Packet::Words words {};
                 words[0] = static_cast<uint32_t> (in.readIntBigEndian ());
@@ -187,9 +189,11 @@ public:
                   // a PE Get inquiry's SysEx 7 start, between packets that look like the file's own framing
                   const std::vector<Packet> sent { Packet (DeltaTicksSinceLast (0xFFFFF)), Packet (EndOfClip ()),
                                                    Packet (Packet::Words { 0x30167E7F, 0x0D340200, 0, 0 }),
-                                                   Packet (DeltaTicksPerQuarter (96)) };
-                  for (const auto& p : sent)
-                      capture.ingest.receive (at (p, endpoint, 0.0));
+                                                   Packet (DeltaTicksPerQuarter (96)),
+                                                   Packet () };
+                  // the last two come after a gap, so the captured NOOP follows the file's own
+                  for (size_t i = 0; i < sent.size (); ++i)
+                      capture.ingest.receive (at (sent[i], endpoint, i < sent.size () - 1 ? 0.0 : 200.0));
                   const auto directory = root.getChildFile ("framing");
                   expect (write (snapshotOf (capture), directory).wasOk ());
                   const auto read = captured (fileFor (directory, endpoint, "received"));
