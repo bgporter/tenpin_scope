@@ -136,6 +136,9 @@ public:
 
     // status text: a device that did not answer, and one that answered with a failure
     COLOR_M (warningText);
+    /// The quieter "spec problem" label beside an event row's warningText. A palette that leaves it out uses its
+    /// warningText.
+    COLOR_M (warningLabel);
     COLOR_M (errorText);
 
     // the header's recording state: the dot beside "Recording", and the "Paused" chip, whose background also edges

@@ -8,13 +8,13 @@
   two steps louder: the 300 or 400 step in the dark set (MIDI 2 and MIDI 1 keep their own green and amber), the 800 or
   900 step in the light. A palette that gives a kind's value and leaves its label out gets the value blended toward
   deepBackground as its label. Endpoints take their protocol's hue: MIDI 2 emerald, MIDI 1 (input and output alike)
-  amber. warningText is lime, and errorText pink in the dark set and fuchsia in the light: hues no kind or endpoint
-  takes, so a spec problem is never the colour of its row. placeholderText sits on widgetBackground, a slate in the
-  dark set and white in the light. The header's recordingDot is green and its pausedBackground amber, in shades no
-  kind or endpoint takes. linkText is a
-  sky blue, for the header's "Clear filters" link and the dot on its filter button. focusOutline is violet, so it
-  is not mistaken for VoiceOver's dark cursor; a hairline inside it in black or white keeps it 3:1 or better on
-  every background it is drawn on.
+  amber. warningText is lime, and errorText coral red in the dark set and fuchsia in the light. Lime and fuchsia are
+  hues no kind or endpoint takes; the coral is near the undefined and system common reds, chosen to read as an error.
+  placeholderText sits on widgetBackground, a slate in the dark set and white in the light. The header's recordingDot
+  is green and its pausedBackground amber, in shades no kind or endpoint takes. linkText is a sky blue, for the
+  header's "Clear filters" link and the dot on its filter button. focusOutline is violet, so it is not mistaken for
+  VoiceOver's dark cursor; a hairline inside it in black or white keeps it 3:1 or better on every background it is
+  drawn on.
 -->
 <Palette name="Default">
   <Dark
@@ -36,7 +36,8 @@
     divider="#64748B"
     deepBackground="#0f0f0f"
     warningText="#A3E635"
-    errorText="#F9A8D4"
+    warningLabel="#65A30D"
+    errorText="#FF6B5E"
     recordingDot="#4ADE80"
     pausedBackground="#FBBF24"
     pausedText="#1C1917"
@@ -88,7 +89,8 @@
     surfaceHigh="#e2e8f0"
     divider="#94A3B8"
     deepBackground="#ffffff"
-    warningText="#3F6212"
+    warningText="#1A2E05"
+    warningLabel="#3F6212"
     errorText="#86198F"
     recordingDot="#15803D"
     pausedBackground="#FBBF24"
