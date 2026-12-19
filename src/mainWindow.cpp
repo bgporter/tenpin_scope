@@ -50,6 +50,7 @@ enum class MenuIndex
 MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
 : DocumentWindow (name, juce::Colours::grey, juce::DocumentWindow::allButtons)
 , appContext (theAppContext)
+, title (name)
 {
     setUsingNativeTitleBar (true);
     auto content  = std::make_unique<MainComponent> (appContext);
@@ -72,6 +73,14 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
     // the menu's ticks follow changes made without a command, such as a click on a toolbar button
     mainComponent->onCommandStatusChanged = [this] { cmdManager->commandStatusChanged (); };
 
+    mainComponent->onUnsavedChanged = [this] (bool unsaved)
+    {
+        setName (unsaved ? title + juce::String::fromUTF8 (" \xe2\x80\x94 Unsaved") : title);
+        // the dot in the close button on macOS
+        if (auto* peer = getPeer ())
+            peer->setDocumentEditedStatus (unsaved);
+    };
+
     juce::KeyPressMappingSet* mappings { cmdManager->getKeyMappings () };
     mappings->resetToDefaultMappings ();
     // TODO: reload user mappings.
@@ -86,6 +95,7 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
 MainWindow::~MainWindow ()
 {
     mainComponent->onCommandStatusChanged = nullptr;
+    mainComponent->onUnsavedChanged       = nullptr;
 #if JUCE_MAC
     setMacMainMenu (nullptr);
 #else
@@ -103,10 +113,9 @@ void MainWindow::closeButtonPressed ()
         app->systemRequestedQuit ();
 }
 
-bool MainWindow::okayToClose ()
+void MainWindow::requestQuit (std::function<void ()> proceed)
 {
-    // TODO: add actual logic...
-    return true;
+    mainComponent->requestQuit (std::move (proceed));
 }
 
 void MainWindow::moved ()
@@ -351,7 +360,7 @@ juce::PopupMenu MainWindow::createPaletteMenu (_10PinLookAndFeel& laf)
                       if (const auto saved = library.saveDefaultCopy (); saved.failed ())
                       {
                           WARN_ ("Couldn't save the Default palette: " + saved.getErrorMessage ());
-                          juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                          juce::NativeMessageBox::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
                                                                   TRANS ("Save Default Palette as File"),
                                                                   saved.getErrorMessage ());
                       }
@@ -368,6 +377,12 @@ juce::PopupMenu MainWindow::createAppearanceMenu (_10PinLookAndFeel& laf)
     return menu;
 }
 
-void MainWindow::createOptionsMenu (juce::PopupMenu& menu) {}
+void MainWindow::createOptionsMenu (juce::PopupMenu& menu)
+{
+    const bool asking = PersistentContext { appContext }.askToSaveOnQuit.get ();
+    menu.addItem (TRANS ("Ask to Save When Quitting"), true, asking,
+                  [context = appContext, asking] () mutable
+                  { PersistentContext { context }.askToSaveOnQuit = !asking; });
+}
 
 void MainWindow::createHelpMenu (PopupMenu& menu) {}

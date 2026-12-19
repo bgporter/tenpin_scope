@@ -46,7 +46,8 @@ public:
 
     void closeButtonPressed () override;
 
-    bool okayToClose ();
+    /// Calls \c proceed when the app may quit, which may first ask about an unsaved capture.
+    void requestQuit (std::function<void ()> proceed);
 
     static constexpr int kMinWidth { 600 };
 
@@ -95,6 +96,8 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainWindow)
     AppContext appContext;
+    /// The window title, without the mark of an unsaved capture.
+    const juce::String title;
     /// The window's content, which the area shortcuts move the focus in; owned through the ZoomHost.
     MainComponent* mainComponent { nullptr };
     juce::SharedResourcePointer<juce::ApplicationCommandManager> cmdManager;

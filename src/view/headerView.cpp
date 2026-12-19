@@ -48,7 +48,11 @@ HeaderView::HeaderView (AppContext& context)
 
     clearButton.setButtonText ("clear");
     clearButton.setTitle ("Clear the capture");
-    clearButton.onClick = [this] () { ++runtimeContext.clearEvents; };
+    clearButton.onClick = [this] ()
+    {
+        if (onClear)
+            onClear ();
+    };
     addAndMakeVisible (clearButton);
 
     saveButton.setButtonText ("save");
