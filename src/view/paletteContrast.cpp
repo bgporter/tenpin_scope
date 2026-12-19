@@ -92,6 +92,14 @@ const std::vector<DrawnPair>& drawnPairs ()
         { "errorText", "raised deepBackground", COLOUR_OF (errorText),
           [] (const Palette& p) { return raised (p.deepBackground.get ()); } },
 
+        // a spec problem's label and words, on either row
+        { "warningLabel", "deepBackground", COLOUR_OF (warningLabel), COLOUR_OF (deepBackground) },
+        { "warningLabel", "raised deepBackground", COLOUR_OF (warningLabel),
+          [] (const Palette& p) { return raised (p.deepBackground.get ()); } },
+        { "warningText", "deepBackground", COLOUR_OF (warningText), COLOUR_OF (deepBackground) },
+        { "warningText", "raised deepBackground", COLOUR_OF (warningText),
+          [] (const Palette& p) { return raised (p.deepBackground.get ()); } },
+
         // the record and property viewers
         { "defaultText", "deepBackground", COLOUR_OF (defaultText), COLOUR_OF (deepBackground) },
 

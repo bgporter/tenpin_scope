@@ -390,7 +390,8 @@ void EventView::addField (const Field& field, const Palette& palette)
     else if (field.problem)
     {
         const auto warning = palette.warningText.get ();
-        addValue (std::make_unique<LabeledValue> (appContext, field.label, warning, field.value, warning));
+        const auto label = palette.warningLabel.get ();
+        addValue (std::make_unique<LabeledValue> (appContext, field.label, label, field.value, warning));
     }
     else
     {
