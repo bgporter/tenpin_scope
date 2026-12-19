@@ -14,5 +14,8 @@ enum CommandID
     focusSidebar,
     focusEventList,
     focusDetailPanel,
+    pauseRecording,
+    clearCapture,
+    filterAndDisplay,
 };
 } // namespace AppCommands
