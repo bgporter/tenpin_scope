@@ -442,7 +442,12 @@ public:
                       expect (b.isEnabled (), title);
                       expectEquals (b.getCommandID (), id);
                       expectEquals (keys.size (), 1);
-                      expectEquals (b.getTooltip (), tip + " [" + keys.getFirst ().getTextDescription () + "]");
+                      expectEquals (b.getTooltip (),
+                                    tip + " [" + keys.getFirst ().getTextDescriptionWithIcons () + "]");
+#if JUCE_MAC
+                      expect (b.getTooltip ().containsChar (0x2318), "the Command symbol");
+                      expect (!b.getTooltip ().contains ("command +"), b.getTooltip ());
+#endif
                   };
                   check ("Clear the capture", "Clear the capture", AppCommands::clearCapture);
                   check ("Save the capture", "Save the capture", AppCommands::saveCapture);

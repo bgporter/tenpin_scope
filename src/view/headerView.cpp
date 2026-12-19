@@ -116,6 +116,15 @@ void RecordingChip::paint (juce::Graphics& g)
 }
 
 
+juce::String HeaderButton::getTooltip ()
+{
+    // JUCE writes the generated tooltip's shortcuts in words
+    auto tip = juce::ImageButton::getTooltip ();
+    for (const auto& key : cmdManager->getKeyMappings ()->getKeyPressesAssignedToCommand (getCommandID ()))
+        tip = tip.replace (key.getTextDescription (), key.getTextDescriptionWithIcons ());
+    return tip;
+}
+
 HeaderView::HeaderView (AppContext& context)
 : appContext { context }
 , persistentContext { appContext }

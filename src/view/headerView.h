@@ -53,6 +53,16 @@ private:
     bool paused { false };
 };
 
+/// A header button, whose tooltip writes its shortcut as the menus do: with the key symbols on macOS.
+class HeaderButton : public juce::ImageButton
+{
+public:
+    juce::String getTooltip () override;
+
+private:
+    juce::SharedResourcePointer<juce::ApplicationCommandManager> cmdManager;
+};
+
 class HeaderView : public juce::Component
 {
 public:
@@ -108,10 +118,10 @@ private:
     juce::SharedResourcePointer<juce::ApplicationCommandManager> cmdManager;
     /// Not the filter button's toggle state, which a screen reader's toggle flips before the command arrives.
     bool settingsShown { false };
-    juce::ImageButton clearButton;
-    juce::ImageButton saveButton;
-    juce::ImageButton pauseButton;
-    juce::ImageButton filterButton;
+    HeaderButton clearButton;
+    HeaderButton saveButton;
+    HeaderButton pauseButton;
+    HeaderButton filterButton;
     RecordingChip recordingChip;
     /// "showing N of M records" while any filter is narrowing the view.
     juce::Label filterStatusLabel;
