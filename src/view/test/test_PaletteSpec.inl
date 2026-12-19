@@ -41,7 +41,7 @@ public:
                   expectEquals (spec.name, juce::String ("Default"));
                   expect (spec.dark.has_value () && spec.light.has_value ());
                   expectEquals (spec.dark->getWithDefault ("midi2Value", {}).toString (), juce::String ("#4EDE91"));
-                  expectEquals (spec.dark->getWithDefault ("divider", {}).toString (), juce::String ("outline"));
+                  expectEquals (spec.dark->getWithDefault ("divider", {}).toString (), juce::String ("#64748B"));
                   expectEquals (spec.dark->size (), spec.light->size ());
               });
 
