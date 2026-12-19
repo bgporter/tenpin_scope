@@ -201,6 +201,19 @@ public:
                   expect (colour (palette.placeholderText) == juce::Colour (0xFFFF00AA));
               });
 
+        test ("a palette that leaves out the scrollbar thumb colour draws the thumb in its default fill",
+              [this] ()
+              {
+                  const PaletteSpec plain { "Plain", set ({ { "defaultFill", "#123456" } }), std::nullopt };
+                  Palette palette;
+                  palette.show (plain, Appearance::dark);
+                  expect (colour (palette.scrollThumb) == juce::Colour (0xFF123456));
+
+                  const PaletteSpec own { "Own", set ({ { "scrollThumb", "#ff00aa" } }), std::nullopt };
+                  palette.show (own, Appearance::dark);
+                  expect (colour (palette.scrollThumb) == juce::Colour (0xFFFF00AA));
+              });
+
         test ("a raised background moves a tenth of the way away from the background it sits on",
               [this] ()
               {

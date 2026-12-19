@@ -116,7 +116,6 @@ public:
                           { palette.widgetBackground.get (), "widgetBackground" },
                           { palette.menuBackground.get (), "menuBackground" },
                           { palette.defaultFill.get (), "defaultFill" },
-                          { palette.highlightedFill.get (), "highlightedFill" },
                       };
                       // dark enough that white text reads on it
                       for (const auto& [surface, name] : surfaces)

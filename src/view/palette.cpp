@@ -51,6 +51,9 @@ void Palette::show (const PaletteSpec& spec, Appearance shown)
     // that leaves it out uses its own secondaryText, as placeholders always did
     if (spec.name != PaletteSpec::defaultName && (written == nullptr || !written->contains ("placeholderText")))
         placeholderText = PaletteColor { "secondaryText" };
+    // and Default's scrollbar thumb is chosen for Default's backgrounds
+    if (spec.name != PaletteSpec::defaultName && (written == nullptr || !written->contains ("scrollThumb")))
+        scrollThumb = PaletteColor { "defaultFill" };
 }
 
 void Palette::deriveLabels (const juce::NamedValueSet* written)

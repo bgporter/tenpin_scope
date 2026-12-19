@@ -104,10 +104,12 @@ void _10PinLookAndFeel::updateFromPalette ()
     setColour (juce::ComboBox::textColourId, palette.menuText.get ());
     setColour (juce::ToggleButton::textColourId, palette.menuText.get ());
     setColour (juce::ToggleButton::tickColourId, palette.menuText.get ());
-    // text buttons sit on widgetBackground when off and highlightedFill when on; menuText reads on both.
+    // text buttons sit on widgetBackground when off and highlightedFill when on; each has its own text colour.
     setColour (juce::TextButton::textColourOffId, palette.menuText.get ());
-    setColour (juce::TextButton::textColourOnId, palette.menuText.get ());
-    // JUCE's caret is defaultFill, which is too close to widgetBackground to be seen on it
+    setColour (juce::TextButton::textColourOnId, palette.highlightedText.get ());
+    // JUCE draws the thumb in defaultFill, which in a dark set is too close to the backgrounds to be seen on them
+    setColour (juce::ScrollBar::thumbColourId, palette.scrollThumb.get ());
+    // and JUCE's caret is defaultFill, which is too close to widgetBackground to be seen on it
     setColour (juce::CaretComponent::caretColourId, palette.menuText.get ());
 }
 
