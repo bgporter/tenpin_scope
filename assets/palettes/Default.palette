@@ -8,24 +8,24 @@
   louder: the 300 or 400 step in the dark set (MIDI 2 and MIDI 1 keep their own green and amber), the 800 or 900 step
   in the light. A palette that gives a kind's value and leaves its label out gets the value blended toward
   deepBackground as its label. Endpoints take their protocol's hue: MIDI 2 emerald, MIDI 1 (input and output alike)
-  amber. placeholderText sits on widgetBackground, which is white in both sets.
+  amber. placeholderText sits on widgetBackground, a slate in the dark set and white in the light.
   focusOutline is violet, so it is not mistaken for VoiceOver's dark cursor; a hairline inside it in black or
   white keeps it 3:1 or better on every background it is drawn on.
 -->
 <Palette name="Default">
   <Dark
     windowBackground="#404040"
-    widgetBackground="#fff"
-    menuBackground="#fff"
+    widgetBackground="#1F2937"
+    menuBackground="#1F2937"
     outline="#404040"
     defaultText="#dae2fe"
     secondaryText="#CBD5E1"
-    defaultFill="#a9a9a9"
-    highlightedText="#000"
+    defaultFill="#4B5563"
+    highlightedText="#fff"
     focusOutline="#C4B5FD"
-    highlightedFill="#42a2c8"
-    placeholderText="#64748B"
-    menuText="#000"
+    highlightedFill="#0369A1"
+    placeholderText="#94A3B8"
+    menuText="#F1F5F9"
     surfaceMid="#0b1426"
     surfaceHigh="#1a2332"
     divider="outline"
