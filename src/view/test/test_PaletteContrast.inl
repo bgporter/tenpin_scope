@@ -115,22 +115,24 @@ public:
                           palette.show (*spec, shown);
                           const auto where = spec->name + " " + getAppearanceName (shown) + ": ";
 
-                          juce::StringArray taken { "endpointRxData",       "endpointRxBackground",
-                                                    "endpointTxData",       "endpointTxBackground",
-                                                    "endpointBidirData",    "endpointBidirBackground" };
+                          // by name, as shown; an endpoint's data colour names another, which the members follow
+                          std::vector<std::pair<juce::String, juce::Colour>> taken {
+                              { "endpointRxData", palette.endpointRxData.get () },
+                              { "endpointRxBackground", palette.endpointRxBackground.get () },
+                              { "endpointTxData", palette.endpointTxData.get () },
+                              { "endpointTxBackground", palette.endpointTxBackground.get () },
+                              { "endpointBidirData", palette.endpointBidirData.get () },
+                              { "endpointBidirBackground", palette.endpointBidirBackground.get () },
+                          };
                           for (const auto* kind : Palette::rowKinds)
-                              taken.addArray ({ juce::String (kind) + "Label", juce::String (kind) + "Value" });
+                              for (const auto& name : { juce::String (kind) + "Label", juce::String (kind) + "Value" })
+                                  taken.emplace_back (name, palette.getattr (name, PaletteColor {}));
 
                           const juce::Colour warning = palette.warningText.get ();
                           const juce::Colour error   = palette.errorText.get ();
                           expect (warning != error, where + "warningText is errorText");
-                          for (const auto& name : taken)
+                          for (const auto& [name, colour] : taken)
                           {
-                              // an endpoint's data colour names another colour, so follow that
-                              juce::Colour colour = palette.getattr (name, PaletteColor {});
-                              if (colour == PaletteColor::invalidColor)
-                                  colour = palette.getattr (palette.getattr (name, PaletteColor {}).toString (),
-                                                            PaletteColor {});
                               expect (colour != PaletteColor::invalidColor, where + name + " is not a colour");
                               expect (colour != warning, where + name + " is warningText's colour");
                               expect (colour != error, where + name + " is errorText's colour");
