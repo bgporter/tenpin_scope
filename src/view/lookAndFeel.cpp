@@ -115,18 +115,17 @@ void _10PinLookAndFeel::updateFromPalette ()
 
 void _10PinLookAndFeel::updateFonts ()
 {
-    // Labels use IBM Plex Sans at its Condensed/Bold corner (wdth range is [75, 100], with
-    // 75 == Condensed; wght range is [100, 700], with 700 == Bold), matching the static
-    // IBMPlexSans_Condensed-Bold.ttf this replaced.
+    // Labels use IBM Plex Sans Condensed SemiBold (wdth range is [75, 100], with 75 == Condensed; wght range is
+    // [100, 700], with 600 == SemiBold).
     auto labelBase = juce::Typeface::createSystemTypefaceFor (FontData::IBMPlexSansVariableFont_wdthwght_ttf,
                                                               FontData::IBMPlexSansVariableFont_wdthwght_ttfSize);
     labelTypeface = labelBase->cloneWithVariableSettings (
-        std::array { juce::FontVariableSetting ("wdth", 75.f), juce::FontVariableSetting ("wght", 700.f) });
+        std::array { juce::FontVariableSetting ("wdth", 75.f), juce::FontVariableSetting ("wght", 600.f) });
 
-    // Values use Fira Code at Bold (wght == 700), matching the static FiraCode-Bold.ttf this replaced.
+    // Values use Fira Code at Medium (wght == 500), lighter than the labels so that the two read apart.
     auto valueBase =
         juce::Typeface::createSystemTypefaceFor (FontData::FiraCodeVariableFont_wght_ttf, FontData::FiraCodeVariableFont_wght_ttfSize);
-    valueTypeface = valueBase->cloneWithVariableSettings (std::array { juce::FontVariableSetting ("wght", 700.f) });
+    valueTypeface = valueBase->cloneWithVariableSettings (std::array { juce::FontVariableSetting ("wght", 500.f) });
 }
 
 juce::Typeface::Ptr _10PinLookAndFeel::getTypefaceForFont (const juce::Font& f)
