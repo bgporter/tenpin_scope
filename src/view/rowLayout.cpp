@@ -38,7 +38,7 @@ Columns Columns::from (RuntimeContext& runtimeContext)
 Columns Columns::fitted (int listWidth) const
 {
     const int wanted    = endpoint + event;
-    const int available = listWidth - timeDividerX () - 3 * dividerWidth - minDataWidth;
+    const int available = listWidth - time - 3 * dividerWidth - minDataWidth;
     if (available >= wanted)
         return *this;
 
@@ -175,9 +175,9 @@ int RowMeasure::height (const Row& row, int width, const rowLayout::Columns& col
     }
 
     const int reserve = row.expandable ? iconReserve (naturalHeight) : 0;
-    return lineCount (widths, width, columns, padding (naturalHeight), reserve,
-                      spacingFor (row, labelFont, valueFont))
-           * lineHeight (naturalHeight);
+    const int lines = lineCount (widths, width, columns, padding (naturalHeight), reserve,
+                                 spacingFor (row, labelFont, valueFont));
+    return juce::jmax (lines, row.hasSpecProblem () ? problemRowLines : 1) * lineHeight (naturalHeight);
 }
 
 #if RUN_UNIT_TESTS

@@ -198,18 +198,18 @@ void EventView::paint (juce::Graphics& g)
 
     if (specProblem && timeValue)
     {
-        // a warning triangle, level with the first line: its shape says what its colour does
-        const float size = juce::jmin (timeValue->getHeight (), rowLayout::gutterWidth - 6.0f);
-        const float top  = rowLayout::padding (timeValue->getHeight ()) + (timeValue->getHeight () - size) / 2.0f;
-        const auto area  = juce::Rectangle<float> ((rowLayout::gutterWidth - size) / 2.0f, top, size, size);
+        // a warning triangle under the time, on the line the problem's words take: its shape says what its colour does
+        const float textH = timeValue->getHeight ();
+        const float top   = rowLayout::lineHeight (textH) + rowLayout::padding (textH);
+        const auto area   = juce::Rectangle<float> (rowLayout::dividerWidth, top, textH, textH);
         juce::Path mark;
         mark.addTriangle (area.getCentreX (), area.getY (), area.getRight (), area.getBottom (), area.getX (),
                           area.getBottom ());
         // the exclamation mark, cut out of it
         mark.setUsingNonZeroWinding (false);
-        const float stem = size / 8.0f;
-        mark.addRectangle (area.getCentreX () - stem / 2.0f, area.getY () + size * 0.36f, stem, size * 0.34f);
-        mark.addRectangle (area.getCentreX () - stem / 2.0f, area.getY () + size * 0.78f, stem, stem);
+        const float stem = textH / 8.0f;
+        mark.addRectangle (area.getCentreX () - stem / 2.0f, area.getY () + textH * 0.36f, stem, textH * 0.34f);
+        mark.addRectangle (area.getCentreX () - stem / 2.0f, area.getY () + textH * 0.78f, stem, stem);
         g.setColour (palette.warningText.get ());
         g.fillPath (mark);
     }
@@ -238,8 +238,7 @@ void EventView::resized ()
     const int contentH   = static_cast<int> (std::ceil (naturalH));
     const int lineH      = rowLayout::lineHeight (naturalH);
 
-    timeValue->setBounds (rowLayout::gutterWidth, padding, columns.timeDividerX () - rowLayout::gutterWidth,
-                          contentH);
+    timeValue->setBounds (rowLayout::dividerWidth, padding, columns.time - rowLayout::dividerWidth, contentH);
 
     if (endpointValue)
         endpointValue->setBounds (columns.endpointX (), padding, columns.endpoint, contentH);
@@ -438,7 +437,7 @@ int EventView::getContentHeight (int width) const
         return lineH;
 
     RuntimeContext rc { appContext };
-    return rowLayout::lineCount (valueWidths (), width, rowLayout::Columns::from (rc),
-                                 rowLayout::padding (timeValue->getHeight ()), iconReserve (), spacing)
-           * lineH;
+    const int lines = rowLayout::lineCount (valueWidths (), width, rowLayout::Columns::from (rc),
+                                            rowLayout::padding (timeValue->getHeight ()), iconReserve (), spacing);
+    return juce::jmax (lines, specProblem ? rowLayout::problemRowLines : 1) * lineH;
 }
