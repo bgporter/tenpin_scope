@@ -96,7 +96,8 @@ Sending packets directly rather than a message; recorded as packets only.
 A way something a device sent breaks a rule of the MIDI specs, such as a packet with a reserved bit set or a Property
 Exchange reply with no status. A value one spec reserves and a later one defines is not reserved any more.
 What was sent is still read as far as it can be; the problem is noted beside it, not used to throw it away. A reply
-with no status can't be read as saying the request worked, so that request fails as well.
+with no status can't be read as saying the request worked, so that request fails as well. An event list row whose record
+has a spec problem is marked with a warning triangle under its time.
 _Avoid_: error (that is a status the device reports itself), violation, invalid message
 
 ## Devices

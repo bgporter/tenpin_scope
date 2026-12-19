@@ -175,9 +175,9 @@ int RowMeasure::height (const Row& row, int width, const rowLayout::Columns& col
     }
 
     const int reserve = row.expandable ? iconReserve (naturalHeight) : 0;
-    return lineCount (widths, width, columns, padding (naturalHeight), reserve,
-                      spacingFor (row, labelFont, valueFont))
-           * lineHeight (naturalHeight);
+    const int lines = lineCount (widths, width, columns, padding (naturalHeight), reserve,
+                                 spacingFor (row, labelFont, valueFont));
+    return juce::jmax (lines, row.hasSpecProblem () ? problemRowLines : 1) * lineHeight (naturalHeight);
 }
 
 #if RUN_UNIT_TESTS

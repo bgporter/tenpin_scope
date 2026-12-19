@@ -64,6 +64,21 @@ public:
                   expectEquals (measure ().height (row, 300, columns ()), oneLine ());
               });
 
+        test ("a row with a spec problem is at least two lines high: its mark goes under the time",
+              [&] ()
+              {
+                  Field problem { "spec problem", "bad" };
+                  problem.problem = true;
+                  const auto row  = makeRow ({ { problem } });
+                  expectEquals (measure ().height (row, 1200, columns ()), 2 * oneLine ());
+                  EventView view { *context };
+                  view.show (row);
+                  expectEquals (view.getContentHeight (1200), 2 * oneLine ());
+                  // one that is taller already gains nothing
+                  const auto two = makeRow ({ { { "grp", "1" } }, { problem } });
+                  expectEquals (measure ().height (two, 1200, columns ()), 2 * oneLine ());
+              });
+
         test ("each line break adds a line, wide or narrow",
               [&] ()
               {

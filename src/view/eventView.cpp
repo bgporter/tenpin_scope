@@ -196,6 +196,24 @@ void EventView::paint (juce::Graphics& g)
     const float h       = static_cast<float> (getHeight ());
     const auto columns  = rowLayout::Columns::from (rc).fitted (getWidth ());
 
+    if (specProblem && timeValue)
+    {
+        // a warning triangle under the time, on the line the problem's words take: its shape says what its colour does
+        const float textH = timeValue->getHeight ();
+        const float top   = rowLayout::lineHeight (textH) + rowLayout::padding (textH);
+        const auto area   = juce::Rectangle<float> (rowLayout::dividerWidth, top, textH, textH);
+        juce::Path mark;
+        mark.addTriangle (area.getCentreX (), area.getY (), area.getRight (), area.getBottom (), area.getX (),
+                          area.getBottom ());
+        // the exclamation mark, cut out of it
+        mark.setUsingNonZeroWinding (false);
+        const float stem = textH / 8.0f;
+        mark.addRectangle (area.getCentreX () - stem / 2.0f, area.getY () + textH * 0.36f, stem, textH * 0.34f);
+        mark.addRectangle (area.getCentreX () - stem / 2.0f, area.getY () + textH * 0.78f, stem, stem);
+        g.setColour (palette.warningText.get ());
+        g.fillPath (mark);
+    }
+
     // column divider lines
     g.setColour (palette.divider.get ());
     g.drawVerticalLine (columns.timeDividerX (), 0.0f, h);
@@ -264,6 +282,7 @@ void EventView::reset ()
     onScreenReaderToggle = nullptr;
     record.reset ();
     selected    = false;
+    specProblem = false;
     sequence    = 0;
     expandable  = false;
     detailShown = false;
@@ -327,6 +346,7 @@ void EventView::show (const Row& row)
     spacing         = rowLayout::spacingFor (row, lnf.getLabelFont (), lnf.getValueFont ());
 
     setTitle (spokenText (row));
+    specProblem = row.hasSpecProblem ();
 
     expandable = row.expandable;
     if (expandable)
@@ -417,7 +437,7 @@ int EventView::getContentHeight (int width) const
         return lineH;
 
     RuntimeContext rc { appContext };
-    return rowLayout::lineCount (valueWidths (), width, rowLayout::Columns::from (rc),
-                                 rowLayout::padding (timeValue->getHeight ()), iconReserve (), spacing)
-           * lineH;
+    const int lines = rowLayout::lineCount (valueWidths (), width, rowLayout::Columns::from (rc),
+                                            rowLayout::padding (timeValue->getHeight ()), iconReserve (), spacing);
+    return juce::jmax (lines, specProblem ? rowLayout::problemRowLines : 1) * lineH;
 }
