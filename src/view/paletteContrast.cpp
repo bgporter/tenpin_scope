@@ -57,7 +57,7 @@ const std::vector<DrawnPair>& drawnPairs ()
 {
     // clang-format off
     static const std::vector<DrawnPair> pairs {
-        // the window, the event list's header and the filter status
+        // the window, the event list's header and the record count
         { "defaultText", "windowBackground", COLOUR_OF (defaultText), COLOUR_OF (windowBackground) },
 
         // the header's "Paused" chip

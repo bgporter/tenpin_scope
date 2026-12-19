@@ -110,9 +110,8 @@ public:
 
     /**
      * Binds each button to its command, which also gives it its tooltip. A click then only invokes the command,
-     * whose target calls one of the four below (the detail
-     * panel's is the window's). Call once the commands are registered and have a target: a button
-     * whose command has none is disabled.
+     * whose target calls one of the four below (the detail panel's command is the window's own). Call once the
+     * commands are registered and have a target: a button whose command has none is disabled.
      */
     void bindCommands ();
 
@@ -139,8 +138,11 @@ private:
     /// Words the record count: "N records", or "showing N of M records" while a filter is narrowing the list, and
     /// the counts alone where `brief`.
     juce::String recordStatus (bool brief) const;
-    /// The width the record count, and the link while it shows, want between the two groups of buttons.
-    int statusWidth (bool brief);
+    /// The same words for these counts.
+    juce::String recordStatus (int shown, int total, bool brief) const;
+    /// The width this text, and the link while it shows, want between the two groups of buttons.
+    int statusWidth (const juce::String& text);
+    int linkWidth ();
     /// Places the count and the link, centred between these two edges.
     void layoutStatus (int left, int right);
     /// Shows the detail button and its icon as the detail panel is.

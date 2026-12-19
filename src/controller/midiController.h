@@ -96,9 +96,6 @@ public:
     /// For quitting: call it before this controller is destroyed.
     void quitCi ();
 
-    /// Shows every endpoint in the event list again, ending a solo.
-    void showAllEndpoints ();
-
 private:
     /// Marks devices the session no longer lists as disconnected, (re)connects those it lists that need it, and adds
     /// new ones. Called once the list has been quiet for Settling::kQuietPeriod, including the first time.
@@ -155,6 +152,8 @@ private:
     void watchHide (MidiEndpointProperties& properties, int endpointIndex);
     /// Every endpoint's hide flag, by endpoint index.
     EndpointSolo::Hidden hideFlags () const;
+    /// Shows every endpoint in the event list again, ending a solo.
+    void showAllEndpoints ();
     /// Sets the hide flags to these, without that being taken for a click on an eye.
     void applyHideFlags (const EndpointSolo::Hidden& hidden);
     /// Solos the endpoint, moves the solo to it, or ends its solo: a shift+click on its eye.

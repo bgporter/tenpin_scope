@@ -12,8 +12,9 @@
   takes, so a spec problem is never the colour of its row. placeholderText sits on widgetBackground, a slate in the
   dark set and white in the light. The header's recordingDot is green and its pausedBackground amber, in shades no
   kind or endpoint takes. linkText is a
-  sky blue, for the header's "Clear filters" link and the dot on its filter button. focusOutline is violet, so it is not mistaken for VoiceOver's dark cursor; a
-  hairline inside it in black or white keeps it 3:1 or better on every background it is drawn on.
+  sky blue, for the header's "Clear filters" link and the dot on its filter button. focusOutline is violet, so it
+  is not mistaken for VoiceOver's dark cursor; a hairline inside it in black or white keeps it 3:1 or better on
+  every background it is drawn on.
 -->
 <Palette name="Default">
   <Dark
