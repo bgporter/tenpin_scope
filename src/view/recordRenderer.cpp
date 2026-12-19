@@ -284,6 +284,11 @@ void RowBuilder::addCutValue (const juce::String& label, const juce::String& val
     row.lines.back ().push_back ({ label, note.isEmpty () ? value : value + "\n" + note });
 }
 
+bool Row::hasSpecProblem () const
+{
+    return std::ranges::any_of (lines, [] (const auto& line) { return std::ranges::any_of (line, &Field::problem); });
+}
+
 void RowBuilder::addProblem (const juce::String& what)
 {
     const auto before = row.lines.back ().size ();

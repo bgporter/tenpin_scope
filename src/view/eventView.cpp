@@ -196,6 +196,24 @@ void EventView::paint (juce::Graphics& g)
     const float h       = static_cast<float> (getHeight ());
     const auto columns  = rowLayout::Columns::from (rc).fitted (getWidth ());
 
+    if (specProblem && timeValue)
+    {
+        // a warning triangle, level with the first line: its shape says what its colour does
+        const float size = juce::jmin (timeValue->getHeight (), rowLayout::gutterWidth - 6.0f);
+        const float top  = rowLayout::padding (timeValue->getHeight ()) + (timeValue->getHeight () - size) / 2.0f;
+        const auto area  = juce::Rectangle<float> ((rowLayout::gutterWidth - size) / 2.0f, top, size, size);
+        juce::Path mark;
+        mark.addTriangle (area.getCentreX (), area.getY (), area.getRight (), area.getBottom (), area.getX (),
+                          area.getBottom ());
+        // the exclamation mark, cut out of it
+        mark.setUsingNonZeroWinding (false);
+        const float stem = size / 8.0f;
+        mark.addRectangle (area.getCentreX () - stem / 2.0f, area.getY () + size * 0.36f, stem, size * 0.34f);
+        mark.addRectangle (area.getCentreX () - stem / 2.0f, area.getY () + size * 0.78f, stem, stem);
+        g.setColour (palette.warningText.get ());
+        g.fillPath (mark);
+    }
+
     // column divider lines
     g.setColour (palette.divider.get ());
     g.drawVerticalLine (columns.timeDividerX (), 0.0f, h);
@@ -220,7 +238,7 @@ void EventView::resized ()
     const int contentH   = static_cast<int> (std::ceil (naturalH));
     const int lineH      = rowLayout::lineHeight (naturalH);
 
-    timeValue->setBounds (rowLayout::dividerWidth, padding, columns.time - rowLayout::dividerWidth, contentH);
+    timeValue->setBounds (rowLayout::gutterWidth, padding, columns.time - rowLayout::dividerWidth, contentH);
 
     if (endpointValue)
         endpointValue->setBounds (columns.endpointX (), padding, columns.endpoint, contentH);
@@ -264,6 +282,7 @@ void EventView::reset ()
     onScreenReaderToggle = nullptr;
     record.reset ();
     selected    = false;
+    specProblem = false;
     sequence    = 0;
     expandable  = false;
     detailShown = false;
@@ -327,6 +346,7 @@ void EventView::show (const Row& row)
     spacing         = rowLayout::spacingFor (row, lnf.getLabelFont (), lnf.getValueFont ());
 
     setTitle (spokenText (row));
+    specProblem = row.hasSpecProblem ();
 
     expandable = row.expandable;
     if (expandable)

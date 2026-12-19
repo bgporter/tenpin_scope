@@ -921,10 +921,6 @@ public:
      * With more than one function block, each names its block: "Pads, MIDI-CI Discovery, no reply".
      */
     std::vector<StatusItem> statuses (double at = now ());
-    /// How many spec problems the Properties tab shows for the device at this time: those in each block's ResourceList
-    /// reply, and, for a block whose resources it lists, each resource's (ResourceInfo::allSpecProblems) and each
-    /// resId's of a resource that is open, as those are the lines the tab shows.
-    int specProblemCount (double at = now ());
     /// Gives up every request that has timed out (Request::releaseIfTimedOut), then writes countTimedOut () to
     /// timedOut if it changed, so listeners hear about a request timing out. Reads only trees, so it is fine to call
     /// often.

@@ -186,29 +186,6 @@ void forEachRequest (const juce::ValueTree& tree, const std::function<void (cons
 }
 } // namespace
 
-int DeviceInfo::specProblemCount (double at)
-{
-    int count = 0;
-    for (auto& block : functionBlocks ())
-    {
-        // the tab shows a block only once it knows about it
-        if (!block.hasInfo.get ())
-            continue;
-        count += block.listSpecProblems ().size ();
-        if (!block.showsResources (at))
-            continue;
-        for (auto& resource : block.listedResources ())
-        {
-            count += resource.allSpecProblems ().size ();
-            // a resId's line is shown only while its resource is open
-            if (resource.needsResId () && resource.isExpanded ())
-                for (auto& child : resource.resIds ())
-                    count += child.allSpecProblems ().size ();
-        }
-    }
-    return count;
-}
-
 int DeviceInfo::countTimedOut (double at)
 {
     int count = status (at) == Status::noReply ? 1 : 0;
