@@ -141,7 +141,6 @@ void RecordingChip::paint (juce::Graphics& g)
     }
     else
     {
-        // not divider: Default's dark set draws that in the window's own colour
         g.setColour (juce::Colour (palette.defaultText.get ()).withAlpha (0.35f));
         g.drawRoundedRectangle (bounds, corner, 1.0f);
         g.setColour (palette.recordingDot.get ());
@@ -480,7 +479,7 @@ void HeaderView::paint (juce::Graphics& g)
     const auto& palette = _10PinLookAndFeel::paletteFor (*this);
     g.fillAll (palette.windowBackground.get ());
 
-    g.setColour (palette.defaultText.get ());
+    g.setColour (palette.divider.get ());
     g.drawHorizontalLine (getHeight () - 1, 0.0f, static_cast<float> (getWidth ()));
 
     // paused traffic is lost, so the whole header's edge says so too; the line under it sets the amber off on a
