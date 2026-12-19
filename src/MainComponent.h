@@ -48,6 +48,21 @@ public:
     /// Moves the keyboard focus to \c area, and shows the focus outline there; false when it has no target.
     bool focusArea (Area area);
 
+    /// Describes the commands that do what the toolbar's buttons do; leaves \c result alone for any other.
+    void getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result);
+    /// Runs one of those commands; false for any other.
+    bool perform (juce::CommandID commandID);
+    /// Where the keyboard focus is, and how a command moves it; tests stand in for both.
+    struct KeyboardFocus
+    {
+        std::function<juce::Component*()> get { [] { return juce::Component::getCurrentlyFocusedComponent (); } };
+        std::function<void (juce::Component&)> give { [] (juce::Component& c) { c.grabKeyboardFocus (); } };
+    };
+    KeyboardFocus keyboardFocus;
+
+    /// Called when a command's ticked state may have changed, however it changed.
+    std::function<void ()> onCommandStatusChanged;
+
     /// Escape closes the settings panel.
     bool keyPressed (const juce::KeyPress& key) override;
     /// Only holds the areas: a screen reader finds them, each named, directly in the window.
@@ -58,6 +73,13 @@ public:
 
 private:
     //==============================================================================
+    void commandStatusChanged ();
+    /// Opens or closes the settings panel for its command, moving the focus into it and back out.
+    void toggleSettingsByCommand ();
+    /// Whether the focus can go back to \c component: it is still in the window, and shown.
+    bool canReturnFocusTo (juce::Component* component) const;
+    /// What had the focus when a command last opened the settings panel.
+    juce::Component::SafePointer<juce::Component> focusBeforeSettings;
     /// The width of the area right of the sidebar, which holds the event list.
     int listAreaWidth ();
     /// The column widths the event list draws.

@@ -37,11 +37,18 @@ public:
 
     std::function<void (bool)> onSettingsToggled;
 
+    /// What the three buttons do, for their commands: each acts as a click on its button does.
+    void togglePause ();
+    void clearCapture ();
+    void toggleSettings ();
+
     void dismissSettings ();
     /// Whether the settings panel is open, or opening.
     bool settingsOpen () const { return filterButton.getToggleState (); }
     /// Gives the keyboard focus to the button that opens the settings panel.
     void focusSettingsButton () { filterButton.grabKeyboardFocus (); }
+    /// The button that opens the settings panel.
+    juce::Component& settingsButton () { return filterButton; }
     void sidebarWidthChanged ();
 
     void paint (juce::Graphics& g) override;
@@ -56,6 +63,8 @@ private:
     void updateFilterStatus ();
     /// Shows the pause icon, or the play icon while paused.
     void applyPauseButtonImage ();
+    /// Shows the button on or off as the global pause is, whatever changed it.
+    void followPause ();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HeaderView)
     AppContext appContext;

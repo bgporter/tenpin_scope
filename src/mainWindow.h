@@ -84,6 +84,7 @@ private:
     static juce::TextEditor* focusedEditorSelection ();
     void createFileMenu (PopupMenu& menu);
     void createEditMenu (PopupMenu& menu);
+    void createCaptureMenu (PopupMenu& menu);
     void createViewMenu (PopupMenu& menu);
     /// View > Palette: the palettes there are, and the palettes folder.
     juce::PopupMenu createPaletteMenu (_10PinLookAndFeel& laf);

@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "model/commands.h"
 #include "model/persistentContext.h"
 
 static constexpr int kSettingsAnimId { 1 };
@@ -48,7 +49,13 @@ MainComponent::MainComponent (AppContext& theAppContext)
         });
 
         animator.addAnimation (std::move (anim));
+        // shown from the start, so it can take the focus before it has slid into sight
+        settingsViewport.setVisible (show || runtimeContext.settingsPos.get () > 0.f);
+        focusBeforeSettings = nullptr;
+        commandStatusChanged ();
     };
+    runtimeContext.midiProperties.pause.onPropertyChange (
+        [this] (const juce::Identifier&) { commandStatusChanged (); });
 
     dataView.onDismissSettings = [this] () { headerView.dismissSettings (); };
 
@@ -103,6 +110,82 @@ MainComponent::MainComponent (AppContext& theAppContext)
 }
 
 void MainComponent::paint (juce::Graphics&) {}
+
+void MainComponent::getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result)
+{
+    constexpr auto command = juce::ModifierKeys::commandModifier;
+    switch (commandID)
+    {
+        case AppCommands::pauseRecording:
+            result.setInfo ("Pause Recording", "Stop or resume recording", "Capture", 0);
+            result.setTicked (runtimeContext.midiProperties.pause.get ());
+            result.addDefaultKeypress ('p', command);
+            break;
+        case AppCommands::clearCapture:
+            result.setInfo ("Clear Capture", "Clear the capture", "Capture", 0);
+            result.addDefaultKeypress ('k', command);
+            break;
+        case AppCommands::filterAndDisplay:
+            result.setInfo ("Filter & Display", "Show or hide the display and filter settings", "View", 0);
+            result.setTicked (headerView.settingsOpen ());
+            result.addDefaultKeypress ('f', command | juce::ModifierKeys::shiftModifier);
+            break;
+        default:
+            break;
+    }
+}
+
+bool MainComponent::perform (juce::CommandID commandID)
+{
+    switch (commandID)
+    {
+        case AppCommands::pauseRecording: headerView.togglePause (); return true;
+        case AppCommands::clearCapture: headerView.clearCapture (); return true;
+        case AppCommands::filterAndDisplay: toggleSettingsByCommand (); return true;
+        default: return false;
+    }
+}
+
+void MainComponent::toggleSettingsByCommand ()
+{
+    auto* focused        = keyboardFocus.get ();
+    const bool wasInside = focused != nullptr && settingsViewport.isParentOf (focused);
+    // closing forgets it, so take it first
+    juce::Component::SafePointer<juce::Component> before { focusBeforeSettings };
+
+    headerView.toggleSettings ();
+
+    if (headerView.settingsOpen ())
+    {
+        focusBeforeSettings = focused;
+        if (auto* first = juce::KeyboardFocusTraverser ().getDefaultComponent (&settingsView))
+        {
+            focusRing->useKeyboard ();
+            keyboardFocus.give (*first);
+        }
+    }
+    else if (wasInside)
+    {
+        focusRing->useKeyboard ();
+        keyboardFocus.give (canReturnFocusTo (before) ? *before : headerView.settingsButton ());
+    }
+}
+
+bool MainComponent::canReturnFocusTo (juce::Component* component) const
+{
+    if (component == nullptr || !isParentOf (component))
+        return false;
+    for (auto* c = component; c != this; c = c->getParentComponent ())
+        if (!c->isVisible ())
+            return false;
+    return true;
+}
+
+void MainComponent::commandStatusChanged ()
+{
+    if (onCommandStatusChanged)
+        onCommandStatusChanged ();
+}
 
 juce::Component* MainComponent::focusTarget (Area area)
 {
@@ -222,7 +305,7 @@ void MainComponent::resized ()
     const int settingsY      = juce::roundToInt (settingsPos * (float) (settingsH + dataViewY)) - settingsH;
     settingsViewport.setBounds (settingsX, settingsY, settingsW, settingsH);
     // a closed panel is out of sight above the list; Tab and a screen reader pass it by
-    settingsViewport.setVisible (settingsPos > 0.f);
+    settingsViewport.setVisible (settingsPos > 0.f || headerView.settingsOpen ());
     const int handleOrigin = sidebarW - dividerW / 2;
     col1Resizer.setBounds (handleOrigin + columns.timeDividerX (), handleY, dividerW, columnHandleH);
     col2Resizer.setBounds (handleOrigin + columns.endpointDividerX (), handleY, dividerW, columnHandleH);
