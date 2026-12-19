@@ -376,7 +376,7 @@ void EventView::addField (const Field& field, const Palette& palette)
 {
     if (field.badBits)
     {
-        // not the row's value colour: on some rows that is warningText's, and the bad bits would not stand out
+        // in defaultText, not the row's value colour, so the underlined bits stand out from the good ones on every kind
         const auto& lnf = dynamic_cast<_10PinLookAndFeel&> (getLookAndFeel ());
         addValue (std::make_unique<LabeledValue> (valueText::bitsText (
             field.label, labelColour, field.value, *field.badBits, palette.defaultText.get (),

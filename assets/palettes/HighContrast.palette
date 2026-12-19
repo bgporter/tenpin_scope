@@ -5,7 +5,8 @@
   draws it on, in both sets; the list of those pairs is paletteContrast::drawnPairs (), and a unit test holds the
   palette to it. Backgrounds are black or white; category colours come from the Tailwind scales, as in Default: in the
   dark set a label is the 300 step and a value the 200 step; in the light set a label is the 900 step and a value the
-  950. Widgets take the set's own background, so menuText reads on them and on highlightedFill alike.
+  950. warningText is lime, and errorText pink in the dark set and fuchsia in the light: hues no kind or endpoint
+  takes. Widgets take the set's own background, so menuText reads on them and on highlightedFill alike.
 
   The keyboard focus ring (focusOutline) is drawn thicker in this palette than in others: yellow on the dark set,
   violet on the light, each with a black or white hairline inside.
@@ -27,8 +28,8 @@
     surfaceHigh="#1a1a1a"
     divider="#a3a3a3"
     deepBackground="#000000"
-    warningText="#FDE047"
-    errorText="#FCA5A5"
+    warningText="#A3E635"
+    errorText="#F9A8D4"
     midi2Label="#6EE7B7"
     midi2Value="#A7F3D0"
     midi1Label="#FCD34D"
@@ -74,8 +75,8 @@
     surfaceHigh="#ebebeb"
     divider="#595959"
     deepBackground="#ffffff"
-    warningText="#451A03"
-    errorText="#7F1D1D"
+    warningText="#1A2E05"
+    errorText="#701A75"
     midi2Label="#064E3B"
     midi2Value="#022C22"
     midi1Label="#78350F"
