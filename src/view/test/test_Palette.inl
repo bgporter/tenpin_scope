@@ -95,17 +95,17 @@ public:
               {
                   Palette palette;
                   palette.show (PaletteSpec::builtInDefault (), Appearance::dark);
-                  expect (colour (palette.warningText) == juce::Colour (0xFFFFB000));
-                  expect (colour (palette.errorText) == juce::Colour (0xFFFCA5A5));
+                  expect (colour (palette.warningText) == juce::Colour (0xFFA3E635));
+                  expect (colour (palette.errorText) == juce::Colour (0xFFF9A8D4));
 
                   palette.show (PaletteSpec::builtInDefault (), Appearance::light);
-                  expect (colour (palette.warningText) == juce::Colour (0xFF92400E));
-                  expect (colour (palette.errorText) == juce::Colour (0xFF991B1B));
+                  expect (colour (palette.warningText) == juce::Colour (0xFF3F6212));
+                  expect (colour (palette.errorText) == juce::Colour (0xFF86198F));
 
-                  // MIDI 1 rows no longer carry the warning colour with them
+                  // a row colour a palette changes does not take the warning colour with it
                   palette.show ({ "Red", set ({ { "midi1Value", "#ff0000" } }), std::nullopt }, Appearance::dark);
                   expect (colour (palette.midi1Value) == juce::Colour (0xFFFF0000));
-                  expect (colour (palette.warningText) == juce::Colour (0xFFFFB000));
+                  expect (colour (palette.warningText) == juce::Colour (0xFFA3E635));
               });
 
         test ("a palette that still sets a colour no longer in Palette loads, and a reference to it still works",
