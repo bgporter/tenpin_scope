@@ -29,13 +29,13 @@
 
 namespace
 {
-constexpr int kChipHeight { 22 };
+constexpr int kChipHeight { 20 };
 constexpr int kChipDot { 8 };
 /// Space inside the chip's ends, and between the dot and the word.
 constexpr int kChipPadding { 8 };
 constexpr int kChipGap { 6 };
 /// How thick the header's amber edge is while paused.
-constexpr int kPausedEdge { 3 };
+constexpr int kPausedEdge { 2 };
 } // namespace
 
 RecordingChip::RecordingChip ()
@@ -109,7 +109,9 @@ void RecordingChip::paint (juce::Graphics& g)
 
     g.setColour (findColour (juce::Label::textColourId));
     g.setFont (getFont ());
-    g.drawText (getText (), getBorderSize ().subtractedFrom (getLocalBounds ()), getJustificationType (), false);
+    // up a pixel: centred by the font's height, the word looks low beside the dot
+    g.drawText (getText (), getBorderSize ().subtractedFrom (getLocalBounds ()).translated (0, -1),
+                getJustificationType (), false);
 }
 
 
@@ -323,7 +325,9 @@ void HeaderView::sidebarWidthChanged ()
 void HeaderView::resized ()
 {
     const int buttonSize = kHeight - 8;
-    const int yOffset    = (getHeight () - buttonSize) / 2;
+    // centred above the paused edge, so that the edge does not crowd the controls
+    const int contentH = getHeight () - kPausedEdge;
+    const int yOffset  = (contentH - buttonSize) / 2;
     const int sidebarW   = runtimeContext.sidebarWidth.get ();
 
     clearButton.setBounds  (4, yOffset, buttonSize, buttonSize);
@@ -332,7 +336,7 @@ void HeaderView::resized ()
 
     pauseButton.setBounds (sidebarW - buttonSize - 4, yOffset, buttonSize, buttonSize);
     // just past the sidebar's edge and its resize handle, beside the pause button
-    recordingChip.setBounds (sidebarW + 8, (getHeight () - kChipHeight) / 2, recordingChip.idealWidth (),
+    recordingChip.setBounds (sidebarW + 8, (contentH - kChipHeight) / 2, recordingChip.idealWidth (),
                              kChipHeight);
 
     // the filter status gives way to the chip in a narrow window
