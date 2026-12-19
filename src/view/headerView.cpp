@@ -47,8 +47,22 @@ constexpr float kIconGrid { 24.0f };
 constexpr int kButtonGap { 4 };
 /// Space around the filter status, between the chip and the filter button.
 constexpr int kStatusGap { 6 };
-/// Larger labels would not fit across the sidebar at its default width.
-constexpr float kMaxLabelHeight { 14.0f };
+/// Header labels follow the text size up to the largest that suits the header's height. Above the default size they
+/// stop growing where they would no longer fit, and never give way to icons for that.
+constexpr float kMaxLabelHeight { 16.0f };
+constexpr float kDefaultLabelHeight { 14.0f };
+constexpr float kLabelHeightStep { 0.5f };
+
+/// The tallest label height, from `preferred` down to the default size, at which `fits` holds; if none does, the
+/// least of them. `fits` is left having last been asked about the height returned.
+float fittedLabelHeight (float preferred, const std::function<bool (float)>& fits)
+{
+    const float least = juce::jmin (preferred, kDefaultLabelHeight);
+    auto height       = preferred;
+    while (!fits (height) && height > least)
+        height = juce::jmax (least, height - kLabelHeightStep);
+    return height;
+}
 
 std::unique_ptr<juce::Drawable> headerIcon (const void* data, int dataSize, juce::Colour colour)
 {
@@ -151,7 +165,7 @@ void HeaderButton::setIcon (std::unique_ptr<juce::Drawable> newIcon)
 
 void HeaderButton::setLabelFont (const juce::Font& font)
 {
-    labelFont = font.withHeight (juce::jmin (font.getHeight (), kMaxLabelHeight));
+    labelFont = font;
     repaint ();
 }
 
@@ -249,9 +263,8 @@ void HeaderView::lookAndFeelChanged ()
     iconColor = _10PinLookAndFeel::paletteFor (*this).defaultText.get ();
     auto* lookAndFeel = dynamic_cast<_10PinLookAndFeel*> (&getLookAndFeel ());
     const auto font   = lookAndFeel != nullptr ? lookAndFeel->getLabelFont ()
-                                               : juce::Font (juce::FontOptions (kMaxLabelHeight));
-    for (auto* button : { &clearButton, &saveButton, &pauseButton, &filterButton })
-        button->setLabelFont (font);
+                                               : juce::Font (juce::FontOptions (kDefaultLabelHeight));
+    labelFont = font.withHeight (juce::jmin (font.getHeight (), kMaxLabelHeight));
 
     filterButton.setIcon (headerIcon (ImageData::filter_list_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
                                       ImageData::filter_list_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize,
@@ -340,7 +353,15 @@ void HeaderView::layoutFilterSide ()
 
     // the furthest left the labelled filter button can start: past the chip, and the counts if they show
     const int leftEnd = recordingChip.getRight () + kStatusGap + (narrowed ? widthFor (counts) + kStatusGap : 0);
-    filterButton.setLabelShown (getWidth () - kButtonGap - filterButton.labelledWidth () >= leftEnd);
+    bool fits = false;
+    // no larger than the capture buttons' labels
+    fittedLabelHeight (captureLabelHeight,
+                       [this, leftEnd, &fits] (float height)
+                       {
+                           filterButton.setLabelFont (labelFont.withHeight (height));
+                           return fits = getWidth () - kButtonGap - filterButton.labelledWidth () >= leftEnd;
+                       });
+    filterButton.setLabelShown (fits);
     const int filterW = filterButton.idealWidth ();
     filterButton.setBounds (getWidth () - filterW - kButtonGap, clearButton.getY (), filterW, HeaderButton::kSize);
 
@@ -401,8 +422,22 @@ void HeaderView::resized ()
 
     // the capture buttons lie across the sidebar, with a gap at each end and between them, and are labelled together
     // or not at all
-    const int labelled = clearButton.labelledWidth () + saveButton.labelledWidth () + pauseButton.labelledWidth ();
-    const bool fits    = labelled + 4 * kButtonGap <= sidebarW;
+    bool fits = false;
+    captureLabelHeight
+        = fittedLabelHeight (labelFont.getHeight (),
+                             [this, sidebarW, &fits] (float height)
+                             {
+                                 int needed = 4 * kButtonGap;
+                                 for (auto* button : { &clearButton, &saveButton, &pauseButton })
+                                 {
+                                     button->setLabelFont (labelFont.withHeight (height));
+                                     needed += button->labelledWidth ();
+                                 }
+                                 return fits = needed <= sidebarW;
+                             });
+    // icons alone leave the filter button free to take the preferred size
+    if (!fits)
+        captureLabelHeight = labelFont.getHeight ();
     for (auto* button : { &clearButton, &saveButton, &pauseButton })
         button->setLabelShown (fits);
 
