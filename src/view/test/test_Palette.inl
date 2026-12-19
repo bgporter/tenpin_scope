@@ -31,12 +31,13 @@ public:
                   Palette palette;
                   palette.show (PaletteSpec::builtInDefault (), Appearance::dark);
                   expect (colour (palette.midi2Value) == juce::Colour (0xFF4EDE91));
+                  expect (colour (palette.divider) == juce::Colour (0xFF64748B));
                   // a reference to another colour in the set
-                  expect (colour (palette.divider) == juce::Colour (0xFF404040));
+                  expect (colour (palette.endpointRxData) == colour (palette.midi1Value));
 
                   palette.show (PaletteSpec::builtInDefault (), Appearance::light);
                   expect (colour (palette.midi2Value) == juce::Colour (0xFF064E3B));
-                  expect (colour (palette.divider) == juce::Colour (0xFFCBD5E1));
+                  expect (colour (palette.divider) == juce::Colour (0xFF94A3B8));
               });
 
         test ("a colour a palette leaves out is Default's for the same appearance",
@@ -71,13 +72,13 @@ public:
         test ("a reference names a colour as the chosen palette sets it",
               [this] ()
               {
-                  const PaletteSpec spec { "Refs", set ({ { "outline", "#123456" }, { "accent", "#ff8800" },
+                  const PaletteSpec spec { "Refs", set ({ { "midi2Value", "#00ff00" }, { "accent", "#ff8800" },
                                                           { "midi1Value", "accent" } }),
                                            std::nullopt };
                   Palette palette;
                   palette.show (spec, Appearance::dark);
-                  // Default's divider is "outline", which this palette sets
-                  expect (colour (palette.divider) == juce::Colour (0xFF123456));
+                  // Default's endpointBidirData is "midi2Value", which this palette sets
+                  expect (colour (palette.endpointBidirData) == juce::Colour (0xFF00FF00));
                   expect (colour (palette.midi1Value) == juce::Colour (0xFFFF8800));
               });
 
