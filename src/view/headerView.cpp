@@ -34,6 +34,8 @@ constexpr int kChipDot { 8 };
 /// Space inside the chip's ends, and between the dot and the word.
 constexpr int kChipPadding { 8 };
 constexpr int kChipGap { 6 };
+/// How thick the header's amber edge is while paused.
+constexpr int kPausedEdge { 3 };
 } // namespace
 
 RecordingChip::RecordingChip ()
@@ -267,8 +269,14 @@ void HeaderView::updateFilterStatus ()
     {
         const auto shown = runtimeContext.shownRecords.get ();
         const auto total = runtimeContext.totalRecords.get ();
-        filterStatusLabel.setText ("showing " + juce::String (shown) + " of " + juce::String (total) + " records",
-                                   juce::dontSendNotification);
+        const auto counts = juce::String (shown) + " of " + juce::String (total);
+        const auto full   = "showing " + counts + " records";
+        // in a narrow window, the counts alone rather than a cut-off sentence
+        const auto font = getLookAndFeel ().getLabelFont (filterStatusLabel);
+        const bool fits = juce::GlyphArrangement::getStringWidth (font, full)
+                          <= filterStatusLabel.getBorderSize ().subtractedFrom (filterStatusLabel.getLocalBounds ())
+                                 .getWidth ();
+        filterStatusLabel.setText (fits ? full : counts, juce::dontSendNotification);
     }
     if (filterStatusLabel.isVisible () != narrowed)
     {
@@ -295,16 +303,15 @@ void HeaderView::paint (juce::Graphics& g)
         g.fillRoundedRectangle (filterButton.getBounds ().expanded (2).toFloat (), 4.0f);
     }
 
-    // paused traffic is lost, so the whole header's edge says so too
+    g.setColour (palette.defaultText.get ());
+    g.drawHorizontalLine (getHeight () - 1, 0.0f, static_cast<float> (getWidth ()));
+
+    // paused traffic is lost, so the whole header's edge says so too; the line under it sets the amber off on a
+    // light window
     if (runtimeContext.midiProperties.pause.get ())
     {
         g.setColour (palette.pausedBackground.get ());
-        g.fillRect (getLocalBounds ().removeFromBottom (3));
-    }
-    else
-    {
-        g.setColour (palette.defaultText.get ());
-        g.drawHorizontalLine (getHeight () - 1, 0.0f, static_cast<float> (getWidth ()));
+        g.fillRect (0, getHeight () - 1 - kPausedEdge, getWidth (), kPausedEdge);
     }
 }
 
@@ -333,6 +340,7 @@ void HeaderView::resized ()
     const int labelRight = filterButton.getX () - 6;
     const int labelX     = juce::jmax (labelRight - labelW, recordingChip.getRight () + 6);
     filterStatusLabel.setBounds (labelX, 0, juce::jmax (0, labelRight - labelX), getHeight ());
+    updateFilterStatus ();
 }
 
 #if RUN_UNIT_TESTS
