@@ -57,9 +57,9 @@ HeaderView::HeaderView (AppContext& context)
     pauseButton.onClick = [this] ()
     {
         runtimeContext.midiProperties.pause = pauseButton.getToggleState ();
-        applyPauseButtonImage ();
     };
     addAndMakeVisible (pauseButton);
+    runtimeContext.midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { followPause (); });
 
     filterStatusLabel.setJustificationType (juce::Justification::centredRight);
     addChildComponent (filterStatusLabel);
@@ -70,6 +70,7 @@ HeaderView::HeaderView (AppContext& context)
     runtimeContext.totalRecords.onPropertyChange (onFilterStatusChange);
     updateFilterStatus ();
     lookAndFeelChanged ();
+    followPause ();
 }
 
 void HeaderView::lookAndFeelChanged ()
@@ -119,6 +120,27 @@ void HeaderView::applyPauseButtonImage ()
         img, 0.7f, juce::Colours::transparentBlack,
         img, 1.0f, juce::Colours::transparentBlack,
         img, 1.0f, iconColor.withAlpha (0.2f));
+}
+
+void HeaderView::followPause ()
+{
+    pauseButton.setToggleState (runtimeContext.midiProperties.pause.get (), juce::dontSendNotification);
+    applyPauseButtonImage ();
+}
+
+void HeaderView::togglePause ()
+{
+    pauseButton.setToggleState (!pauseButton.getToggleState (), juce::sendNotification);
+}
+
+void HeaderView::clearCapture ()
+{
+    clearButton.onClick ();
+}
+
+void HeaderView::toggleSettings ()
+{
+    filterButton.setToggleState (!filterButton.getToggleState (), juce::sendNotification);
 }
 
 void HeaderView::updateFilterStatus ()

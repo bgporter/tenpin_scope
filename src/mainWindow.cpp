@@ -39,6 +39,7 @@ enum class MenuIndex
 {
     file = 0,
     edit,
+    capture,
     view,
     options,
     help
@@ -68,6 +69,8 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
 
     setApplicationCommandManagerToWatch (cmdManager);
     cmdManager->registerAllCommandsForTarget (this);
+    // the menu's ticks follow changes made without a command, such as a click on a toolbar button
+    mainComponent->onCommandStatusChanged = [this] { cmdManager->commandStatusChanged (); };
 
     juce::KeyPressMappingSet* mappings { cmdManager->getKeyMappings () };
     mappings->resetToDefaultMappings ();
@@ -82,6 +85,7 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
 
 MainWindow::~MainWindow ()
 {
+    mainComponent->onCommandStatusChanged = nullptr;
 #if JUCE_MAC
     setMacMainMenu (nullptr);
 #else
@@ -120,7 +124,7 @@ void MainWindow::resized ()
 }
 juce::StringArray MainWindow::getMenuBarNames ()
 {
-    return StringArray { TRANS ("File"), TRANS ("Edit"), TRANS ("View"), TRANS ("Options"), TRANS ("Help") };
+    return StringArray { TRANS ("File"), TRANS ("Edit"), TRANS ("Capture"), TRANS ("View"), TRANS ("Options"), TRANS ("Help") };
 }
 juce::PopupMenu MainWindow::getMenuForIndex (int topLevelMenuIndex, const juce::String& /*menuName*/)
 {
@@ -133,6 +137,9 @@ juce::PopupMenu MainWindow::getMenuForIndex (int topLevelMenuIndex, const juce::
             break;
         case MenuIndex::edit:
             createEditMenu (menu);
+            break;
+        case MenuIndex::capture:
+            createCaptureMenu (menu);
             break;
         case MenuIndex::view:
             createViewMenu (menu);
@@ -169,7 +176,8 @@ void MainWindow::getAllCommands (juce::Array<juce::CommandID>& commands)
     commands.addArray (
         { AppCommands::zoomIn, AppCommands::zoomOut, AppCommands::actualSize, AppCommands::incTextHeight,
           AppCommands::decTextHeight, AppCommands::toggleDetailPanel, AppCommands::copy, AppCommands::focusSidebar,
-          AppCommands::focusEventList, AppCommands::focusDetailPanel });
+          AppCommands::focusEventList, AppCommands::focusDetailPanel, AppCommands::pauseRecording,
+          AppCommands::clearCapture, AppCommands::filterAndDisplay });
 }
 
 void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result)
@@ -231,6 +239,7 @@ void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCom
             result.addDefaultKeypress ('c', juce::ModifierKeys::commandModifier);
             break;
         default:
+            mainComponent->getCommandInfo (commandID, result);
             break;
     }
 }
@@ -271,7 +280,7 @@ bool MainWindow::perform (const juce::ApplicationCommandTarget::InvocationInfo& 
                 editor->copyToClipboard ();
             return true;
         default:
-            return false;
+            return mainComponent->perform (info.commandID);
     }
 }
 
@@ -280,6 +289,12 @@ void MainWindow::createFileMenu (juce::PopupMenu& menu) {}
 void MainWindow::createEditMenu (juce::PopupMenu& menu)
 {
     menu.addCommandItem (cmdManager, AppCommands::copy);
+}
+
+void MainWindow::createCaptureMenu (juce::PopupMenu& menu)
+{
+    menu.addCommandItem (cmdManager, AppCommands::pauseRecording);
+    menu.addCommandItem (cmdManager, AppCommands::clearCapture);
 }
 
 void MainWindow::createViewMenu (juce::PopupMenu& menu)
@@ -292,6 +307,7 @@ void MainWindow::createViewMenu (juce::PopupMenu& menu)
     menu.addCommandItem (cmdManager, AppCommands::decTextHeight);
     menu.addSeparator ();
     menu.addCommandItem (cmdManager, AppCommands::toggleDetailPanel);
+    menu.addCommandItem (cmdManager, AppCommands::filterAndDisplay);
     menu.addSeparator ();
     menu.addCommandItem (cmdManager, AppCommands::focusSidebar);
     menu.addCommandItem (cmdManager, AppCommands::focusEventList);

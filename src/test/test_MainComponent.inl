@@ -62,6 +62,60 @@ public:
         return { areas, stops };
     }
 
+    static juce::ApplicationCommandInfo infoFor (MainComponent& main, juce::CommandID id)
+    {
+        juce::ApplicationCommandInfo info { id };
+        main.getCommandInfo (id, info);
+        return info;
+    }
+
+    static bool ticked (MainComponent& main, juce::CommandID id)
+    {
+        return (infoFor (main, id).flags & juce::ApplicationCommandInfo::isTicked) != 0;
+    }
+
+    /// Stands in for the keyboard focus, which a headless run can't take.
+    struct FakeFocus
+    {
+        explicit FakeFocus (MainComponent& main)
+        {
+            main.keyboardFocus.get  = [this] { return focused; };
+            main.keyboardFocus.give = [this, &main] (juce::Component& c)
+            {
+                // as JUCE does, nothing hidden or disabled takes it
+                if (!c.isEnabled ())
+                    return;
+                for (auto* shown = &c; shown != &main; shown = shown->getParentComponent ())
+                    if (!shown->isVisible ())
+                        return;
+                focused = &c;
+                ++moves;
+            };
+        }
+        juce::Component* focused { nullptr };
+        int moves { 0 };
+    };
+
+    /// Where the settings panel's first stop comes in the Tab order.
+    size_t firstSettingsStop ()
+    {
+        const auto stops = tabOrder (*main).second;
+        size_t i         = 0;
+        while (i + 1 < stops.size () && areaOf (stops[i]) != "settings")
+            ++i;
+        return i;
+    }
+
+    juce::Button& button (const juce::String& title)
+    {
+        for (auto* stop : tabOrder (*main).second)
+            if (stop->getTitle () == title)
+                if (auto* found = dynamic_cast<juce::Button*> (stop))
+                    return *found;
+        jassertfalse;
+        return missingButton;
+    }
+
     void runTest () override
     {
         setup (
@@ -185,9 +239,158 @@ public:
                   auto* target = main->focusTarget (MainComponent::Area::sidebar);
                   expect (target != nullptr && target->getTitle () == "Clear the capture");
               });
+
+        test ("the toolbar's commands: their names and shortcuts, none disabled",
+              [this] ()
+              {
+                  const auto command = juce::ModifierKeys::commandModifier;
+                  const auto check   = [&] (juce::CommandID id, const juce::String& name, const juce::KeyPress& key)
+                  {
+                      const auto info = infoFor (*main, id);
+                      expectEquals (info.shortName, name);
+                      expect (info.defaultKeypresses.contains (key), name + " shortcut");
+                      expectEquals (info.defaultKeypresses.size (), 1);
+                      expect ((info.flags & juce::ApplicationCommandInfo::isDisabled) == 0, name + " enabled");
+                  };
+                  check (AppCommands::pauseRecording, "Pause Recording", { 'p', command, 0 });
+                  check (AppCommands::clearCapture, "Clear Capture", { 'k', command, 0 });
+                  check (AppCommands::filterAndDisplay, "Filter & Display",
+                         { 'f', command | juce::ModifierKeys::shiftModifier, 0 });
+              });
+
+        test ("Pause Recording and the pause button stay in step, with the global pause",
+              [this] ()
+              {
+                  RuntimeContext runtime { *context };
+                  MidiProperties midi { runtime };
+                  auto& pause = button ("Pause recording");
+                  const auto icon = [&pause] { return dynamic_cast<juce::ImageButton&> (pause).getNormalImage (); };
+                  const auto recordingIcon = icon ();
+                  int changes = 0;
+                  main->onCommandStatusChanged = [&changes] { ++changes; };
+
+                  expect (main->perform (AppCommands::pauseRecording));
+                  expect (midi.pause.get () && pause.getToggleState ());
+                  expect (ticked (*main, AppCommands::pauseRecording));
+                  expect (changes > 0);
+
+                  expect (icon () != recordingIcon, "the play icon while paused");
+
+                  pause.setToggleState (false, juce::sendNotification);
+                  expect (icon () == recordingIcon);
+                  expect (!midi.pause.get ());
+                  expect (!ticked (*main, AppCommands::pauseRecording));
+
+                  midi.pause = true;
+                  expect (pause.getToggleState (), "the button follows the value");
+              });
+
+        test ("Clear Capture does what the clear button does",
+              [this] ()
+              {
+                  RuntimeContext runtime { *context };
+                  const int before = runtime.clearEvents.get ();
+                  expect (main->perform (AppCommands::clearCapture));
+                  expectEquals (runtime.clearEvents.get (), before + 1);
+                  button ("Clear the capture").onClick ();
+                  expectEquals (runtime.clearEvents.get (), before + 2);
+              });
+
+        test ("Filter & Display is ticked while the settings panel is open, however it was opened or closed",
+              [this] ()
+              {
+                  auto& filter = button ("Display and filter settings");
+                  int changes  = 0;
+                  main->onCommandStatusChanged = [&changes] { ++changes; };
+
+                  expect (main->perform (AppCommands::filterAndDisplay));
+                  expect (filter.getToggleState () && ticked (*main, AppCommands::filterAndDisplay));
+                  expectEquals (changes, 1);
+                  expect (main->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey)));
+                  expect (!ticked (*main, AppCommands::filterAndDisplay));
+                  expectEquals (changes, 2);
+
+                  filter.setToggleState (true, juce::sendNotification);
+                  expect (ticked (*main, AppCommands::filterAndDisplay));
+                  expect (main->perform (AppCommands::filterAndDisplay));
+                  expect (!filter.getToggleState ());
+              });
+
+        test ("opening the settings panel by command moves the focus to its first toggle; closing gives it back",
+              [this] ()
+              {
+                  FakeFocus focus { *main };
+                  auto* list    = main->focusTarget (MainComponent::Area::eventList);
+                  focus.focused = list;
+
+                  main->perform (AppCommands::filterAndDisplay);
+                  expectEquals (areaOf (focus.focused), juce::String ("settings"));
+                  expect (focus.focused == tabOrder (*main).second[firstSettingsStop ()], "the first toggle");
+
+                  main->perform (AppCommands::filterAndDisplay);
+                  expect (focus.focused == list, "back where it was");
+              });
+
+        test ("closing by command gives the filter button the focus when what had it is gone",
+              [this] ()
+              {
+                  FakeFocus focus { *main };
+                  auto gone = std::make_unique<juce::TextEditor> ();
+                  main->addAndMakeVisible (*gone);
+                  focus.focused = gone.get ();
+                  main->perform (AppCommands::filterAndDisplay);
+                  auto* inPanel = focus.focused;
+                  gone          = nullptr;
+                  focus.focused = inPanel;
+                  main->perform (AppCommands::filterAndDisplay);
+                  expect (focus.focused == &button ("Display and filter settings"));
+              });
+
+        test ("closing by command gives the filter button the focus when what had it is now disabled",
+              [this] ()
+              {
+                  FakeFocus focus { *main };
+                  juce::TextEditor editor;
+                  main->addAndMakeVisible (editor);
+                  focus.focused = &editor;
+                  main->perform (AppCommands::filterAndDisplay);
+                  editor.setEnabled (false);
+                  main->perform (AppCommands::filterAndDisplay);
+                  expect (focus.focused == &button ("Display and filter settings"));
+              });
+
+        test ("closing by command leaves the focus alone when it is outside the panel",
+              [this] ()
+              {
+                  FakeFocus focus { *main };
+                  auto* list = main->focusTarget (MainComponent::Area::eventList);
+                  button ("Display and filter settings").setToggleState (true, juce::sendNotification);
+                  focus.focused = list;
+                  main->perform (AppCommands::filterAndDisplay);
+                  expect (focus.focused == list);
+                  expectEquals (focus.moves, 0);
+              });
+
+        test ("clicking the filter button leaves the focus where it is",
+              [this] ()
+              {
+                  FakeFocus focus { *main };
+                  auto& filter = button ("Display and filter settings");
+                  filter.setToggleState (true, juce::sendNotification);
+                  filter.setToggleState (false, juce::sendNotification);
+                  expectEquals (focus.moves, 0);
+              });
+
+        test ("other commands are not the toolbar's",
+              [this] ()
+              {
+                  expect (!main->perform (AppCommands::zoomIn));
+                  expect (infoFor (*main, AppCommands::zoomIn).shortName.isEmpty ());
+              });
     }
 
 private:
+    juce::TextButton missingButton;
     std::unique_ptr<AppContext> context;
     std::unique_ptr<_10PinLookAndFeel> lookAndFeel;
     std::unique_ptr<MidiEndpointProperties> endpoint;
