@@ -80,6 +80,11 @@ public:
     /// Called when isUnsaved () changes.
     std::function<void (bool)> onUnsavedChanged;
 
+    /// True while the capture holds any packet, which is all a save writes.
+    bool hasSomethingToSave () const;
+    /// Called when hasSomethingToSave () changes.
+    std::function<void ()> onSaveAvailabilityChanged;
+
     /// Saves the capture as it is now.
     void save ();
     /// Clears the capture, asking first if it is unsaved (unless told to stop asking).
@@ -102,6 +107,8 @@ private:
     void askThen (Reason reason, std::function<void ()> action);
     void discard ();
     void refresh ();
+    /// True if there is a packet from this sequence number on.
+    bool hasPacketFrom (uint64_t sequence) const;
 
     AppContext appContext;
     PersistentContext persistentContext;
@@ -110,6 +117,7 @@ private:
     /// The capture log's end as of the last successful save: records from here on are not on disk.
     uint64_t savedEnd { 0 };
     bool unsaved { false };
+    bool saveAvailable { false };
     /// True while a prompt or a save dialog is open, when another request is ignored.
     bool busy { false };
 };

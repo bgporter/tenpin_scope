@@ -32,6 +32,7 @@ MainComponent::MainComponent (AppContext& theAppContext)
         if (onUnsavedChanged)
             onUnsavedChanged (unsaved);
     };
+    captureGuard.onSaveAvailabilityChanged = [this] { commandStatusChanged (); };
     // Seed runtime context and register listener before setSize so the first
     // resized() call uses the persisted sidebar width, not the default.
     runtimeContext.sidebarWidth = persistentContext.sidebarWidth.get ();
@@ -124,6 +125,7 @@ void MainComponent::getCommandInfo (juce::CommandID commandID, juce::Application
         case AppCommands::saveCapture:
             result.setInfo ("Save Capture...", "Save the capture", "File", 0);
             result.addDefaultKeypress ('s', command);
+            result.setActive (captureGuard.hasSomethingToSave ());
             break;
         case AppCommands::pauseRecording:
             // the description is the pause button's tooltip, so it says what a click would do

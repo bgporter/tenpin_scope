@@ -38,8 +38,18 @@ CaptureGuard::CaptureGuard (AppContext& context, Dialogs theDialogs)
 bool CaptureGuard::isUnsaved () const
 {
     // only packets are saved, so a message recorded after a save is nothing lost
+    return hasPacketFrom (savedEnd);
+}
+
+bool CaptureGuard::hasSomethingToSave () const
+{
+    return hasPacketFrom (0);
+}
+
+bool CaptureGuard::hasPacketFrom (uint64_t sequence) const
+{
     const auto& log = appContext.capture->log;
-    for (auto seq = log.endSequence (); seq > std::max (savedEnd, log.firstSequence ()); --seq)
+    for (auto seq = log.endSequence (); seq > std::max (sequence, log.firstSequence ()); --seq)
         if (log.kind (seq - 1) == scope::RecordKind::packet)
             return true;
     return false;
@@ -140,6 +150,12 @@ void CaptureGuard::discard ()
 
 void CaptureGuard::refresh ()
 {
+    if (const bool now = hasSomethingToSave (); now != saveAvailable)
+    {
+        saveAvailable = now;
+        if (onSaveAvailabilityChanged)
+            onSaveAvailabilityChanged ();
+    }
     if (const bool now = isUnsaved (); now != unsaved)
     {
         unsaved = now;
