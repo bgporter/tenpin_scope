@@ -60,10 +60,6 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
     titleLabel.setJustificationType (juce::Justification::centredLeft);
     statusLabel.setJustificationType (juce::Justification::centredLeft);
     addAndMakeVisible (titleLabel);
-    specProblemsLabel.setJustificationType (juce::Justification::centredRight);
-    specProblemsLabel.setAccessible (false);
-    specProblemsLabel.setTooltip ("Ways the device's Property Exchange messages break the MIDI specs: see the Properties tab");
-    addChildComponent (specProblemsLabel);
     addChildComponent (statusLabel);
 
     // The tabs are in the order of devicePanelTab's values; a tab joins this row when it is built.
@@ -124,8 +120,6 @@ void DevicePanel::lookAndFeelChanged ()
         statusLabel.setFont (laf->getValueFont ());
         titleLabel.setColour (juce::Label::textColourId, laf->getPalette ().defaultText.get ());
         statusLabel.setColour (juce::Label::textColourId, laf->getPalette ().secondaryText.get ());
-        specProblemsLabel.setFont (laf->getValueFont ());
-        specProblemsLabel.setColour (juce::Label::textColourId, laf->getPalette ().warningText.get ());
     }
 }
 
@@ -165,13 +159,6 @@ void DevicePanel::resized ()
     for (auto* tab : { &propertiesTab, &profilesTab, &endpointTab })
         tab->setBounds (header.removeFromRight (86).reduced (0, 1));
     header.removeFromRight (8);
-    if (specProblemsLabel.isVisible ())
-    {
-        const auto font = specProblemsLabel.getFont ();
-        specProblemsLabel.setBounds (header.removeFromRight (
-            juce::GlyphArrangement::getStringWidthInt (font, specProblemsLabel.getText ()) + 12));
-        header.removeFromRight (6);
-    }
     titleLabel.setBounds (header);
 
     if (statusLabel.isVisible ())
@@ -342,16 +329,7 @@ void DevicePanel::update ()
         statusLabel.setVisible (showStatus);
         resized ();
     }
-    // the same count the Properties tab's lines add up to; a screen reader hears it with the title
-    const bool check    = persistentContext.eventViewContext.checkSpecProblems.get ();
-    const auto problems = deviceInfoText::specProblemCountText (check && info ? info->specProblemCount () : 0);
-    titleLabel.setTitle (problems.isEmpty () ? title : title + ", " + problems);
-    if (specProblemsLabel.getText () != problems || specProblemsLabel.isVisible () != problems.isNotEmpty ())
-    {
-        specProblemsLabel.setText (problems, juce::dontSendNotification);
-        specProblemsLabel.setVisible (problems.isNotEmpty ());
-        resized ();
-    }
+    const bool check = persistentContext.eventViewContext.checkSpecProblems.get ();
     const bool canSend = device && device->canSend ();
     refreshButton.setEnabled (canSend);
     infoView.update (info, device && device->isUmpEndpoint ());

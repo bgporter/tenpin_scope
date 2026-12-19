@@ -41,6 +41,8 @@ namespace rowLayout
 {
 /// Width of the divider between two columns, and of the ResizeHandle that drags it.
 inline constexpr int dividerWidth = 5;
+/// The fewest lines of a row with a spec problem: its mark goes under the time.
+inline constexpr int problemRowLines = 2;
 /// The width the Data column keeps: Source and Event are drawn narrower before it gets less.
 inline constexpr int minDataWidth = 150;
 /// The narrowest Source and Event are drawn.

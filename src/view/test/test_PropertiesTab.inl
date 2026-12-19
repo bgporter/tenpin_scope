@@ -425,13 +425,12 @@ public:
                   expectEquals (line.accessibleText (), juce::String ("X-ProgramList, subscribed, ok"));
               });
 
-        test ("the device's spec problem count is the sum of what the lines show, and nothing at zero",
+        test ("each line shows its own spec problems, and a closed resource's resIds show none",
               [&] ()
               {
                   Fixture d;
                   Tab tab;
                   tab.checkSpecProblems = true;
-                  expectEquals (d.info.specProblemCount (now), 0);
                   expectEquals (deviceInfoText::specProblemCountText (0), juce::String ());
 
                   auto r          = d.resource ("X-Program");
@@ -448,7 +447,6 @@ public:
                   for (const auto& line : tab.snapshot (&d.info, SendReason::canSend, now).lines)
                       shown += line.specProblems.size ();
                   expectEquals (shown, 4);
-                  expectEquals (d.info.specProblemCount (now), shown);
                   expectEquals (deviceInfoText::specProblemCountText (4), juce::String ("4 spec problems"));
 
                   // closed, its resIds' lines are not shown, so neither are their problems
@@ -457,7 +455,6 @@ public:
                   for (const auto& line : tab.snapshot (&d.info, SendReason::canSend, now).lines)
                       shown += line.specProblems.size ();
                   expectEquals (shown, 3);
-                  expectEquals (d.info.specProblemCount (now), shown);
               });
 
         test ("with the check off, no line or detail has a spec problem",

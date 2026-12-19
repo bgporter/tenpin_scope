@@ -141,6 +141,8 @@ private:
     juce::ImageButton expandButton;
     bool expandable { false };
     bool detailShown { false };
+    /// True while the row it shows reports a spec problem, which a mark under its time shows.
+    bool specProblem { false };
     bool selected { false };
 
     // colors
