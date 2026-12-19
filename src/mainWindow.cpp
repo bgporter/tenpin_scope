@@ -177,7 +177,7 @@ void MainWindow::getAllCommands (juce::Array<juce::CommandID>& commands)
         { AppCommands::zoomIn, AppCommands::zoomOut, AppCommands::actualSize, AppCommands::incTextHeight,
           AppCommands::decTextHeight, AppCommands::toggleDetailPanel, AppCommands::copy, AppCommands::focusSidebar,
           AppCommands::focusEventList, AppCommands::focusDetailPanel, AppCommands::pauseRecording,
-          AppCommands::clearCapture, AppCommands::filterAndDisplay });
+          AppCommands::clearCapture, AppCommands::filterAndDisplay, AppCommands::saveCapture });
 }
 
 void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result)
@@ -284,7 +284,10 @@ bool MainWindow::perform (const juce::ApplicationCommandTarget::InvocationInfo& 
     }
 }
 
-void MainWindow::createFileMenu (juce::PopupMenu& menu) {}
+void MainWindow::createFileMenu (juce::PopupMenu& menu)
+{
+    menu.addCommandItem (cmdManager, AppCommands::saveCapture);
+}
 
 void MainWindow::createEditMenu (juce::PopupMenu& menu)
 {
