@@ -110,7 +110,7 @@ private:
     /// Puts a snapshot into the list and the widgets, changing only what differs.
     void show (const PropertiesTab::Snapshot& snapshot);
     /// Draws a line's status from \c x, then its spec problem warning after it in warningText, in the current font.
-    void drawStatus (juce::Graphics& g, const Line& line, int x, int width, int height);
+    void drawStatus (juce::Graphics& g, const Line& line, int x, int width, int height, bool selected = false);
     bool isSelected (int row) const { return row >= 0 && row == shown.selectedLine; }
     void applyColours ();
     static void showControl (juce::Component& component, const PropertiesTab::Control& control);

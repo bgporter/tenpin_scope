@@ -97,7 +97,7 @@ public:
                   Palette palette;
                   palette.show (PaletteSpec::builtInDefault (), Appearance::dark);
                   expect (colour (palette.warningText) == juce::Colour (0xFFA3E635));
-                  expect (colour (palette.errorText) == juce::Colour (0xFFF9A8D4));
+                  expect (colour (palette.errorText) == juce::Colour (0xFFFF6B5E));
 
                   palette.show (PaletteSpec::builtInDefault (), Appearance::light);
                   expect (colour (palette.warningText) == juce::Colour (0xFF3F6212));

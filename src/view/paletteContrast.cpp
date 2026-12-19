@@ -103,8 +103,9 @@ const std::vector<DrawnPair>& drawnPairs ()
         ON_PANEL (defaultText)
         ON_PANEL (secondaryText)
         ON_PANEL (warningText)
-        ON_PANEL (errorText)
 #undef ON_PANEL
+        // not on the selected row, where the properties list writes an error in defaultText
+        { "errorText", "surfaceMid", COLOUR_OF (errorText), COLOUR_OF (surfaceMid) },
 
         // selected text, tooltips and the highlighted menu item; a text button that is on
         { "highlightedText", "highlightedFill", COLOUR_OF (highlightedText), COLOUR_OF (highlightedFill) },
