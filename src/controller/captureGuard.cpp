@@ -87,49 +87,37 @@ void CaptureGuard::save (Snapshot when, std::function<void (bool)> done)
 
 void CaptureGuard::clear ()
 {
-    if (busy)
-        return;
-    if (!isUnsaved ())
-        return discard ();
-
-    busy = true;
-    dialogs.ask (Reason::clear,
-                 [this] (Answer answer)
-                 {
-                     busy = false;
-                     if (answer.choice == Choice::discard)
-                         discard ();
-                     else if (answer.choice == Choice::save)
-                         save (Snapshot::whenWritten,
-                             [this] (bool written)
-                             {
-                                 if (written)
-                                     discard ();
-                             });
-                 });
+    if (!busy)
+        askThen (Reason::clear, [this] { discard (); });
 }
 
 void CaptureGuard::quit (std::function<void ()> proceed)
 {
+    askThen (Reason::quit, std::move (proceed));
+}
+
+void CaptureGuard::askThen (Reason reason, std::function<void ()> action)
+{
+    auto& asking = reason == Reason::quit ? persistentContext.askToSaveOnQuit : persistentContext.askToSaveOnClear;
     // nothing to ask, whatever else is open
-    if (!isUnsaved () || !persistentContext.askToSaveOnQuit.get ())
-        return proceed ();
+    if (!isUnsaved () || !asking.get ())
+        return action ();
     if (busy)
         return;
 
     busy = true;
-    dialogs.ask (Reason::quit,
-                 [this, proceed = std::move (proceed)] (Answer answer)
+    dialogs.ask (reason,
+                 [this, &asking, action = std::move (action)] (Answer answer)
                  {
                      busy = false;
                      if (answer.choice == Choice::cancel)
                          return;
-                     // only once the app is really quitting: a cancelled save leaves it asking
-                     const auto go = [this, proceed, stopAsking = answer.stopAsking]
+                     // only once the capture is really going: a cancelled save leaves it asking
+                     const auto go = [&asking, action, stopAsking = answer.stopAsking]
                      {
                          if (stopAsking)
-                             persistentContext.askToSaveOnQuit = false;
-                         proceed ();
+                             asking = false;
+                         action ();
                      };
                      if (answer.choice == Choice::discard)
                          go ();

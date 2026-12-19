@@ -121,6 +121,8 @@ public:
     /// What a text field on widgetBackground shows while it is empty. A palette that leaves it out uses its
     /// secondaryText.
     COLOR_M (placeholderText);
+    /// The thumb of every scrollbar. A palette that leaves it out uses its defaultFill.
+    COLOR_M (scrollThumb);
 
     // surfaces, and every line the app draws itself (grid lines, rules, dividers, borders)
     COLOR_M (surfaceMid);

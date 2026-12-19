@@ -44,8 +44,8 @@ void CaptureDialogs::ask (CaptureGuard::Reason reason, std::function<void (Captu
     question.accept      = TRANS ("Save");
     question.alternative = quitting ? TRANS ("Don't Save") : TRANS ("Clear");
     question.cancel      = TRANS ("Cancel");
-    if (quitting)
-        question.suppression = TRANS ("Don't ask again when quitting");
+    question.suppression =
+        quitting ? TRANS ("Don't ask again when quitting") : TRANS ("Don't ask again when clearing");
 
     // the app can close with the prompt open, taking these dialogs and their guard with it
     nativePrompt::ask (owner, question,

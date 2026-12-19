@@ -276,6 +276,34 @@ public:
                   app.guard.clear ();
                   expectEquals ((int) app.prompts.size (), 3);
               });
+
+        test ("don't ask again on the Clear prompt clears without asking from then on, not quitting",
+              [&] ()
+              {
+                  App app;
+                  app.receive ();
+                  app.guard.clear ();
+                  app.answer (Choice::cancel, true);
+                  expect (PersistentContext { app.context }.askToSaveOnClear.get (), "not with cancel");
+
+                  app.guard.clear ();
+                  app.answer (Choice::save, true);
+                  app.finishSave (false);
+                  expect (PersistentContext { app.context }.askToSaveOnClear.get (), "not with a cancelled save");
+
+                  app.guard.clear ();
+                  app.answer (Choice::discard, true);
+                  expect (!PersistentContext { app.context }.askToSaveOnClear.get ());
+
+                  app.receive ();
+                  app.guard.clear ();
+                  expectEquals ((int) app.prompts.size (), 3);
+                  expectEquals (app.clears, 2);
+
+                  app.receive ();
+                  app.guard.quit (app.quit ());
+                  expectEquals ((int) app.prompts.size (), 4);
+              });
     }
 };
 
