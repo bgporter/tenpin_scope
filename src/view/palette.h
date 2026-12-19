@@ -138,6 +138,12 @@ public:
     COLOR_M (warningText);
     COLOR_M (errorText);
 
+    // the header's recording state: the dot beside "Recording", and the "Paused" chip, whose background also edges
+    // the header
+    COLOR_M (recordingDot);
+    COLOR_M (pausedBackground);
+    COLOR_M (pausedText);
+
     // event list rows: one label and one value colour per kind of record. A label the shown palette leaves out,
     // where it gives the value, is the value blended labelBlend of the way toward deepBackground.
     COLOR_M (midi2Label);

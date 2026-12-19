@@ -60,6 +60,9 @@ const std::vector<DrawnPair>& drawnPairs ()
         // the window, the event list's header and the filter status
         { "defaultText", "windowBackground", COLOUR_OF (defaultText), COLOUR_OF (windowBackground) },
 
+        // the header's "Paused" chip
+        { "pausedText", "pausedBackground", COLOUR_OF (pausedText), COLOUR_OF (pausedBackground) },
+
         // event list rows: each kind's label and value, on a packet row and on a message row raised from it
 #define ROW_KIND(kind)                                                                                              \
         { #kind "Label", "deepBackground", COLOUR_OF (kind##Label), COLOUR_OF (deepBackground) },                   \

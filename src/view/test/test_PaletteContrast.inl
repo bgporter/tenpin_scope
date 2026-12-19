@@ -140,6 +140,39 @@ public:
                       }
               });
 
+        test ("the recording dot and paused chip have colours of their own, and the dot stands out on the window",
+              [this] ()
+              {
+                  for (const auto* spec : PaletteSpec::builtIns ())
+                      for (const auto shown : { Appearance::light, Appearance::dark })
+                      {
+                          Palette palette;
+                          palette.show (*spec, shown);
+                          const auto where = spec->name + " " + getAppearanceName (shown) + ": ";
+                          const juce::Colour dot    = palette.recordingDot.get ();
+                          const juce::Colour paused = palette.pausedBackground.get ();
+                          expect (paletteContrast::ratio (dot, palette.windowBackground.get ())
+                                      >= paletteContrast::nonTextRatio,
+                                  where + "recordingDot on windowBackground");
+                          for (const auto& colour : { dot, paused })
+                          {
+                              expect (colour != PaletteColor::invalidColor, where + "not a colour");
+                              for (const auto* kind : Palette::rowKinds)
+                                  for (const auto* part : { "Label", "Value" })
+                                  {
+                                      const auto name = juce::String (kind) + part;
+                                      const juce::Colour taken = palette.getattr (name, PaletteColor {});
+                                      expect (colour != taken, where + name + " is the recording state's colour");
+                                  }
+                              for (const juce::Colour taken :
+                                   { juce::Colour (palette.warningText.get ()), juce::Colour (palette.errorText.get ()),
+                                     juce::Colour (palette.endpointRxData.get ()),
+                                     juce::Colour (palette.endpointBidirData.get ()) })
+                                  expect (colour != taken, where + "a warning, error or endpoint colour");
+                          }
+                      }
+              });
+
         test ("the dark set of each built-in palette has no light control surfaces",
               [this] ()
               {
