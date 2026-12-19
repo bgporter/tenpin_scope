@@ -17,7 +17,7 @@ public:
         return nullptr;
     }
 
-    /// The header button with this screen reader title, or nullptr.
+    /// The "Clear filters" link, or nullptr.
     static juce::HyperlinkButton* link (HeaderView& view)
     {
         for (auto* child : view.getChildren ())
@@ -26,6 +26,7 @@ public:
         return nullptr;
     }
 
+    /// The header button with this screen reader title, or nullptr.
     static HeaderButton* button (HeaderView& view, const juce::String& title)
     {
         for (auto* c : view.getChildren ())
@@ -263,6 +264,34 @@ public:
                       last = count;
                   }
                   expectLessThan (last, 5);
+              });
+
+        test ("the buttons stay put as the counts grow during a capture", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  HeaderView view { context };
+                  for (const bool narrowed : { false, true })
+                  {
+                      runtime.filterNarrowed = narrowed;
+                      for (int width = 600; width <= 1100; width += 20)
+                      {
+                          view.setSize (width, HeaderView::kHeight);
+                          juce::String first;
+                          for (const int count : { 1, 9999, 999999 })
+                          {
+                              runtime.shownRecords = count;
+                              runtime.totalRecords = count;
+                              juce::String bounds;
+                              for (const auto* title : { "Pause recording", "Clear the capture", "Save the capture",
+                                                         "Detail panel", "Filter & Display" })
+                                  bounds << button (view, title)->getBounds ().toString () << "; ";
+                              if (first.isEmpty ())
+                                  first = bounds;
+                              expectEquals (bounds, first, juce::String (width) + " wide");
+                          }
+                      }
+                  }
               });
 
         test ("labels grow with the text size, up to 16", [&] ()

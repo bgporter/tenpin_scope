@@ -51,6 +51,8 @@ constexpr int kStatusGap { 6 };
 constexpr int kLinkGap { 12 };
 /// The dot on a button's icon.
 constexpr float kBadgeSize { 7.0f };
+/// The buttons' labels are fitted beside counts at least this long, so that they do not move as a capture grows.
+constexpr int kReservedCount { 888888 };
 /// Header labels follow the text size up to the largest that suits the header's height. Above the default size they
 /// stop growing where they would no longer fit, and never give way to icons for that.
 constexpr float kMaxLabelHeight { 16.0f };
@@ -397,11 +399,21 @@ void HeaderView::followFilter ()
 {
     const bool narrowed = runtimeContext.filterNarrowed.get ();
     filterButton.setDotted (narrowed);
+    // the dot, for a screen reader
+    filterButton.setDescription (narrowed ? "A filter is on" : "");
+    // a focused link would hand the focus to the first button, Pause, where a second press would lose traffic
+    if (!narrowed && clearFiltersLink.hasKeyboardFocus (true))
+        filterButton.grabKeyboardFocus ();
     clearFiltersLink.setVisible (narrowed);
     resized ();
 }
 
 juce::String HeaderView::recordStatus (bool brief) const
+{
+    return recordStatus (runtimeContext.shownRecords.get (), runtimeContext.totalRecords.get (), brief);
+}
+
+juce::String HeaderView::recordStatus (int shown, int total, bool brief) const
 {
     const auto grouped = [] (int number)
     {
@@ -410,32 +422,39 @@ juce::String HeaderView::recordStatus (bool brief) const
             digits = digits.substring (0, at) + "," + digits.substring (at);
         return digits;
     };
-    const int total = runtimeContext.totalRecords.get ();
     const auto noun = juce::String (total == 1 ? " record" : " records");
     if (!runtimeContext.filterNarrowed.get ())
         return grouped (total) + noun;
-    const auto counts = grouped (runtimeContext.shownRecords.get ()) + " of " + grouped (total);
+    const auto counts = grouped (shown) + " of " + grouped (total);
     return brief ? counts : "showing " + counts + noun;
 }
 
-int HeaderView::statusWidth (bool brief)
+int HeaderView::linkWidth ()
+{
+    const auto font = getLookAndFeel ().getLabelFont (recordStatusLabel);
+    return juce::roundToInt (
+               std::ceil (juce::GlyphArrangement::getStringWidth (font, clearFiltersLink.getButtonText ())))
+           + 2;
+}
+
+int HeaderView::statusWidth (const juce::String& text)
 {
     const auto font  = getLookAndFeel ().getLabelFont (recordStatusLabel);
     const auto width = [&font] (const juce::String& text)
     {
         return juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (font, text)));
     };
-    int needed = recordStatusLabel.getBorderSize ().getLeftAndRight () + width (recordStatus (brief)) + 2;
+    int needed = recordStatusLabel.getBorderSize ().getLeftAndRight () + width (text) + 2;
     if (runtimeContext.filterNarrowed.get ())
-        needed += kLinkGap + width (clearFiltersLink.getButtonText ()) + 2;
+        needed += kLinkGap + linkWidth ();
     return needed;
 }
 
 void HeaderView::layoutStatus (int left, int right)
 {
     const int space  = juce::jmax (0, right - left);
-    const bool brief = statusWidth (false) > space;
-    const int wanted = juce::jmin (statusWidth (brief), space);
+    const bool brief = statusWidth (recordStatus (false)) > space;
+    const int wanted = juce::jmin (statusWidth (recordStatus (brief)), space);
     auto area        = juce::Rectangle<int> (left + (space - wanted) / 2, 0, wanted, getHeight () - kPausedEdge);
 
     recordStatusLabel.setText (recordStatus (brief), juce::dontSendNotification);
@@ -443,9 +462,7 @@ void HeaderView::layoutStatus (int left, int right)
     {
         const auto font = getLookAndFeel ().getLabelFont (recordStatusLabel);
         clearFiltersLink.setFont (font.withStyle (juce::Font::underlined), false);
-        const int linkW = juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (
-                              font, clearFiltersLink.getButtonText ())))
-                          + 2;
+        const int linkW = linkWidth ();
         clearFiltersLink.setBounds (area.removeFromRight (linkW).withSizeKeepingCentre (linkW, HeaderButton::kSize));
         area.removeFromRight (kLinkGap);
     }
@@ -483,20 +500,23 @@ void HeaderView::resized ()
     const int chipW    = recordingChip.idealWidth ();
 
     HeaderButton* const buttons[] { &pauseButton, &clearButton, &saveButton, &detailButton, &filterButton };
+    const auto reserved
+        = recordStatus (juce::jmax (kReservedCount, runtimeContext.shownRecords.get ()),
+                        juce::jmax (kReservedCount, runtimeContext.totalRecords.get ()), false);
     // which buttons still have their labels, from all of them to none: the filter's goes first, then save's and
     // detail's, then the capture buttons'
     constexpr int labelledCounts[] { 5, 4, 2, 0 };
     for (const int labelled : labelledCounts)
     {
-        for (int i = 0; i < 5; ++i)
+        for (int i = 0; i < static_cast<int> (std::size (buttons)); ++i)
             buttons[i]->setLabelShown (i < labelled);
 
         bool fits = false;
         fittedLabelHeight (labelFont.getHeight (),
-                           [this, &buttons, chipW, &fits] (float height)
+                           [this, &buttons, &reserved, chipW, &fits] (float height)
                            {
-                               // the chip and five buttons, each with a gap before it, and the end's
-                               int needed = 7 * kButtonGap + chipW + 2 * kStatusGap + statusWidth (false);
+                               // the chip and the buttons, each with a gap before it, and the end's
+                               int needed = (static_cast<int> (std::size (buttons)) + 2) * kButtonGap + chipW + 2 * kStatusGap + statusWidth (reserved);
                                for (auto* button : buttons)
                                {
                                    button->setLabelFont (labelFont.withHeight (height));
