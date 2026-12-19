@@ -59,7 +59,7 @@ public:
     struct Answer
     {
         Choice choice { Choice::cancel };
-        /// Only heeded when quitting, and not with cancel.
+        /// Stops this prompt being shown again; not heeded with cancel.
         bool stopAsking { false };
     };
     /// Writes the capture to the directory the user chose.
@@ -82,7 +82,7 @@ public:
 
     /// Saves the capture as it is now.
     void save ();
-    /// Clears the capture, asking first if it is unsaved.
+    /// Clears the capture, asking first if it is unsaved (unless told to stop asking).
     void clear ();
     /// Calls \c proceed when the app may quit: at once, or after asking. Not at all if the user cancels.
     void quit (std::function<void ()> proceed);

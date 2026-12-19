@@ -89,7 +89,7 @@ void CaptureGuard::clear ()
 {
     if (busy)
         return;
-    if (!isUnsaved ())
+    if (!isUnsaved () || !persistentContext.askToSaveOnClear.get ())
         return discard ();
 
     busy = true;
@@ -97,15 +97,24 @@ void CaptureGuard::clear ()
                  [this] (Answer answer)
                  {
                      busy = false;
-                     if (answer.choice == Choice::discard)
+                     if (answer.choice == Choice::cancel)
+                         return;
+                     // only once the capture is really cleared: a cancelled save leaves it asking
+                     const auto go = [this, stopAsking = answer.stopAsking]
+                     {
+                         if (stopAsking)
+                             persistentContext.askToSaveOnClear = false;
                          discard ();
-                     else if (answer.choice == Choice::save)
+                     };
+                     if (answer.choice == Choice::discard)
+                         go ();
+                     else
                          save (Snapshot::whenWritten,
-                             [this] (bool written)
-                             {
-                                 if (written)
-                                     discard ();
-                             });
+                               [go] (bool written)
+                               {
+                                   if (written)
+                                       go ();
+                               });
                  });
 }
 
