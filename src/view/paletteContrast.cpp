@@ -115,6 +115,9 @@ const std::vector<DrawnPair>& drawnPairs ()
         // not on the selected row, where the properties list writes an error in defaultText
         { "errorText", "surfaceMid", COLOUR_OF (errorText), COLOUR_OF (surfaceMid) },
 
+        // a segmented control's segments that are not chosen
+        { "secondaryText", "widgetBackground", COLOUR_OF (secondaryText), COLOUR_OF (widgetBackground) },
+
         // selected text, tooltips and the highlighted menu item; a text button that is on
         { "highlightedText", "highlightedFill", COLOUR_OF (highlightedText), COLOUR_OF (highlightedFill) },
 
