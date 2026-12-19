@@ -25,6 +25,7 @@
 #include "headerView.h"
 
 #include "lookAndFeel.h"
+#include "model/commands.h"
 #include <ImageData.h>
 
 namespace
@@ -115,6 +116,15 @@ void RecordingChip::paint (juce::Graphics& g)
 }
 
 
+juce::String HeaderButton::getTooltip ()
+{
+    // JUCE writes the generated tooltip's shortcuts in words
+    auto tip = juce::ImageButton::getTooltip ();
+    for (const auto& key : cmdManager->getKeyMappings ()->getKeyPressesAssignedToCommand (getCommandID ()))
+        tip = tip.replace (key.getTextDescription (), key.getTextDescriptionWithIcons ());
+    return tip;
+}
+
 HeaderView::HeaderView (AppContext& context)
 : appContext { context }
 , persistentContext { appContext }
@@ -123,41 +133,22 @@ HeaderView::HeaderView (AppContext& context)
     setTitle ("Toolbar");
 
     // the buttons are icons: their titles say what they do
-    filterButton.setClickingTogglesState (true);
+    filterButton.setToggleable (true);
     filterButton.setButtonText ("filter");
     filterButton.setTitle ("Display and filter settings");
-    filterButton.onClick = [this] ()
-    {
-        if (onSettingsToggled)
-            onSettingsToggled (filterButton.getToggleState ());
-    };
     addAndMakeVisible (filterButton);
 
     clearButton.setButtonText ("clear");
     clearButton.setTitle ("Clear the capture");
-    clearButton.onClick = [this] ()
-    {
-        if (onClear)
-            onClear ();
-    };
     addAndMakeVisible (clearButton);
 
     saveButton.setButtonText ("save");
     saveButton.setTitle ("Save the capture");
-    saveButton.onClick = [this] ()
-    {
-        if (onSave)
-            onSave ();
-    };
     addAndMakeVisible (saveButton);
 
-    pauseButton.setClickingTogglesState (true);
+    pauseButton.setToggleable (true);
     pauseButton.setButtonText ("pause");
     pauseButton.setTitle ("Pause recording");
-    pauseButton.onClick = [this] ()
-    {
-        runtimeContext.midiProperties.pause = pauseButton.getToggleState ();
-    };
     addAndMakeVisible (pauseButton);
     runtimeContext.midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { followPause (); });
 
@@ -228,7 +219,7 @@ void HeaderView::lookAndFeelChanged ()
 
 void HeaderView::applyPauseButtonImage ()
 {
-    const auto& img = pauseButton.getToggleState () ? playImg : pauseImg;
+    const auto& img = runtimeContext.midiProperties.pause.get () ? playImg : pauseImg;
     pauseButton.setImages (
         false, true, true,
         img, 0.7f, juce::Colours::transparentBlack,
@@ -240,28 +231,45 @@ void HeaderView::followPause ()
 {
     pauseButton.setToggleState (runtimeContext.midiProperties.pause.get (), juce::dontSendNotification);
     applyPauseButtonImage ();
-    recordingChip.setPaused (pauseButton.getToggleState ());
+    recordingChip.setPaused (runtimeContext.midiProperties.pause.get ());
     repaint ();
+}
+
+void HeaderView::bindCommands ()
+{
+    const auto bind = [this] (juce::Button& button, juce::CommandID id)
+    {
+        button.setCommandToTrigger (&cmdManager.get (), id, true);
+    };
+    bind (clearButton, AppCommands::clearCapture);
+    bind (saveButton, AppCommands::saveCapture);
+    bind (pauseButton, AppCommands::pauseRecording);
+    bind (filterButton, AppCommands::filterAndDisplay);
 }
 
 void HeaderView::saveCapture ()
 {
-    saveButton.onClick ();
+    if (onSave)
+        onSave ();
 }
 
 void HeaderView::togglePause ()
 {
-    pauseButton.setToggleState (!pauseButton.getToggleState (), juce::sendNotification);
+    runtimeContext.midiProperties.pause = !runtimeContext.midiProperties.pause.get ();
 }
 
 void HeaderView::clearCapture ()
 {
-    clearButton.onClick ();
+    if (onClear)
+        onClear ();
 }
 
 void HeaderView::toggleSettings ()
 {
-    filterButton.setToggleState (!filterButton.getToggleState (), juce::sendNotification);
+    settingsShown = !settingsShown;
+    filterButton.setToggleState (settingsShown, juce::dontSendNotification);
+    if (onSettingsToggled)
+        onSettingsToggled (settingsShown);
 }
 
 void HeaderView::updateFilterStatus ()
@@ -289,8 +297,8 @@ void HeaderView::updateFilterStatus ()
 
 void HeaderView::dismissSettings ()
 {
-    if (filterButton.getToggleState ())
-        filterButton.setToggleState (false, juce::sendNotification);
+    if (settingsShown)
+        toggleSettings ();
 }
 
 void HeaderView::paint (juce::Graphics& g)

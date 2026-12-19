@@ -85,6 +85,11 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
     mappings->resetToDefaultMappings ();
     // TODO: reload user mappings.
 
+    // the window is every command's target wherever the focus is, even while the app is in the background: a
+    // toolbar button is disabled while its command has none
+    cmdManager->setFirstCommandTarget (this);
+    mainComponent->bindCommands ();
+
 #if JUCE_MAC
     setMacMainMenu (this);
 #else
@@ -96,6 +101,7 @@ MainWindow::~MainWindow ()
 {
     mainComponent->onCommandStatusChanged = nullptr;
     mainComponent->onUnsavedChanged       = nullptr;
+    cmdManager->setFirstCommandTarget (nullptr);
 #if JUCE_MAC
     setMacMainMenu (nullptr);
 #else
@@ -289,7 +295,8 @@ bool MainWindow::perform (const juce::ApplicationCommandTarget::InvocationInfo& 
                 editor->copyToClipboard ();
             return true;
         default:
-            return mainComponent->perform (info.commandID);
+            return mainComponent->perform (info.commandID,
+                                           info.invocationMethod == InvocationInfo::fromButton);
     }
 }
 

@@ -53,6 +53,16 @@ private:
     bool paused { false };
 };
 
+/// A header button, whose tooltip writes its shortcut as the menus do: with the key symbols on macOS.
+class HeaderButton : public juce::ImageButton
+{
+public:
+    juce::String getTooltip () override;
+
+private:
+    juce::SharedResourcePointer<juce::ApplicationCommandManager> cmdManager;
+};
+
 class HeaderView : public juce::Component
 {
 public:
@@ -65,7 +75,14 @@ public:
     /// Asked for by the clear button: what clears the capture.
     std::function<void ()> onClear;
 
-    /// What the four buttons do, for their commands: each acts as a click on its button does.
+    /**
+     * Binds each button to its command, which also gives it its tooltip. A click then only invokes the command,
+     * whose target calls one of the four below. Call once the commands are registered and have a target: a button
+     * whose command has none is disabled.
+     */
+    void bindCommands ();
+
+    /// What the four buttons do, for their commands.
     void saveCapture ();
     void togglePause ();
     void clearCapture ();
@@ -73,7 +90,7 @@ public:
 
     void dismissSettings ();
     /// Whether the settings panel is open, or opening.
-    bool settingsOpen () const { return filterButton.getToggleState (); }
+    bool settingsOpen () const { return settingsShown; }
     /// The button that opens the settings panel.
     juce::Component& settingsButton () { return filterButton; }
     void sidebarWidthChanged ();
@@ -97,10 +114,14 @@ private:
     AppContext appContext;
     PersistentContext persistentContext;
     RuntimeContext runtimeContext;
-    juce::ImageButton clearButton;
-    juce::ImageButton saveButton;
-    juce::ImageButton pauseButton;
-    juce::ImageButton filterButton;
+    /// Held here so that it outlives the buttons bound to it.
+    juce::SharedResourcePointer<juce::ApplicationCommandManager> cmdManager;
+    /// Not the filter button's toggle state, which a screen reader's toggle flips before the command arrives.
+    bool settingsShown { false };
+    HeaderButton clearButton;
+    HeaderButton saveButton;
+    HeaderButton pauseButton;
+    HeaderButton filterButton;
     RecordingChip recordingChip;
     /// "showing N of M records" while any filter is narrowing the view.
     juce::Label filterStatusLabel;

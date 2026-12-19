@@ -52,8 +52,11 @@ public:
 
     /// Describes the commands that do what the toolbar's buttons do; leaves \c result alone for any other.
     void getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result);
-    /// Runs one of those commands; false for any other.
-    bool perform (juce::CommandID commandID);
+    /// Runs one of those commands; false for any other. \c fromButton is a click on its toolbar button, which
+    /// leaves the keyboard focus where it is.
+    bool perform (juce::CommandID commandID, bool fromButton = false);
+    /// Binds the toolbar's buttons to their commands, once those are registered and have a target.
+    void bindCommands () { headerView.bindCommands (); }
     /// Where the keyboard focus is, and how a command moves it; tests stand in for both.
     struct KeyboardFocus
     {
