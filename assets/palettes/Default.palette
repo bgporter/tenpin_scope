@@ -10,7 +10,8 @@
   deepBackground as its label. Endpoints take their protocol's hue: MIDI 2 emerald, MIDI 1 (input and output alike)
   amber. warningText is lime, and errorText pink in the dark set and fuchsia in the light: hues no kind or endpoint
   takes, so a spec problem is never the colour of its row. placeholderText sits on widgetBackground, a slate in the
-  dark set and white in the light. focusOutline is violet, so it is not mistaken for VoiceOver's dark cursor; a
+  dark set and white in the light. The header's recordingDot is green and its pausedBackground amber, in shades no
+  kind or endpoint takes. focusOutline is violet, so it is not mistaken for VoiceOver's dark cursor; a
   hairline inside it in black or white keeps it 3:1 or better on every background it is drawn on.
 -->
 <Palette name="Default">
@@ -34,6 +35,9 @@
     deepBackground="#0f0f0f"
     warningText="#A3E635"
     errorText="#F9A8D4"
+    recordingDot="#4ADE80"
+    pausedBackground="#FBBF24"
+    pausedText="#1C1917"
     midi2Label="#10B981"
     midi2Value="#4EDE91"
     midi1Label="#D97706"
@@ -83,6 +87,9 @@
     deepBackground="#ffffff"
     warningText="#3F6212"
     errorText="#86198F"
+    recordingDot="#15803D"
+    pausedBackground="#FBBF24"
+    pausedText="#1C1917"
     midi2Label="#065F46"
     midi2Value="#064E3B"
     midi1Label="#92400E"
