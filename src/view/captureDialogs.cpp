@@ -26,13 +26,7 @@
 #include "captureDialogs.h"
 
 #include "utility/logger.h"
-
-namespace
-{
-constexpr int kCancel { 0 };
-constexpr int kSave { 1 };
-constexpr int kDiscard { 2 };
-} // namespace
+#include "view/nativePrompt.h"
 
 CaptureGuard::Dialogs CaptureDialogs::functions ()
 {
@@ -43,32 +37,29 @@ CaptureGuard::Dialogs CaptureDialogs::functions ()
 void CaptureDialogs::ask (CaptureGuard::Reason reason, std::function<void (CaptureGuard::Answer)> reply)
 {
     const bool quitting = reason == CaptureGuard::Reason::quit;
-    prompt              = std::make_unique<juce::AlertWindow> (
-        quitting ? TRANS ("Save the capture before quitting?") : TRANS ("Save the capture before clearing it?"),
-        TRANS ("It has not been saved, and it can't be brought back."), juce::MessageBoxIconType::WarningIcon);
-    prompt->addButton (TRANS ("Save"), kSave, juce::KeyPress (juce::KeyPress::returnKey));
-    prompt->addButton (quitting ? TRANS ("Don't Save") : TRANS ("Clear"), kDiscard);
-    prompt->addButton (TRANS ("Cancel"), kCancel, juce::KeyPress (juce::KeyPress::escapeKey));
+    nativePrompt::Question question;
+    question.title =
+        quitting ? TRANS ("Save the capture before quitting?") : TRANS ("Save the capture before clearing it?");
+    question.message     = TRANS ("It has not been saved, and it can't be brought back.");
+    question.accept      = TRANS ("Save");
+    question.alternative = quitting ? TRANS ("Don't Save") : TRANS ("Clear");
+    question.cancel      = TRANS ("Cancel");
     if (quitting)
-    {
-        stopAsking.setToggleState (false, juce::dontSendNotification);
-        stopAsking.setSize (280, 24);
-        prompt->addCustomComponent (&stopAsking);
-    }
+        question.suppression = TRANS ("Don't ask again when quitting");
 
-    // closing the app deletes the window, which calls back with these dialogs already gone
-    prompt->enterModalState (true, juce::ModalCallbackFunction::create (
-                                       [self = juce::WeakReference<CaptureDialogs> (this), quitting,
-                                        reply = std::move (reply)] (int result)
-                                       {
-                                           if (self == nullptr)
-                                               return;
-                                           self->prompt->setVisible (false);
-                                           const auto choice = result == kSave      ? CaptureGuard::Choice::save
-                                                               : result == kDiscard ? CaptureGuard::Choice::discard
-                                                                                    : CaptureGuard::Choice::cancel;
-                                           reply ({ choice, quitting && self->stopAsking.getToggleState () });
-                                       }));
+    // the app can close with the prompt open, taking these dialogs and their guard with it
+    nativePrompt::ask (owner, question,
+                       [self  = juce::WeakReference<CaptureDialogs> (this),
+                        reply = std::move (reply)] (nativePrompt::Reply answer)
+                       {
+                           if (self == nullptr)
+                               return;
+                           const auto choice = answer.button == nativePrompt::Button::accept ? CaptureGuard::Choice::save
+                                               : answer.button == nativePrompt::Button::alternative
+                                                   ? CaptureGuard::Choice::discard
+                                                   : CaptureGuard::Choice::cancel;
+                           reply ({ choice, answer.suppress });
+                       });
 }
 
 void CaptureDialogs::save (CaptureGuard::Writer write, std::function<void (bool)> done)
@@ -93,7 +84,7 @@ void CaptureDialogs::save (CaptureGuard::Writer write, std::function<void (bool)
                               if (result.failed ())
                               {
                                   WARN_ ("Couldn't save the capture: " + result.getErrorMessage ());
-                                  juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                                  juce::NativeMessageBox::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
                                                                           TRANS ("Save Capture"),
                                                                           result.getErrorMessage ());
                               }

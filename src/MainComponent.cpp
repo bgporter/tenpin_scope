@@ -9,6 +9,7 @@ MainComponent::MainComponent (AppContext& theAppContext)
 : appContext (theAppContext)
 , persistentContext { theAppContext }
 , runtimeContext { theAppContext }
+, captureDialogs { *this }
 , captureGuard { appContext, captureDialogs.functions () }
 , animator { std::make_unique<friz::DisplaySyncController> (this) }
 , headerView { theAppContext }
