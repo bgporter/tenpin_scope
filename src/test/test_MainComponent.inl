@@ -24,6 +24,9 @@
 
 #include <juce_core/juce_core.h>
 
+#include "midi/midiTypes.h"
+#include "midi/ump/channelVoice2.h"
+
 class Test_MainComponent : public TestSuite
 {
 public:
@@ -314,6 +317,33 @@ public:
                          { 'f', command | juce::ModifierKeys::shiftModifier, 0 });
               });
 
+        test ("Save Capture is disabled while there is no packet to save",
+              [this] ()
+              {
+                  RuntimeContext runtime { *context };
+                  const auto disabled = [this]
+                  {
+                      return (infoFor (*main, AppCommands::saveCapture).flags & juce::ApplicationCommandInfo::isDisabled)
+                             != 0;
+                  };
+                  int changes                  = 0;
+                  main->onCommandStatusChanged = [&changes] { ++changes; };
+                  expect (disabled (), "at launch");
+
+                  using namespace midi_literals;
+                  context->capture->ingest.receive (scope::Packet (scope::Midi2NoteOn (1_gr, 1_ch, 60, 0x8000)));
+                  runtime.totalRecords = static_cast<int> (context->capture->log.size ());
+                  expect (!disabled (), "once a packet is captured");
+                  expectEquals (changes, 1);
+
+                  // as the controller does on hearing a Clear
+                  context->capture->ingest.clear ();
+                  runtime.totalRecords = 0;
+                  expect (disabled (), "after Clear");
+                  expectEquals (changes, 2);
+                  main->onCommandStatusChanged = nullptr;
+              });
+
         test ("Pause Recording and the pause button stay in step, with the global pause",
               [this] ()
               {
@@ -460,6 +490,12 @@ public:
                       expect (!b.getTooltip ().contains ("command +"), b.getTooltip ());
 #endif
                   };
+                  // Save is disabled with nothing captured, and a disabled button is not what this is about
+                  using namespace midi_literals;
+                  context->capture->ingest.receive (scope::Packet (scope::Midi2NoteOn (1_gr, 1_ch, 60, 0x8000)));
+                  RuntimeContext { *context }.totalRecords = static_cast<int> (context->capture->log.size ());
+                  // a button hears of a command change later, but of a binding at once
+                  main->bindCommands ();
                   check ("Clear the capture", "Clear the capture", AppCommands::clearCapture);
                   check ("Save the capture", "Save the capture", AppCommands::saveCapture);
                   check ("Pause recording", "Pause recording", AppCommands::pauseRecording);
