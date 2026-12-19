@@ -53,14 +53,43 @@ private:
     bool paused { false };
 };
 
-/// A header button, whose tooltip writes its shortcut as the menus do: with the key symbols on macOS.
-class HeaderButton : public juce::ImageButton
+/**
+ * @brief A header button: an icon with its label beside it, or the icon alone where there is no room. Its tooltip
+ * writes its shortcut as the menus do: with the key symbols on macOS.
+ */
+class HeaderButton : public juce::Button
 {
 public:
+    /**
+     * @param label what is written beside the icon
+     * @param alternate another label the button can take, whose width it also keeps, so that it does not change size
+     */
+    explicit HeaderButton (const juce::String& label, const juce::String& alternate = {});
+
+    /// Drawn in the colour it already has.
+    void setIcon (std::unique_ptr<juce::Drawable> newIcon);
+    const juce::Drawable* getIcon () const { return icon.get (); }
+    void setLabelFont (const juce::Font& font);
+    void setLabelShown (bool shouldBeShown);
+    bool isLabelShown () const { return labelShown; }
+    /// The width that fits the icon and either label.
+    int labelledWidth () const;
+    /// The width the button wants as it is shown now.
+    int idealWidth () const { return labelShown ? labelledWidth () : kSize; }
+
+    void paintButton (juce::Graphics& g, bool highlighted, bool down) override;
     juce::String getTooltip () override;
+
+    /// The button's height, and its width without a label.
+    static constexpr int kSize { 24 };
 
 private:
     juce::SharedResourcePointer<juce::ApplicationCommandManager> cmdManager;
+    const juce::String mainLabel;
+    const juce::String alternateLabel;
+    std::unique_ptr<juce::Drawable> icon;
+    juce::Font labelFont { juce::FontOptions {} };
+    bool labelShown { true };
 };
 
 class HeaderView : public juce::Component
@@ -103,10 +132,13 @@ public:
     static constexpr int kHeight { 32 };
 
 private:
-    /// Shows the record count while a filter is narrowing the view, and hides it otherwise.
-    void updateFilterStatus ();
+    /**
+     * Places the filter button and, while a filter is narrowing the view, the record counts beside it. The button
+     * gives up its label to make room for the counts.
+     */
+    void layoutFilterSide ();
     /// Shows the pause icon, or the play icon while paused.
-    void applyPauseButtonImage ();
+    void applyPauseIcon ();
     /// Shows the button and the chip as the global pause is, whatever changed it.
     void followPause ();
 
@@ -118,15 +150,17 @@ private:
     juce::SharedResourcePointer<juce::ApplicationCommandManager> cmdManager;
     /// Not the filter button's toggle state, which a screen reader's toggle flips before the command arrives.
     bool settingsShown { false };
-    HeaderButton clearButton;
-    HeaderButton saveButton;
-    HeaderButton pauseButton;
-    HeaderButton filterButton;
+    HeaderButton clearButton { "Clear" };
+    HeaderButton saveButton { "Save" };
+    HeaderButton pauseButton { "Pause", "Resume" };
+    HeaderButton filterButton { "Filter & Display" };
     RecordingChip recordingChip;
     /// "showing N of M records" while any filter is narrowing the view.
     juce::Label filterStatusLabel;
+    /// The buttons' label font at its preferred size, which layout may bring down to fit.
+    juce::Font labelFont { juce::FontOptions {} };
+    /// The size the capture buttons' labels were last laid out at.
+    float captureLabelHeight {};
     /// The palette's text colour, which the icons are drawn in.
     juce::Colour iconColor;
-    juce::Image pauseImg;
-    juce::Image playImg;
 };
