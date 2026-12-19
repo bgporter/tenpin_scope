@@ -69,7 +69,6 @@ public:
     /// Drawn in the colour it already has.
     void setIcon (std::unique_ptr<juce::Drawable> newIcon);
     const juce::Drawable* getIcon () const { return icon.get (); }
-    /// The look and feel's label font, no taller than the default text size.
     void setLabelFont (const juce::Font& font);
     void setLabelShown (bool shouldBeShown);
     bool isLabelShown () const { return labelShown; }
@@ -158,6 +157,10 @@ private:
     RecordingChip recordingChip;
     /// "showing N of M records" while any filter is narrowing the view.
     juce::Label filterStatusLabel;
+    /// The buttons' label font at its preferred size, which layout may bring down to fit.
+    juce::Font labelFont { juce::FontOptions {} };
+    /// The size the capture buttons' labels were last laid out at.
+    float captureLabelHeight {};
     /// The palette's text colour, which the icons are drawn in.
     juce::Colour iconColor;
 };

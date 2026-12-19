@@ -66,6 +66,23 @@ public:
         view.setLookAndFeel (nullptr);
     }
 
+    /// The width of the Clear button, label and all, in a wide window at this sidebar width and text size.
+    static int clearWidth (int sidebar, float textHeight)
+    {
+        AppContext context { juce::File () };
+        RuntimeContext runtime { context };
+        PersistentContext persistent { context };
+        persistent.eventViewContext.textHeight = textHeight;
+        runtime.sidebarWidth                   = sidebar;
+        _10PinLookAndFeel lookAndFeel { context, juce::File {} };
+        HeaderView view { context };
+        view.setLookAndFeel (&lookAndFeel);
+        view.setSize (900, HeaderView::kHeight);
+        const int width = button (view, "Clear the capture")->getWidth ();
+        view.setLookAndFeel (nullptr);
+        return width;
+    }
+
     void runTest () override
     {
         test ("the header says whether it is recording or paused, however the pause was set", [&] ()
@@ -137,6 +154,23 @@ public:
               {
                   for (const float textHeight : { 8.0f, 14.0f, 24.0f })
                       checkLayout (900, 200, textHeight, true, true);
+              });
+
+        test ("labels grow with the text size, up to 16, where the sidebar has room", [&] ()
+              {
+                  expectGreaterThan (clearWidth (400, 16.0f), clearWidth (400, 14.0f));
+                  expectEquals (clearWidth (400, 24.0f), clearWidth (400, 16.0f));
+                  expectLessThan (clearWidth (400, 8.0f), clearWidth (400, 14.0f));
+                  // in a narrower sidebar they grow only as far as they fit, and never turn into icons for it
+                  bool grewPartWay = false;
+                  for (int sidebar = 150; sidebar <= 200; sidebar += 2)
+                  {
+                      const int usual = clearWidth (sidebar, 14.0f);
+                      const int large = clearWidth (sidebar, 24.0f);
+                      expectGreaterOrEqual (large, usual, juce::String (sidebar));
+                      grewPartWay = grewPartWay || (large > usual && large < clearWidth (400, 24.0f));
+                  }
+                  expect (grewPartWay);
               });
 
         test ("the capture buttons collapse to icons together where their labels don't fit the sidebar", [&] ()
