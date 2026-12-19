@@ -53,11 +53,15 @@ void writePacket (juce::OutputStream& out, const Packet& packet)
         out.writeIntBigEndian (static_cast<int> (packet.word (i)));
 }
 
-/// Writes \c packet after the clockstamps for \c delta ticks: each maximum value says another follows.
+/// Writes \c packet after the clockstamps for \c delta ticks. Each maximum value says another follows, and has a
+/// NOOP after it to restart the count (M2-116 3.2.2).
 void writeTimed (juce::OutputStream& out, int64_t delta, const Packet& packet)
 {
     for (; delta >= maxDeltaTicks; delta -= maxDeltaTicks)
+    {
         writePacket (out, DeltaTicksSinceLast (maxDeltaTicks));
+        writePacket (out, Packet {}); // NOOP
+    }
     writePacket (out, DeltaTicksSinceLast (static_cast<int> (delta)));
     writePacket (out, packet);
 }
