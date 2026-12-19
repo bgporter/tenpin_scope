@@ -286,6 +286,8 @@ endif()
 set(SOURCES_VIEW
     src/view/captureDialogs.h
     src/view/captureDialogs.cpp
+    src/view/nativePrompt.h
+    src/view/nativePrompt.cpp
     src/view/accessibleItem.h
     src/view/accessibleItem.cpp
     src/view/dataView.h
@@ -375,6 +377,9 @@ set(SOURCES_VIEW
     src/view/lookAndFeel.h
     src/view/lookAndFeel.cpp
 )
+if(APPLE)
+    list(APPEND SOURCES_VIEW src/view/nativePrompt_mac.mm)
+endif()
 
 set(APP_SOURCES
     ${SOURCES_MAIN}

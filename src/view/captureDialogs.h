@@ -38,7 +38,11 @@
 class CaptureDialogs
 {
 public:
-    CaptureDialogs () = default;
+    /// The prompts are shown over the window of \c theOwner.
+    explicit CaptureDialogs (juce::Component& theOwner)
+    : owner { theOwner }
+    {
+    }
 
     CaptureGuard::Dialogs functions ();
 
@@ -46,9 +50,7 @@ private:
     void ask (CaptureGuard::Reason reason, std::function<void (CaptureGuard::Answer)> reply);
     void save (CaptureGuard::Writer write, std::function<void (bool)> done);
 
-    /// The checkbox in the quit prompt; outlives the window that shows it.
-    juce::ToggleButton stopAsking { TRANS ("Don't ask again when quitting") };
-    std::unique_ptr<juce::AlertWindow> prompt;
+    juce::Component& owner;
     /// The name dialog, kept until the next save: it can't be destroyed from its own callback.
     std::unique_ptr<juce::FileChooser> chooser;
 

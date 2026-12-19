@@ -360,7 +360,7 @@ juce::PopupMenu MainWindow::createPaletteMenu (_10PinLookAndFeel& laf)
                       if (const auto saved = library.saveDefaultCopy (); saved.failed ())
                       {
                           WARN_ ("Couldn't save the Default palette: " + saved.getErrorMessage ());
-                          juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
+                          juce::NativeMessageBox::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
                                                                   TRANS ("Save Default Palette as File"),
                                                                   saved.getErrorMessage ());
                       }
