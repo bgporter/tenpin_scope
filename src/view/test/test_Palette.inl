@@ -82,6 +82,19 @@ public:
                   expect (colour (palette.midi1Value) == juce::Colour (0xFFFF8800));
               });
 
+        test ("a spec problem's label is quieter than its words, and a palette that leaves it out shows one colour",
+              [this] ()
+              {
+                  Palette palette;
+                  for (const auto appearance : { Appearance::dark, Appearance::light })
+                  {
+                      palette.show (PaletteSpec::builtInDefault (), appearance);
+                      expect (colour (palette.warningLabel) != colour (palette.warningText));
+                  }
+                  palette.show ({ "Plain", set ({ { "warningText", "#ff8800" } }), std::nullopt }, Appearance::dark);
+                  expect (colour (palette.warningLabel) == juce::Colour (0xFFFF8800));
+              });
+
         test ("showing another palette forgets the last one's extra colours",
               [this] ()
               {
@@ -97,10 +110,10 @@ public:
                   Palette palette;
                   palette.show (PaletteSpec::builtInDefault (), Appearance::dark);
                   expect (colour (palette.warningText) == juce::Colour (0xFFA3E635));
-                  expect (colour (palette.errorText) == juce::Colour (0xFFF9A8D4));
+                  expect (colour (palette.errorText) == juce::Colour (0xFFFF6B5E));
 
                   palette.show (PaletteSpec::builtInDefault (), Appearance::light);
-                  expect (colour (palette.warningText) == juce::Colour (0xFF3F6212));
+                  expect (colour (palette.warningText) == juce::Colour (0xFF1A2E05));
                   expect (colour (palette.errorText) == juce::Colour (0xFF86198F));
 
                   // a row colour a palette changes does not take the warning colour with it

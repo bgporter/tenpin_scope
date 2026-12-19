@@ -406,13 +406,13 @@ void PropertiesView::paintListBoxItem (int rowIndex, juce::Graphics& g, int widt
                                            : juce::jmin (room,
                                                          juce::GlyphArrangement::getStringWidthInt (laf->getValueFont (), line.text) + 8);
             g.drawText (line.text, nameX, 0, nameWidth, height, juce::Justification::centredLeft, true);
-            drawStatus (g, line, nameX + nameWidth, room - nameWidth, height);
+            drawStatus (g, line, nameX + nameWidth, room - nameWidth, height, isSelected (rowIndex));
             break;
         }
     }
 }
 
-void PropertiesView::drawStatus (juce::Graphics& g, const Line& line, int x, int width, int height)
+void PropertiesView::drawStatus (juce::Graphics& g, const Line& line, int x, int width, int height, bool selected)
 {
     auto* laf = _10PinLookAndFeel::getFrom (*this);
     if (laf == nullptr)
@@ -423,7 +423,10 @@ void PropertiesView::drawStatus (juce::Graphics& g, const Line& line, int x, int
     if (line.status.isNotEmpty ())
     {
         const int statusWidth = juce::jmin (width, juce::GlyphArrangement::getStringWidthInt (font, line.status) + 8);
-        g.setColour (palette.statusColour (line.level, palette.secondaryText.get ()));
+        // errorText is below 4.5:1 on the selected row's fill, so the words alone say it there
+        g.setColour (selected && line.level == StatusLevel::error
+                         ? juce::Colour (palette.defaultText.get ())
+                         : palette.statusColour (line.level, palette.secondaryText.get ()));
         g.drawText (line.status, x, 0, statusWidth, height, juce::Justification::centredLeft, true);
         x += statusWidth;
         width -= statusWidth;
