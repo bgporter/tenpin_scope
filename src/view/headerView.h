@@ -37,7 +37,11 @@ public:
 
     std::function<void (bool)> onSettingsToggled;
 
-    /// What the three buttons do, for their commands: each acts as a click on its button does.
+    /// Asked for by the save button: what saves the capture.
+    std::function<void ()> onSave;
+
+    /// What the four buttons do, for their commands: each acts as a click on its button does.
+    void saveCapture ();
     void togglePause ();
     void clearCapture ();
     void toggleSettings ();
@@ -69,6 +73,7 @@ private:
     PersistentContext persistentContext;
     RuntimeContext runtimeContext;
     juce::ImageButton clearButton;
+    juce::ImageButton saveButton;
     juce::ImageButton pauseButton;
     juce::ImageButton filterButton;
     /// "showing N of M records" while any filter is narrowing the view.

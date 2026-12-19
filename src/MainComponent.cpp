@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "midi/capture/savedCapture.h"
 #include "model/commands.h"
 #include "model/persistentContext.h"
 
@@ -23,6 +24,7 @@ MainComponent::MainComponent (AppContext& theAppContext)
 , col3Resizer { runtimeContext.col3Width, persistentContext.eventViewContext.col3Width, persistentContext.dragging }
 , panelDivider { runtimeContext.detailPanelHeight, persistentContext.detailPanelHeight, persistentContext.dragging }
 {
+    headerView.onSave = [this] { saveCapture (); };
     // Seed runtime context and register listener before setSize so the first
     // resized() call uses the persisted sidebar width, not the default.
     runtimeContext.sidebarWidth = persistentContext.sidebarWidth.get ();
@@ -116,6 +118,10 @@ void MainComponent::getCommandInfo (juce::CommandID commandID, juce::Application
     constexpr auto command = juce::ModifierKeys::commandModifier;
     switch (commandID)
     {
+        case AppCommands::saveCapture:
+            result.setInfo ("Save Capture...", "Save a snapshot of the capture", "File", 0);
+            result.addDefaultKeypress ('s', command);
+            break;
         case AppCommands::pauseRecording:
             result.setInfo ("Pause Recording", "Stop or resume recording", "Capture", 0);
             result.setTicked (runtimeContext.midiProperties.pause.get ());
@@ -139,11 +145,47 @@ bool MainComponent::perform (juce::CommandID commandID)
 {
     switch (commandID)
     {
+        case AppCommands::saveCapture: headerView.saveCapture (); return true;
         case AppCommands::pauseRecording: headerView.togglePause (); return true;
         case AppCommands::clearCapture: headerView.clearCapture (); return true;
         case AppCommands::filterAndDisplay: toggleSettingsByCommand (); return true;
         default: return false;
     }
+}
+
+void MainComponent::saveCapture ()
+{
+    if (choosingSaveFile)
+        return;
+    choosingSaveFile = true;
+
+    // taken now: capture carries on while the name is chosen
+    auto saved = std::make_shared<const scope::SavedCapture> (scope::snapshotOf (*appContext.capture));
+    const auto folder =
+        juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("10-Pin Scope");
+    // the dialog still opens without it, and the name can be chosen somewhere else
+    if (const auto made = folder.createDirectory (); made.failed ())
+        WARN_ ("Couldn't create " + folder.getFullPathName () + ": " + made.getErrorMessage ());
+    const auto suggested = folder.getNonexistentChildFile (
+        "10-Pin Capture " + juce::Time::getCurrentTime ().formatted ("%Y-%m-%d %H%M%S"), {});
+
+    saveChooser = std::make_unique<juce::FileChooser> ("Save Capture", suggested);
+    saveChooser->launchAsync (
+        juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+            | juce::FileBrowserComponent::warnAboutOverwriting,
+        [this, saved] (const juce::FileChooser& chooser)
+        {
+            choosingSaveFile     = false;
+            const auto directory = chooser.getResult ();
+            if (directory == juce::File {})
+                return;
+            if (const auto result = scope::write (*saved, directory); result.failed ())
+            {
+                WARN_ ("Couldn't save the capture: " + result.getErrorMessage ());
+                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, TRANS ("Save Capture"),
+                                                        result.getErrorMessage ());
+            }
+        });
 }
 
 void MainComponent::toggleSettingsByCommand ()
