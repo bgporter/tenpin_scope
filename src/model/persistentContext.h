@@ -158,6 +158,8 @@ public:
     /// How large the whole window's contents are drawn, as a percentage: always one of zoom::steps when set here.
     /// Read it through zoom::nearestStep, since a prefs file edited by hand can hold anything.
     MAKE_VALUE_MEMBER (int, zoomPercent, zoom::actualSize);
+    /// Whether quitting with an unsaved capture asks about saving it.
+    MAKE_VALUE_MEMBER (bool, askToSaveOnQuit, true);
     /// @name The detail panel under the event list
     ///@{
     MAKE_VALUE_MEMBER (bool, detailPanelVisible, false);

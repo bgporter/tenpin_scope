@@ -18,6 +18,11 @@ A copy on disk of every packet in the capture as it was when Save was invoked, w
 a directory of files, one per endpoint and direction, and a manifest naming them. Messages are not stored.
 _Avoid_: recording, log file, clip (each file is laid out as one, but is not a conforming MIDI Clip file)
 
+**Unsaved capture**:
+A capture holding a packet that no successful save includes. Clearing it, or quitting with it, would lose that
+packet, so the app asks first; a message alone does not make it unsaved, as only packets are saved.
+_Avoid_: dirty, edited, modified
+
 **Record**:
 One entry in the capture log: either a packet or a message, tagged with its endpoint, direction and time.
 _Avoid_: event, item, entry
