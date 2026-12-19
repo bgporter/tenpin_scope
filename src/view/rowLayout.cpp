@@ -38,7 +38,7 @@ Columns Columns::from (RuntimeContext& runtimeContext)
 Columns Columns::fitted (int listWidth) const
 {
     const int wanted    = endpoint + event;
-    const int available = listWidth - time - 3 * dividerWidth - minDataWidth;
+    const int available = listWidth - timeDividerX () - 3 * dividerWidth - minDataWidth;
     if (available >= wanted)
         return *this;
 

@@ -938,6 +938,8 @@ public:
                   expect (at < text.indexOf ("\ndata:"), text);
                   expectEquals (renderer.render (broken, check).text ("spec problem"),
                                 juce::String ("no status in the reply"), "a row cites no section");
+                  expect (renderer.render (broken, check).hasSpecProblem ());
+                  expect (!renderer.render (broken, RenderSettings {}).hasSpecProblem ());
                   expect (!renderer.render (broken, RenderSettings {}).has ("spec problem"));
                   expect (!renderer.fullText (broken, RenderSettings {}, anyWidth).contains ("spec problem"));
 
@@ -960,6 +962,7 @@ public:
                   RenderSettings check;
                   check.checkSpecProblems = true;
                   expectEquals (renderer.render (at, check).text ("spec problem"), juce::String ("reserved device ID"));
+                  expect (renderer.render (at, check).hasSpecProblem ());
                   expect (renderer.fullText (at, check, anyWidth)
                               .contains (juce::String::fromUTF8 ("reserved device ID (M2-101 \xc2\xa7""5.2.1)")));
                   expect (!renderer.render (at, RenderSettings {}).has ("spec problem"));
@@ -978,6 +981,7 @@ public:
                   const auto tx = lastOf (capture, MessageType::ci);
                   expect (capture.log.message (tx).direction == Direction::tx);
                   expect (!renderer.render (tx, check).has ("spec problem"));
+                  expect (!renderer.render (tx, check).hasSpecProblem ());
               });
 
         test ("a row with a spec problem is expandable: only the record written in full says which section it breaks",
@@ -1115,6 +1119,24 @@ public:
                   expect (isNote (joinedRow ().lines.back ()));
               });
 
+        test ("a problem found across messages marks its record; an incomplete message alone is not one",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  RenderSettings check;
+                  check.checkSpecProblems = true;
+                  // a SysEx 7 End with no Start
+                  capture.ingest.receive (Packet { { 0x30310100u, 0, 0, 0 } });
+                  const RecordRenderer renderer { capture };
+                  expect (renderer.render (capture.log.firstSequence (), check).hasSpecProblem ());
+
+                  Row incomplete;
+                  RowBuilder builder { incomplete };
+                  builder.addIncompleteNote ();
+                  expect (!incomplete.hasSpecProblem ());
+              });
+
         // a packet of these words, rendered with "Check for spec problems" as given
         auto checkedRow = [] (std::initializer_list<uint32_t> words, bool check, Direction direction, auto use)
         {
@@ -1153,6 +1175,7 @@ public:
                               {
                                   expect (!row.has ("spec problem"));
                                   expect (bitsOf (row).empty ());
+                                  expect (!row.hasSpecProblem ());
                                   expect (!row.expandable);
                                   expect (!full.contains ("spec problem"));
                               });
@@ -1161,6 +1184,7 @@ public:
                               {
                                   expectEquals (row.text ("spec problem"), juce::String ("reserved bits set"));
                                   // the detail panel says which rule it breaks
+                                  expect (row.hasSpecProblem ());
                                   expect (row.expandable);
                               });
               });

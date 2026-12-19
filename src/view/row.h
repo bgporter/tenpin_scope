@@ -115,6 +115,8 @@ struct Row
     /// The data fields, in lines. There is always at least one line; a line may be empty.
     std::vector<std::vector<Field>> lines { {} };
 
+    /// True if the row reports a spec problem with its record.
+    bool hasSpecProblem () const;
     /// All the fields of every line, in order.
     std::vector<Field> fields () const;
     /// The fields with this label, in order.

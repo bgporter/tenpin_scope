@@ -96,35 +96,44 @@ public:
               [&] ()
               {
                   // 90 + 140 + 160, three dividers and 150 for Data
-                  for (int listWidth : { 555, 1200 })
+                  for (int listWidth : { 572, 1200 })
                       expectColumns (saved ().fitted (listWidth), 90, 140, 160);
+              });
+
+        test ("Time starts after the gutter that marks a row with a spec problem, and keeps its width",
+              [&] ()
+              {
+                  // 22 of gutter, then Time less the divider it has always given up
+                  expectEquals (rowLayout::gutterWidth, 22);
+                  expectEquals (saved ().timeDividerX (), 22 + 85);
+                  expectEquals (saved ().endpointX (), 22 + 85 + 5);
               });
 
         test ("Source and Event shrink in proportion while Time keeps its width",
               [&] ()
               {
-                  const auto drawn = saved ().fitted (405);
+                  const auto drawn = saved ().fitted (422);
                   expectColumns (drawn, 90, 70, 80);
-                  expectEquals (405 - drawn.valuesOriginX (), 150);
+                  expectEquals (422 - drawn.valuesOriginX (), 150);
               });
 
         test ("Source and Event each stop at 20",
               [&] ()
               {
                   // Source reaches 20 first; Event goes on shrinking
-                  expectColumns (rowLayout::Columns { 90, 40, 360 }.fitted (355), 90, 20, 80);
-                  expectColumns (rowLayout::Columns { 90, 360, 40 }.fitted (355), 90, 80, 20);
-                  expectColumns (saved ().fitted (295), 90, 20, 20);
+                  expectColumns (rowLayout::Columns { 90, 40, 360 }.fitted (372), 90, 20, 80);
+                  expectColumns (rowLayout::Columns { 90, 360, 40 }.fitted (372), 90, 80, 20);
+                  expectColumns (saved ().fitted (312), 90, 20, 20);
               });
 
         test ("Data gets less than 150 only once Source and Event are both 20",
               [&] ()
               {
-                  for (int listWidth = 296; listWidth <= 555; ++listWidth)
+                  for (int listWidth = 313; listWidth <= 572; ++listWidth)
                       expectEquals (listWidth - saved ().fitted (listWidth).valuesOriginX (), 150);
 
-                  expectColumns (saved ().fitted (245), 90, 20, 20);
-                  expectEquals (245 - saved ().fitted (245).valuesOriginX (), 100);
+                  expectColumns (saved ().fitted (262), 90, 20, 20);
+                  expectEquals (262 - saved ().fitted (262).valuesOriginX (), 100);
                   expectColumns (saved ().fitted (0), 90, 20, 20);
               });
 
@@ -132,17 +141,17 @@ public:
               [&] ()
               {
                   const auto columnsSaved = saved ();
-                  expectColumns (columnsSaved.fitted (300), 90, 21, 24);
+                  expectColumns (columnsSaved.fitted (317), 90, 21, 24);
                   expectColumns (columnsSaved.fitted (800), 90, 140, 160);
               });
 
         test ("a drag can widen a column only until Data is down to 150",
               [&] ()
               {
-                  expectEquals (saved ().dragSlack (700), 145);
-                  expectEquals (saved ().dragSlack (555), 0);
+                  expectEquals (saved ().dragSlack (717), 145);
+                  expectEquals (saved ().dragSlack (572), 0);
                   // Data already has less than that
-                  expectEquals (rowLayout::Columns { 90, 20, 20 }.dragSlack (245), 0);
+                  expectEquals (rowLayout::Columns { 90, 20, 20 }.dragSlack (262), 0);
               });
 
         test ("a row too narrow for the saved widths is laid out with the drawn ones",
@@ -150,7 +159,7 @@ public:
               {
                   // two values that fit side by side in the 150 Data keeps, but not after the saved columns
                   const std::vector<rowLayout::ValueWidth> widths { 70, 70 };
-                  const auto placements = rowLayout::place (widths, 600, { 90, 200, 400 }, 0);
+                  const auto placements = rowLayout::place (widths, 617, { 90, 200, 400 }, 0);
                   expectEquals (placements.back ().line, 0);
               });
 
