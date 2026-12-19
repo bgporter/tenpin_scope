@@ -102,7 +102,6 @@ const std::vector<DrawnPair>& drawnPairs ()
 
         // selected text, tooltips and the highlighted menu item; a text button that is on
         { "highlightedText", "highlightedFill", COLOUR_OF (highlightedText), COLOUR_OF (highlightedFill) },
-        { "menuText", "highlightedFill", COLOUR_OF (menuText), COLOUR_OF (highlightedFill) },
 
         // widgets: combo boxes, buttons and the resId editor, with its placeholder; menus; the settings panel
         { "menuText", "widgetBackground", COLOUR_OF (menuText), COLOUR_OF (widgetBackground) },
