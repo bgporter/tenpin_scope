@@ -45,8 +45,6 @@ public:
     void dismissSettings ();
     /// Whether the settings panel is open, or opening.
     bool settingsOpen () const { return filterButton.getToggleState (); }
-    /// Gives the keyboard focus to the button that opens the settings panel.
-    void focusSettingsButton () { filterButton.grabKeyboardFocus (); }
     /// The button that opens the settings panel.
     juce::Component& settingsButton () { return filterButton; }
     void sidebarWidthChanged ();

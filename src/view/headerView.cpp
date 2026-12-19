@@ -57,7 +57,6 @@ HeaderView::HeaderView (AppContext& context)
     pauseButton.onClick = [this] ()
     {
         runtimeContext.midiProperties.pause = pauseButton.getToggleState ();
-        applyPauseButtonImage ();
     };
     addAndMakeVisible (pauseButton);
     runtimeContext.midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { followPause (); });
