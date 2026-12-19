@@ -97,6 +97,9 @@ private:
     };
     /// Saves, then reports whether it worked.
     void save (Snapshot when, std::function<void (bool)> done);
+    /// Does \c action, which loses the capture: at once, or if it is unsaved, after asking. Not at all if the user
+    /// cancels.
+    void askThen (Reason reason, std::function<void ()> action);
     void discard ();
     void refresh ();
 
