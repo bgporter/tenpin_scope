@@ -152,6 +152,8 @@ private:
     void watchHide (MidiEndpointProperties& properties, int endpointIndex);
     /// Every endpoint's hide flag, by endpoint index.
     EndpointSolo::Hidden hideFlags () const;
+    /// Shows every endpoint in the event list again, ending a solo.
+    void showAllEndpoints ();
     /// Sets the hide flags to these, without that being taken for a click on an eye.
     void applyHideFlags (const EndpointSolo::Hidden& hidden);
     /// Solos the endpoint, moves the solo to it, or ends its solo: a shift+click on its eye.

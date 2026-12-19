@@ -144,6 +144,9 @@ public:
     COLOR_M (pausedBackground);
     COLOR_M (pausedText);
 
+    /// A link on the window, and the dot on the filter button while a filter is narrowing the list.
+    COLOR_M (linkText);
+
     // event list rows: one label and one value colour per kind of record. A label the shown palette leaves out,
     // where it gives the value, is the value blended labelBlend of the way toward deepBackground.
     COLOR_M (midi2Label);

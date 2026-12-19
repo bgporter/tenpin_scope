@@ -35,11 +35,7 @@ MainComponent::MainComponent (AppContext& theAppContext)
     // Seed runtime context and register listener before setSize so the first
     // resized() call uses the persisted sidebar width, not the default.
     runtimeContext.sidebarWidth = persistentContext.sidebarWidth.get ();
-    runtimeContext.sidebarWidth.onPropertyChange ([this] (const juce::Identifier&)
-    {
-        resized ();
-        headerView.sidebarWidthChanged ();
-    });
+    runtimeContext.sidebarWidth.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
 
     headerView.onSettingsToggled = [this] (bool show)
     {

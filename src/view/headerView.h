@@ -71,6 +71,9 @@ public:
     const juce::Drawable* getIcon () const { return icon.get (); }
     void setLabelFont (const juce::Font& font);
     void setLabelShown (bool shouldBeShown);
+    /// A dot on the icon's corner, for something in force that the button leads to.
+    void setDotted (bool shouldBeDotted);
+    bool isDotted () const { return dotted; }
     bool isLabelShown () const { return labelShown; }
     /// The width that fits the icon and either label.
     int labelledWidth () const;
@@ -90,6 +93,7 @@ private:
     std::unique_ptr<juce::Drawable> icon;
     juce::Font labelFont { juce::FontOptions {} };
     bool labelShown { true };
+    bool dotted { false };
 };
 
 class HeaderView : public juce::Component
@@ -106,12 +110,12 @@ public:
 
     /**
      * Binds each button to its command, which also gives it its tooltip. A click then only invokes the command,
-     * whose target calls one of the four below. Call once the commands are registered and have a target: a button
-     * whose command has none is disabled.
+     * whose target calls one of the four below (the detail panel's command is the window's own). Call once the
+     * commands are registered and have a target: a button whose command has none is disabled.
      */
     void bindCommands ();
 
-    /// What the four buttons do, for their commands.
+    /// What four of the buttons do, for their commands.
     void saveCapture ();
     void togglePause ();
     void clearCapture ();
@@ -122,21 +126,29 @@ public:
     bool settingsOpen () const { return settingsShown; }
     /// The button that opens the settings panel.
     juce::Component& settingsButton () { return filterButton; }
-    void sidebarWidthChanged ();
 
     void paint (juce::Graphics& g) override;
     void resized () override;
-    /// Draws the icons and the status text in the palette's text colour.
+    /// Draws the icons and the record count in the palette's text colour, and the link in its link colour.
     void lookAndFeelChanged () override;
 
     static constexpr int kHeight { 32 };
 
 private:
-    /**
-     * Places the filter button and, while a filter is narrowing the view, the record counts beside it. The button
-     * gives up its label to make room for the counts.
-     */
-    void layoutFilterSide ();
+    /// Words the record count: "N records", or "showing N of M records" while a filter is narrowing the list, and
+    /// the counts alone where `brief`.
+    juce::String recordStatus (bool brief) const;
+    /// The same words for these counts.
+    juce::String recordStatus (int shown, int total, bool brief) const;
+    /// The width this text, and the link while it shows, want between the two groups of buttons.
+    int statusWidth (const juce::String& text);
+    int linkWidth ();
+    /// Places the count and the link, centred between these two edges.
+    void layoutStatus (int left, int right);
+    /// Shows the detail button and its icon as the detail panel is.
+    void followDetailPanel ();
+    /// Shows the link and the filter button's dot as the filter is, and lays out again.
+    void followFilter ();
     /// Shows the pause icon, or the play icon while paused.
     void applyPauseIcon ();
     /// Shows the button and the chip as the global pause is, whatever changed it.
@@ -153,14 +165,13 @@ private:
     HeaderButton clearButton { "Clear" };
     HeaderButton saveButton { "Save" };
     HeaderButton pauseButton { "Pause", "Resume" };
+    HeaderButton detailButton { "Detail" };
     HeaderButton filterButton { "Filter & Display" };
     RecordingChip recordingChip;
-    /// "showing N of M records" while any filter is narrowing the view.
-    juce::Label filterStatusLabel;
+    juce::Label recordStatusLabel;
+    juce::HyperlinkButton clearFiltersLink;
     /// The buttons' label font at its preferred size, which layout may bring down to fit.
     juce::Font labelFont { juce::FontOptions {} };
-    /// The size the capture buttons' labels were last laid out at.
-    float captureLabelHeight {};
     /// The palette's text colour, which the icons are drawn in.
     juce::Colour iconColor;
 };

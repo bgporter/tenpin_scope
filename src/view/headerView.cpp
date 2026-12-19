@@ -26,6 +26,7 @@
 
 #include "lookAndFeel.h"
 #include "model/commands.h"
+#include "model/filterToggles.h"
 #include <ImageData.h>
 
 namespace
@@ -45,8 +46,13 @@ constexpr int kIconGap { 2 };
 constexpr float kIconGrid { 24.0f };
 /// Space between buttons, and at the header's ends.
 constexpr int kButtonGap { 4 };
-/// Space around the filter status, between the chip and the filter button.
+/// Space around the record count and its link, and between them.
 constexpr int kStatusGap { 6 };
+constexpr int kLinkGap { 12 };
+/// The dot on a button's icon.
+constexpr float kBadgeSize { 7.0f };
+/// The buttons' labels are fitted beside counts at least this long, so that they do not move as a capture grows.
+constexpr int kReservedCount { 888888 };
 /// Header labels follow the text size up to the largest that suits the header's height. Above the default size they
 /// stop growing where they would no longer fit, and never give way to icons for that.
 constexpr float kMaxLabelHeight { 16.0f };
@@ -175,6 +181,12 @@ void HeaderButton::setLabelShown (bool shouldBeShown)
     repaint ();
 }
 
+void HeaderButton::setDotted (bool shouldBeDotted)
+{
+    dotted = shouldBeDotted;
+    repaint ();
+}
+
 int HeaderButton::labelledWidth () const
 {
     const auto width = juce::jmax (juce::GlyphArrangement::getStringWidth (labelFont, mainLabel),
@@ -202,6 +214,17 @@ void HeaderButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         icon->draw (g, opacity,
                     juce::RectanglePlacement (juce::RectanglePlacement::centred)
                         .getTransformToFit ({ 0.0f, 0.0f, kIconGrid, kIconGrid }, iconArea.toFloat ()));
+    if (dotted)
+    {
+        const auto& palette = _10PinLookAndFeel::paletteFor (*this);
+        const auto dot      = juce::Rectangle<float> (kBadgeSize, kBadgeSize)
+                             .withCentre (iconArea.toFloat ().getTopRight ().translated (-2.0f, 3.0f));
+        // ringed in the window's colour, so it stands clear of the icon's lines
+        g.setColour (palette.windowBackground.get ());
+        g.fillEllipse (dot.expanded (1.0f));
+        g.setColour (palette.linkText.get ());
+        g.fillEllipse (dot);
+    }
     if (labelShown)
     {
         content.removeFromLeft (kIconGap);
@@ -245,17 +268,36 @@ HeaderView::HeaderView (AppContext& context)
     addAndMakeVisible (pauseButton);
     runtimeContext.midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { followPause (); });
 
+    detailButton.setToggleable (true);
+    detailButton.setTitle ("Detail panel");
+    addAndMakeVisible (detailButton);
+    persistentContext.detailPanelVisible.onPropertyChange ([this] (const juce::Identifier&)
+                                                           { followDetailPanel (); });
+
     addAndMakeVisible (recordingChip);
 
-    filterStatusLabel.setJustificationType (juce::Justification::centredRight);
-    addChildComponent (filterStatusLabel);
+    recordStatusLabel.setJustificationType (juce::Justification::centredLeft);
+    recordStatusLabel.setMinimumHorizontalScale (1.0f);
+    addAndMakeVisible (recordStatusLabel);
 
-    auto onFilterStatusChange = [this] (const juce::Identifier&) { layoutFilterSide (); };
-    runtimeContext.filterNarrowed.onPropertyChange (onFilterStatusChange);
-    runtimeContext.shownRecords.onPropertyChange (onFilterStatusChange);
-    runtimeContext.totalRecords.onPropertyChange (onFilterStatusChange);
+    clearFiltersLink.setButtonText ("Clear filters");
+    clearFiltersLink.setTitle ("Clear filters");
+    clearFiltersLink.setTooltip ("Turn every filter back on, and show hidden endpoints");
+    clearFiltersLink.onClick = [this]
+    {
+        showEverything (persistentContext.eventViewContext);
+        runtimeContext.showAllEndpoints = runtimeContext.showAllEndpoints.get () + 1;
+    };
+    addChildComponent (clearFiltersLink);
+
+    // a new count can want more room than the last, so the whole header is laid out again
+    const auto onCountChange = [this] (const juce::Identifier&) { resized (); };
+    runtimeContext.shownRecords.onPropertyChange (onCountChange);
+    runtimeContext.totalRecords.onPropertyChange (onCountChange);
+    runtimeContext.filterNarrowed.onPropertyChange ([this] (const juce::Identifier&) { followFilter (); });
     lookAndFeelChanged ();
     followPause ();
+    followFilter ();
 }
 
 void HeaderView::lookAndFeelChanged ()
@@ -275,8 +317,11 @@ void HeaderView::lookAndFeelChanged ()
     saveButton.setIcon (headerIcon (ImageData::save_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
                                     ImageData::save_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize, iconColor));
     applyPauseIcon ();
+    followDetailPanel ();
 
-    filterStatusLabel.setColour (juce::Label::textColourId, iconColor);
+    recordStatusLabel.setColour (juce::Label::textColourId, iconColor);
+    clearFiltersLink.setColour (juce::HyperlinkButton::textColourId,
+                                _10PinLookAndFeel::paletteFor (*this).linkText.get ());
     // the chip's and the buttons' widths follow the text size
     resized ();
 }
@@ -310,6 +355,7 @@ void HeaderView::bindCommands ()
     bind (clearButton, AppCommands::clearCapture);
     bind (saveButton, AppCommands::saveCapture);
     bind (pauseButton, AppCommands::pauseRecording);
+    bind (detailButton, AppCommands::toggleDetailPanel);
     bind (filterButton, AppCommands::filterAndDisplay);
 }
 
@@ -338,44 +384,89 @@ void HeaderView::toggleSettings ()
         onSettingsToggled (settingsShown);
 }
 
-void HeaderView::layoutFilterSide ()
+void HeaderView::followDetailPanel ()
+{
+    const bool shown = persistentContext.detailPanelVisible.get ();
+    detailButton.setToggleState (shown, juce::dontSendNotification);
+    detailButton.setIcon (
+        shown ? headerIcon (ImageData::dock_to_bottom_24dp_F3F3F3_FILL1_wght400_GRAD0_opsz24_svg,
+                            ImageData::dock_to_bottom_24dp_F3F3F3_FILL1_wght400_GRAD0_opsz24_svgSize, iconColor)
+              : headerIcon (ImageData::dock_to_bottom_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+                            ImageData::dock_to_bottom_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize, iconColor));
+}
+
+void HeaderView::followFilter ()
 {
     const bool narrowed = runtimeContext.filterNarrowed.get ();
-    const auto counts   = juce::String (runtimeContext.shownRecords.get ()) + " of "
-                        + juce::String (runtimeContext.totalRecords.get ());
-    const auto full = "showing " + counts + " records";
-    const auto font = getLookAndFeel ().getLabelFont (filterStatusLabel);
-    const auto widthFor = [this, &font] (const juce::String& text)
+    filterButton.setDotted (narrowed);
+    // the dot, for a screen reader
+    filterButton.setDescription (narrowed ? "A filter is on" : "");
+    // a focused link would hand the focus to the first button, Pause, where a second press would lose traffic
+    if (!narrowed && clearFiltersLink.hasKeyboardFocus (true))
+        filterButton.grabKeyboardFocus ();
+    clearFiltersLink.setVisible (narrowed);
+    resized ();
+}
+
+juce::String HeaderView::recordStatus (bool brief) const
+{
+    return recordStatus (runtimeContext.shownRecords.get (), runtimeContext.totalRecords.get (), brief);
+}
+
+juce::String HeaderView::recordStatus (int shown, int total, bool brief) const
+{
+    const auto grouped = [] (int number)
     {
-        return filterStatusLabel.getBorderSize ().getLeftAndRight ()
-               + juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (font, text)));
+        auto digits = juce::String (number);
+        for (int at = digits.length () - 3; at > 0; at -= 3)
+            digits = digits.substring (0, at) + "," + digits.substring (at);
+        return digits;
     };
+    const auto noun = juce::String (total == 1 ? " record" : " records");
+    if (!runtimeContext.filterNarrowed.get ())
+        return grouped (total) + noun;
+    const auto counts = grouped (shown) + " of " + grouped (total);
+    return brief ? counts : "showing " + counts + noun;
+}
 
-    // the furthest left the labelled filter button can start: past the chip, and the counts if they show
-    const int leftEnd = recordingChip.getRight () + kStatusGap + (narrowed ? widthFor (counts) + kStatusGap : 0);
-    bool fits = false;
-    // no larger than the capture buttons' labels
-    fittedLabelHeight (captureLabelHeight,
-                       [this, leftEnd, &fits] (float height)
-                       {
-                           filterButton.setLabelFont (labelFont.withHeight (height));
-                           return fits = getWidth () - kButtonGap - filterButton.labelledWidth () >= leftEnd;
-                       });
-    filterButton.setLabelShown (fits);
-    const int filterW = filterButton.idealWidth ();
-    filterButton.setBounds (getWidth () - filterW - kButtonGap, clearButton.getY (), filterW, HeaderButton::kSize);
+int HeaderView::linkWidth ()
+{
+    const auto font = getLookAndFeel ().getLabelFont (recordStatusLabel);
+    return juce::roundToInt (
+               std::ceil (juce::GlyphArrangement::getStringWidth (font, clearFiltersLink.getButtonText ())))
+           + 2;
+}
 
-    constexpr int labelW = 220;
-    const int labelRight = filterButton.getX () - kStatusGap;
-    const int labelX     = juce::jmax (labelRight - labelW, recordingChip.getRight () + kStatusGap);
-    filterStatusLabel.setBounds (labelX, 0, juce::jmax (0, labelRight - labelX), getHeight ());
-    if (narrowed)
-        // in a narrow window, the counts alone rather than a cut-off sentence
-        filterStatusLabel.setText (widthFor (full) <= filterStatusLabel.getWidth () ? full : counts,
-                                   juce::dontSendNotification);
-    filterStatusLabel.setVisible (narrowed);
-    // the highlight behind the filter button follows it
-    repaint ();
+int HeaderView::statusWidth (const juce::String& text)
+{
+    const auto font  = getLookAndFeel ().getLabelFont (recordStatusLabel);
+    const auto width = [&font] (const juce::String& text)
+    {
+        return juce::roundToInt (std::ceil (juce::GlyphArrangement::getStringWidth (font, text)));
+    };
+    int needed = recordStatusLabel.getBorderSize ().getLeftAndRight () + width (text) + 2;
+    if (runtimeContext.filterNarrowed.get ())
+        needed += kLinkGap + linkWidth ();
+    return needed;
+}
+
+void HeaderView::layoutStatus (int left, int right)
+{
+    const int space  = juce::jmax (0, right - left);
+    const bool brief = statusWidth (recordStatus (false)) > space;
+    const int wanted = juce::jmin (statusWidth (recordStatus (brief)), space);
+    auto area        = juce::Rectangle<int> (left + (space - wanted) / 2, 0, wanted, getHeight () - kPausedEdge);
+
+    recordStatusLabel.setText (recordStatus (brief), juce::dontSendNotification);
+    if (clearFiltersLink.isVisible ())
+    {
+        const auto font = getLookAndFeel ().getLabelFont (recordStatusLabel);
+        clearFiltersLink.setFont (font.withStyle (juce::Font::underlined), false);
+        const int linkW = linkWidth ();
+        clearFiltersLink.setBounds (area.removeFromRight (linkW).withSizeKeepingCentre (linkW, HeaderButton::kSize));
+        area.removeFromRight (kLinkGap);
+    }
+    recordStatusLabel.setBounds (area);
 }
 
 void HeaderView::dismissSettings ()
@@ -389,13 +480,6 @@ void HeaderView::paint (juce::Graphics& g)
     const auto& palette = _10PinLookAndFeel::paletteFor (*this);
     g.fillAll (palette.windowBackground.get ());
 
-    // a narrowed filter is easy to forget, so its button stands out while one is active.
-    if (runtimeContext.filterNarrowed.get ())
-    {
-        g.setColour (palette.highlightedFill.get ());
-        g.fillRoundedRectangle (filterButton.getBounds ().expanded (2).toFloat (), 4.0f);
-    }
-
     g.setColour (palette.defaultText.get ());
     g.drawHorizontalLine (getHeight () - 1, 0.0f, static_cast<float> (getWidth ()));
 
@@ -408,49 +492,56 @@ void HeaderView::paint (juce::Graphics& g)
     }
 }
 
-void HeaderView::sidebarWidthChanged ()
-{
-    resized ();
-}
-
 void HeaderView::resized ()
 {
     // centred above the paused edge, so that the edge does not crowd the controls
     const int contentH = getHeight () - kPausedEdge;
     const int yOffset  = (contentH - HeaderButton::kSize) / 2;
-    const int sidebarW = runtimeContext.sidebarWidth.get ();
+    const int chipW    = recordingChip.idealWidth ();
 
-    // the capture buttons lie across the sidebar, with a gap at each end and between them, and are labelled together
-    // or not at all
-    bool fits = false;
-    captureLabelHeight
-        = fittedLabelHeight (labelFont.getHeight (),
-                             [this, sidebarW, &fits] (float height)
-                             {
-                                 int needed = 4 * kButtonGap;
-                                 for (auto* button : { &clearButton, &saveButton, &pauseButton })
-                                 {
-                                     button->setLabelFont (labelFont.withHeight (height));
-                                     needed += button->labelledWidth ();
-                                 }
-                                 return fits = needed <= sidebarW;
-                             });
-    // icons alone leave the filter button free to take the preferred size
-    if (!fits)
-        captureLabelHeight = labelFont.getHeight ();
-    for (auto* button : { &clearButton, &saveButton, &pauseButton })
-        button->setLabelShown (fits);
+    HeaderButton* const buttons[] { &pauseButton, &clearButton, &saveButton, &detailButton, &filterButton };
+    const auto reserved
+        = recordStatus (juce::jmax (kReservedCount, runtimeContext.shownRecords.get ()),
+                        juce::jmax (kReservedCount, runtimeContext.totalRecords.get ()), false);
+    // which buttons still have their labels, from all of them to none: the filter's goes first, then save's and
+    // detail's, then the capture buttons'
+    constexpr int labelledCounts[] { 5, 4, 2, 0 };
+    for (const int labelled : labelledCounts)
+    {
+        for (int i = 0; i < static_cast<int> (std::size (buttons)); ++i)
+            buttons[i]->setLabelShown (i < labelled);
 
-    clearButton.setBounds (kButtonGap, yOffset, clearButton.idealWidth (), HeaderButton::kSize);
-    saveButton.setBounds (clearButton.getRight () + kButtonGap, yOffset, saveButton.idealWidth (),
-                          HeaderButton::kSize);
-    pauseButton.setBounds (sidebarW - pauseButton.idealWidth () - kButtonGap, yOffset, pauseButton.idealWidth (),
-                           HeaderButton::kSize);
-    // just past the sidebar's edge and its resize handle, beside the pause button
-    recordingChip.setBounds (sidebarW + 8, (contentH - kChipHeight) / 2, recordingChip.idealWidth (),
-                             kChipHeight);
-    // the filter status gives way to the chip in a narrow window
-    layoutFilterSide ();
+        bool fits = false;
+        fittedLabelHeight (labelFont.getHeight (),
+                           [this, &buttons, &reserved, chipW, &fits] (float height)
+                           {
+                               // the chip and the buttons, each with a gap before it, and the end's
+                               int needed = (static_cast<int> (std::size (buttons)) + 2) * kButtonGap + chipW + 2 * kStatusGap + statusWidth (reserved);
+                               for (auto* button : buttons)
+                               {
+                                   button->setLabelFont (labelFont.withHeight (height));
+                                   needed += button->idealWidth ();
+                               }
+                               return fits = needed <= getWidth ();
+                           });
+        if (fits)
+            break;
+    }
+
+    recordingChip.setBounds (kButtonGap, (contentH - kChipHeight) / 2, chipW, kChipHeight);
+    int left = recordingChip.getRight () + kButtonGap;
+    for (auto* button : { &pauseButton, &clearButton })
+    {
+        button->setBounds (left, yOffset, button->idealWidth (), HeaderButton::kSize);
+        left = button->getRight () + kButtonGap;
+    }
+    int right = getWidth () - kButtonGap;
+    for (auto* button : { &filterButton, &detailButton, &saveButton })
+    {
+        button->setBounds (right - button->idealWidth (), yOffset, button->idealWidth (), HeaderButton::kSize);
+        right = button->getX () - kButtonGap;
+    }
+    layoutStatus (left - kButtonGap + kStatusGap, right + kButtonGap - kStatusGap);
 }
 
 #if RUN_UNIT_TESTS

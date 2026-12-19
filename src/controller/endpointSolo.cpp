@@ -104,6 +104,16 @@ std::optional<EndpointSolo::Outcome> EndpointSolo::eyeClicked (const Hidden& hid
     return out;
 }
 
+EndpointSolo::Shown EndpointSolo::showAll (const Hidden& hidden)
+{
+    Shown out;
+    out.endedSolo = soloedEndpoint.has_value ();
+    for (const auto& [index, flag] : hidden)
+        out.hidden[index] = false;
+    soloedEndpoint.reset ();
+    return out;
+}
+
 #if RUN_UNIT_TESTS
 #include "test/test_EndpointSolo.inl"
 #endif
