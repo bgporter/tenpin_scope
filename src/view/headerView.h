@@ -39,6 +39,8 @@ public:
 
     /// Asked for by the save button: what saves the capture.
     std::function<void ()> onSave;
+    /// Asked for by the clear button: what clears the capture.
+    std::function<void ()> onClear;
 
     /// What the four buttons do, for their commands: each acts as a click on its button does.
     void saveCapture ();
