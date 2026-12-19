@@ -6,10 +6,12 @@
 // you could `#include <JuceHeader.h>` here instead, to make all your module headers visible.
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include "controller/captureGuard.h"
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 #include "view/accessibleItem.h"
+#include "view/captureDialogs.h"
 #include "view/dataView.h"
 #include "view/dataViewHeader.h"
 #include "view/detailPanel.h"
@@ -60,6 +62,11 @@ public:
     };
     KeyboardFocus keyboardFocus;
 
+    /// Calls \c proceed when the app may quit, which may first ask about an unsaved capture.
+    void requestQuit (std::function<void ()> proceed) { captureGuard.quit (std::move (proceed)); }
+    /// Called when the capture gains unsaved packets, or has none any more.
+    std::function<void (bool)> onUnsavedChanged;
+
     /// Called when a command's ticked state may have changed, however it changed.
     std::function<void ()> onCommandStatusChanged;
 
@@ -74,12 +81,6 @@ public:
 private:
     //==============================================================================
     void commandStatusChanged ();
-    /// Asks where to save the capture as it is now, then saves it there; a failure is shown.
-    void saveCapture ();
-    /// The name dialog, kept until the next save: it can't be destroyed from its own callback.
-    std::unique_ptr<juce::FileChooser> saveChooser;
-    /// True while the name dialog is open.
-    bool choosingSaveFile { false };
     /// Opens or closes the settings panel for its command, moving the focus into it and back out.
     void toggleSettingsByCommand ();
     /// Whether the focus can go back to \c component: it is still in the window, and shown.
@@ -101,6 +102,8 @@ private:
     PersistentContext persistentContext;
     RuntimeContext runtimeContext;
     friz::Animator animator;
+    CaptureDialogs captureDialogs;
+    CaptureGuard captureGuard;
     HeaderView headerView;
     DataViewHeader dataViewHeader;
     DataView dataView;
