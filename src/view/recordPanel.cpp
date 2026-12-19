@@ -115,8 +115,7 @@ void RecordPanel::resized ()
 {
     auto bounds = getLocalBounds ();
     auto header = bounds.removeFromTop (DevicePanel::kHeaderHeight).reduced (6, 2);
-    closeButton.setBounds (header.removeFromRight (PanelCloseButton::kSize).withSizeKeepingCentre (
-        PanelCloseButton::kSize, PanelCloseButton::kSize));
+    closeButton.setBounds (header.removeFromRight (PanelCloseButton::kSize));
     header.removeFromRight (6);
     titleLabel.setBounds (header);
     if (bounds.getWidth () != viewer.getWidth ())

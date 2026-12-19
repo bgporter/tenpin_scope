@@ -174,8 +174,7 @@ void AppEndpointPanel::resized ()
 {
     auto bounds = getLocalBounds ();
     auto header = bounds.removeFromTop (kHeaderHeight).reduced (6, 2);
-    closeButton.setBounds (header.removeFromRight (PanelCloseButton::kSize).withSizeKeepingCentre (
-        PanelCloseButton::kSize, PanelCloseButton::kSize));
+    closeButton.setBounds (header.removeFromRight (PanelCloseButton::kSize));
     titleLabel.setBounds (header);
 
     bounds = bounds.reduced (8, 4);

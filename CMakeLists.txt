@@ -309,6 +309,8 @@ set(SOURCES_VIEW
     src/view/devicePanel.h
     src/view/devicePanel.cpp
     src/view/panelCloseButton.h
+    src/view/panelIconButton.h
+    src/view/segmentButton.h
     src/view/recordPanel.h
     src/view/recordPanel.cpp
     src/view/endpointInfoView.h
