@@ -63,7 +63,7 @@ public:
     /// Ticks every conversation.
     void tick (const scope::CaptureLog& log, double now);
 
-    /// These endpoints connected again: each device they are part of starts over, once however many of its
+    /// These endpoints' connections changed: each device they are part of starts over, once however many of its
     /// endpoints are listed.
     void reconnect (const std::vector<int>& endpointIndices);
 
