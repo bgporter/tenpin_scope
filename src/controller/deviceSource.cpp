@@ -60,6 +60,13 @@ bool hasFunctionBlockInDirection (const ump::Endpoint& e, ump::IOKind direction)
 }
 } // namespace
 
+DeviceSource::Change DeviceSource::changeFor (Held held, bool needed)
+{
+    if (!needed)
+        return held == Held::none ? Change::leave : Change::close;
+    return held == Held::alive ? Change::leave : Change::open;
+}
+
 DeviceSource::DeviceSource (juce::ump::EndpointId id)
 : endpointId { id }
 {
@@ -95,22 +102,42 @@ std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Sessio
     if (const auto info = juce::ump::Endpoints::getInstance ()->getStaticDeviceInfo (endpointId))
         connection.umpTransport = info->getTransport () == juce::ump::Transport::ump;
 
+    // only what has to change is touched: what arrives while an input is closed and opened again is lost
+    const auto heldAs = [] (bool opened, bool alive)
+    { return !opened ? Held::none : alive ? Held::alive : Held::dead; };
+
     // !!! NOTE: borrowed from the JUCE demo code. Doesn't make 100% sense for
     // us here; we will be doing CI ourselves, so what we really want to know is
     // whether the endpoint supports comms for that purpose, not the UI hint.
-    closeInput ();
-    if (betweenInputs)
-        betweenInputs ();
-    if (hasFunctionBlockInDirection (*endpoint, ump::IOKind::src))
+    const auto inputChange = changeFor (heldAs (inputOpened, input.isAlive ()),
+                                        hasFunctionBlockInDirection (*endpoint, ump::IOKind::src));
+    if (inputChange != Change::leave)
     {
-        input = session.connectInput (endpointId, juce::ump::PacketProtocol::MIDI_2_0);
-        if (input.isAlive ())
-            input.addConsumer (*this);
+        const bool hadInput = inputOpened;
+        closeInput ();
+        if (betweenInputs)
+            betweenInputs ();
+        if (inputChange == Change::open)
+        {
+            input = session.connectInput (endpointId, juce::ump::PacketProtocol::MIDI_2_0);
+            if (input.isAlive ())
+                input.addConsumer (*this);
+        }
+        inputOpened        = input.isAlive ();
+        connection.changed = hadInput || inputOpened;
     }
 
-    output = {};
-    if (hasFunctionBlockInDirection (*endpoint, ump::IOKind::dst))
-        output = session.connectOutput (endpointId);
+    const auto outputChange = changeFor (heldAs (outputOpened, output.isAlive ()),
+                                         hasFunctionBlockInDirection (*endpoint, ump::IOKind::dst));
+    if (outputChange != Change::leave)
+    {
+        const bool hadOutput = outputOpened;
+        output               = {};
+        if (outputChange == Change::open)
+            output = session.connectOutput (endpointId);
+        outputOpened       = output.isAlive ();
+        connection.changed = connection.changed || hadOutput || outputOpened;
+    }
 
     connection.inputAlive  = input.isAlive ();
     connection.outputAlive = output.isAlive ();
@@ -156,3 +183,7 @@ bool DeviceSource::send (std::span<const scope::Packet> packets)
     const juce::ump::Iterator end { words.data () + words.size (), 0 };
     return output.send (begin, end);
 }
+
+#if RUN_UNIT_TESTS
+#include "test/test_DeviceSource.inl"
+#endif

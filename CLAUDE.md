@@ -63,7 +63,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   MIDI-CI as Function Block 0; `Endpoint` (one recorded endpoint:
   capture registration, timestamps, pause, `SendPath` with its ordinary and closing sends, packet counts) over a
   `TrafficSource`: `DeviceSource` (a real device's
-  juce::ump input and output), `ScriptSource` (plays `syntheticScript ()`, the scripted test traffic) or
+  juce::ump input and output, each opened or closed only as `changeFor` says, so a change to the endpoint list leaves an
+  untouched endpoint's alone), `ScriptSource` (plays `syntheticScript ()`, the scripted test traffic) or
   `SyntheticDeviceSource` (a `SyntheticDevice`, a made-up MIDI 2.0 device that answers Profile Configuration and
   Property Exchange); only the Debug build adds the scripted and Synthetic Device endpoints, `EventFilter`,
   `EndpointSolo` (which endpoints a shift+click on an eye hides, and how the eyes come back; `MidiController` applies
