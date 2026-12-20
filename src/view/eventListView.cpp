@@ -660,4 +660,6 @@ void EventListView::visibleAreaChanged (const juce::Rectangle<int>& newVisibleAr
         structureChangedSoon ();
 }
 
+#if RUN_UNIT_TESTS
 #include "test/test_EventListView.inl"
+#endif

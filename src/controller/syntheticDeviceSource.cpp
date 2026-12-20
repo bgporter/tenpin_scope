@@ -22,6 +22,10 @@
  SOFTWARE.
  */
 
+#include <juce_core/juce_core.h>
+
+#if JUCE_DEBUG
+
 #include "syntheticDeviceSource.h"
 
 SyntheticDeviceSource::SyntheticDeviceSource (Now theNow, int muid)
@@ -51,3 +55,5 @@ bool SyntheticDeviceSource::send (std::span<const scope::Packet> packets)
 #if RUN_UNIT_TESTS
 #include "test/test_SyntheticDeviceSource.inl"
 #endif
+
+#endif // JUCE_DEBUG

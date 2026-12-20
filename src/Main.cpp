@@ -66,6 +66,7 @@ public:
         // This method is where you should put your application's initialisation code..
         initializeLogger ();
 
+#if RUN_UNIT_TESTS
         LogWriter::enableLogging (false);
         const auto testResults = TestSuite::runAllTestsWithResults (commandLine);
         LogWriter::enableLogging (true);
@@ -79,6 +80,7 @@ public:
             quit ();
             return;
         }
+#endif
 
         initializeAppContext ();
         PersistentContext pc { *appContext };
@@ -208,6 +210,7 @@ private:
     /// Timestamp format for the STARTING and SHUTDOWN log entries.
     static constexpr const char* kLogTimeFormat { "%d %b %Y %H:%M:%S %Z" };
 
+#if RUN_UNIT_TESTS
     /**
      * @brief Process exit code for a --quitAfterTests run:
      * 0 = all tests passed, 1 = at least one failure, 2 = no tests ran
@@ -219,6 +222,7 @@ private:
             return 2;
         return results.numFailures > 0 ? 1 : 0;
     }
+#endif
 
     juce::UndoManager undoManager;
     std::unique_ptr<MainWindow> mainWindow;

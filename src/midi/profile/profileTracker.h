@@ -66,9 +66,11 @@ public:
     /// what is enabled matter: Profile Inquiry Reply, Profile Enabled, Disabled and Removed reports.
     void hear (const Message& ci);
 
+#if RUN_UNIT_TESTS
     /// The enabled profiles of this endpoint that cover a channel (zero-based) of a group, in the order they were
     /// enabled.
     std::vector<EnabledProfile> covering (int endpointIndex, int group, int channel) const;
+#endif
 
     /// What the profiles that cover a channel voice packet make of it. Every covering profile sees it, so each
     /// builds its state; the first that has something to say gives the result.

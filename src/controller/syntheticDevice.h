@@ -24,6 +24,10 @@
 
 #pragma once
 
+#include <juce_core/juce_core.h>
+
+#if JUCE_DEBUG
+
 #include <deque>
 #include <map>
 #include <memory>
@@ -148,3 +152,5 @@ private:
     std::unique_ptr<scope::Dispatcher> dispatcher;
     std::unique_ptr<Responder> responder;
 };
+
+#endif // JUCE_DEBUG

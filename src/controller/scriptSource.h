@@ -24,6 +24,10 @@
 
 #pragma once
 
+#include <juce_core/juce_core.h>
+
+#if JUCE_DEBUG
+
 #include <vector>
 
 #include "controller/syntheticScript.h"
@@ -60,3 +64,5 @@ private:
     double nextDue { 0 };
     bool playing { false };
 };
+
+#endif // JUCE_DEBUG

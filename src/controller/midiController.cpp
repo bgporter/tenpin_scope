@@ -31,9 +31,11 @@
 #include "deviceSource.h"
 #include "streamResponder.h"
 #include "endpoint.h"
+#if JUCE_DEBUG
 #include "scriptSource.h"
 #include "syntheticDeviceSource.h"
 #include "syntheticScript.h"
+#endif
 #include "utility/logger.h"
 
 MidiController::MidiController (juce::StringRef sessionName, AppContext& appContext)
@@ -239,7 +241,7 @@ void MidiController::addAppEndpoint ()
 {
     auto source = std::make_unique<AppEndpointSource> (session);
     appSource   = source.get ();
-    auto& row   = addEndpoint (std::move (source), { {}, appRowName (), false, true });
+    auto& row   = addEndpoint (std::move (source), { {}, appRowName (), true });
     ownIndex    = row.getEndpointIndex ();
     auto& state         = runtimeContext.appEndpoint;
     state.endpointIndex = ownIndex;
@@ -475,11 +477,12 @@ Endpoint* MidiController::findEndpoint (int endpointIndex)
     return nullptr;
 }
 
+#if JUCE_DEBUG
 void MidiController::addScriptEndpoint ()
 {
     auto source  = std::make_unique<ScriptSource> (syntheticScript ());
     auto& script = *source;
-    auto& endpoint = addEndpoint (std::move (source), { {}, "Synthetic Input", true });
+    auto& endpoint = addEndpoint (std::move (source), { {}, "Synthetic Input", false, true });
     auto& properties        = endpoint.getMidiEndpointProperties ();
     properties.isInputAlive = true;
     properties.playRequested.onPropertyChange (
@@ -497,7 +500,7 @@ void MidiController::addSyntheticDeviceEndpoint ()
 {
     auto source  = std::make_unique<SyntheticDeviceSource> ();
     auto& device = *source;
-    auto& endpoint = addEndpoint (std::move (source), { {}, "Synthetic Device", false });
+    auto& endpoint = addEndpoint (std::move (source), { {}, "Synthetic Device" });
     auto& properties         = endpoint.getMidiEndpointProperties ();
     properties.isInputAlive  = true;
     properties.isOutputAlive = true;
@@ -512,6 +515,7 @@ void MidiController::addSyntheticDeviceEndpoint ()
             }
         });
 }
+#endif
 
 void MidiController::processPackets ()
 {

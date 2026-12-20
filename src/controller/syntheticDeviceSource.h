@@ -24,6 +24,10 @@
 
 #pragma once
 
+#include <juce_core/juce_core.h>
+
+#if JUCE_DEBUG
+
 #include <functional>
 
 #include "controller/syntheticDevice.h"
@@ -56,3 +60,5 @@ private:
     Now nowFn;
     SyntheticDevice device;
 };
+
+#endif // JUCE_DEBUG
