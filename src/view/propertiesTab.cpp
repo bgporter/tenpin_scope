@@ -120,9 +120,13 @@ void PropertiesTab::sync (DeviceInfo* info, double now)
     // the resource went away (a reconnect, a new list): nothing is selected now, even if it comes back
     if (!resource)
     {
-        selected = info != nullptr ? firstResource (*info, now) : Selection {};
-        if (auto first = info != nullptr ? selectedResource (*info) : std::nullopt)
-            resource.emplace (*first);
+        selected = {};
+        if (info != nullptr)
+        {
+            selected = firstResource (*info, now);
+            if (auto first = selectedResource (*info))
+                resource.emplace (*first);
+        }
     }
     if (!edit)
         return;

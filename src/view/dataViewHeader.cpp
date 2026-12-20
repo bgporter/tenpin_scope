@@ -44,13 +44,15 @@ DataViewHeader::DataViewHeader (AppContext& context)
                           "m:ss.mmm from a minute, h:mm:ss.mmm from an hour");
     // the arrows fill all of a collapsed column
     endpointLabel.setBorderSize ({});
+    // what a screen reader calls it, whether it shows the word or the arrows
+    endpointLabel.spokenName = "Source";
     endpointLabel.describe = [this]
     {
         const int sole = appContext.capture->log.soleEndpoint ();
         if (sole < 0)
-            return juce::String ("The endpoint a record was received from (\u2190) or sent to (\u2192)");
+            return juce::String::fromUTF8 ("The endpoint a record was received from (\u2190) or sent to (\u2192)");
         const auto name = appContext.capture->endpointName (sole);
-        return "Every record is from (\u2190) or to (\u2192) "
+        return juce::String::fromUTF8 ("Every record is from (\u2190) or to (\u2192) ")
                + juce::String::fromUTF8 (name.data (), static_cast<int> (name.size ()));
     };
     updateSourceTitle ();
@@ -76,11 +78,35 @@ DataViewHeader::DataViewHeader (AppContext& context)
 
 void DataViewHeader::updateSourceTitle ()
 {
-    const bool collapsed = runtimeContext.sourceArrowWidth.get () > 0;
+    const bool collapsed = rowLayout::Columns::from (runtimeContext).sourceCollapsed;
     endpointLabel.setText (collapsed ? juce::String::fromUTF8 ("\u2194") : juce::String ("Source"),
                            juce::dontSendNotification);
-    endpointLabel.setTitle (collapsed ? "Source" : "");
     endpointLabel.setJustificationType (collapsed ? juce::Justification::centred : juce::Justification::centredLeft);
+}
+
+std::unique_ptr<juce::AccessibilityHandler> DataViewHeader::Title::createAccessibilityHandler ()
+{
+    if (spokenName.isEmpty ())
+        return juce::Label::createAccessibilityHandler ();
+
+    /// A Label's handler reads its text as its title, whatever title it is given.
+    class Named final : public juce::AccessibilityHandler
+    {
+    public:
+        explicit Named (Title& theTitle)
+        : juce::AccessibilityHandler (theTitle, juce::AccessibilityRole::staticText)
+        , title { theTitle }
+        {
+        }
+
+        juce::String getTitle () const override { return title.spokenName; }
+        juce::String getHelp () const override { return title.getTooltip (); }
+
+    private:
+        Title& title;
+    };
+
+    return std::make_unique<Named> (*this);
 }
 
 void DataViewHeader::paint (juce::Graphics& g)
@@ -106,3 +132,7 @@ void DataViewHeader::resized ()
     eventLabel.setBounds (origin + columns.eventX (), 0, columns.event, getHeight ());
     dataLabel.setBounds (valuesX, 0, getWidth () - valuesX, getHeight ());
 }
+
+#if RUN_UNIT_TESTS
+#include "test/test_DataViewHeader.inl"
+#endif

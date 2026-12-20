@@ -57,7 +57,10 @@ private:
     struct Title : public juce::Label
     {
         std::function<juce::String ()> describe;
+        /// What a screen reader calls it, when that isn't its text.
+        juce::String spokenName;
         juce::String getTooltip () override { return describe ? describe () : juce::Label::getTooltip (); }
+        std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override;
     };
 
     Title timeLabel;
