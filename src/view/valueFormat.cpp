@@ -532,7 +532,7 @@ juce::String time (double seconds)
     const auto secStr = juce::String (sec).paddedLeft ('0', 2);
 
     if (hours > 0)
-        return juce::String (hours) + ":" + secStr + "." + msStr;
+        return juce::String (hours) + ":" + juce::String (min).paddedLeft ('0', 2) + ":" + secStr + "." + msStr;
 
     if (min > 0)
         return juce::String (min) + ":" + secStr + "." + msStr;

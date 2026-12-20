@@ -93,6 +93,22 @@ std::optional<ResourceInfo> PropertiesTab::selectedResource (DeviceInfo& info) c
     return block ? block->findResource (selected.resource, selected.resId) : std::nullopt;
 }
 
+PropertiesTab::Selection PropertiesTab::firstResource (DeviceInfo& info, double now)
+{
+    for (auto& block : info.functionBlocks ())
+    {
+        if (!block.hasInfo.get () || block.propertiesStatus (now) != FeatureStatus::data || !block.showsResources (now))
+            continue;
+        const auto listed = block.listedResources ();
+        if (!listed.empty ())
+        {
+            auto first = listed.front ();
+            return { block.number.get (), first.resource.get (), first.resId.get () };
+        }
+    }
+    return {};
+}
+
 juce::String PropertiesTab::encodingFor (const Edit& theEdit, ResourceInfo& resource)
 {
     return resource.setEncodings ().contains (theEdit.encoding) ? theEdit.encoding : juce::String ("ASCII");
@@ -103,7 +119,15 @@ void PropertiesTab::sync (DeviceInfo* info, double now)
     auto resource = info != nullptr ? selectedResource (*info) : std::nullopt;
     // the resource went away (a reconnect, a new list): nothing is selected now, even if it comes back
     if (!resource)
+    {
         selected = {};
+        if (info != nullptr)
+        {
+            selected = firstResource (*info, now);
+            if (auto first = selectedResource (*info))
+                resource.emplace (*first);
+        }
+    }
     if (!edit)
         return;
     // the edit is of the selected resource; it ends when that goes, and when the device takes the Set
@@ -123,7 +147,6 @@ void PropertiesTab::sync (DeviceInfo* info, double now)
 PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason sendReason, double now) const
 {
     Snapshot snap;
-    snap.capabilities  = "Select a resource";
     const bool canSend = sendReason == SendReason::canSend;
     if (info == nullptr)
         return snap;
