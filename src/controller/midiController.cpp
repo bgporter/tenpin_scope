@@ -393,9 +393,6 @@ bool MidiController::connect (Endpoint& endpoint, DeviceSource& device, const st
         endpoint.setName (connection.name);
     properties.isInputAlive  = connection.inputAlive;
     properties.isOutputAlive = connection.outputAlive;
-    // one that says nothing keeps what it last said
-    if (connection.umpTransport)
-        properties.isMidi1 = !*connection.umpTransport;
     // connect () runs for every known device whenever the list changes: only one that was not there is news
     if (announcing && !wasAlive && properties.isAlive.get ())
         announcer.say (properties.name.get () + " connected", Announcer::Priority::low);
@@ -409,7 +406,7 @@ bool MidiController::connect (Endpoint& endpoint, DeviceSource& device, const st
         {  "name",                    properties.name.get ()},
         {    "id",        properties.endpointIdString.get ()},
         { "input",  connection.inputAlive ? "alive" : "dead"},
-        { "transport", !connection.umpTransport ? "unknown" : *connection.umpTransport ? "ump" : "bytestream"},
+        { "transport", connection.umpTransport ? "ump" : "bytestream"},
         {"output", connection.outputAlive ? "alive" : "dead"}
     });
     return connection.changed;

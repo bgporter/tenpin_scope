@@ -158,7 +158,7 @@ public:
                   AppContext context { juce::File () };
                   MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
                   endpoint.isInputAlive = true;
-                  endpoint.isMidi1      = true;
+                  endpoint.deviceKind   = static_cast<int> (DeviceKind::midi1Paired);
                   endpoint.rxCount      = 120;
                   endpoint.txCount      = 4;
                   EndpointView view { context, endpoint };
@@ -167,7 +167,7 @@ public:
                   expect (!shows (view, "Tx:"));
                   expectEquals (description (view), juce::String ("MIDI 1.0, receive only, received 120"));
 
-                  endpoint.isMidi1       = false;
+                  endpoint.deviceKind    = static_cast<int> (DeviceKind::ump);
                   endpoint.isOutputAlive = true;
                   expect (shows (view, utf8 ("MIDI 2.0 \xc2\xb7 Receive and send")));
                   expect (shows (view, "Rx:") && shows (view, "Tx:"));
