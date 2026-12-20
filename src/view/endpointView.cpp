@@ -159,6 +159,7 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
         if (hadFocus)
             grabKeyboardFocus ();
     };
+    condenseButton.setOutlined (false);
     addChildComponent (condenseButton);
 
     muteMark.setComponentID ("muteMark");
@@ -290,7 +291,7 @@ void EndpointView::updateColors ()
     icons (pauseMark, ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
            ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize, 0.55f);
     icons (condenseButton, ImageData::expand_less_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
-           ImageData::expand_less_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize, 0.9f);
+           ImageData::expand_less_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize, 0.7f);
     icons (infoButton, ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
            ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize);
     icons (playButton, ImageData::play_arrow_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
@@ -329,7 +330,7 @@ EndpointStatus EndpointView::status () const
     now.received     = endpointProperties.rxCount.get ();
     now.sent         = endpointProperties.txCount.get ();
     now.midi1        = endpointProperties.isMidi1 ();
-    now.muted        = endpointProperties.isMutedByButton ();
+    now.muted        = endpointProperties.mute.get ();
     now.mutedBySolo  = endpointProperties.mutedBySolo.get ();
     now.paused       = runtimeContext.midiProperties.pause.get () || endpointProperties.pause.get ();
     return now;
