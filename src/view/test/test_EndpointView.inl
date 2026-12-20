@@ -289,8 +289,13 @@ public:
                   };
                   const auto height = view.getIdealHeight ();
                   const auto full   = nameColour ();
+                  view.setSize (200, height);
+                  // the row's face, clear of its text and buttons
+                  const auto face = [&view] { return view.createComponentSnapshot (view.getLocalBounds ()).getPixelAt (198, 1); };
+                  const auto live = face ();
 
                   endpoint.mute = true;
+                  expect (face () != live, "a muted card's background changes too");
                   expect (nameColour () != full);
                   expectEquals (view.getAlpha (), 1.0f);
                   expectEquals (view.getIdealHeight (), height);
