@@ -62,6 +62,19 @@ public:
                   expect (!solo.any ());
               });
 
+        test ("muting a soloed endpoint takes it out of the solo, which ends with the last one", [&] ()
+              {
+                  EndpointSolo solo;
+                  expect (!solo.endpointMuted (0).has_value ());
+                  solo.toggle (0);
+                  solo.toggle (1);
+                  expect (!solo.endpointMuted (2).has_value (), "not soloed");
+                  expect (solo.endpointMuted (0) == Event::removed);
+                  expect (!solo.isSoloed (0) && solo.isSoloed (1));
+                  expect (solo.endpointMuted (1) == Event::ended);
+                  expect (!solo.any ());
+              });
+
         test ("clearing ends every solo, and says whether there was one", [&] ()
               {
                   EndpointSolo solo;

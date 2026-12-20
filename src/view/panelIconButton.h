@@ -49,6 +49,14 @@ public:
         lookAndFeelChanged ();
     }
 
+    /// Shows another icon from assets/images.
+    void setIcon (const void* svg, int svgSize)
+    {
+        svgData     = svg;
+        svgDataSize = static_cast<size_t> (svgSize);
+        lookAndFeelChanged ();
+    }
+
     void lookAndFeelChanged () override
     {
         auto* laf = _10PinLookAndFeel::getFrom (*this);
@@ -83,8 +91,8 @@ private:
     static constexpr int kIconSize { 18 };
     static constexpr float kIconGrid { 24.0f };
 
-    const void* const svgData;
-    const size_t svgDataSize;
+    const void* svgData;
+    size_t svgDataSize;
     std::unique_ptr<juce::Drawable> icon;
     juce::Colour colour;
 };

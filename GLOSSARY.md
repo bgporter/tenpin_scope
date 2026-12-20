@@ -48,8 +48,9 @@ _Avoid_: hide, pause (pause stops recording)
 
 **Solo**:
 Showing only the soloed endpoints' records, chosen with their S buttons; any number can be soloed, and a shift+click on
-S solos one alone. While any is, every other endpoint is **muted by solo**. A solo never changes a mute: a soloed
-endpoint shows even if muted, and when the last solo ends the mutes are as they were set. "Clear filters" ends it too.
+S solos one alone. While any is, every other endpoint is **muted by solo**. No endpoint is both soloed and muted:
+soloing a muted one unmutes it for good, and muting a soloed one takes it out of the solo. The other endpoints' mutes
+are left as they are. "Clear filters" ends a solo too.
 Lasts only until the app quits.
 _Avoid_: hide
 

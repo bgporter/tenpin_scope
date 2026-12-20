@@ -160,6 +160,7 @@ void DeviceView::rebuild ()
     {
         endpointViews.push_back (std::make_unique<EndpointView> (appContext, endpoint));
         content.addAndMakeVisible (endpointViews.back ().get ());
+        endpointViews.back ()->onCondensedChange = [this] { layoutRows (); };
     }
 #endif
     layoutRows ();

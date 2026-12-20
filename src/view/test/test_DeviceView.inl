@@ -190,6 +190,32 @@ public:
                   expectEquals (viewport ().getViewPositionY (), 100, "leaving");
               });
 
+        test ("condensing and expanding restacks the list, and the selected card stays in view", [&] ()
+              {
+                  select (6);
+                  const auto all = rows ();
+                  const int full = all[0]->getHeight ();
+                  for (auto& endpoint : endpoints)
+                      endpoint->condensed = true;
+                  expectLessThan (all[0]->getHeight (), full);
+                  expectEquals (viewport ().getViewedComponent ()->getHeight (), expectStacked (all));
+                  expect (fullyShows (all[6]));
+                  for (auto& endpoint : endpoints)
+                      endpoint->condensed = false;
+                  expectStacked (all);
+                  expect (fullyShows (all[6]));
+              });
+
+        test ("an endpoint that arrives while the others are condensed is full size", [&] ()
+              {
+                  for (auto& endpoint : endpoints)
+                      endpoint->condensed = true;
+                  addEndpoint ();
+                  const auto all = rows ();
+                  expectGreaterThan (all.back ()->getHeight (), all.front ()->getHeight () * 2);
+                  expectStacked (all);
+              });
+
         test ("a new text size measures the rows again, and the selected row stays in view", [&] ()
               {
                   select (6);

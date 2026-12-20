@@ -62,7 +62,7 @@ struct EndpointStatus
     bool published { true };
     /// A MIDI 1.0 device; otherwise MIDI 2.0.
     bool midi1 { false };
-    /// Muted with its own M button, and not soloed.
+    /// Muted with its own M button.
     bool muted { false };
     /// Muted because other endpoints are soloed.
     bool mutedBySolo { false };
