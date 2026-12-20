@@ -100,6 +100,8 @@ public:
     MAKE_VALUE_MEMBER (bool, solo, false);
     /// True while other endpoints are soloed and this one isn't.
     MAKE_VALUE_MEMBER (bool, mutedBySolo, false);
+    /// Its sidebar card is condensed to one line. Kept for this run only.
+    MAKE_VALUE_MEMBER (bool, condensed, false);
 
     /// Muted by its own M button: a solo shows its endpoint, muted or not.
     bool isMutedByButton () const { return mute.get () && !solo.get (); }

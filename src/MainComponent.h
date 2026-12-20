@@ -16,6 +16,7 @@
 #include "view/dataViewHeader.h"
 #include "view/detailPanel.h"
 #include "view/focusRing.h"
+#include "view/condenseAllButton.h"
 #include "view/deviceView.h"
 #include "view/eventListSettingsView.h"
 #include "view/headerView.h"
@@ -111,6 +112,8 @@ private:
     DataViewHeader dataViewHeader;
     DataView dataView;
     DeviceView deviceView;
+    /// At the end of the "Endpoints" header, an area of its own so that Tab reaches it ahead of the cards.
+    CondenseAllButton condenseAllButton;
     DetailPanel detailPanel;
     EventListSettingsView settingsView;
     PassThrough<juce::Viewport> settingsViewport;

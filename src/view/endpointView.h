@@ -32,20 +32,31 @@
 #include "model/midiEndpointProperties.h"
 #include "model/persistentContext.h"
 
-class EndpointView : public juce::Component
+/**
+ * @brief One endpoint's card in the sidebar: full size, with its status, counts and buttons, or condensed to one line
+ * holding its name and marks for whichever of M, S and pause are on, as its condensed value says.
+ */
+class EndpointView : public juce::Component,
+                     public juce::TooltipClient
 {
 public:
     EndpointView (AppContext& theAppContext, juce::ValueTree tree);
     void paint (juce::Graphics& g) override;
     void resized () override;
     void lookAndFeelChanged () override;
-    /// Clicking an endpoint selects it; the detail panel shows the selected endpoint's device.
+    /// Clicking an endpoint selects it; the detail panel shows the selected endpoint's device. A condensed card is
+    /// expanded too.
     void mouseDown (const juce::MouseEvent& e) override;
-    /// Space or Return selects it, as a click does.
+    /// Space or Return does what a click does.
     bool keyPressed (const juce::KeyPress& key) override;
     /// A screen reader finds the endpoint as a selectable item named for it, with its counts as its description;
     /// pressing it selects it, as a click does.
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler () override;
+    /// A condensed card's name, if it is cut off.
+    juce::String getTooltip () override;
+
+    /// Called once the card has been condensed or expanded, and so needs another height.
+    std::function<void ()> onCondensedChange;
 
     /// The height this row needs to show all its lines, in the current text size, without clipping any of them.
     int getIdealHeight () const;
@@ -72,6 +83,10 @@ private:
     void updateInfoButton ();
     /// Makes this the selected endpoint.
     void select ();
+    /// What a click on the card does: selects it, and expands it if it is condensed.
+    void activate ();
+    /// Shows what a card of this size has: a condensed one its marks, a full one its status, counts and buttons.
+    void updateVisibility ();
     bool isSelected () const;
     /// Names the buttons for this endpoint.
     void updateButtonTitles ();
@@ -104,6 +119,12 @@ private:
     EndpointButton pauseButton;
     /// Selects this endpoint and shows the device panel, or hides the panel if it is already showing this endpoint.
     EndpointButton infoButton;
+    /// The chevron on a full card's name line.
+    EndpointButton condenseButton;
+    /// What a condensed card shows of M, S and pause: indicators only, neither clickable nor focusable.
+    EndpointButton muteMark { "M" };
+    EndpointButton soloMark { "S" };
+    EndpointButton pauseMark;
     juce::Colour bgColor;
     /// The endpoint has been alive to receive from, or to send to: the sides a disconnected row's direction comes
     /// from.

@@ -16,6 +16,7 @@ MainComponent::MainComponent (AppContext& theAppContext)
 , dataViewHeader { theAppContext }
 , dataView { theAppContext }
 , deviceView { theAppContext }
+, condenseAllButton { theAppContext }
 , detailPanel { theAppContext }
 , settingsView { theAppContext }
 , sidebarResizer { runtimeContext.sidebarWidth, persistentContext.sidebarWidth, persistentContext.dragging,
@@ -74,6 +75,7 @@ MainComponent::MainComponent (AppContext& theAppContext)
     addAndMakeVisible (headerView);
     addAndMakeVisible (dataViewHeader);
     addAndMakeVisible (deviceView);
+    addAndMakeVisible (condenseAllButton);
     addAndMakeVisible (dataView);
     // Resizers added last so they sit above all content including the header row.
     sidebarResizer.setHeaderHeight (DataViewHeader::kHeaderHeight);
@@ -89,11 +91,11 @@ MainComponent::MainComponent (AppContext& theAppContext)
     addAndMakeVisible (settingsViewport);
 
     // Tab, and a screen reader, go through the areas in reading order: the toolbar, the settings panel it opens,
-    // the endpoints, the event list's column titles and then the list, the detail panel. Tab stays in the window.
+    // their header's button and the endpoints, the event list's column titles and then the list, the detail panel. Tab stays in the window.
     setFocusContainerType (FocusContainerType::keyboardFocusContainer);
     int order = 0;
-    for (auto* area : std::initializer_list<juce::Component*> { &headerView, &settingsViewport, &deviceView,
-                                                                &dataViewHeader, &dataView, &detailPanel })
+    for (auto* area : std::initializer_list<juce::Component*> { &headerView, &settingsViewport, &condenseAllButton,
+                                                                &deviceView,                                                                &dataViewHeader, &dataView, &detailPanel })
         area->setExplicitFocusOrder (++order);
     focusRing = std::make_unique<FocusRing> (*this);
 
@@ -299,6 +301,12 @@ void MainComponent::resized ()
     headerView.setBounds (bounds.removeFromTop (HeaderView::kHeight));
     dataViewHeader.setBounds (bounds.removeFromTop (DataViewHeader::kHeaderHeight));
     deviceView.setBounds (bounds.removeFromLeft (runtimeContext.sidebarWidth));
+    // at the right of the header above the sidebar, clear of the sidebar's resizer
+    condenseAllButton.setBounds (juce::Rectangle<int> (0, dataViewHeader.getY (),
+                                                       runtimeContext.sidebarWidth - rowLayout::dividerWidth,
+                                                       dataViewHeader.getHeight ())
+                                     .removeFromRight (PanelIconButton::kSize)
+                                     .withSizeKeepingCentre (PanelIconButton::kSize, PanelIconButton::kSize));
     if (detailPanel.isVisible ())
     {
         const int panelHeight = juce::jlimit (60, maxDetailPanelHeight (), runtimeContext.detailPanelHeight.get ());

@@ -151,6 +151,40 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     };
     addAndMakeVisible (infoButton);
 
+    condenseButton.onClick = [this]
+    {
+        // the chevron goes away with the full card: the card keeps the focus it had
+        const bool hadFocus = condenseButton.hasKeyboardFocus (false);
+        endpointProperties.condensed = true;
+        if (hadFocus)
+            grabKeyboardFocus ();
+    };
+    addChildComponent (condenseButton);
+
+    muteMark.setComponentID ("muteMark");
+    soloMark.setComponentID ("soloMark");
+    pauseMark.setComponentID ("pauseMark");
+    for (auto* mark : { &muteMark, &soloMark, &pauseMark })
+    {
+        // drawn as the buttons are, but a click on one is a click on the card, and a screen reader has the card's
+        // description
+        mark->setInterceptsMouseClicks (false, false);
+        mark->setWantsKeyboardFocus (false);
+        mark->setAccessible (false);
+        mark->setToggleable (true);
+        mark->setToggleState (true, juce::dontSendNotification);
+        addChildComponent (mark);
+    }
+
+    endpointProperties.condensed.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            updateState ();
+            resized ();
+            if (onCondensedChange)
+                onCondensedChange ();
+        });
+
     auto changed = [this] (const juce::Identifier&) { updateState (); };
     endpointProperties.mute.onPropertyChange (changed);
     endpointProperties.solo.onPropertyChange (changed);
@@ -187,6 +221,9 @@ void EndpointView::updateState ()
     pauseButton.setToggleState (allPaused || endpointProperties.pause.get (), juce::dontSendNotification);
     pauseButton.setEngaged (allPaused);
     pauseButton.setEnabled (!allPaused);
+    muteMark.setEngaged (endpointProperties.isMutedOnlyBySolo ());
+    pauseMark.setEngaged (allPaused);
+    updateVisibility ();
     updateButtonTitles ();
     updateStatus ();
     updateColors ();
@@ -238,7 +275,8 @@ void EndpointView::updateColors ()
     for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel, &statusLabel })
         label->setColour (juce::Label::textColourId, text);
 
-    for (auto* button : { &muteButton, &soloButton, &pauseButton, &infoButton, &playButton, &restartButton })
+    for (auto* button : { &muteButton, &soloButton, &pauseButton, &infoButton, &playButton, &restartButton,
+                          &condenseButton, &muteMark, &soloMark, &pauseMark })
         button->setColours (data, face);
 
     const auto icons = [&] (EndpointButton& button, const char* svg, int size, float height = 0.75f)
@@ -249,6 +287,10 @@ void EndpointView::updateColors ()
     };
     icons (pauseButton, ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
            ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize, 0.55f);
+    icons (pauseMark, ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
+           ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize, 0.55f);
+    icons (condenseButton, ImageData::expand_less_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+           ImageData::expand_less_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize, 0.9f);
     icons (infoButton, ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
            ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize);
     icons (playButton, ImageData::play_arrow_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
@@ -298,12 +340,49 @@ void EndpointView::updateStatus ()
     const auto now = status ();
     statusLabel.setText (endpointStatusText (now), juce::dontSendNotification);
     // the half that doesn't apply is left empty, so Rx and Tx line up from row to row
-    const bool showRx = now.published && showsReceived (now.direction);
-    const bool showTx = now.published && showsSent (now.direction);
+    const bool full   = !endpointProperties.condensed.get ();
+    const bool showRx = full && now.published && showsReceived (now.direction);
+    const bool showTx = full && now.published && showsSent (now.direction);
     rxTitleLabel.setVisible (showRx);
     rxValueLabel.setVisible (showRx);
     txTitleLabel.setVisible (showTx);
     txValueLabel.setVisible (showTx);
+}
+
+void EndpointView::updateVisibility ()
+{
+    const bool condensed = endpointProperties.condensed.get ();
+    for (auto* part : std::initializer_list<juce::Component*> { &statusLabel, &muteButton, &soloButton, &pauseButton,
+                                                               &infoButton, &condenseButton })
+        part->setVisible (!condensed);
+    playButton.setVisible (!condensed && endpointProperties.isSynthetic.get ());
+    restartButton.setVisible (!condensed && endpointProperties.isRestartable.get ());
+
+    muteMark.setVisible (condensed && (endpointProperties.mute.get () || endpointProperties.mutedBySolo.get ()));
+    soloMark.setVisible (condensed && endpointProperties.solo.get ());
+    pauseMark.setVisible (condensed
+                          && (runtimeContext.midiProperties.pause.get () || endpointProperties.pause.get ()));
+    // cut off rather than squeezed, so that the tooltip's "cut off" is what shows
+    nameLabel.setMinimumHorizontalScale (condensed ? 1.0f : 0.0f);
+    // the name's room depends on which marks show
+    if (condensed)
+        resized ();
+}
+
+void EndpointView::activate ()
+{
+    // selected first, so that the list keeps it in view as it grows
+    select ();
+    endpointProperties.condensed = false;
+}
+
+juce::String EndpointView::getTooltip ()
+{
+    if (!endpointProperties.condensed.get ())
+        return {};
+    const auto name = nameLabel.getText ();
+    const auto room = nameLabel.getBorderSize ().subtractedFrom (nameLabel.getLocalBounds ()).getWidth ();
+    return juce::GlyphArrangement::getStringWidthInt (nameLabel.getFont (), name) > room ? name : juce::String ();
 }
 
 void EndpointView::select ()
@@ -324,6 +403,8 @@ void EndpointView::updateButtonTitles ()
     muteButton.setTitle ("Mute " + name + " in the event list"
                          + (endpointProperties.isMutedOnlyBySolo () ? ". Muted by solo" : ""));
     muteButton.setTooltip ("Mute: leave this endpoint's records out of the event list. They are still recorded.");
+    condenseButton.setTitle ("Condense " + name);
+    condenseButton.setTooltip ("Condense this card to one line");
     soloButton.setTitle ("Solo " + name + " in the event list");
     // says what a shift-click does, since the keyboard and a screen reader have no other way to know
     soloButton.setTooltip ("Solo: show only soloed endpoints. Shift-click to solo only this one.");
@@ -337,14 +418,14 @@ void EndpointView::updateButtonTitles ()
 
 void EndpointView::mouseDown (const juce::MouseEvent&)
 {
-    select ();
+    activate ();
 }
 
 bool EndpointView::keyPressed (const juce::KeyPress& key)
 {
     if (key == juce::KeyPress::spaceKey || key == juce::KeyPress::returnKey)
     {
-        select ();
+        activate ();
         return true;
     }
     return false;
@@ -368,6 +449,8 @@ std::unique_ptr<juce::AccessibilityHandler> EndpointView::createAccessibilityHan
         juce::AccessibleState getCurrentState () const override
         {
             auto state = juce::AccessibilityHandler::getCurrentState ().withSelectable ();
+            if (view.endpointProperties.condensed.get ())
+                state = state.withExpandable ().withCollapsed ();
             return view.isSelected () ? state.withSelected () : state;
         }
 
@@ -375,8 +458,8 @@ std::unique_ptr<juce::AccessibilityHandler> EndpointView::createAccessibilityHan
         EndpointView& view;
     };
 
-    // a screen reader selects a row by its toggle, or presses it: either selects it, as a click does
-    auto selectIt = [this] { select (); };
+    // a screen reader selects a row by its toggle, or presses it: either does what a click does
+    auto selectIt = [this] { activate (); };
     return std::make_unique<Handler> (*this, juce::AccessibilityActions ()
                                                  .addAction (juce::AccessibilityActionType::press, selectIt)
                                                  .addAction (juce::AccessibilityActionType::toggle, selectIt));
@@ -408,6 +491,8 @@ constexpr int minButtonSize = 20;
 constexpr int buttonGap = 4;
 /// From the row's sides to its button row, clear of the selection bar.
 constexpr int buttonInset = 6;
+/// A condensed card's marks are never smaller than this.
+constexpr int minMarkSize = 16;
 /// A line of text is this many times as tall as its text: the lines of one row sit close together.
 constexpr float lineSpacing = 1.15f;
 } // namespace
@@ -433,10 +518,13 @@ EndpointView::Lines EndpointView::lines () const
         return std::max (static_cast<int> (std::ceil (textHeight * lineSpacing)),
                          static_cast<int> (std::ceil (textHeight)) + border);
     };
+    if (endpointProperties.condensed.get ())
+        // the name and the marks
+        return { rowLayout::padding (labelText), { std::max (minMarkSize, textLine (labelText)) } };
     return { rowLayout::padding (labelText),
              {
-                 // the name
-                 textLine (labelText),
+                 // the name, and the chevron
+                 std::max (minButtonSize, textLine (labelText)),
                  // the status line, in the label font: quieter than the values
                  textLine (labelText),
                  // the counts (none on the app's own row while it is not published)
@@ -456,7 +544,23 @@ void EndpointView::resized ()
     const auto spacing = lines ();
     auto bounds        = getLocalBounds ().reduced (0, spacing.padding);
 
-    nameLabel.setBounds (bounds.removeFromTop (spacing.heights[0]));
+    auto nameRow = bounds.removeFromTop (spacing.heights[0]);
+    if (endpointProperties.condensed.get ())
+    {
+        nameRow.removeFromRight (buttonInset);
+        for (auto* mark : { &pauseMark, &soloMark, &muteMark })
+            if (mark->isVisible ())
+            {
+                mark->setBounds (nameRow.removeFromRight (nameRow.getHeight ()));
+                nameRow.removeFromRight (buttonGap);
+            }
+        nameLabel.setBounds (nameRow);
+        return;
+    }
+    condenseButton.setBounds (nameRow.withTrimmedRight (buttonInset)
+                                  .removeFromRight (minButtonSize)
+                                  .withSizeKeepingCentre (minButtonSize, minButtonSize));
+    nameLabel.setBounds (nameRow.withTrimmedRight (buttonInset + minButtonSize));
     statusLabel.setBounds (bounds.removeFromTop (spacing.heights[1]));
 
     auto countsRow    = bounds.removeFromTop (spacing.heights[2]);
@@ -469,7 +573,7 @@ void EndpointView::resized ()
     auto buttons = bounds.removeFromTop (spacing.heights[3]).withTrimmedTop (buttonGap).reduced (buttonInset, 0);
     // a narrow sidebar makes them narrower before it lets them overlap, though never under the minimum
     int count = 4 + (endpointProperties.isSynthetic.get () ? 1 : 0) + (endpointProperties.isRestartable.get () ? 1 : 0);
-    const int width = juce::jlimit (minButtonSize, buttons.getHeight (),
+    const int width = juce::jlimit (minButtonSize, std::max (minButtonSize, buttons.getHeight ()),
                                     (buttons.getWidth () - (count - 1) * buttonGap) / count);
     const auto place = [&] (juce::Component& button, bool fromLeft)
     {
