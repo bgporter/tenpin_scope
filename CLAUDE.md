@@ -14,8 +14,9 @@ cello (ValueTree-backed objects), animator (friz), and testSuite as submodules u
 - The synthetic endpoints ("Synthetic Input", "Synthetic Device") and the code only they use are inside
   `#if JUCE_DEBUG`, and so are the tests that need them (also in a Release build with the tests on).
 - Run the tests headless: `"Builds/_10PinScope_artefacts/Debug/10-Pin Scope.app/Contents/MacOS/10-Pin Scope" --quitAfterTests`
-  (add `--logPasses` for passing tests too). The app exits without opening a window; exit code 0 = all tests passed,
-  1 = at least one failure, 2 = no tests ran. A build without the tests ignores the flag and opens the app. Without `--quitAfterTests` the app keeps running and exits 0.
+  (add `--logPasses` for passing tests too). The app exits without opening a window; exit code 0 =
+  all tests passed, 1 = at least one failure, 2 = no tests ran. A build without the tests ignores the flag and opens
+  the app. Without `--quitAfterTests` the app keeps running and exits 0.
 
 ## Layout
 
