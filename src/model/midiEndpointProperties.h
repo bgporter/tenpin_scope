@@ -102,6 +102,13 @@ public:
     MAKE_VALUE_MEMBER (bool, mutedBySolo, false);
     /// True for a MIDI 1.0 device (a bytestream transport); false for a UMP one, the synthetic ones and the app's own.
     MAKE_VALUE_MEMBER (bool, isMidi1, false);
+
+    /// Muted by its own M button: a solo shows its endpoint, muted or not.
+    bool isMutedByButton () const { return mute.get () && !solo.get (); }
+    /// Muted only because other endpoints are soloed.
+    bool isMutedOnlyBySolo () const { return mutedBySolo.get () && !mute.get (); }
+    /// Left out of the event list, for either reason.
+    bool isMuted () const { return mutedBySolo.get () || isMutedByButton (); }
     /// TEMPORARY DEBUG: UUID string for debugging purposes.
     MAKE_VALUE_MEMBER (juce::String, debugUuid, juce::Uuid ().toString ());
 

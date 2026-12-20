@@ -36,15 +36,6 @@
 class EndpointButton : public juce::Button
 {
 public:
-    /// Why a button is in effect though not set here, if it is.
-    enum class Engaged
-    {
-        no,
-        yes,
-        /// With a dashed border too, so it is not told by shade alone.
-        dashed
-    };
-
     explicit EndpointButton (const juce::String& theLetter = {})
     : juce::Button { theLetter }
     , letter { theLetter }
@@ -61,7 +52,7 @@ public:
 
     /// The icon in place of a letter, drawn in the data colour and, for the knocked-out symbol, in the background's.
     /// \p height is the icon's share of the button's height.
-    void setIcons (juce::Image inData, juce::Image inBackground, float height = 0.75f)
+    void setIcons (juce::Image inData, juce::Image inBackground, float height = 0.62f)
     {
         iconScale     = height;
         icon          = std::move (inData);
@@ -69,20 +60,22 @@ public:
         repaint ();
     }
 
-    void setEngaged (Engaged how)
+    /// In effect because of something else: drawn filled faintly, with a dashed border so it is not told by shade
+    /// alone.
+    void setEngaged (bool isEngaged)
     {
-        if (engaged != how)
+        if (engaged != isEngaged)
         {
-            engaged = how;
+            engaged = isEngaged;
             repaint ();
         }
     }
-    Engaged getEngaged () const { return engaged; }
+    bool isEngaged () const { return engaged; }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool) override
     {
         const auto face = getLocalBounds ().toFloat ().reduced (0.75f);
-        const bool on   = getToggleState () && engaged == Engaged::no;
+        const bool on   = getToggleState () && !engaged;
         constexpr float corner { 4.0f };
 
         if (on)
@@ -90,7 +83,7 @@ public:
             g.setColour (data);
             g.fillRoundedRectangle (face, corner);
         }
-        else if (engaged != Engaged::no)
+        else if (engaged)
         {
             g.setColour (engagedFill (data, background));
             g.fillRoundedRectangle (face, corner);
@@ -103,8 +96,8 @@ public:
 
         juce::Path border;
         border.addRoundedRectangle (face, corner);
-        g.setColour (engaged == Engaged::no && !on ? data.withAlpha (0.7f) : data);
-        if (engaged == Engaged::dashed)
+        g.setColour (!engaged && !on ? data.withAlpha (0.7f) : data);
+        if (engaged)
         {
             juce::Path dashed;
             const float dashes[] { 3.0f, 2.0f };
@@ -121,7 +114,7 @@ public:
         else
         {
             g.setColour (on ? background : data);
-            g.setFont (juce::Font (juce::FontOptions (face.getHeight () * 0.6f, juce::Font::bold)));
+            g.setFont (juce::Font (juce::FontOptions (face.getHeight () * 0.52f, juce::Font::bold)));
             g.drawText (letter, face, juce::Justification::centred, false);
         }
     }
@@ -130,8 +123,8 @@ private:
     juce::String letter;
     juce::Image icon;
     juce::Image knockedOut;
-    float iconScale { 0.75f };
+    float iconScale { 0.62f };
     juce::Colour data;
     juce::Colour background;
-    Engaged engaged { Engaged::no };
+    bool engaged { false };
 };

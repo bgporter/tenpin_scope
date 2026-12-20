@@ -49,7 +49,7 @@ public:
     /// Replaces the toggle and mask settings.
     void setSettings (const FilterSettings& newSettings) { settings = newSettings; }
 
-    /// Hides (or shows again) the records of one endpoint.
+    /// Mutes (or unmutes) the records of one endpoint.
     void setEndpointMuted (int endpointIndex, bool muted);
 
     /// True if any filter hides something: a type, direction, group or channel is off, or an endpoint is muted.
