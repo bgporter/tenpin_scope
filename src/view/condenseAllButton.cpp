@@ -75,8 +75,7 @@ void CondenseAllButton::update ()
 void CondenseAllButton::valueTreePropertyChanged (juce::ValueTree&, const juce::Identifier& property)
 {
     // the tree also carries the counts, which change on every tick
-    static const juce::Identifier condensed { "condensed" };
-    if (property == condensed)
+    if (property == MidiEndpointProperties::condensedId)
         update ();
 }
 
