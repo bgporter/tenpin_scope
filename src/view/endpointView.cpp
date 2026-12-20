@@ -238,14 +238,14 @@ void EndpointView::updateColors ()
     for (auto* button : { &muteButton, &soloButton, &pauseButton, &infoButton, &playButton, &restartButton })
         button->setColours (data, face);
 
-    const auto icons = [&] (EndpointButton& button, const char* svg, int size, float height = 0.62f)
+    const auto icons = [&] (EndpointButton& button, const char* svg, int size, float height = 0.75f)
     {
         const auto svgFillColor = juce::Colour (0xFFF3F3F3);
         button.setIcons (renderSvgWithColor (svg, static_cast<size_t> (size), svgFillColor, data, 48),
                          renderSvgWithColor (svg, static_cast<size_t> (size), svgFillColor, face, 48), height);
     };
     icons (pauseButton, ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
-           ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize, 0.46f);
+           ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize, 0.55f);
     icons (infoButton, ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
            ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize);
     icons (playButton, ImageData::play_arrow_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
@@ -399,8 +399,8 @@ void EndpointView::paint (juce::Graphics& g)
 
 namespace
 {
-/// The buttons are never smaller than this, a comfortable target.
-constexpr int minButtonSize = 24;
+/// The buttons are never smaller than this.
+constexpr int minButtonSize = 20;
 /// Between two buttons, and above their row.
 constexpr int buttonGap = 4;
 /// From the row's sides to its button row, clear of the selection bar.
@@ -439,7 +439,7 @@ EndpointView::Lines EndpointView::lines () const
                  // the counts (none on the app's own row while it is not published)
                  textLine (std::max (labelText, valueText)),
                  // the buttons, growing with the text, and the space above them
-                 buttonGap + std::max (minButtonSize, textLine (labelText) + 4),
+                 buttonGap + std::max (minButtonSize, textLine (labelText)),
              } };
 }
 
