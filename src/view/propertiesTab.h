@@ -41,8 +41,9 @@
  *
  * The tab's own state (selection, edit, typed resId) lives here. Model changes reach it only through sync (), which
  * the view calls when the DeviceInfo may have changed and before snapshot (). snapshot () reads the DeviceInfo and
- * writes nothing; the commands write only what they say (a Set, a subscription, a page, a resId, a line opened), and
- * selecting a resId line (or adding one) is what wants it read.
+ * writes nothing. With nothing selected, sync () selects the first resource listed. The commands write only what
+ * they say (a Set, a subscription, a page, a resId, a line opened), and selecting a resId line (or adding one) is
+ * what wants it read.
  *
  * The edit is the raw JSON text, sent exactly as typed (ADR 0004); Send works only while scope::jsonError passes.
  */
@@ -204,6 +205,8 @@ private:
 
     /// True if an edit of this resource can start now: the device takes Sets of it, as JSON, and can be sent to.
     static bool canStartEdit (ResourceInfo& resource, SendReason sendReason, double now);
+    /// The first resource listed, or none.
+    static Selection firstResource (DeviceInfo& info, double now);
     /// The selected resource in this DeviceInfo, if it is there.
     std::optional<ResourceInfo> selectedResource (DeviceInfo& info) const;
     /// The encoding the edit sends in: the one chosen while the resource still offers it, else ASCII.
