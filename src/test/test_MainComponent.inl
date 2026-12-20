@@ -44,7 +44,7 @@ public:
                 return "header";
             if (dynamic_cast<EventListSettingsView*> (c) != nullptr)
                 return "settings";
-            if (dynamic_cast<EndpointView*> (c) != nullptr)
+            if (dynamic_cast<EndpointView*> (c) != nullptr || dynamic_cast<CondenseAllButton*> (c) != nullptr)
                 return "endpoint";
             if (dynamic_cast<DataView*> (c) != nullptr)
                 return "list";
@@ -219,7 +219,8 @@ public:
               {
                   const auto [areas, stops] = tabOrder (*main);
                   for (auto* stop : stops)
-                      if (areaOf (stop) == "endpoint")
+                      // the header's button comes ahead of the cards
+                      if (areaOf (stop) == "endpoint" && dynamic_cast<CondenseAllButton*> (stop) == nullptr)
                       {
                           expect (dynamic_cast<EndpointView*> (stop) != nullptr);
                           return;

@@ -89,8 +89,8 @@ public:
     MAKE_VALUE_MEMBER (bool, restartRequested, false);
     /// Whether MIDI capture is paused for this endpoint.
     MAKE_VALUE_MEMBER (bool, pause, false);
-    /// Muted with its M button: its records are left out of the filtered view, unless it is soloed. They are still
-    /// recorded.
+    /// Muted with its M button: its records are left out of the filtered view. They are still recorded. Never true
+    /// of a soloed endpoint (see EndpointSolo).
     MAKE_VALUE_MEMBER (bool, mute, false);
     /// Set to true to add this endpoint to the soloed ones, or take it out.
     MAKE_VALUE_MEMBER (bool, soloRequested, false);
@@ -100,13 +100,13 @@ public:
     MAKE_VALUE_MEMBER (bool, solo, false);
     /// True while other endpoints are soloed and this one isn't.
     MAKE_VALUE_MEMBER (bool, mutedBySolo, false);
+    /// Its sidebar card is condensed to one line. Kept for this run only.
+    MAKE_VALUE_MEMBER (bool, condensed, false);
 
-    /// Muted by its own M button: a solo shows its endpoint, muted or not.
-    bool isMutedByButton () const { return mute.get () && !solo.get (); }
     /// Muted only because other endpoints are soloed.
     bool isMutedOnlyBySolo () const { return mutedBySolo.get () && !mute.get (); }
     /// Left out of the event list, for either reason.
-    bool isMuted () const { return mutedBySolo.get () || isMutedByButton (); }
+    bool isMuted () const { return mutedBySolo.get () || mute.get (); }
     /// TEMPORARY DEBUG: UUID string for debugging purposes.
     MAKE_VALUE_MEMBER (juce::String, debugUuid, juce::Uuid ().toString ());
 

@@ -327,6 +327,8 @@ set(SOURCES_VIEW
     src/view/panelDivider.cpp
     src/view/zoomHost.h
     src/view/zoomHost.cpp
+    src/view/condenseAllButton.h
+    src/view/condenseAllButton.cpp
     src/view/deviceView.h
     src/view/deviceView.cpp
     src/view/endpointStatus.h

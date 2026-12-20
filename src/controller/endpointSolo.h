@@ -29,7 +29,8 @@
 
 /**
  * @brief Which endpoints are soloed on their S buttons: while any is, only the soloed ones show in the event list.
- * An endpoint's own mute is not kept here, and a solo never changes it. Plain C++, no cello.
+ * An endpoint is never both soloed and muted: MidiController unmutes one as it is soloed, and takes a muted one out of
+ * the solo (endpointMuted). The mutes themselves are not kept here. Plain C++, no cello.
  */
 class EndpointSolo
 {
@@ -53,6 +54,8 @@ public:
     Event toggle (int endpoint);
     /// A shift+click on S: this endpoint is soloed and no other.
     Event only (int endpoint);
+    /// An endpoint has been muted with its M button: it leaves the solo, if it was in it.
+    std::optional<Event> endpointMuted (int endpoint);
     /// An endpoint's row has gone from the list; the event only if that ended the solo.
     std::optional<Event> endpointRemoved (int endpoint);
     /// Ends every solo; true if there was one.
