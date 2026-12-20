@@ -331,6 +331,7 @@ set(SOURCES_VIEW
     src/view/deviceView.cpp
     src/view/endpointStatus.h
     src/view/endpointStatus.cpp
+    src/view/endpointButton.h
     src/view/endpointView.h
     src/view/endpointView.cpp
     src/view/valueFormat.h

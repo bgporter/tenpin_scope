@@ -64,12 +64,10 @@
     peValue="#FDBA74"
     undefinedLabel="#F87171"
     undefinedValue="#FCA5A5"
-    endpointRxBackground="#451A03"
-    endpointRxData="midi1Value"
-    endpointTxBackground="#451A03"
-    endpointTxData="midi1Value"
-    endpointBidirBackground="#022C22"
-    endpointBidirData="midi2Value"
+    endpointMidi1Background="#451A03"
+    endpointMidi1Data="midi1Value"
+    endpointMidi2Background="#022C22"
+    endpointMidi2Data="midi2Value"
   />
   <Light
     windowBackground="#e2e8f0"
@@ -118,11 +116,9 @@
     peValue="#7C2D12"
     undefinedLabel="#B91C1C"
     undefinedValue="#7F1D1D"
-    endpointRxBackground="#FEF3C7"
-    endpointRxData="midi1Value"
-    endpointTxBackground="#FEF3C7"
-    endpointTxData="midi1Value"
-    endpointBidirBackground="#D1FAE5"
-    endpointBidirData="midi2Value"
+    endpointMidi1Background="#FEF3C7"
+    endpointMidi1Data="midi1Value"
+    endpointMidi2Background="#D1FAE5"
+    endpointMidi2Data="midi2Value"
   />
 </Palette>

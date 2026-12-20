@@ -179,7 +179,7 @@ private:
 
     // filter section label
     juce::Label messageFiltersLabel;
-    /// Turns every filter in this panel back on (hidden endpoints stay hidden).
+    /// Turns every filter in this panel back on (muted endpoints stay muted).
     juce::TextButton showAllButton { "show all" };
 
     // group and channel filters

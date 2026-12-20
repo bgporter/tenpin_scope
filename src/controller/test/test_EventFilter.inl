@@ -295,7 +295,7 @@ public:
                   expect (shows (tx));
               });
 
-        test ("hidden endpoints",
+        test ("muted endpoints",
               [&] ()
               {
                   auto first           = scope::Packet { scope::Midi2NoteOn (1, 1, 60, uint16_t (1)) };
@@ -306,12 +306,12 @@ public:
                   secondMsg.endpointIndex = 1;
 
                   expect (!filter->isNarrowed ());
-                  filter->setEndpointHidden (1, true);
+                  filter->setEndpointMuted (1, true);
                   expect (filter->isNarrowed ());
                   expect (shows (first));
                   expect (!shows (second));
                   expect (!shows (secondMsg));
-                  filter->setEndpointHidden (1, false);
+                  filter->setEndpointMuted (1, false);
                   expect (shows (second));
                   expect (!filter->isNarrowed ());
               });
@@ -375,7 +375,7 @@ public:
 
         // ---- narrowed --------------------------------------------------------------------------------------
 
-        test ("isNarrowed - reports narrowed settings and hidden endpoints",
+        test ("isNarrowed - reports narrowed settings and muted endpoints",
               [&] ()
               {
                   expect (!filter->isNarrowed ());
@@ -391,7 +391,7 @@ public:
 
                   filter->setSettings (FilterSettings {});
                   expect (!filter->isNarrowed ());
-                  filter->setEndpointHidden (0, true);
+                  filter->setEndpointMuted (0, true);
                   expect (filter->isNarrowed ());
               });
 

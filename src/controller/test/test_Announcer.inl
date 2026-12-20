@@ -141,7 +141,7 @@ public:
                   expectEquals (static_cast<int> (heard.size ()), 1, "said once");
               });
 
-        test ("a solo starting or moving names its endpoint; each way a solo ends says so",
+        test ("each change to the solo says what happened to which endpoint",
               [&] ()
               {
                   using Event = EndpointSolo::Event;
@@ -154,11 +154,12 @@ public:
                       announcer->tick (now += 1.0);
                       return heard.empty () ? juce::String () : heard.front ().text;
                   };
-                  expectEquals (spoken (Event::started, "Synth A"), juce::String ("Solo Synth A, other endpoints hidden"));
-                  expectEquals (spoken (Event::moved, "Synth B"), juce::String ("Solo Synth B, other endpoints hidden"));
-                  expectEquals (spoken (Event::ended, "Synth B"), juce::String ("Solo ended, endpoints restored"));
-                  expectEquals (spoken (Event::endedByRemoval, "Synth B"),
-                                juce::String ("Solo ended, Synth B removed, endpoints restored"));
+                  expectEquals (spoken (Event::started, "Synth A"), juce::String ("Solo Synth A, other endpoints muted"));
+                  expectEquals (spoken (Event::added, "Synth B"), juce::String ("Synth B added to solo"));
+                  expectEquals (spoken (Event::removed, "Synth B"), juce::String ("Synth B removed from solo"));
+                  expectEquals (spoken (Event::ended, "Synth A"), juce::String ("Solo ended"));
+                  expectEquals (spoken (Event::endedByRemoval, "Synth A"),
+                                juce::String ("Solo ended, Synth A removed"));
                   expect (heard.front ().priority == Announcer::Priority::medium);
               });
 
