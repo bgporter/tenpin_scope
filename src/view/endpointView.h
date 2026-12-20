@@ -68,7 +68,7 @@ private:
     /// Brings the buttons, status line and colours up to date with the endpoint.
     void updateState ();
     void updateColors ();
-    /// Fills the info button while the device panel is showing this endpoint.
+    /// Fills the info button while the detail panel is showing this endpoint.
     void updateInfoButton ();
     /// Makes this the selected endpoint.
     void select ();
@@ -93,7 +93,7 @@ private:
     juce::Label rxValueLabel;
     juce::Label txTitleLabel;
     juce::Label txValueLabel;
-    /// The status line: the direction and whether it is disconnected, or that the app's own row is not published.
+    /// The status line: the protocol, then the direction or state, or that the app's own row is not published.
     juce::Label statusLabel;
     EndpointButton playButton;
     /// Switches the Synthetic Device off and on.

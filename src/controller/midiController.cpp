@@ -606,9 +606,7 @@ void MidiController::watchMute (MidiEndpointProperties& properties, int endpoint
     properties.mute     = false;
     const auto toFilter = [this, &properties, endpointIndex] (const juce::Identifier&)
     {
-        // a solo shows its endpoint, muted or not
-        eventFilter.setEndpointMuted (endpointIndex,
-                                      properties.mutedBySolo.get () || (properties.mute.get () && !properties.solo.get ()));
+        eventFilter.setEndpointMuted (endpointIndex, properties.isMuted ());
         refilterSoon ();
     };
     properties.onPropertyChange (properties.mute, toFilter);

@@ -68,7 +68,7 @@ juce::String endpointStatusText (const EndpointStatus& status)
         parts.add ("Disconnected");
     else if (muted)
     {
-        parts.add (status.muted ? "Muted" : status.paused ? "Muted" : "Muted by solo");
+        parts.add (status.muted || status.paused ? "Muted" : "Muted by solo");
         // muted by a solo and paused: the dimmed M shows why, and there is no room for both
         if (status.paused && status.muted)
             parts.add ("Paused");

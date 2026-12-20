@@ -182,12 +182,10 @@ void EndpointView::updateState ()
 {
     const bool allPaused = runtimeContext.midiProperties.pause.get ();
     muteButton.setToggleState (endpointProperties.mute.get (), juce::dontSendNotification);
-    muteButton.setEngaged (endpointProperties.mutedBySolo.get () && !endpointProperties.mute.get ()
-                               ? EndpointButton::Engaged::dashed
-                               : EndpointButton::Engaged::no);
+    muteButton.setEngaged (endpointProperties.isMutedOnlyBySolo ());
     soloButton.setToggleState (endpointProperties.solo.get (), juce::dontSendNotification);
     pauseButton.setToggleState (allPaused || endpointProperties.pause.get (), juce::dontSendNotification);
-    pauseButton.setEngaged (allPaused ? EndpointButton::Engaged::yes : EndpointButton::Engaged::no);
+    pauseButton.setEngaged (allPaused);
     pauseButton.setEnabled (!allPaused);
     updateButtonTitles ();
     updateStatus ();
@@ -221,33 +219,33 @@ void EndpointView::updateColors ()
         data = pal.endpointMidi2Data.get ();
     }
 
-    auto text = data;
+    // a mute dims the text, but not on a disconnected row: its fade leaves no room to dim further and stay readable
+    const juce::Colour window = pal.windowBackground.get ();
+    auto face                 = window.overlaidWith (bg);
     if (now.disconnected)
     {
+        face = disconnected (bg, window);
         bg   = bg.withAlpha (disconnectedBackgroundAlpha);
-        data = data.withAlpha (disconnectedTextAlpha);
-        text = data;
+        data = disconnectedText (data, face);
     }
-    else if (now.muted || now.mutedBySolo)
-        text = mutedText (data, bg);
+    const bool dimmed = endpointProperties.isMuted () && !now.disconnected;
+    const auto text   = dimmed ? mutedText (data, face) : data;
 
     bgColor = bg;
     for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel, &statusLabel })
         label->setColour (juce::Label::textColourId, text);
 
-    // what a knocked-out symbol is drawn in: the row's face as it shows
-    const auto face = juce::Colour (pal.windowBackground.get ()).overlaidWith (bg);
     for (auto* button : { &muteButton, &soloButton, &pauseButton, &infoButton, &playButton, &restartButton })
         button->setColours (data, face);
 
-    const auto icons = [&] (EndpointButton& button, const char* svg, int size, float height = 0.75f)
+    const auto icons = [&] (EndpointButton& button, const char* svg, int size, float height = 0.62f)
     {
         const auto svgFillColor = juce::Colour (0xFFF3F3F3);
         button.setIcons (renderSvgWithColor (svg, static_cast<size_t> (size), svgFillColor, data, 48),
                          renderSvgWithColor (svg, static_cast<size_t> (size), svgFillColor, face, 48), height);
     };
     icons (pauseButton, ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
-           ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize, 0.55f);
+           ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize, 0.46f);
     icons (infoButton, ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
            ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize);
     icons (playButton, ImageData::play_arrow_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
@@ -286,7 +284,7 @@ EndpointStatus EndpointView::status () const
     now.received     = endpointProperties.rxCount.get ();
     now.sent         = endpointProperties.txCount.get ();
     now.midi1        = endpointProperties.isMidi1.get ();
-    now.muted        = endpointProperties.mute.get () && !endpointProperties.solo.get ();
+    now.muted        = endpointProperties.isMutedByButton ();
     now.mutedBySolo  = endpointProperties.mutedBySolo.get ();
     now.paused       = runtimeContext.midiProperties.pause.get () || endpointProperties.pause.get ();
     return now;
@@ -320,8 +318,8 @@ void EndpointView::updateButtonTitles ()
 {
     // the buttons are letters and icons: their titles say what they do, and for which endpoint
     const auto name = endpointProperties.name.get ();
-    const bool bySolo = endpointProperties.mutedBySolo.get () && !endpointProperties.mute.get ();
-    muteButton.setTitle ("Mute " + name + " in the event list" + (bySolo ? ". Muted by solo" : ""));
+    muteButton.setTitle ("Mute " + name + " in the event list"
+                         + (endpointProperties.isMutedOnlyBySolo () ? ". Muted by solo" : ""));
     muteButton.setTooltip ("Mute: leave this endpoint's records out of the event list. They are still recorded.");
     soloButton.setTitle ("Solo " + name + " in the event list");
     // says what a shift-click does, since the keyboard and a screen reader have no other way to know

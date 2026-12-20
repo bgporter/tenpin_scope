@@ -117,7 +117,7 @@ private:
     /// or output was opened or closed; false if they were left as they were, or the device was not found. See
     /// DeviceSource::connect for betweenInputs.
     bool connect (Endpoint& endpoint, DeviceSource& device, const std::function<void ()>& betweenInputs = {});
-    /// Adds an endpoint on this source to the list, keeping the filter in step with its hide flag.
+    /// Adds an endpoint on this source to the list, keeping the filter in step with its mute and solo.
     Endpoint& addEndpoint (std::unique_ptr<TrafficSource> source, const Endpoint::Identity& identity);
     /// Adds the synthetic endpoint, which plays syntheticScript () when its Play button is pressed. Debug builds
     /// call it.

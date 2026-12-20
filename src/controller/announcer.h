@@ -99,7 +99,7 @@ public:
     void deviceStatus (int endpointIndex, const juce::String& endpointName,
                        const std::vector<StatusItem>& statuses);
 
-    /// Says what happened to a solo on an endpoint's eye button, naming \c endpointName: the endpoint soloed, or the
+    /// Says what happened to a solo on the endpoints' S buttons, naming \c endpointName: the endpoint soloed, or the
     /// one the solo left.
     void soloChanged (EndpointSolo::Event event, const juce::String& endpointName);
 

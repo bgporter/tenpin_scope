@@ -43,10 +43,10 @@ public:
         return none;
     }
 
-    static EndpointButton::Engaged engaged (juce::Button& b)
+    static bool engaged (juce::Button& b)
     {
         auto* endpointButton = dynamic_cast<EndpointButton*> (&b);
-        return endpointButton != nullptr ? endpointButton->getEngaged () : EndpointButton::Engaged::no;
+        return endpointButton != nullptr && endpointButton->isEngaged ();
     }
 
     /// Clicks a button at once (triggerClick () waits for the message loop).
@@ -240,13 +240,13 @@ public:
                   auto& mute = button (view, "Mute Synth");
 
                   endpoint.mutedBySolo = true;
-                  expect (engaged (mute) == EndpointButton::Engaged::dashed);
+                  expect (engaged (mute));
                   expect (!mute.getToggleState ());
                   expect (mute.getTitle ().containsIgnoreCase ("muted by solo"), mute.getTitle ());
                   expect (shows (view, utf8 ("MIDI 2.0 \xc2\xb7 Muted by solo")));
 
                   endpoint.mutedBySolo = false;
-                  expect (engaged (mute) == EndpointButton::Engaged::no);
+                  expect (!engaged (mute));
               });
 
         test ("pause stays on its own icon, and is engaged and can't be clicked while everything is paused", [&] ()
@@ -266,7 +266,7 @@ public:
 
                   runtime.midiProperties.pause = true;
                   expect (!pause.isEnabled ());
-                  expect (engaged (pause) == EndpointButton::Engaged::yes);
+                  expect (engaged (pause));
                   expect (shows (view, utf8 ("MIDI 2.0 \xc2\xb7 Paused")));
               });
 
