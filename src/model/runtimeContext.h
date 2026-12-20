@@ -75,9 +75,9 @@ public:
     MAKE_VALUE_MEMBER (float, settingsPos, 0.f);
     // monotonic counter; increment to trigger a clear of all endpoint event lists.
     MAKE_VALUE_MEMBER (int, clearEvents, 0);
-    // monotonic counter; increment to show every hidden endpoint again (MidiController does).
+    // monotonic counter; increment to unmute every endpoint (MidiController does).
     MAKE_VALUE_MEMBER (int, showAllEndpoints, 0);
-    /// True while any filter hides something (a type, direction, group or channel off, or an endpoint hidden).
+    /// True while any filter hides something (a type, direction, group or channel off, or an endpoint muted).
     MAKE_VALUE_MEMBER (bool, filterNarrowed, false);
     /// Records in the filtered view and in the capture log, updated once per tick.
     MAKE_VALUE_MEMBER (int, shownRecords, 0);

@@ -96,12 +96,11 @@ void Announcer::soloChanged (EndpointSolo::Event event, const juce::String& endp
     using Event = EndpointSolo::Event;
     switch (event)
     {
-        case Event::started:
-        case Event::moved: say ("Solo " + endpointName + ", other endpoints hidden", Priority::medium); break;
-        case Event::ended: say ("Solo ended, endpoints restored", Priority::medium); break;
-        case Event::endedByRemoval:
-            say ("Solo ended, " + endpointName + " removed, endpoints restored", Priority::medium);
-            break;
+        case Event::started: say ("Solo " + endpointName + ", other endpoints muted", Priority::medium); break;
+        case Event::added: say (endpointName + " added to solo", Priority::medium); break;
+        case Event::removed: say (endpointName + " removed from solo", Priority::medium); break;
+        case Event::ended: say ("Solo ended", Priority::medium); break;
+        case Event::endedByRemoval: say ("Solo ended, " + endpointName + " removed", Priority::medium); break;
     }
 }
 

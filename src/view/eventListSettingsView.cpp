@@ -72,7 +72,7 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     addAndMakeVisible (messageFiltersLabel);
     messageFiltersLabel.setText ("Filters", juce::dontSendNotification);
     messageFiltersLabel.setFont (juce::Font (13.f, juce::Font::bold));
-    showAllButton.setTooltip ("Turn every filter in this panel back on. Hidden endpoints stay hidden.");
+    showAllButton.setTooltip ("Turn every filter in this panel back on. Muted endpoints stay muted.");
     showAllButton.onClick = [this] () { showEverything (eventViewContext); };
     addAndMakeVisible (showAllButton);
 

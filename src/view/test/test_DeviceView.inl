@@ -90,7 +90,7 @@ public:
     {
         // a sidebar with room for about three rows at the starting text size
         static constexpr int listW = 200;
-        static constexpr int listH = 150;
+        static constexpr int listH = 300;
         static constexpr int numEndpoints = 10;
 
         setup (

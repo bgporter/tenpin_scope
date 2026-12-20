@@ -40,19 +40,18 @@ adds to the capture is each message that was in progress when a packet was first
 **Incomplete message**.
 _Avoid_: mute, stop, hold
 
-**Hide**:
-Leaving one endpoint's records out of the filtered view while still recording them, so showing it again brings
-back its earlier traffic. Lasts only until the app quits; a newly connected endpoint is always shown, except during
-a **Solo**.
-_Avoid_: mute, pause (pause stops recording)
+**Mute**:
+Leaving one endpoint's records out of the filtered view while still recording them, so unmuting it brings back its
+earlier traffic. Its M button. Lasts only until the app quits; a newly connected endpoint is never muted, though it may
+be muted by a **Solo**. The header's "Clear filters" unmutes every endpoint.
+_Avoid_: hide, pause (pause stops recording)
 
 **Solo**:
-Hiding every endpoint but one, from a shift+click on that endpoint's eye. A shift+click on another endpoint's eye
-moves it; a shift+click on the soloed one ends it, and so does a plain click on any eye, which does nothing else.
-Either way each eye goes back to how it was before the first. The header's "Clear filters" also ends it, opening
-every eye instead. An endpoint that appears during a solo is listed with its eye closed,
-and shows when the solo ends. Lasts only until the app quits.
-_Avoid_: mute (a solo hides the others, it does not silence them)
+Showing only the soloed endpoints' records, chosen with their S buttons; any number can be soloed, and a shift+click on
+S solos one alone. While any is, every other endpoint is **muted by solo**. A solo never changes a mute: a soloed
+endpoint shows even if muted, and when the last solo ends the mutes are as they were set. "Clear filters" ends it too.
+Lasts only until the app quits.
+_Avoid_: hide
 
 **Filtered view**:
 The subset of the capture log currently shown, chosen by the active filters. Packets and messages are filtered

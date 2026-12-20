@@ -39,7 +39,7 @@ juce::String makeEndpointIdString (juce::ump::EndpointId endpointId)
 } // namespace
 
 /**
- * @brief The app state for one endpoint: its name and ID, connection state, pause and hide flags, and record counts.
+ * @brief The app state for one endpoint: its name and ID, connection state, pause, mute and solo flags, and record counts.
  */
 class MidiEndpointProperties : public cello::Object
 {
@@ -89,12 +89,19 @@ public:
     MAKE_VALUE_MEMBER (bool, restartRequested, false);
     /// Whether MIDI capture is paused for this endpoint.
     MAKE_VALUE_MEMBER (bool, pause, false);
-    /// Whether this endpoint's records are left out of the filtered view. They are still recorded.
-    MAKE_VALUE_MEMBER (bool, hide, false);
-    /// Set to true to solo this endpoint (or end its solo): every other endpoint is hidden, or comes back.
+    /// Muted with its M button: its records are left out of the filtered view, unless it is soloed. They are still
+    /// recorded.
+    MAKE_VALUE_MEMBER (bool, mute, false);
+    /// Set to true to add this endpoint to the soloed ones, or take it out.
     MAKE_VALUE_MEMBER (bool, soloRequested, false);
-    /// True while this endpoint is the one soloed.
+    /// Set to true to solo this endpoint and no other.
+    MAKE_VALUE_MEMBER (bool, soloOnlyRequested, false);
+    /// True while this endpoint is soloed.
     MAKE_VALUE_MEMBER (bool, solo, false);
+    /// True while other endpoints are soloed and this one isn't.
+    MAKE_VALUE_MEMBER (bool, mutedBySolo, false);
+    /// True for a MIDI 1.0 device (a bytestream transport); false for a UMP one, the synthetic ones and the app's own.
+    MAKE_VALUE_MEMBER (bool, isMidi1, false);
     /// TEMPORARY DEBUG: UUID string for debugging purposes.
     MAKE_VALUE_MEMBER (juce::String, debugUuid, juce::Uuid ().toString ());
 

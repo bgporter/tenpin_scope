@@ -50,27 +50,45 @@ public:
     {
         using D = EndpointDirection;
 
-        test ("the status line says the direction in words", [&] ()
+        test ("the status line says the protocol and the direction", [&] ()
               {
-                  expectEquals (endpointStatusText (status (D::receiveOnly)), juce::String ("Receive only"));
-                  expectEquals (endpointStatusText (status (D::sendOnly)), juce::String ("Send only"));
-                  expectEquals (endpointStatusText (status (D::receiveAndSend)), juce::String ("Receive and send"));
+                  expectEquals (endpointStatusText (status (D::receiveOnly)), utf8 ("MIDI 2.0 \xc2\xb7 Receive only"));
+                  expectEquals (endpointStatusText (status (D::sendOnly)), utf8 ("MIDI 2.0 \xc2\xb7 Send only"));
+                  auto midi1 = status (D::receiveAndSend);
+                  midi1.midi1 = true;
+                  expectEquals (endpointStatusText (midi1), utf8 ("MIDI 1.0 \xc2\xb7 Receive and send"));
+                  expectEquals (endpointStatusText (status (D::unknown)), juce::String ("MIDI 2.0"));
               });
 
-        test ("a disconnected endpoint's status line says so after its direction", [&] ()
+        test ("a muted or paused state takes the direction's place", [&] ()
               {
-                  expectEquals (endpointStatusText (status (D::receiveOnly, true)),
-                                utf8 ("Receive only \xc2\xb7 Disconnected"));
-                  expectEquals (endpointStatusText (status (D::sendOnly, true)),
-                                utf8 ("Send only \xc2\xb7 Disconnected"));
-                  expectEquals (endpointStatusText (status (D::receiveAndSend, true)),
-                                utf8 ("Receive and send \xc2\xb7 Disconnected"));
+                  auto line = [] (bool muted, bool bySolo, bool paused)
+                  {
+                      auto s        = status (D::receiveOnly);
+                      s.midi1       = true;
+                      s.muted       = muted;
+                      s.mutedBySolo = bySolo;
+                      s.paused      = paused;
+                      return endpointStatusText (s);
+                  };
+                  expectEquals (line (true, false, false), utf8 ("MIDI 1.0 \xc2\xb7 Muted"));
+                  expectEquals (line (false, true, false), utf8 ("MIDI 1.0 \xc2\xb7 Muted by solo"));
+                  expectEquals (line (false, false, true), utf8 ("MIDI 1.0 \xc2\xb7 Paused"));
+                  expectEquals (line (true, false, true), utf8 ("MIDI 1.0 \xc2\xb7 Muted \xc2\xb7 Paused"));
+                  expectEquals (line (false, true, true), utf8 ("MIDI 1.0 \xc2\xb7 Muted"));
+                  // its own mute says so, whether or not a solo mutes it too
+                  expectEquals (line (true, true, false), utf8 ("MIDI 1.0 \xc2\xb7 Muted"));
+                  expectEquals (line (true, true, true), utf8 ("MIDI 1.0 \xc2\xb7 Muted \xc2\xb7 Paused"));
               });
 
-        test ("with no direction known, the status line says only whether it is disconnected", [&] ()
+        test ("disconnected takes the place of the direction, muted and paused", [&] ()
               {
-                  expectEquals (endpointStatusText (status (D::unknown, true)), juce::String ("Disconnected"));
-                  expectEquals (endpointStatusText (status (D::unknown)), juce::String ());
+                  auto s   = status (D::receiveAndSend, true);
+                  s.muted  = true;
+                  s.paused = true;
+                  expectEquals (endpointStatusText (s), utf8 ("MIDI 2.0 \xc2\xb7 Disconnected"));
+                  expectEquals (endpointStatusText (status (D::unknown, true)),
+                                utf8 ("MIDI 2.0 \xc2\xb7 Disconnected"));
               });
 
         test ("the app's own endpoint, while not published, says only that", [&] ()
@@ -89,22 +107,26 @@ public:
                   expect (showsReceived (D::unknown) && showsSent (D::unknown));
               });
 
-        test ("the description says only the counts that apply", [&] ()
+        test ("the description gives the protocol, the direction, every state and the counts that apply", [&] ()
               {
                   expectEquals (endpointDescription (status (D::receiveAndSend)),
-                                juce::String ("Received 120, sent 4"));
-                  expectEquals (endpointDescription (status (D::receiveOnly)), juce::String ("Received 120"));
-                  expectEquals (endpointDescription (status (D::sendOnly)), juce::String ("Sent 4"));
+                                juce::String ("MIDI 2.0, receive and send, received 120, sent 4"));
+                  auto s        = status (D::sendOnly);
+                  s.midi1       = true;
+                  s.mutedBySolo = true;
+                  s.paused      = true;
+                  expectEquals (endpointDescription (s),
+                                juce::String ("MIDI 1.0, send only, muted by solo, paused, sent 4"));
+                  s.muted = true;
+                  expectEquals (endpointDescription (s), juce::String ("MIDI 1.0, send only, muted, paused, sent 4"));
               });
 
-        test ("a disconnected endpoint's description says so first, then its last direction's counts", [&] ()
+        test ("a disconnected endpoint's description says so ahead of its last direction", [&] ()
               {
                   expectEquals (endpointDescription (status (D::receiveOnly, true)),
-                                juce::String ("Disconnected, received 120"));
-                  expectEquals (endpointDescription (status (D::sendOnly, true)),
-                                juce::String ("Disconnected, sent 4"));
+                                juce::String ("MIDI 2.0, disconnected, receive only, received 120"));
                   expectEquals (endpointDescription (status (D::unknown, true, true, 0, 0)),
-                                juce::String ("Disconnected, received 0, sent 0"));
+                                juce::String ("MIDI 2.0, disconnected, received 0, sent 0"));
               });
 
         test ("the app's own endpoint, while not published, is described as only that", [&] ()

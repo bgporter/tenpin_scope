@@ -71,7 +71,8 @@ public:
         bool inputAlive { false };
         bool outputAlive { false };
         /// The system carries its messages as UMP, not as a MIDI 1.0 byte stream.
-        bool umpTransport { false };
+        /// Nothing if the system says nothing about it.
+        std::optional<bool> umpTransport;
         /// An input or output was opened or closed.
         bool changed { false };
     };
