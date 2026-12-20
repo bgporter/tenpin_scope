@@ -40,7 +40,9 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
                [this] { return isPaused (); }, std::move (flushReceived), nullptr } }
 {
     properties.name          = identity.name;
+#if JUCE_DEBUG
     properties.isSynthetic   = identity.synthetic;
+#endif
     properties.isAppEndpoint = identity.appEndpoint;
     properties.endpointIndex = endpointIndex;
     // last, so whatever is built from the list sees the whole identity

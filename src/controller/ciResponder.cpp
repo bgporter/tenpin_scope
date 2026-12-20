@@ -137,10 +137,12 @@ int renewAppMuid ()
     return currentMuid;
 }
 
+#if RUN_UNIT_TESTS
 void setAppMuid (int muid)
 {
     currentMuid = muid;
 }
+#endif
 
 scope::CiDeviceIdentity appIdentity (const juce::String& version)
 {

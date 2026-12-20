@@ -79,6 +79,7 @@ public:
                                 [this] () -> bool { return isInputAlive.get () || isOutputAlive.get (); });
     /// True for the app's own endpoint, the one it publishes: it describes no device, and the app never asks it.
     MAKE_VALUE_MEMBER (bool, isAppEndpoint, false);
+#if JUCE_DEBUG
     /// True for the synthetic test endpoint, false for real hardware endpoints.
     MAKE_VALUE_MEMBER (bool, isSynthetic, false);
     /// Set to true to trigger a one-shot playback of the synthetic event list.
@@ -87,6 +88,7 @@ public:
     MAKE_VALUE_MEMBER (bool, isRestartable, false);
     /// Set to true to restart the Synthetic Device: a new MUID, its starting values, no subscriptions.
     MAKE_VALUE_MEMBER (bool, restartRequested, false);
+#endif
     /// Whether MIDI capture is paused for this endpoint.
     MAKE_VALUE_MEMBER (bool, pause, false);
     /// Muted with its M button: its records are left out of the filtered view. They are still recorded. Never true

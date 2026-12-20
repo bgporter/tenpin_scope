@@ -78,10 +78,12 @@ juce::Rectangle<int> FocusRing::visibleArea (juce::Component& target, juce::Comp
     return bounds;
 }
 
+#if RUN_UNIT_TESTS
 juce::Rectangle<int> FocusRing::ringArea () const
 {
     return drawn;
 }
+#endif
 
 void FocusRing::focusMoved (juce::Component* focused)
 {

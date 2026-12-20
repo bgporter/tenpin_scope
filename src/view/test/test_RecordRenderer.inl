@@ -11,7 +11,9 @@
 #include "midi/ump/channelVoice1.h"
 #include "midi/ump/channelVoice2.h"
 #include "midi/ump/sysex7.h"
+#if JUCE_DEBUG
 #include "controller/syntheticScript.h"
+#endif
 
 class Test_RecordRenderer : public TestSuite
 {
@@ -1365,6 +1367,7 @@ public:
                               { expectEquals (row.text ("spec problem"), juce::String ("reserved message type")); });
               });
 
+#if JUCE_DEBUG
         test ("every record of the scripted test traffic has a specific row, not the raw fallback",
               [&] ()
               {
@@ -1386,6 +1389,7 @@ public:
                               juce::String (isPacket ? "packet " : "message ") + juce::String (seq) + ": " + row.name);
                   }
               });
+#endif
     }
 };
 

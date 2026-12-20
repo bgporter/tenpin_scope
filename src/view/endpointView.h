@@ -110,9 +110,12 @@ private:
     juce::Label txValueLabel;
     /// The status line: the protocol, then the direction or state, or that the app's own row is not published.
     juce::Label statusLabel;
+#if JUCE_DEBUG
+    /// Plays the synthetic endpoint's script.
     EndpointButton playButton;
     /// Switches the Synthetic Device off and on.
     EndpointButton restartButton;
+#endif
     /// Leaves this endpoint's records out of the event list; they are recorded either way.
     EndpointButton muteButton { "M" };
     EndpointButton soloButton { "S" };

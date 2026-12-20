@@ -23,6 +23,8 @@ set (CMAKE_CXX_STANDARD_REQUIRED ON)
 set (CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 option(JUCE_ENABLE_MODULE_SOURCE_GROUPS "Show all module sources in IDE projects" ON)
+# Debug builds always include the unit tests
+option(TENPIN_ENABLE_TESTS "Include the unit tests in non-Debug builds" OFF)
 
 # If you've installed JUCE somehow (via a package manager, or directly using the CMake install
 # target), you'll need to tell this project that it depends on the installed copy of JUCE. If you've
@@ -411,7 +413,7 @@ target_sources(${TargetName}
 
 target_compile_definitions(${TargetName}
     PRIVATE
-        RUN_UNIT_TESTS=1
+        RUN_UNIT_TESTS=$<IF:$<OR:$<CONFIG:Debug>,$<BOOL:${TENPIN_ENABLE_TESTS}>>,1,0>
         # JUCE_WEB_BROWSER and JUCE_USE_CURL would be on by default, but you might not need them.
         JUCE_WEB_BROWSER=0  # If you remove this, add `NEEDS_WEB_BROWSER TRUE` to the `juce_add_gui_app` call
         JUCE_USE_CURL=0     # If you remove this, add `NEEDS_CURL TRUE` to the `juce_add_gui_app` call

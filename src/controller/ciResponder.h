@@ -40,8 +40,10 @@ int appMuid ();
 /// Replaces the app's MUID with a new random one, never the one it had; returns it. For an Invalidate MUID that
 /// targets the app, or a MUID collision.
 int renewAppMuid ();
+#if RUN_UNIT_TESTS
 /// Sets the app's MUID: for tests, which put back the one they found.
 void setAppMuid (int muid);
+#endif
 
 /**
  * @brief What a device says about itself to MIDI-CI, when it answers: its identity, the categories it supports, the
