@@ -213,12 +213,10 @@ private:
     {
         // an endpoint's data colour names another, which the members follow
         std::vector<std::pair<juce::String, juce::Colour>> colours {
-            { "endpointRxData", palette.endpointRxData.get () },
-            { "endpointRxBackground", palette.endpointRxBackground.get () },
-            { "endpointTxData", palette.endpointTxData.get () },
-            { "endpointTxBackground", palette.endpointTxBackground.get () },
-            { "endpointBidirData", palette.endpointBidirData.get () },
-            { "endpointBidirBackground", palette.endpointBidirBackground.get () },
+            { "endpointMidi1Data", palette.endpointMidi1Data.get () },
+            { "endpointMidi1Background", palette.endpointMidi1Background.get () },
+            { "endpointMidi2Data", palette.endpointMidi2Data.get () },
+            { "endpointMidi2Background", palette.endpointMidi2Background.get () },
         };
         for (const auto* kind : Palette::rowKinds)
             for (const auto& name : { juce::String (kind) + "Label", juce::String (kind) + "Value" })

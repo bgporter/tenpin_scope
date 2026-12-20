@@ -26,6 +26,7 @@
 
 #include <JuceHeader.h>
 
+#include "endpointButton.h"
 #include "endpointStatus.h"
 #include "model/appContext.h"
 #include "model/midiEndpointProperties.h"
@@ -64,10 +65,10 @@ private:
         int total () const;
     };
     Lines lines () const;
+    /// Brings the buttons, status line and colours up to date with the endpoint.
+    void updateState ();
     void updateColors ();
-    void applyPauseButtonImage ();
-    void applyHideButtonImage ();
-    /// Lights the info button while the device panel is showing this endpoint.
+    /// Fills the info button while the device panel is showing this endpoint.
     void updateInfoButton ();
     /// Makes this the selected endpoint.
     void select ();
@@ -94,24 +95,16 @@ private:
     juce::Label txValueLabel;
     /// The status line: the direction and whether it is disconnected, or that the app's own row is not published.
     juce::Label statusLabel;
-    juce::TextButton  playButton { ">" };
+    EndpointButton playButton;
     /// Switches the Synthetic Device off and on.
-    juce::TextButton  restartButton { "R", "Restart: a new MUID, starting values, no subscriptions" };
-    juce::ImageButton pauseButton;
-    juce::Image pauseImg;
-    juce::Image playImg;
-    /// Shows or hides this endpoint's records in the event list; they are recorded either way.
-    juce::ImageButton hideButton;
-    juce::Image shownImg;
-    juce::Image hiddenImg;
+    EndpointButton restartButton;
+    /// Leaves this endpoint's records out of the event list; they are recorded either way.
+    EndpointButton muteButton { "M" };
+    EndpointButton soloButton { "S" };
+    EndpointButton pauseButton;
     /// Selects this endpoint and shows the device panel, or hides the panel if it is already showing this endpoint.
-    juce::ImageButton infoButton;
-    juce::Image infoImg;
+    EndpointButton infoButton;
     juce::Colour bgColor;
-    /// The colour the endpoint's name and icons are drawn in; the info button is lit with it.
-    juce::Colour dataColour;
-    /// The detail panel is showing this endpoint: the info button is lit.
-    bool infoShowing { false };
     /// The endpoint has been alive to receive from, or to send to: the sides a disconnected row's direction comes
     /// from.
     bool seenRx { false };

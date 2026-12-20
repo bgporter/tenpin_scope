@@ -71,12 +71,13 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   `CaptureGuard` (whether the capture has unsaved packets, and
   what Save, Clear and quitting do about it; its dialogs are passed in, and `view/captureDialogs.h` shows them, asking through `view/nativePrompt.h`: the system's own dialog, written
   once for macOS and once for Windows for its "don't ask again" checkbox; use native dialogs, not `juce::AlertWindow`),
-  `EndpointSolo` (which endpoints a shift+click on an eye hides, and how the eyes come back; `MidiController` applies
-  its answers), `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
+  `EndpointSolo` (which endpoints are soloed on their S buttons, and so which others are muted by it; `MidiController`
+  applies it), `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
   the opt-in traffic summary; `MidiController` tells it, views never post announcements themselves)
 - `src/view/` — UI; `DeviceView` is the sidebar, a scrolling list of `EndpointView`s, each as tall as its
   `getIdealHeight ()`; `endpointStatus.h` words an endpoint row's status line and its description to a screen reader
-  (direction, Disconnected, Not published, the counts that apply); `EventListView` does virtual scrolling with a pooled set of `EventView`s, as
+  (protocol, direction, Disconnected, muted and paused, Not published, the counts that apply); `endpointButton.h` is the
+  row's M, S, pause and other buttons; `EventListView` does virtual scrolling with a pooled set of `EventView`s, as
   `EventListRows` says: where each row is, whether the list is following, held or scrolled away, and which rows get a
   view; `rowLayout.h` places a Row's
   fields and measures its height without an `EventView`, so only visible rows get one; `SelectedRow` is the list's

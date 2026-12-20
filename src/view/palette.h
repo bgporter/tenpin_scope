@@ -175,14 +175,11 @@ public:
     COLOR_M (undefinedLabel);
     COLOR_M (undefinedValue);
 
-    // sidebar endpoints: background and data colours for a MIDI 2 endpoint (bidirectional) and a MIDI 1 input (Rx)
-    // and output (Tx)
-    COLOR_M (endpointRxBackground);
-    COLOR_M (endpointRxData);
-    COLOR_M (endpointTxBackground);
-    COLOR_M (endpointTxData);
-    COLOR_M (endpointBidirBackground);
-    COLOR_M (endpointBidirData);
+    // sidebar endpoints: background and data colours for each protocol
+    COLOR_M (endpointMidi1Background);
+    COLOR_M (endpointMidi1Data);
+    COLOR_M (endpointMidi2Background);
+    COLOR_M (endpointMidi2Data);
 
     /// The colour of a status line at this level: \p otherwise when nothing is wrong.
     juce::Colour statusColour (StatusLevel level, juce::Colour otherwise) const;
@@ -226,6 +223,23 @@ inline juce::Colour disconnected (juce::Colour background, juce::Colour window)
 inline juce::Colour disconnectedText (juce::Colour text, juce::Colour shownBackground)
 {
     return shownBackground.overlaidWith (text.withAlpha (disconnectedTextAlpha));
+}
+
+/// How much of a muted endpoint row's text shows over its background; its buttons are not dimmed.
+constexpr float mutedTextAlpha { 0.8f };
+/// How much of the data colour fills a button that is on because of something else (muted by solo, all paused).
+constexpr float engagedFillAlpha { 0.15f };
+
+/// A muted endpoint row's text, as it shows over its row's \p background.
+inline juce::Colour mutedText (juce::Colour text, juce::Colour background)
+{
+    return background.overlaidWith (text.withAlpha (mutedTextAlpha));
+}
+
+/// The face of a button that is on because of something else, over its row's \p background.
+inline juce::Colour engagedFill (juce::Colour data, juce::Colour background)
+{
+    return background.overlaidWith (data.withAlpha (engagedFillAlpha));
 }
 
 inline juce::Image renderSvgWithColor (const void* data, int dataSize,

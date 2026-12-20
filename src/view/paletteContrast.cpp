@@ -127,12 +127,24 @@ const std::vector<DrawnPair>& drawnPairs ()
         { "menuText", "menuBackground", COLOUR_OF (menuText), COLOUR_OF (menuBackground) },
         { "menuText", "defaultFill", COLOUR_OF (menuText), COLOUR_OF (defaultFill) },
 
-        // sidebar endpoints, while live: one that has shown no traffic yet, then each direction
+        // sidebar endpoints, while live: one that has shown no traffic yet, then each protocol
         { "defaultText", "surfaceHigh", COLOUR_OF (defaultText), COLOUR_OF (surfaceHigh) },
-        { "endpointRxData", "endpointRxBackground", COLOUR_OF (endpointRxData), COLOUR_OF (endpointRxBackground) },
-        { "endpointTxData", "endpointTxBackground", COLOUR_OF (endpointTxData), COLOUR_OF (endpointTxBackground) },
-        { "endpointBidirData", "endpointBidirBackground", COLOUR_OF (endpointBidirData),
-          COLOUR_OF (endpointBidirBackground) },
+        { "endpointMidi1Data", "endpointMidi1Background", COLOUR_OF (endpointMidi1Data),
+          COLOUR_OF (endpointMidi1Background) },
+        { "endpointMidi2Data", "endpointMidi2Background", COLOUR_OF (endpointMidi2Data),
+          COLOUR_OF (endpointMidi2Background) },
+
+        // sidebar endpoints, muted: dimmed text, and the letter on a button engaged by a solo
+#define MUTED(data, background)                                                                                        \
+        { #data " muted", #background,                                                                                 \
+          [] (const Palette& p) { return mutedText (p.data.get (), p.background.get ()); },                             \
+          COLOUR_OF (background) },                                                                                    \
+        { #data, "engaged " #background, COLOUR_OF (data),                                                             \
+          [] (const Palette& p) { return engagedFill (p.data.get (), p.background.get ()); } },
+        MUTED (defaultText, surfaceHigh)
+        MUTED (endpointMidi1Data, endpointMidi1Background)
+        MUTED (endpointMidi2Data, endpointMidi2Background)
+#undef MUTED
 
         // sidebar endpoints, disconnected: faded over the window's background
 #define DISCONNECTED(text, background)                                                                                 \
@@ -144,9 +156,8 @@ const std::vector<DrawnPair>& drawnPairs ()
           },                                                                                                           \
           [] (const Palette& p) { return disconnected (p.background.get (), p.windowBackground.get ()); } },
         DISCONNECTED (defaultText, surfaceHigh)
-        DISCONNECTED (endpointRxData, endpointRxBackground)
-        DISCONNECTED (endpointTxData, endpointTxBackground)
-        DISCONNECTED (endpointBidirData, endpointBidirBackground)
+        DISCONNECTED (endpointMidi1Data, endpointMidi1Background)
+        DISCONNECTED (endpointMidi2Data, endpointMidi2Background)
 #undef DISCONNECTED
     };
     // clang-format on
@@ -164,9 +175,8 @@ const std::vector<FocusBackground>& focusBackgrounds ()
         { "surfaceHigh", COLOUR_OF (surfaceHigh) },
         { "deepBackground", COLOUR_OF (deepBackground) },
         { "raised deepBackground", [] (const Palette& p) { return raised (p.deepBackground.get ()); } },
-        { "endpointRxBackground", COLOUR_OF (endpointRxBackground) },
-        { "endpointTxBackground", COLOUR_OF (endpointTxBackground) },
-        { "endpointBidirBackground", COLOUR_OF (endpointBidirBackground) },
+        { "endpointMidi1Background", COLOUR_OF (endpointMidi1Background) },
+        { "endpointMidi2Background", COLOUR_OF (endpointMidi2Background) },
     };
     return backgrounds;
 }
