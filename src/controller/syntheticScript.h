@@ -24,6 +24,10 @@
 
 #pragma once
 
+#include <juce_core/juce_core.h>
+
+#if JUCE_DEBUG
+
 #include <cstdint>
 #include <vector>
 
@@ -41,3 +45,5 @@ struct ScriptEvent
  * including multi-packet sysex, Mixed Data Sets, text and chunked Property Exchange.
  */
 std::vector<ScriptEvent> syntheticScript ();
+
+#endif // JUCE_DEBUG

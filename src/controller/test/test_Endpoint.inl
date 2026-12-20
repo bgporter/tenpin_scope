@@ -118,19 +118,28 @@ public:
                   MidiProperties midiProperties { runtime };
                   CaptureClock clock;
                   juce::String nameSeen;
+#if JUCE_DEBUG
                   bool syntheticSeen { false };
+#endif
                   int indexSeen { -1 };
                   midiProperties.endpoints.onChildAdded = [&] (juce::ValueTree& child, int, int)
                   {
                       MidiEndpointProperties props { child };
                       nameSeen      = props.name;
+#if JUCE_DEBUG
                       syntheticSeen = props.isSynthetic;
+#endif
                       indexSeen     = props.endpointIndex;
                   };
-                  Endpoint endpoint { std::make_unique<FakeSource> (), Endpoint::Identity { {}, "Script", true },
-                                      midiProperties, context, clock, nullptr };
+                  Endpoint::Identity identity { {}, "Script" };
+#if JUCE_DEBUG
+                  identity.synthetic = true;
+#endif
+                  Endpoint endpoint { std::make_unique<FakeSource> (), identity, midiProperties, context, clock, nullptr };
                   expectEquals (nameSeen, juce::String ("Script"));
+#if JUCE_DEBUG
                   expect (syntheticSeen);
+#endif
                   expectEquals (indexSeen, endpoint.getEndpointIndex ());
               });
 

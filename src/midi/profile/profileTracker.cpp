@@ -158,6 +158,7 @@ void ProfileTracker::forget (int endpointIndex, int firstGroup, int numGroups)
                    { return a.profile.group >= firstGroup && a.profile.group < firstGroup + numGroups; });
 }
 
+#if RUN_UNIT_TESTS
 std::vector<EnabledProfile> ProfileTracker::covering (int endpointIndex, int group, int channel) const
 {
     std::vector<EnabledProfile> out;
@@ -172,6 +173,7 @@ std::vector<EnabledProfile> ProfileTracker::covering (int endpointIndex, int gro
     }
     return out;
 }
+#endif
 
 std::optional<Interpretation> ProfileTracker::interpret (const Packet& packet)
 {

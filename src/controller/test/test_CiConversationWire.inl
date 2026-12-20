@@ -23,6 +23,7 @@
  */
 
 
+#include "controller/trafficSource.h"
 #include "midi/check/ciCheck.h"
 #include "midi/check/sequenceCheck.h"
 #include "midi/ci/peHeader.h"
@@ -178,6 +179,7 @@ public:
         FakeSource& out () { return static_cast<FakeSource&> (*output); }
     };
 
+#if JUCE_DEBUG
     /// The Synthetic Device, its clock moved on 60 ms a tick.
     struct SyntheticRig : Rig
     {
@@ -195,6 +197,7 @@ public:
             }
         }
     };
+#endif
 
     /**
      * @brief The app's own endpoint, as another app finds it: what is sent to it is answered by the app's
@@ -598,6 +601,7 @@ public:
                       expectEquals ((int) std::count (types.begin (), types.end (), type), 1, juce::String (type));
               });
 
+#if JUCE_DEBUG
         test ("on a Synthetic Device, the app fills in the Properties, sets a value and follows a subscription, as with hardware",
               [&] ()
               {
@@ -632,6 +636,8 @@ public:
                   const auto value = juce::JSON::parse (settings.body.get ().toString ());
                   expectEquals (static_cast<int> (value.getProperty ("volume", {})), 107, "the partial update arrived");
               });
+#endif
+#if JUCE_DEBUG
         test ("on a Synthetic Device, the Profiles fill in, switch from their own addresses, and a rejected switch reads as one",
               [&] ()
               {
@@ -677,7 +683,9 @@ public:
                   expect (!fixed.enabled.get ());
                   expectEquals ((int) block->profiles ().size (), 11, "every report came from a profile's own address");
               });
+#endif
 
+#if JUCE_DEBUG
         test ("neither the app nor a Synthetic Device sends a spec problem, but for its X-Quirks resource",
               [&] ()
               {
@@ -742,7 +750,9 @@ public:
                   expect (headersSent > 0 && headersReceived > 0, juce::String (headersSent) + " PE headers sent, "
                                                                        + juce::String (headersReceived) + " received");
               });
+#endif
 
+#if JUCE_DEBUG
         test ("on a Synthetic Device, X-ProgramList's links give X-Program its resIds, each read, set and subscribed to by itself",
               [&] ()
               {
@@ -795,7 +805,9 @@ public:
                   expectEquals (static_cast<int> (juce::JSON::parse (p03.body.get ().toString ()).getProperty ("volume", {})), 1,
                                 "on that resId alone");
               });
+#endif
 
+#if JUCE_DEBUG
         test ("on a Synthetic Device, X-ProgramList is read a page at a time; a Refresh goes back to its first page",
               [&] ()
               {
@@ -853,6 +865,7 @@ public:
                   expect (programsAgain.findResId ("p120").has_value () && programsAgain.findResId ("p120")->isSubscribed ());
                   expect (!programsAgain.findResId ("p51").has_value (), "linked only from a page not read again");
               });
+#endif
 
     }
 };

@@ -22,6 +22,10 @@
  SOFTWARE.
  */
 
+#include <juce_core/juce_core.h>
+
+#if JUCE_DEBUG
+
 #include "scriptSource.h"
 
 #include <JuceHeader.h>
@@ -63,3 +67,5 @@ void ScriptSource::poll (const Receive& receive)
 #if RUN_UNIT_TESTS
 #include "test/test_ScriptSource.inl"
 #endif
+
+#endif // JUCE_DEBUG

@@ -55,15 +55,17 @@ public:
         juce::ump::EndpointId id;
         /// The name shown for this endpoint and its records.
         juce::String name;
-        /// True for the synthetic (scripted) endpoint.
-        bool synthetic { false };
         /// True for the app's own endpoint, the one it publishes.
         bool appEndpoint { false };
+#if JUCE_DEBUG
+        /// True for the synthetic (scripted) endpoint.
+        bool synthetic { false };
+#endif
     };
 
     /**
      * @param source Where this endpoint's traffic comes from and goes to.
-     * @param identity What this endpoint is: its endpoint ID, name, and whether it is the synthetic one.
+     * @param identity What this endpoint is: its endpoint ID, name, and what kind of endpoint it is.
      * @param midiProperties The app's MIDI properties, whose endpoint list this endpoint's properties join.
      * @param appContext The app context, whose capture this endpoint records into.
      * @param clock The capture clock every endpoint times its records on.

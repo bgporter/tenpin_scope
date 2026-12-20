@@ -62,12 +62,16 @@ public:
      */
     void setAvailableWidth (int availableWidth);
 
+#if RUN_UNIT_TESTS
     bool isTwoColumn () const { return twoColumns; }
+#endif
     /// The narrowest available width that gets two columns.
     int twoColumnThreshold () { return twoColumnPanelWidth () + 2 * kSideMargin; }
 
 private:
+#if RUN_UNIT_TESTS
     friend class Test_EventListSettingsView;
+#endif
 
     /**
      * @brief Places every control: the top block, then the Packets and Messages columns.

@@ -81,9 +81,12 @@ std::optional<Device> deviceFor (MidiProperties& midiProperties, int endpointInd
             // the app's own endpoint is the app: there is nothing to find out, but MIDI-CI is answered through it
             if (!static_cast<bool> (self.getProperty (Props::isAppEndpointId, false)))
                 holder = self;
+            asker = self;
+#if JUCE_DEBUG
             // the script plays to the capture; nothing answers it
-            if (!static_cast<bool> (self.getProperty (Props::isSyntheticId, false)))
-                asker = self;
+            if (static_cast<bool> (self.getProperty (Props::isSyntheticId, false)))
+                asker = {};
+#endif
             break;
         case DeviceKind::midi1Paired:
         {

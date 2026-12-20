@@ -59,8 +59,10 @@ public:
     /// hidden, out of sight or not inside \c area.
     static juce::Rectangle<int> visibleArea (juce::Component& target, juce::Component& area);
 
+#if RUN_UNIT_TESTS
     /// Where the ring is drawn, in the area's coordinates; empty when none is drawn.
     juce::Rectangle<int> ringArea () const;
+#endif
 
     /// What happens when the focus moves (to nothing: nullptr), or a mouse button goes down.
     void focusMoved (juce::Component* focused);

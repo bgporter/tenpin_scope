@@ -188,8 +188,10 @@ public:
 
     /// What is selected; empty for nothing.
     const Selection& selection () const { return selected; }
+#if RUN_UNIT_TESTS
     /// True while an edit is in progress.
     bool isEditing () const { return edit.has_value (); }
+#endif
 
 private:
     /// The edit in progress: which resource, and what the user has typed and chosen.
