@@ -108,6 +108,7 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
             updateState ();
         });
 
+#if JUCE_DEBUG
     if (endpointProperties.isSynthetic.get ())
     {
         playButton.onClick = [this] { endpointProperties.playRequested = true; };
@@ -118,6 +119,7 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
         restartButton.onClick = [this] { endpointProperties.restartRequested = true; };
         addAndMakeVisible (restartButton);
     }
+#endif
 
     muteButton.setToggleable (true);
     muteButton.onClick = [this] { endpointProperties.mute = !endpointProperties.mute.get (); };
@@ -276,9 +278,13 @@ void EndpointView::updateColors ()
     for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel, &statusLabel })
         label->setColour (juce::Label::textColourId, text);
 
-    for (auto* button : { &muteButton, &soloButton, &pauseButton, &infoButton, &playButton, &restartButton,
-                          &condenseButton, &muteMark, &soloMark, &pauseMark })
+    for (auto* button : { &muteButton, &soloButton, &pauseButton, &infoButton, &condenseButton,
+                          &muteMark, &soloMark, &pauseMark })
         button->setColours (data, face);
+#if JUCE_DEBUG
+    for (auto* button : { &playButton, &restartButton })
+        button->setColours (data, face);
+#endif
 
     const auto icons = [&] (EndpointButton& button, const char* svg, int size, float height = 0.75f)
     {
@@ -294,10 +300,12 @@ void EndpointView::updateColors ()
            ImageData::expand_less_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize, 0.7f);
     icons (infoButton, ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
            ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize);
+#if JUCE_DEBUG
     icons (playButton, ImageData::play_arrow_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
            ImageData::play_arrow_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize);
     icons (restartButton, ImageData::refresh_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
            ImageData::refresh_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize);
+#endif
 
     repaint ();
 }
@@ -356,8 +364,10 @@ void EndpointView::updateVisibility ()
     for (auto* part : std::initializer_list<juce::Component*> { &statusLabel, &muteButton, &soloButton, &pauseButton,
                                                                &infoButton, &condenseButton })
         part->setVisible (!condensed);
+#if JUCE_DEBUG
     playButton.setVisible (!condensed && endpointProperties.isSynthetic.get ());
     restartButton.setVisible (!condensed && endpointProperties.isRestartable.get ());
+#endif
 
     muteMark.setVisible (condensed && (endpointProperties.mute.get () || endpointProperties.mutedBySolo.get ()));
     soloMark.setVisible (condensed && endpointProperties.solo.get ());
@@ -412,9 +422,11 @@ void EndpointView::updateButtonTitles ()
     pauseButton.setTitle ("Pause " + name);
     pauseButton.setTooltip ("Pause: stop recording this endpoint");
     infoButton.setTitle ("Show " + name + " in the detail panel");
+#if JUCE_DEBUG
     playButton.setTitle ("Play test script");
     restartButton.setTitle ("Restart " + name);
     restartButton.setTooltip ("Restart: a new MUID, starting values, no subscriptions");
+#endif
 }
 
 void EndpointView::mouseDown (const juce::MouseEvent&)
@@ -573,7 +585,10 @@ void EndpointView::resized ()
 
     auto buttons = bounds.removeFromTop (spacing.heights[3]).withTrimmedTop (buttonGap).reduced (buttonInset, 0);
     // a narrow sidebar makes them narrower before it lets them overlap, though never under the minimum
-    int count = 4 + (endpointProperties.isSynthetic.get () ? 1 : 0) + (endpointProperties.isRestartable.get () ? 1 : 0);
+    int count = 4;
+#if JUCE_DEBUG
+    count += (endpointProperties.isSynthetic.get () ? 1 : 0) + (endpointProperties.isRestartable.get () ? 1 : 0);
+#endif
     const int width = juce::jlimit (minButtonSize, std::max (minButtonSize, buttons.getHeight ()),
                                     (buttons.getWidth () - (count - 1) * buttonGap) / count);
     const auto place = [&] (juce::Component& button, bool fromLeft)
@@ -585,10 +600,12 @@ void EndpointView::resized ()
     place (soloButton, true);
     place (pauseButton, true);
     place (infoButton, false);
+#if JUCE_DEBUG
     if (endpointProperties.isSynthetic.get ())
         place (playButton, false);
     if (endpointProperties.isRestartable.get ())
         place (restartButton, false);
+#endif
 }
 
 #if RUN_UNIT_TESTS

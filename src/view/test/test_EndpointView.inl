@@ -114,6 +114,7 @@ public:
 
     void runTest () override
     {
+#if JUCE_DEBUG
         test ("a condensed card is one line: the name, and no status, counts or buttons", [&] ()
               {
                   AppContext context { juce::File () };
@@ -150,6 +151,7 @@ public:
                   }
                   view.setLookAndFeel (nullptr);
               });
+#endif
 
         test ("a condensed card marks whichever of M, S and pause are on, dashed where something else put them on",
               [&] ()
@@ -472,6 +474,7 @@ public:
                   view.setLookAndFeel (nullptr);
               });
 
+#if JUCE_DEBUG
         test ("the buttons have a row of their own, at least 20 by 20 and clear of each other", [&] ()
               {
                   AppContext context { juce::File () };
@@ -513,6 +516,7 @@ public:
                       }
                   view.setLookAndFeel (nullptr);
               });
+#endif
 
         test ("an endpoint's info button shows its device, replaces another's, and hides the panel when it shows it already",
               [&] ()

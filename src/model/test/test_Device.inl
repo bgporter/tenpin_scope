@@ -196,6 +196,7 @@ public:
                   expect (device->sendReason == SendReason::cantBeAsked);
               });
 
+#if JUCE_DEBUG
         test ("the scripted endpoint shows its info but can't be asked",
               [&] ()
               {
@@ -207,6 +208,7 @@ public:
                   expectEquals (device->askingEndpoint, -1);
                   expect (device->sendReason == SendReason::cantBeAsked);
               });
+#endif
 
         test ("can send: not under a global pause, a pause on the asking port, or a dead output",
               [&] ()

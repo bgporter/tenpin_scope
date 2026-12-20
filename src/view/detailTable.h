@@ -87,8 +87,10 @@ public:
 
     /// How tall the table is for the rows it has, header included.
     int getIdealHeight () const { return (static_cast<int> (rows.size ()) + 1) * kRowHeight; }
+#if RUN_UNIT_TESTS
     /// The least width it can be drawn.
     int getMinWidth () const { return columns->minTotalWidth (); }
+#endif
 
     void paint (juce::Graphics& g) override;
     void resized () override;

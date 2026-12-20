@@ -222,7 +222,9 @@ void CiConversation::sendAll (std::vector<CiOutgoing> messages, Path path)
 #include "controller/ciResponder.h"
 #include "controller/sendPath.h"
 #include "controller/streamResponder.h"
+#if JUCE_DEBUG
 #include "controller/syntheticDeviceSource.h"
+#endif
 #include "midi/assembly/sysex7Assembler.h"
 #include "midi/capture/ingest.h"
 #include "midi/ci/discovery.h"

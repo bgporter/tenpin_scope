@@ -22,6 +22,10 @@
  SOFTWARE.
  */
 
+#include <juce_core/juce_core.h>
+
+#if JUCE_DEBUG
+
 #include "syntheticScript.h"
 
 #include "midi/ci/discovery.h"
@@ -682,3 +686,5 @@ void ScriptBuilder::addSpecProblemEvents ()
 #if RUN_UNIT_TESTS
 #include "test/test_SyntheticScript.inl"
 #endif
+
+#endif // JUCE_DEBUG

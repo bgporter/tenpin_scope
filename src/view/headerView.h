@@ -73,8 +73,12 @@ public:
     void setLabelShown (bool shouldBeShown);
     /// A dot on the icon's corner, for something in force that the button leads to.
     void setDotted (bool shouldBeDotted);
+#if RUN_UNIT_TESTS
     bool isDotted () const { return dotted; }
+#endif
+#if RUN_UNIT_TESTS
     bool isLabelShown () const { return labelShown; }
+#endif
     /// The width that fits the icon and either label.
     int labelledWidth () const;
     /// The width the button wants as it is shown now.

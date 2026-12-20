@@ -22,6 +22,10 @@
  SOFTWARE.
  */
 
+#include <juce_core/juce_core.h>
+
+#if JUCE_DEBUG
+
 #include "syntheticDevice.h"
 
 #include <algorithm>
@@ -1020,3 +1024,5 @@ void SyntheticDevice::queue (std::span<const scope::Packet> packets, double due)
 #if RUN_UNIT_TESTS
 #include "test/test_SyntheticDevice.inl"
 #endif
+
+#endif // JUCE_DEBUG
