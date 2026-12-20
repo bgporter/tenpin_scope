@@ -75,7 +75,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   applies it), `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
   the opt-in traffic summary; `MidiController` tells it, views never post announcements themselves)
 - `src/view/` — UI; `DeviceView` is the sidebar, a scrolling list of `EndpointView`s, each as tall as its
-  `getIdealHeight ()`; `endpointStatus.h` words an endpoint row's status line and its description to a screen reader
+  `getIdealHeight ()`; an endpoint's card is full size or one line, as `condensed` on its properties says, and
+  `condenseAllButton.h` in the "Endpoints" header sets them all; `endpointStatus.h` words an endpoint row's status line and its description to a screen reader
   (protocol, direction, Disconnected, muted and paused, Not published, the counts that apply); `endpointButton.h` is the
   row's M, S, pause and other buttons; `EventListView` does virtual scrolling with a pooled set of `EventView`s, as
   `EventListRows` says: where each row is, whether the list is following, held or scrolled away, and which rows get a

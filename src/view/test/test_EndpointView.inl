@@ -94,8 +94,172 @@ public:
         return room;
     }
 
+    /// The visible child with this component ID, if any.
+    static juce::Component* visibleChild (EndpointView& view, const juce::String& id)
+    {
+        auto* child = view.findChildWithID (id);
+        return child != nullptr && child->isVisible () ? child : nullptr;
+    }
+
+    /// How many buttons a click or the keyboard can reach.
+    static int usableButtons (EndpointView& view)
+    {
+        int count = 0;
+        for (auto* c : view.getChildren ())
+            if (auto* b = dynamic_cast<juce::Button*> (c);
+                b != nullptr && b->isVisible () && b->getWantsKeyboardFocus ())
+                ++count;
+        return count;
+    }
+
     void runTest () override
     {
+        test ("a condensed card is one line: the name, and no status, counts or buttons", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  _10PinLookAndFeel lookAndFeel { context, juce::File {} };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  endpoint.name          = "Synth";
+                  endpoint.isInputAlive  = true;
+                  endpoint.isRestartable = true;
+                  EndpointView view { context, endpoint };
+                  view.setLookAndFeel (&lookAndFeel);
+                  PersistentContext persistent { context };
+
+                  endpoint.condensed = true;
+                  expect (shows (view, "Synth"));
+                  expect (!shows (view, "Rx:"));
+                  expect (!shows (view, utf8 ("MIDI 2.0 \xc2\xb7 Receive only")));
+                  expectEquals (usableButtons (view), 0);
+                  endpoint.mute = true;
+                  endpoint.isOutputAlive = true;
+                  expect (!shows (view, "Tx:"), "a change of state brings nothing back");
+
+                  for (const auto textHeight : { 8.f, 14.f, 24.f })
+                  {
+                      persistent.eventViewContext.textHeight = textHeight;
+                      view.sendLookAndFeelChange ();
+                      const int condensed = view.getIdealHeight ();
+                      endpoint.condensed  = false;
+                      expectLessThan (condensed * 2, view.getIdealHeight ());
+                      endpoint.condensed = true;
+                      view.setSize (200, condensed);
+                      expectGreaterOrEqual (tightestLabelRoom (view), 0.f);
+                      auto* mark = visibleChild (view, "muteMark");
+                      expect (mark != nullptr && view.getLocalBounds ().contains (mark->getBounds ()));
+                  }
+                  view.setLookAndFeel (nullptr);
+              });
+
+        test ("a condensed card marks whichever of M, S and pause are on, dashed where something else put them on",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  endpoint.condensed = true;
+                  EndpointView view { context, endpoint };
+                  const auto mark = [&view] (const char* id)
+                  { return dynamic_cast<EndpointButton*> (visibleChild (view, id)); };
+                  expect (mark ("muteMark") == nullptr && mark ("soloMark") == nullptr
+                          && mark ("pauseMark") == nullptr);
+
+                  endpoint.mute = true;
+                  expect (mark ("muteMark") != nullptr && !mark ("muteMark")->isEngaged ());
+                  endpoint.mute        = false;
+                  endpoint.mutedBySolo = true;
+                  expect (mark ("muteMark") != nullptr && mark ("muteMark")->isEngaged ());
+                  endpoint.solo = true;
+                  expect (mark ("soloMark") != nullptr);
+                  endpoint.pause = true;
+                  expect (mark ("pauseMark") != nullptr && !mark ("pauseMark")->isEngaged ());
+                  runtime.midiProperties.pause = true;
+                  expect (mark ("pauseMark") != nullptr && mark ("pauseMark")->isEngaged ());
+
+                  endpoint.condensed = false;
+                  expect (mark ("muteMark") == nullptr && mark ("soloMark") == nullptr
+                          && mark ("pauseMark") == nullptr);
+              });
+
+        test ("the chevron condenses the card and leaves the selection alone", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  endpoint.name          = "Synth";
+                  endpoint.endpointIndex = 3;
+                  EndpointView view { context, endpoint };
+                  view.setSize (200, view.getIdealHeight ());
+                  auto& chevron = button (view, "Condense Synth");
+                  expectEquals (chevron.getWidth (), 20);
+                  expectEquals (chevron.getHeight (), 20);
+                  expect (chevron.getWantsKeyboardFocus ());
+
+                  click (chevron);
+                  expect (endpoint.condensed.get ());
+                  expectEquals (RuntimeContext { context }.selectedEndpoint.get (), -1);
+              });
+
+        test ("a click, Space, Return or a screen reader's press on a condensed card expands and selects it", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  endpoint.endpointIndex = 3;
+                  EndpointView view { context, endpoint };
+                  const auto expectExpands = [&] (std::function<void ()> act)
+                  {
+                      endpoint.condensed       = true;
+                      runtime.selectedEndpoint = -1;
+                      act ();
+                      expect (!endpoint.condensed.get ());
+                      expectEquals (runtime.selectedEndpoint.get (), 3);
+                  };
+                  expectExpands (
+                      [&]
+                      {
+                          const auto now = juce::Time::getCurrentTime ();
+                          view.mouseDown ({ juce::Desktop::getInstance ().getMainMouseSource (), {}, {}, 0.f, 0.f, 0.f,
+                                            0.f, 0.f, &view, &view, now, {}, now, 1, false });
+                      });
+                  expectExpands ([&] { view.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)); });
+                  expectExpands ([&] { view.keyPressed (juce::KeyPress (juce::KeyPress::returnKey)); });
+                  expectExpands (
+                      [&]
+                      {
+                          view.createAccessibilityHandler ()->getActions ().invoke (
+                              juce::AccessibilityActionType::press);
+                      });
+              });
+
+        test ("a screen reader hears that a condensed card is collapsed, with a full card's description", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  endpoint.isInputAlive = true;
+                  EndpointView view { context, endpoint };
+                  const auto full = description (view);
+                  expect (!view.createAccessibilityHandler ()->getCurrentState ().isExpandable ());
+
+                  endpoint.condensed = true;
+                  expect (view.createAccessibilityHandler ()->getCurrentState ().isCollapsed ());
+                  expectEquals (description (view), full);
+              });
+
+        test ("a condensed card's tooltip is its name, when the name is cut off", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                  endpoint.name = "A synthesizer with a very long name indeed";
+                  EndpointView view { context, endpoint };
+                  view.setSize (150, view.getIdealHeight ());
+                  expectEquals (view.getTooltip (), juce::String ());
+                  endpoint.condensed = true;
+                  view.setSize (150, view.getIdealHeight ());
+                  expectEquals (view.getTooltip (), endpoint.name.get ());
+                  view.setSize (900, view.getIdealHeight ());
+                  expectEquals (view.getTooltip (), juce::String ());
+              });
+
         test ("a row is as tall as its lines in the current text size, and none of its text is clipped", [&] ()
               {
                   AppContext context { juce::File () };
@@ -328,7 +492,10 @@ public:
                           std::vector<juce::Rectangle<int>> buttons;
                           int textBottom = 0;
                           for (auto* c : view.getChildren ())
-                              if (dynamic_cast<juce::Button*> (c) != nullptr)
+                              if (!c->isVisible ()
+                                  || static_cast<juce::Button*> (&button (view, "Condense ")) == c)
+                                  continue;
+                              else if (dynamic_cast<juce::Button*> (c) != nullptr)
                                   buttons.push_back (c->getBounds ());
                               else
                                   textBottom = std::max (textBottom, c->getBottom ());
