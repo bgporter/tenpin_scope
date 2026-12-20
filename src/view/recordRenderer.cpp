@@ -460,10 +460,7 @@ void addRecordSpecProblems (RowBuilder& row, const scope::CaptureLog& log, uint6
         row.addProblem (row.full () ? problem.cited () : problem.what);
     }
 }
-} // namespace
 
-namespace
-{
 /// True if a row above the incomplete message at \c sequence has a later time than it does. An incomplete message
 /// is only recorded once something shows it will not finish, with the time of its last packet, and several may be
 /// recorded together, so this looks back over them to the first record that is not one.
