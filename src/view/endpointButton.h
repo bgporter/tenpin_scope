@@ -72,6 +72,9 @@ public:
     }
     bool isEngaged () const { return engaged; }
 
+    /// Without its border, a quieter button: just the symbol, filled behind while the mouse is over it.
+    void setOutlined (bool isOutlined) { outlined = isOutlined; }
+
     void paintButton (juce::Graphics& g, bool highlighted, bool) override
     {
         const auto face = getLocalBounds ().toFloat ().reduced (0.75f);
@@ -97,14 +100,14 @@ public:
         juce::Path border;
         border.addRoundedRectangle (face, corner);
         g.setColour (!engaged && !on ? data.withAlpha (0.7f) : data);
-        if (engaged)
+        if (outlined && engaged)
         {
             juce::Path dashed;
             const float dashes[] { 3.0f, 2.0f };
             juce::PathStrokeType (1.5f).createDashedStroke (dashed, border, dashes, 2);
             g.fillPath (dashed);
         }
-        else
+        else if (outlined)
             g.strokePath (border, juce::PathStrokeType (1.5f));
 
         const float size = face.getHeight () * iconScale;
@@ -127,4 +130,5 @@ private:
     juce::Colour data;
     juce::Colour background;
     bool engaged { false };
+    bool outlined { true };
 };

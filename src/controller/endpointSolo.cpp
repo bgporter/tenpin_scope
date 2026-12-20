@@ -40,6 +40,13 @@ EndpointSolo::Event EndpointSolo::only (int endpoint)
     return Event::started;
 }
 
+std::optional<EndpointSolo::Event> EndpointSolo::endpointMuted (int endpoint)
+{
+    if (!isSoloed (endpoint))
+        return std::nullopt;
+    return toggle (endpoint);
+}
+
 std::optional<EndpointSolo::Event> EndpointSolo::endpointRemoved (int endpoint)
 {
     if (soloed.erase (endpoint) == 0 || any ())

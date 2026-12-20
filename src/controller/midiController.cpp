@@ -606,7 +606,15 @@ void MidiController::watchMute (MidiEndpointProperties& properties, int endpoint
         eventFilter.setEndpointMuted (endpointIndex, properties.isMuted ());
         refilterSoon ();
     };
-    properties.onPropertyChange (properties.mute, toFilter);
+    properties.onPropertyChange (properties.mute,
+                                 [this, &properties, endpointIndex, toFilter] (const juce::Identifier& id)
+                                 {
+                                     // muting a soloed endpoint takes it out of the solo
+                                     if (properties.mute.get ())
+                                         if (const auto event = solo.endpointMuted (endpointIndex))
+                                             soloChanged (*event, endpointIndex);
+                                     toFilter (id);
+                                 });
     properties.onPropertyChange (properties.solo, toFilter);
     properties.onPropertyChange (properties.mutedBySolo, toFilter);
     properties.onPropertyChange (properties.soloRequested,
@@ -615,7 +623,11 @@ void MidiController::watchMute (MidiEndpointProperties& properties, int endpoint
                                      if (!properties.soloRequested.get ())
                                          return;
                                      properties.soloRequested = false;
-                                     soloChanged (solo.toggle (endpointIndex), endpointIndex);
+                                     const auto event              = solo.toggle (endpointIndex);
+                                     // soloing a muted endpoint unmutes it
+                                     if (solo.isSoloed (endpointIndex))
+                                         properties.mute = false;
+                                     soloChanged (event, endpointIndex);
                                  });
     properties.onPropertyChange (properties.soloOnlyRequested,
                                  [this, &properties, endpointIndex] (const juce::Identifier&)
@@ -623,7 +635,9 @@ void MidiController::watchMute (MidiEndpointProperties& properties, int endpoint
                                      if (!properties.soloOnlyRequested.get ())
                                          return;
                                      properties.soloOnlyRequested = false;
-                                     soloChanged (solo.only (endpointIndex), endpointIndex);
+                                     const auto event                  = solo.only (endpointIndex);
+                                     properties.mute                   = false;
+                                     soloChanged (event, endpointIndex);
                                  });
 }
 
