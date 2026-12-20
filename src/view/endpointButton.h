@@ -52,7 +52,7 @@ public:
 
     /// The icon in place of a letter, drawn in the data colour and, for the knocked-out symbol, in the background's.
     /// \p height is the icon's share of the button's height.
-    void setIcons (juce::Image inData, juce::Image inBackground, float height = 0.62f)
+    void setIcons (juce::Image inData, juce::Image inBackground, float height = 0.75f)
     {
         iconScale     = height;
         icon          = std::move (inData);
@@ -114,7 +114,7 @@ public:
         else
         {
             g.setColour (on ? background : data);
-            g.setFont (juce::Font (juce::FontOptions (face.getHeight () * 0.52f, juce::Font::bold)));
+            g.setFont (juce::Font (juce::FontOptions (face.getHeight () * 0.6f, juce::Font::bold)));
             g.drawText (letter, face, juce::Justification::centred, false);
         }
     }
@@ -123,7 +123,7 @@ private:
     juce::String letter;
     juce::Image icon;
     juce::Image knockedOut;
-    float iconScale { 0.62f };
+    float iconScale { 0.75f };
     juce::Colour data;
     juce::Colour background;
     bool engaged { false };

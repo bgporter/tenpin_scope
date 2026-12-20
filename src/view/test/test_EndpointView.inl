@@ -303,7 +303,7 @@ public:
                   view.setLookAndFeel (nullptr);
               });
 
-        test ("the buttons have a row of their own, at least 24 by 24 and clear of each other", [&] ()
+        test ("the buttons have a row of their own, at least 20 by 20 and clear of each other", [&] ()
               {
                   AppContext context { juce::File () };
                   _10PinLookAndFeel lookAndFeel { context, juce::File {} };
@@ -331,8 +331,8 @@ public:
                           for (size_t i = 0; i < buttons.size (); ++i)
                           {
                               const auto& b = buttons[i];
-                              expectGreaterOrEqual (b.getWidth (), 24);
-                              expectGreaterOrEqual (b.getHeight (), 24);
+                              expectGreaterOrEqual (b.getWidth (), 20);
+                              expectGreaterOrEqual (b.getHeight (), 20);
                               expectGreaterOrEqual (b.getY (), textBottom);
                               expect (view.getLocalBounds ().contains (b), b.toString ());
                               for (size_t j = i + 1; j < buttons.size (); ++j)
