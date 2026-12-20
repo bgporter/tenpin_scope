@@ -91,11 +91,13 @@ MainComponent::MainComponent (AppContext& theAppContext)
     addAndMakeVisible (settingsViewport);
 
     // Tab, and a screen reader, go through the areas in reading order: the toolbar, the settings panel it opens,
-    // their header's button and the endpoints, the event list's column titles and then the list, the detail panel. Tab stays in the window.
+    // their header's button and the endpoints, the event list's column titles and then the list, the detail panel.
+    // Tab stays in the window.
     setFocusContainerType (FocusContainerType::keyboardFocusContainer);
     int order = 0;
     for (auto* area : std::initializer_list<juce::Component*> { &headerView, &settingsViewport, &condenseAllButton,
-                                                                &deviceView,                                                                &dataViewHeader, &dataView, &detailPanel })
+                                                                &deviceView,
+                                                                &dataViewHeader, &dataView, &detailPanel })
         area->setExplicitFocusOrder (++order);
     focusRing = std::make_unique<FocusRing> (*this);
 
