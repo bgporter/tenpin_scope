@@ -437,6 +437,66 @@ public:
                   }
               });
 
+        // a record of a message whose last packet came at the given time, in the order they are added
+        const std::vector<uint8_t> someBytes { 0x41, 0x10 };
+        auto addMessage = [&someBytes] (Capture& capture, double time, bool incomplete)
+        {
+            scope::Message m { scope::MessageType::sysex7, 0, someBytes };
+            m.endpointIndex = 0;
+            m.timestamp     = time;
+            m.incomplete    = incomplete;
+            return capture.log.append (m);
+        };
+        auto noteOf = [] (const Capture& capture, uint64_t seq)
+        { return RecordRenderer { capture }.render (seq, RenderSettings {}).lines.back ().back ().value; };
+
+        test ("an incomplete message listed after a newer row says so",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  addMessage (capture, 2.0, false);
+                  const auto seq = addMessage (capture, 1.0, true);
+                  expectEquals (noteOf (capture, seq), juce::String ("(incomplete) listed after newer rows"));
+              });
+
+        test ("an incomplete message whose time is in order says only that it is incomplete",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  const auto first = addMessage (capture, 1.0, true);
+                  const auto same  = addMessage (capture, 1.0, true);
+                  const auto later = addMessage (capture, 2.0, true);
+                  for (const auto seq : { first, same, later })
+                      expectEquals (noteOf (capture, seq), juce::String ("(incomplete)"));
+              });
+
+        test ("every incomplete message recorded late together says so",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  addMessage (capture, 5.0, false);
+                  const auto first  = addMessage (capture, 1.0, true);
+                  const auto second = addMessage (capture, 2.0, true);
+                  for (const auto seq : { first, second })
+                      expectEquals (noteOf (capture, seq), juce::String ("(incomplete) listed after newer rows"));
+              });
+
+        test ("a late incomplete message written in full says why its time is earlier",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("A");
+                  addMessage (capture, 2.0, false);
+                  const auto seq  = addMessage (capture, 1.0, true);
+                  const auto text = RecordRenderer { capture }.fullText (seq, RenderSettings {}, anyWidth);
+                  expect (text.endsWith ("(incomplete) never finished; its time is that of its last packet, "
+                                         "so it is listed after newer rows"),
+                          text);
+              });
+
         test ("a value with no label starts at the value column",
               [&] ()
               {
