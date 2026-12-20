@@ -156,7 +156,7 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     endpointProperties.solo.onPropertyChange (changed);
     endpointProperties.mutedBySolo.onPropertyChange (changed);
     endpointProperties.pause.onPropertyChange (changed);
-    endpointProperties.isMidi1.onPropertyChange (changed);
+    endpointProperties.deviceKind.onPropertyChange (changed);
     runtimeContext.midiProperties.pause.onPropertyChange (changed);
 
     updateState ();
@@ -286,7 +286,7 @@ EndpointStatus EndpointView::status () const
     now.published    = !isUnpublished ();
     now.received     = endpointProperties.rxCount.get ();
     now.sent         = endpointProperties.txCount.get ();
-    now.midi1        = endpointProperties.isMidi1.get ();
+    now.midi1        = endpointProperties.isMidi1 ();
     now.muted        = endpointProperties.isMutedByButton ();
     now.mutedBySolo  = endpointProperties.mutedBySolo.get ();
     now.paused       = runtimeContext.midiProperties.pause.get () || endpointProperties.pause.get ();

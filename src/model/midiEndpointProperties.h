@@ -100,8 +100,6 @@ public:
     MAKE_VALUE_MEMBER (bool, solo, false);
     /// True while other endpoints are soloed and this one isn't.
     MAKE_VALUE_MEMBER (bool, mutedBySolo, false);
-    /// True for a MIDI 1.0 device (a bytestream transport); false for a UMP one, the synthetic ones and the app's own.
-    MAKE_VALUE_MEMBER (bool, isMidi1, false);
 
     /// Muted by its own M button: a solo shows its endpoint, muted or not.
     bool isMutedByButton () const { return mute.get () && !solo.get (); }
@@ -124,6 +122,8 @@ public:
     MAKE_VALUE_MEMBER (int, deviceKind, static_cast<int> (DeviceKind::ump));
     /// The endpoint index of the other port of this MIDI 1.0 In/Out Pair, or -1 if it is not one of a pair.
     MAKE_VALUE_MEMBER (int, partnerEndpoint, -1);
+    /// True for a port of a MIDI 1.0 device, as paired: the system's transport can't say, as macOS calls every one UMP.
+    bool isMidi1 () const { return deviceKind.get () != static_cast<int> (DeviceKind::ump); }
 
     /// What the endpoint has told us about itself and its function blocks; for a MIDI 1.0 pair, only the input's is
     /// used (see deviceFor). Runtime state.
