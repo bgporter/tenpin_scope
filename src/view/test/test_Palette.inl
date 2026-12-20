@@ -33,7 +33,7 @@ public:
                   expect (colour (palette.midi2Value) == juce::Colour (0xFF4EDE91));
                   expect (colour (palette.divider) == juce::Colour (0xFF64748B));
                   // a reference to another colour in the set
-                  expect (colour (palette.endpointRxData) == colour (palette.midi1Value));
+                  expect (colour (palette.endpointMidi1Data) == colour (palette.midi1Value));
 
                   palette.show (PaletteSpec::builtInDefault (), Appearance::light);
                   expect (colour (palette.midi2Value) == juce::Colour (0xFF064E3B));
@@ -77,8 +77,8 @@ public:
                                            std::nullopt };
                   Palette palette;
                   palette.show (spec, Appearance::dark);
-                  // Default's endpointBidirData is "midi2Value", which this palette sets
-                  expect (colour (palette.endpointBidirData) == juce::Colour (0xFF00FF00));
+                  // Default's endpointMidi2Data is "midi2Value", which this palette sets
+                  expect (colour (palette.endpointMidi2Data) == juce::Colour (0xFF00FF00));
                   expect (colour (palette.midi1Value) == juce::Colour (0xFFFF8800));
               });
 
@@ -172,10 +172,8 @@ public:
                   for (auto shown : { Appearance::dark, Appearance::light })
                   {
                       palette.show (PaletteSpec::builtInDefault (), shown);
-                      expect (colour (palette.endpointBidirData) == colour (palette.midi2Value));
-                      expect (colour (palette.endpointRxData) == colour (palette.midi1Value));
-                      expect (colour (palette.endpointTxData) == colour (palette.midi1Value));
-                      expect (colour (palette.endpointRxBackground) == colour (palette.endpointTxBackground));
+                      expect (colour (palette.endpointMidi2Data) == colour (palette.midi2Value));
+                      expect (colour (palette.endpointMidi1Data) == colour (palette.midi1Value));
                   }
               });
 

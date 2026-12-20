@@ -39,7 +39,7 @@ juce::String makeEndpointIdString (juce::ump::EndpointId endpointId)
 } // namespace
 
 /**
- * @brief The app state for one endpoint: its name and ID, connection state, pause and hide flags, and record counts.
+ * @brief The app state for one endpoint: its name and ID, connection state, pause, mute and solo flags, and record counts.
  */
 class MidiEndpointProperties : public cello::Object
 {
@@ -89,12 +89,24 @@ public:
     MAKE_VALUE_MEMBER (bool, restartRequested, false);
     /// Whether MIDI capture is paused for this endpoint.
     MAKE_VALUE_MEMBER (bool, pause, false);
-    /// Whether this endpoint's records are left out of the filtered view. They are still recorded.
-    MAKE_VALUE_MEMBER (bool, hide, false);
-    /// Set to true to solo this endpoint (or end its solo): every other endpoint is hidden, or comes back.
+    /// Muted with its M button: its records are left out of the filtered view, unless it is soloed. They are still
+    /// recorded.
+    MAKE_VALUE_MEMBER (bool, mute, false);
+    /// Set to true to add this endpoint to the soloed ones, or take it out.
     MAKE_VALUE_MEMBER (bool, soloRequested, false);
-    /// True while this endpoint is the one soloed.
+    /// Set to true to solo this endpoint and no other.
+    MAKE_VALUE_MEMBER (bool, soloOnlyRequested, false);
+    /// True while this endpoint is soloed.
     MAKE_VALUE_MEMBER (bool, solo, false);
+    /// True while other endpoints are soloed and this one isn't.
+    MAKE_VALUE_MEMBER (bool, mutedBySolo, false);
+
+    /// Muted by its own M button: a solo shows its endpoint, muted or not.
+    bool isMutedByButton () const { return mute.get () && !solo.get (); }
+    /// Muted only because other endpoints are soloed.
+    bool isMutedOnlyBySolo () const { return mutedBySolo.get () && !mute.get (); }
+    /// Left out of the event list, for either reason.
+    bool isMuted () const { return mutedBySolo.get () || isMutedByButton (); }
     /// TEMPORARY DEBUG: UUID string for debugging purposes.
     MAKE_VALUE_MEMBER (juce::String, debugUuid, juce::Uuid ().toString ());
 
@@ -110,6 +122,8 @@ public:
     MAKE_VALUE_MEMBER (int, deviceKind, static_cast<int> (DeviceKind::ump));
     /// The endpoint index of the other port of this MIDI 1.0 In/Out Pair, or -1 if it is not one of a pair.
     MAKE_VALUE_MEMBER (int, partnerEndpoint, -1);
+    /// True for a port of a MIDI 1.0 device, as paired: the system's transport can't say, as macOS calls every one UMP.
+    bool isMidi1 () const { return deviceKind.get () != static_cast<int> (DeviceKind::ump); }
 
     /// What the endpoint has told us about itself and its function blocks; for a MIDI 1.0 pair, only the input's is
     /// used (see deviceFor). Runtime state.

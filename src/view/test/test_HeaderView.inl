@@ -184,7 +184,7 @@ public:
                   expect (label (view, "showing 40 of 1,234,567 records") != nullptr);
               });
 
-        test ("clear filters shows only while narrowed, and turns the filters and hidden endpoints back on", [&] ()
+        test ("clear filters shows only while narrowed, and turns the filters and muted endpoints back on", [&] ()
               {
                   AppContext context { juce::File () };
                   RuntimeContext runtime { context };

@@ -281,7 +281,7 @@ HeaderView::HeaderView (AppContext& context)
 
     clearFiltersLink.setButtonText ("Clear filters");
     clearFiltersLink.setTitle ("Clear filters");
-    clearFiltersLink.setTooltip ("Turn every filter back on, and show hidden endpoints");
+    clearFiltersLink.setTooltip ("Turn every filter back on, and unmute every endpoint");
     clearFiltersLink.onClick = [this]
     {
         showEverything (persistentContext.eventViewContext);

@@ -41,20 +41,20 @@ bool isPropertyExchange (int ciType)
 }
 } // namespace
 
-void EventFilter::setEndpointHidden (int endpointIndex, bool hidden)
+void EventFilter::setEndpointMuted (int endpointIndex, bool muted)
 {
     if (endpointIndex < 0)
         return;
     const auto index = static_cast<size_t> (endpointIndex);
-    if (index >= hiddenEndpoints.size ())
-        hiddenEndpoints.resize (index + 1, false);
-    hiddenEndpoints[index] = hidden;
+    if (index >= mutedEndpoints.size ())
+        mutedEndpoints.resize (index + 1, false);
+    mutedEndpoints[index] = muted;
 }
 
 bool EventFilter::isNarrowed () const
 {
     return settings.isNarrowed ()
-           || std::find (hiddenEndpoints.begin (), hiddenEndpoints.end (), true) != hiddenEndpoints.end ();
+           || std::find (mutedEndpoints.begin (), mutedEndpoints.end (), true) != mutedEndpoints.end ();
 }
 
 bool EventFilter::accepts (const scope::CaptureLog& log, uint64_t sequence) const
@@ -82,8 +82,8 @@ bool EventFilter::passes (Toggle toggle, const scope::RecordInfo& record, const 
     if (!settings.isEffectivelyOn (record.direction == scope::Direction::rx ? Toggle::rx : Toggle::tx))
         return false;
 
-    if (record.endpointIndex >= 0 && static_cast<size_t> (record.endpointIndex) < hiddenEndpoints.size ()
-        && hiddenEndpoints[static_cast<size_t> (record.endpointIndex)])
+    if (record.endpointIndex >= 0 && static_cast<size_t> (record.endpointIndex) < mutedEndpoints.size ()
+        && mutedEndpoints[static_cast<size_t> (record.endpointIndex)])
         return false;
 
     if (address.group && !includes (settings.groupMask, *address.group))

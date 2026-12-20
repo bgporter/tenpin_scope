@@ -99,17 +99,14 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
         [this] (const juce::Identifier&)
         {
             noteAliveSides ();
-            updateColors ();
-            updateStatus ();
+            updateState ();
         });
     endpointProperties.isOutputAlive.onPropertyChange (
         [this] (const juce::Identifier&)
         {
             noteAliveSides ();
-            updateColors ();
-            updateStatus ();
+            updateState ();
         });
-    updateStatus ();
 
     if (endpointProperties.isSynthetic.get ())
     {
@@ -122,48 +119,26 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
         addAndMakeVisible (restartButton);
     }
 
-    pauseButton.setClickingTogglesState (true);
-    pauseButton.setButtonText ("pause");
-    pauseButton.onClick = [this] ()
-    {
-        endpointProperties.pause = pauseButton.getToggleState ();
-        applyPauseButtonImage ();
-        updateColors ();
-    };
-    addAndMakeVisible (pauseButton);
+    muteButton.setToggleable (true);
+    muteButton.onClick = [this] { endpointProperties.mute = !endpointProperties.mute.get (); };
+    addAndMakeVisible (muteButton);
 
-    hideButton.setClickingTogglesState (true);
-    hideButton.setButtonText ("hide");
-    hideButton.setToggleState (endpointProperties.hide.get (), juce::dontSendNotification);
-    hideButton.onClick = [this] ()
+    soloButton.setToggleable (true);
+    soloButton.onClick = [this]
     {
         if (juce::ModifierKeys::currentModifiers.isShiftDown ())
-        {
-            // a solo hides the others and shows this one: the click's own toggle is not a change of this eye by hand
-            hideButton.setToggleState (endpointProperties.hide.get (), juce::dontSendNotification);
+            endpointProperties.soloOnlyRequested = true;
+        else
             endpointProperties.soloRequested = true;
-            return;
-        }
-        endpointProperties.hide = hideButton.getToggleState ();
     };
-    endpointProperties.solo.onPropertyChange (
-        [this] (const juce::Identifier&)
-        {
-            updateButtonTitles ();
-            repaint ();
-        });
-    endpointProperties.hide.onPropertyChange (
-        [this] (const juce::Identifier&)
-        {
-            hideButton.setToggleState (endpointProperties.hide.get (), juce::dontSendNotification);
-            applyHideButtonImage ();
-            updateColors ();
-        });
-    addAndMakeVisible (hideButton);
+    addAndMakeVisible (soloButton);
 
-    infoButton.setButtonText ("info");
+    pauseButton.setToggleable (true);
+    pauseButton.onClick = [this] { endpointProperties.pause = !endpointProperties.pause.get (); };
+    addAndMakeVisible (pauseButton);
+
     infoButton.setTooltip ("Show what this endpoint reports about itself");
-    // on while the detail panel shows this endpoint, so a screen reader says so as well as the pad behind it
+    // on while the detail panel shows this endpoint, so a screen reader says so as well as its fill
     infoButton.setToggleable (true);
     infoButton.onClick = [this] ()
     {
@@ -175,22 +150,17 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
             select ();
     };
     addAndMakeVisible (infoButton);
-    updateButtonTitles ();
 
-    updateColors ();
+    auto changed = [this] (const juce::Identifier&) { updateState (); };
+    endpointProperties.mute.onPropertyChange (changed);
+    endpointProperties.solo.onPropertyChange (changed);
+    endpointProperties.mutedBySolo.onPropertyChange (changed);
+    endpointProperties.pause.onPropertyChange (changed);
+    endpointProperties.deviceKind.onPropertyChange (changed);
+    runtimeContext.midiProperties.pause.onPropertyChange (changed);
 
-    auto updatePauseEnabled = [this] ()
-    {
-        pauseButton.setEnabled (!runtimeContext.midiProperties.pause.get ());
-    };
-    updatePauseEnabled ();
-
-    runtimeContext.midiProperties.pause.onPropertyChange (
-        [updatePauseEnabled, this] (const juce::Identifier&)
-        {
-            updatePauseEnabled ();
-            updateColors ();
-        });
+    updateState ();
+    updateInfoButton ();
 }
 
 void EndpointView::lookAndFeelChanged ()
@@ -208,6 +178,20 @@ void EndpointView::lookAndFeelChanged ()
     updateColors ();
 }
 
+void EndpointView::updateState ()
+{
+    const bool allPaused = runtimeContext.midiProperties.pause.get ();
+    muteButton.setToggleState (endpointProperties.mute.get (), juce::dontSendNotification);
+    muteButton.setEngaged (endpointProperties.isMutedOnlyBySolo ());
+    soloButton.setToggleState (endpointProperties.solo.get (), juce::dontSendNotification);
+    pauseButton.setToggleState (allPaused || endpointProperties.pause.get (), juce::dontSendNotification);
+    pauseButton.setEngaged (allPaused);
+    pauseButton.setEnabled (!allPaused);
+    updateButtonTitles ();
+    updateStatus ();
+    updateColors ();
+}
+
 void EndpointView::updateColors ()
 {
     auto* laf = _10PinLookAndFeel::getFrom (*this);
@@ -216,111 +200,69 @@ void EndpointView::updateColors ()
 
     const auto& pal = laf->getPalette ();
 
-    // the direction and a disconnected row's fade are second cues: the status line says both in words
+    // the protocol, a mute and a disconnected row's fade are second cues: the status line says each in words
     const auto now = status ();
     juce::Colour bg, data;
-    switch (now.direction)
+    if (now.direction == EndpointDirection::unknown)
     {
-        case EndpointDirection::receiveAndSend:
-            bg   = pal.endpointBidirBackground.get ();
-            data = pal.endpointBidirData.get ();
-            break;
-        case EndpointDirection::receiveOnly:
-            bg   = pal.endpointRxBackground.get ();
-            data = pal.endpointRxData.get ();
-            break;
-        case EndpointDirection::sendOnly:
-            bg   = pal.endpointTxBackground.get ();
-            data = pal.endpointTxData.get ();
-            break;
-        case EndpointDirection::unknown:
-            bg   = pal.surfaceHigh.get ();
-            data = pal.defaultText.get ();
-            break;
+        bg   = pal.surfaceHigh.get ();
+        data = pal.defaultText.get ();
+    }
+    else if (now.midi1)
+    {
+        bg   = pal.endpointMidi1Background.get ();
+        data = pal.endpointMidi1Data.get ();
+    }
+    else
+    {
+        bg   = pal.endpointMidi2Background.get ();
+        data = pal.endpointMidi2Data.get ();
     }
 
+    // a muted card goes neutral and its text dims, keeping the protocol's hue; a disconnected row is left as it is,
+    // its fade leaving no room to dim further and stay readable
+    const bool dimmed = endpointProperties.isMuted () && !now.disconnected;
+    if (dimmed)
+        bg = pal.surfaceHigh.get ();
+    const juce::Colour window = pal.windowBackground.get ();
+    auto face                 = window.overlaidWith (bg);
     if (now.disconnected)
     {
+        face = disconnected (bg, window);
         bg   = bg.withAlpha (disconnectedBackgroundAlpha);
-        data = data.withAlpha (disconnectedTextAlpha);
+        data = disconnectedText (data, face);
     }
+    const auto text = dimmed ? mutedText (data, face) : data;
 
-    bgColor    = bg;
-    dataColour = data;
-    nameLabel.setColour (juce::Label::textColourId, data);
-    rxTitleLabel.setColour (juce::Label::textColourId, data);
-    rxValueLabel.setColour (juce::Label::textColourId, data);
-    txTitleLabel.setColour (juce::Label::textColourId, data);
-    txValueLabel.setColour (juce::Label::textColourId, data);
-    statusLabel.setColour (juce::Label::textColourId, data);
+    bgColor = bg;
+    for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel, &statusLabel })
+        label->setColour (juce::Label::textColourId, text);
 
-    const auto svgFillColor = juce::Colour (0xFFF3F3F3);
-    pauseImg = renderSvgWithColor (
-        ImageData::pause_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
-        ImageData::pause_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
-        svgFillColor, data, 24);
-    playImg = renderSvgWithColor (
-        ImageData::play_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
-        ImageData::play_circle_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
-        svgFillColor, data, 24);
-    applyPauseButtonImage ();
+    for (auto* button : { &muteButton, &soloButton, &pauseButton, &infoButton, &playButton, &restartButton })
+        button->setColours (data, face);
 
-    shownImg = renderSvgWithColor (
-        ImageData::visibility_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
-        ImageData::visibility_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
-        svgFillColor, data, 24);
-    hiddenImg = renderSvgWithColor (
-        ImageData::visibility_off_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
-        ImageData::visibility_off_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
-        svgFillColor, data, 24);
-    applyHideButtonImage ();
-
-    infoImg = renderSvgWithColor (
-        ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
-        ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize,
-        svgFillColor, data, 24);
-    updateInfoButton ();
-
-    const bool paused = runtimeContext.midiProperties.pause.get () || endpointProperties.pause.get ();
-    setAlpha (paused || endpointProperties.hide.get () ? 0.5f : 1.0f);
+    const auto icons = [&] (EndpointButton& button, const char* svg, int size, float height = 0.75f)
+    {
+        const auto svgFillColor = juce::Colour (0xFFF3F3F3);
+        button.setIcons (renderSvgWithColor (svg, static_cast<size_t> (size), svgFillColor, data, 48),
+                         renderSvgWithColor (svg, static_cast<size_t> (size), svgFillColor, face, 48), height);
+    };
+    icons (pauseButton, ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
+           ImageData::pause_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize, 0.55f);
+    icons (infoButton, ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+           ImageData::info_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize);
+    icons (playButton, ImageData::play_arrow_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
+           ImageData::play_arrow_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize);
+    icons (restartButton, ImageData::refresh_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+           ImageData::refresh_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize);
 
     repaint ();
 }
 
-void EndpointView::applyPauseButtonImage ()
-{
-    const auto& img = pauseButton.getToggleState () ? playImg : pauseImg;
-    pauseButton.setImages (
-        false, true, true,
-        img, 0.7f, juce::Colours::transparentBlack,
-        img, 1.0f, juce::Colours::transparentBlack,
-        img, 1.0f, juce::Colours::transparentBlack);
-}
-
-void EndpointView::applyHideButtonImage ()
-{
-    const auto& img = hideButton.getToggleState () ? hiddenImg : shownImg;
-    hideButton.setImages (
-        false, true, true,
-        img, 0.7f, juce::Colours::transparentBlack,
-        img, 1.0f, juce::Colours::transparentBlack,
-        img, 1.0f, juce::Colours::transparentBlack);
-}
-
 void EndpointView::updateInfoButton ()
 {
-    const bool showing = DetailChoice { appContext }.showsDevice (endpointProperties.endpointIndex.get ());
-    infoButton.setImages (
-        false, true, true,
-        infoImg, showing ? 1.0f : 0.7f, juce::Colours::transparentBlack,
-        infoImg, 1.0f, juce::Colours::transparentBlack,
-        infoImg, 1.0f, juce::Colours::transparentBlack);
-    infoButton.setToggleState (showing, juce::dontSendNotification);
-    if (showing != infoShowing)
-    {
-        infoShowing = showing;
-        repaint ();
-    }
+    infoButton.setToggleState (DetailChoice { appContext }.showsDevice (endpointProperties.endpointIndex.get ()),
+                               juce::dontSendNotification);
 }
 
 bool EndpointView::isUnpublished () const
@@ -344,6 +286,10 @@ EndpointStatus EndpointView::status () const
     now.published    = !isUnpublished ();
     now.received     = endpointProperties.rxCount.get ();
     now.sent         = endpointProperties.txCount.get ();
+    now.midi1        = endpointProperties.isMidi1 ();
+    now.muted        = endpointProperties.isMutedByButton ();
+    now.mutedBySolo  = endpointProperties.mutedBySolo.get ();
+    now.paused       = runtimeContext.midiProperties.pause.get () || endpointProperties.pause.get ();
     return now;
 }
 
@@ -373,24 +319,20 @@ bool EndpointView::isSelected () const
 
 void EndpointView::updateButtonTitles ()
 {
-    // the buttons are icons (or a letter): their titles say what they do, and for which endpoint
+    // the buttons are letters and icons: their titles say what they do, and for which endpoint
     const auto name = endpointProperties.name.get ();
+    muteButton.setTitle ("Mute " + name + " in the event list"
+                         + (endpointProperties.isMutedOnlyBySolo () ? ". Muted by solo" : ""));
+    muteButton.setTooltip ("Mute: leave this endpoint's records out of the event list. They are still recorded.");
+    soloButton.setTitle ("Solo " + name + " in the event list");
+    // says what a shift-click does, since the keyboard and a screen reader have no other way to know
+    soloButton.setTooltip ("Solo: show only soloed endpoints. Shift-click to solo only this one.");
     pauseButton.setTitle ("Pause " + name);
-    // the eye says what a shift-click on it does, since the keyboard and a screen reader have no other way to know
-    if (endpointProperties.solo.get ())
-    {
-        hideButton.setTitle (name + " is soloed in the event list. Click to end the solo");
-        hideButton.setTooltip ("Soloed: every other endpoint is hidden in the event list. Click any eye to end the solo.");
-    }
-    else
-    {
-        hideButton.setTitle ("Hide " + name + " in the event list");
-        hideButton.setTooltip ("Show or hide this endpoint's records in the event list. They are still recorded. "
-                               "Shift-click to show only this endpoint.");
-    }
+    pauseButton.setTooltip ("Pause: stop recording this endpoint");
     infoButton.setTitle ("Show " + name + " in the detail panel");
     playButton.setTitle ("Play test script");
     restartButton.setTitle ("Restart " + name);
+    restartButton.setTooltip ("Restart: a new MUID, starting values, no subscriptions");
 }
 
 void EndpointView::mouseDown (const juce::MouseEvent&)
@@ -444,21 +386,6 @@ void EndpointView::paint (juce::Graphics& g)
 {
     g.fillAll (bgColor);
 
-    // lit while the panel is showing this endpoint: a pad of the endpoint's own colour behind the info button, which
-    // shows on a pale background as well as a dark one
-    if (infoShowing && infoButton.isVisible ())
-    {
-        g.setColour (dataColour.withAlpha (0.25f));
-        g.fillRoundedRectangle (infoButton.getBounds ().toFloat ().expanded (2.0f), 4.0f);
-    }
-
-    // lit while this endpoint is soloed, as the info button is lit
-    if (endpointProperties.solo.get () && hideButton.isVisible ())
-    {
-        g.setColour (dataColour.withAlpha (0.25f));
-        g.fillRoundedRectangle (hideButton.getBounds ().toFloat ().expanded (2.0f), 4.0f);
-    }
-
     if (auto* laf = _10PinLookAndFeel::getFrom (*this))
     {
         if (isSelected ())
@@ -475,10 +402,12 @@ void EndpointView::paint (juce::Graphics& g)
 
 namespace
 {
-/// Room above and below a button, together, in the row's first line.
-constexpr int buttonMargin = 4;
-/// The first line is never less than this, so its buttons stay big enough to hit at the smaller text sizes.
-constexpr int minFirstLineHeight = 21;
+/// The buttons are never smaller than this.
+constexpr int minButtonSize = 20;
+/// Between two buttons, and above their row.
+constexpr int buttonGap = 4;
+/// From the row's sides to its button row, clear of the selection bar.
+constexpr int buttonInset = 6;
 /// A line of text is this many times as tall as its text: the lines of one row sit close together.
 constexpr float lineSpacing = 1.15f;
 } // namespace
@@ -506,12 +435,14 @@ EndpointView::Lines EndpointView::lines () const
     };
     return { rowLayout::padding (labelText),
              {
-                 // the name, with the buttons beside it
-                 std::max (textLine (labelText), minFirstLineHeight),
+                 // the name
+                 textLine (labelText),
                  // the status line, in the label font: quieter than the values
                  textLine (labelText),
                  // the counts (none on the app's own row while it is not published)
                  textLine (std::max (labelText, valueText)),
+                 // the buttons, growing with the text, and the space above them
+                 buttonGap + std::max (minButtonSize, textLine (labelText)),
              } };
 }
 
@@ -524,45 +455,35 @@ void EndpointView::resized ()
 {
     const auto spacing = lines ();
     auto bounds        = getLocalBounds ().reduced (0, spacing.padding);
-    auto topRow        = bounds.removeFromTop (spacing.heights[0]);
 
-    const int buttonSize = topRow.getHeight () - buttonMargin;
-    const int slotW      = buttonSize + 6;
-
-    if (endpointProperties.isSynthetic.get ())
-    {
-        auto slot = topRow.removeFromRight (slotW);
-        playButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
-    }
-    if (endpointProperties.isRestartable.get ())
-    {
-        auto slot = topRow.removeFromRight (slotW);
-        restartButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
-    }
-    {
-        auto slot = topRow.removeFromRight (slotW);
-        pauseButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
-    }
-    {
-        auto slot = topRow.removeFromRight (slotW);
-        infoButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
-    }
-    {
-        auto slot = topRow.removeFromRight (slotW);
-        hideButton.setBounds (slot.withSizeKeepingCentre (buttonSize, buttonSize));
-    }
-    nameLabel.setBounds (topRow);
-
+    nameLabel.setBounds (bounds.removeFromTop (spacing.heights[0]));
     statusLabel.setBounds (bounds.removeFromTop (spacing.heights[1]));
 
-    auto bottomRow    = bounds.removeFromTop (spacing.heights[2]);
-    const auto width  = bottomRow.getWidth ();
-    const auto labelW = width / 4;
+    auto countsRow    = bounds.removeFromTop (spacing.heights[2]);
+    const auto labelW = countsRow.getWidth () / 4;
+    rxTitleLabel.setBounds (countsRow.removeFromLeft (labelW));
+    rxValueLabel.setBounds (countsRow.removeFromLeft (labelW));
+    txTitleLabel.setBounds (countsRow.removeFromLeft (labelW));
+    txValueLabel.setBounds (countsRow.removeFromLeft (labelW));
 
-    rxTitleLabel.setBounds (bottomRow.removeFromLeft (labelW));
-    rxValueLabel.setBounds (bottomRow.removeFromLeft (labelW));
-    txTitleLabel.setBounds (bottomRow.removeFromLeft (labelW));
-    txValueLabel.setBounds (bottomRow.removeFromLeft (labelW));
+    auto buttons = bounds.removeFromTop (spacing.heights[3]).withTrimmedTop (buttonGap).reduced (buttonInset, 0);
+    // a narrow sidebar makes them narrower before it lets them overlap, though never under the minimum
+    int count = 4 + (endpointProperties.isSynthetic.get () ? 1 : 0) + (endpointProperties.isRestartable.get () ? 1 : 0);
+    const int width = juce::jlimit (minButtonSize, buttons.getHeight (),
+                                    (buttons.getWidth () - (count - 1) * buttonGap) / count);
+    const auto place = [&] (juce::Component& button, bool fromLeft)
+    {
+        button.setBounds (fromLeft ? buttons.removeFromLeft (width) : buttons.removeFromRight (width));
+        fromLeft ? buttons.removeFromLeft (buttonGap) : buttons.removeFromRight (buttonGap);
+    };
+    place (muteButton, true);
+    place (soloButton, true);
+    place (pauseButton, true);
+    place (infoButton, false);
+    if (endpointProperties.isSynthetic.get ())
+        place (playButton, false);
+    if (endpointProperties.isRestartable.get ())
+        place (restartButton, false);
 }
 
 #if RUN_UNIT_TESTS

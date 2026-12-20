@@ -26,92 +26,32 @@
 
 #include <JuceHeader.h>
 
-EndpointSolo::Hidden EndpointSolo::restored (const Hidden& current) const
+EndpointSolo::Event EndpointSolo::toggle (int endpoint)
 {
-    // an endpoint with no flag from before the solo is shown
-    Hidden out;
-    for (const auto& [index, flag] : current)
-    {
-        const auto was = before.find (index);
-        out[index]     = was != before.end () && was->second;
-    }
-    return out;
+    if (soloed.erase (endpoint) != 0)
+        return any () ? Event::removed : Event::ended;
+    soloed.insert (endpoint);
+    return soloed.size () == 1 ? Event::started : Event::added;
 }
 
-EndpointSolo::Outcome EndpointSolo::solo (int endpoint, const Hidden& hidden)
+EndpointSolo::Event EndpointSolo::only (int endpoint)
 {
-    Outcome out;
-    out.endpoint = endpoint;
-
-    if (soloedEndpoint == endpoint)
-    {
-        // the solo ends: each eye goes back to how it was
-        out.event  = Event::ended;
-        out.hidden = restored (hidden);
-        soloedEndpoint.reset ();
-        return out;
-    }
-
-    out.event = soloedEndpoint ? Event::moved : Event::started;
-    // a move keeps the flags from before the first solo
-    if (!soloedEndpoint)
-        before = hidden;
-    soloedEndpoint = endpoint;
-    for (const auto& [index, flag] : hidden)
-        out.hidden[index] = index != endpoint;
-    return out;
+    soloed = { endpoint };
+    return Event::started;
 }
 
-std::optional<EndpointSolo::Hidden> EndpointSolo::endpointAdded (int endpoint, const Hidden& hidden)
+std::optional<EndpointSolo::Event> EndpointSolo::endpointRemoved (int endpoint)
 {
-    if (!soloedEndpoint)
+    if (soloed.erase (endpoint) == 0 || any ())
         return std::nullopt;
-
-    // with no flag from before the solo, it shows once the solo ends
-    before[endpoint] = false;
-    auto out         = hidden;
-    out[endpoint]    = true;
-    return out;
+    return Event::endedByRemoval;
 }
 
-std::optional<EndpointSolo::Outcome> EndpointSolo::endpointRemoved (int endpoint, const Hidden& hidden)
+bool EndpointSolo::clear ()
 {
-    if (!soloedEndpoint)
-        return std::nullopt;
-
-    before.erase (endpoint);
-    if (soloedEndpoint != endpoint)
-        return std::nullopt;
-
-    Outcome out;
-    out.event    = Event::endedByRemoval;
-    out.endpoint = endpoint;
-    out.hidden   = restored (hidden);
-    soloedEndpoint.reset ();
-    return out;
-}
-
-std::optional<EndpointSolo::Outcome> EndpointSolo::eyeClicked (const Hidden& hidden)
-{
-    if (!soloedEndpoint)
-        return std::nullopt;
-
-    Outcome out;
-    out.event    = Event::ended;
-    out.endpoint = *soloedEndpoint;
-    out.hidden   = restored (hidden);
-    soloedEndpoint.reset ();
-    return out;
-}
-
-EndpointSolo::Shown EndpointSolo::showAll (const Hidden& hidden)
-{
-    Shown out;
-    out.endedSolo = soloedEndpoint.has_value ();
-    for (const auto& [index, flag] : hidden)
-        out.hidden[index] = false;
-    soloedEndpoint.reset ();
-    return out;
+    const bool had = any ();
+    soloed.clear ();
+    return had;
 }
 
 #if RUN_UNIT_TESTS

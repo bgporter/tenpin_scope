@@ -246,5 +246,5 @@ struct FilterSettings
  */
 bool isFilterSetting (const juce::Identifier& id);
 
-/// Turns every filter toggle and both masks back on. Endpoint hide is not a setting here.
+/// Turns every filter toggle and both masks back on. Muting an endpoint is not a setting here.
 void showEverything (EventViewContext& context);

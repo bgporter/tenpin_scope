@@ -35,7 +35,7 @@
  * @brief Decides which records the filtered view shows.
  *
  * Each record answers to one toggle, the most specific one for its type (see toggleFor ()); it is shown when that
- * toggle and its ancestors are on, its direction is on, its endpoint is not hidden, and it passes the group and
+ * toggle and its ancestors are on, its direction is on, its endpoint is not muted, and it passes the group and
  * channel masks. A record that carries no group (or no channel) always passes that test. Packet toggles sit under
  * Packets and message toggles under Messages, so packets and messages are filtered independently.
  *
@@ -49,10 +49,10 @@ public:
     /// Replaces the toggle and mask settings.
     void setSettings (const FilterSettings& newSettings) { settings = newSettings; }
 
-    /// Hides (or shows again) the records of one endpoint.
-    void setEndpointHidden (int endpointIndex, bool hidden);
+    /// Mutes (or unmutes) the records of one endpoint.
+    void setEndpointMuted (int endpointIndex, bool muted);
 
-    /// True if any filter hides something: a type, direction, group or channel is off, or an endpoint is hidden.
+    /// True if any filter hides something: a type, direction, group or channel is off, or an endpoint is muted.
     bool isNarrowed () const;
 
     /// The most specific toggle that decides whether this packet is shown.
@@ -77,6 +77,6 @@ private:
     static Toggle channelVoiceToggle (const scope::Packet& packet);
 
     FilterSettings settings;
-    /// Indexed by endpoint index; true if that endpoint is hidden.
-    std::vector<bool> hiddenEndpoints;
+    /// Indexed by endpoint index; true if that endpoint is muted.
+    std::vector<bool> mutedEndpoints;
 };

@@ -51,16 +51,32 @@ juce::String directionText (EndpointDirection direction)
     }
     return {};
 }
+
+juce::String protocolText (const EndpointStatus& status)
+{
+    return status.midi1 ? "MIDI 1.0" : "MIDI 2.0";
+}
 } // namespace
 
 juce::String endpointStatusText (const EndpointStatus& status)
 {
     if (!status.published)
         return "Not published";
-    juce::StringArray parts;
-    parts.add (directionText (status.direction));
+    juce::StringArray parts { protocolText (status) };
+    const bool muted = status.muted || status.mutedBySolo;
     if (status.disconnected)
         parts.add ("Disconnected");
+    else if (muted)
+    {
+        parts.add (status.muted || status.paused ? "Muted" : "Muted by solo");
+        // muted by a solo and paused: the dimmed M shows why, and there is no room for both
+        if (status.paused && status.muted)
+            parts.add ("Paused");
+    }
+    else if (status.paused)
+        parts.add ("Paused");
+    else
+        parts.add (directionText (status.direction));
     parts.removeEmptyStrings ();
     return parts.joinIntoString (juce::String::fromUTF8 (" \xc2\xb7 "));
 }
@@ -79,15 +95,22 @@ juce::String endpointDescription (const EndpointStatus& status)
 {
     if (!status.published)
         return "Not published";
-    juce::StringArray parts;
+    juce::StringArray parts { protocolText (status) };
     if (status.disconnected)
-        parts.add ("Disconnected");
+        parts.add ("disconnected");
+    parts.add (directionText (status.direction).toLowerCase ());
+    if (status.muted)
+        parts.add ("muted");
+    else if (status.mutedBySolo)
+        parts.add ("muted by solo");
+    if (status.paused)
+        parts.add ("paused");
     if (showsReceived (status.direction))
         parts.add ("received " + juce::String (status.received));
     if (showsSent (status.direction))
         parts.add ("sent " + juce::String (status.sent));
-    auto description = parts.joinIntoString (", ");
-    return description.substring (0, 1).toUpperCase () + description.substring (1);
+    parts.removeEmptyStrings ();
+    return parts.joinIntoString (", ");
 }
 
 #if RUN_UNIT_TESTS
