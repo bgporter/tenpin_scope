@@ -331,7 +331,8 @@ void EventView::show (const Row& row)
 
     setTime (row.time);
     // collapsed, Source shows only the arrow that row.endpoint starts with; the screen reader still hears the name
-    const bool collapsed = RuntimeContext { appContext }.sourceArrowWidth.get () > 0;
+    RuntimeContext runtimeContext { appContext };
+    const bool collapsed = rowLayout::Columns::from (runtimeContext).sourceCollapsed;
     setEndpoint (collapsed ? row.endpoint.substring (0, 1) : row.endpoint);
     if (row.name.isNotEmpty ())
         setEvent (row.name);

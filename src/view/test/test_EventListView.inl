@@ -92,6 +92,15 @@ public:
                   context->capture->log.clear ();
                   context->capture->view.update ();
                   from (1);
+                  // one the filtered view leaves out is heard of through the count of records
+                  Packet hidden { Midi2NoteOn (1_gr, 1_ch, 60, 0x8000) };
+                  hidden.endpointIndex = 0;
+                  context->capture->log.append (hidden);
+                  rc.totalRecords = static_cast<int> (context->capture->log.size ());
+                  expectEquals (source (), 140, "a second endpoint with no row shown");
+                  context->capture->log.clear ();
+                  context->capture->view.update ();
+                  from (1);
                   expect (source () < 40, "one again after a clear");
                   expectEquals (rc.col2Width.get (), 140, "the saved width is untouched");
               });

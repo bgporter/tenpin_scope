@@ -53,6 +53,9 @@ EventListView::EventListView (AppContext& theAppContext)
     runtimeContext.col2Width.onPropertyChange ([this] (const juce::Identifier&) { refreshVisibleViews (); });
     runtimeContext.col3Width.onPropertyChange ([this] (const juce::Identifier&) { refreshVisibleViews (); });
 
+    // counts every record, so it also tells of those the filtered view leaves out
+    runtimeContext.totalRecords.onPropertyChange ([this] (const juce::Identifier&) { fitSourceColumn (); });
+
     persistentContext.dragging.onPropertyChange (
         [this] (const juce::Identifier&)
         {
@@ -107,7 +110,12 @@ void EventListView::rowsAppended (size_t firstRow, size_t count)
     if (added.selectionMoved)
         selectionChanged (false);
     structureChangedSoon ();
-    // a second endpoint's first row widens Source, which changes the rows' heights
+    fitSourceColumn ();
+}
+
+void EventListView::fitSourceColumn ()
+{
+    // a second endpoint's first record widens Source, which changes the rows' heights
     if (sourceArrowWidth () != runtimeContext.sourceArrowWidth.get ())
         forceRebuild ();
 }
