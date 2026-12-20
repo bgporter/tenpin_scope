@@ -46,13 +46,22 @@ public:
     static constexpr int kHeaderHeight { 32 };
 
 private:
+    void updateSourceTitle ();
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DataViewHeader)
     AppContext appContext;
     PersistentContext persistentContext;
     RuntimeContext runtimeContext;
     juce::Label endpointsLabel;
-    juce::Label timeLabel;
-    juce::Label endpointLabel;
+    /// A column title whose tooltip is asked for as it is shown.
+    struct Title : public juce::Label
+    {
+        std::function<juce::String ()> describe;
+        juce::String getTooltip () override { return describe ? describe () : juce::Label::getTooltip (); }
+    };
+
+    Title timeLabel;
+    Title endpointLabel;
     juce::Label eventLabel;
     juce::Label dataLabel;
 };

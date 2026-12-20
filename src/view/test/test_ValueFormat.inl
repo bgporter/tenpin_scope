@@ -25,6 +25,15 @@ public:
         const auto uni     = Scale::unipolar;
         const auto bi      = Scale::bipolar;
 
+        test ("time: seconds and milliseconds, then minutes and hours as they are reached",
+              [&] ()
+              {
+                  expectEquals (fmt::time (1.5), juce::String ("1.500"));
+                  expectEquals (fmt::time (12.034), juce::String ("12.034"));
+                  expectEquals (fmt::time (62.0), juce::String ("1:02.000"));
+                  expectEquals (fmt::time (3600.0 + 2.0 * 60.0 + 3.25), juce::String ("1:02:03.250"));
+              });
+
         test ("quantity, Decimal: the raw value, whatever its width or scale",
               [&] ()
               {

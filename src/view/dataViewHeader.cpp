@@ -32,14 +32,28 @@ DataViewHeader::DataViewHeader (AppContext& context)
 , persistentContext { appContext }
 , runtimeContext { appContext }
 {
-    for (auto* label : { &endpointsLabel, &timeLabel, &endpointLabel, &eventLabel, &dataLabel })
+    for (auto* label : std::initializer_list<juce::Label*> {
+             &endpointsLabel, &timeLabel, &endpointLabel, &eventLabel, &dataLabel })
     {
         label->setJustificationType (juce::Justification::centredLeft);
         addAndMakeVisible (label);
     }
     endpointsLabel.setText ("Endpoints", juce::dontSendNotification);
-    timeLabel.setText ("Time", juce::dontSendNotification);
-    endpointLabel.setText ("Source", juce::dontSendNotification);
+    timeLabel.setText ("Time (s)", juce::dontSendNotification);
+    timeLabel.setTooltip ("Time since capture began, as seconds.milliseconds; "
+                          "m:ss.mmm from a minute, h:mm:ss.mmm from an hour");
+    // the arrows fill all of a collapsed column
+    endpointLabel.setBorderSize ({});
+    endpointLabel.describe = [this]
+    {
+        const int sole = appContext.capture->log.soleEndpoint ();
+        if (sole < 0)
+            return juce::String ("The endpoint a record was received from (\u2190) or sent to (\u2192)");
+        const auto name = appContext.capture->endpointName (sole);
+        return "Every record is from (\u2190) or to (\u2192) "
+               + juce::String::fromUTF8 (name.data (), static_cast<int> (name.size ()));
+    };
+    updateSourceTitle ();
     eventLabel.setText ("Event", juce::dontSendNotification);
     dataLabel.setText ("Data", juce::dontSendNotification);
 
@@ -51,7 +65,22 @@ DataViewHeader::DataViewHeader (AppContext& context)
     runtimeContext.col1Width.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
     runtimeContext.col2Width.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
     runtimeContext.col3Width.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
+    runtimeContext.sourceArrowWidth.onPropertyChange (
+        [this] (const juce::Identifier&)
+        {
+            updateSourceTitle ();
+            resized ();
+        });
     runtimeContext.sidebarWidth.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
+}
+
+void DataViewHeader::updateSourceTitle ()
+{
+    const bool collapsed = runtimeContext.sourceArrowWidth.get () > 0;
+    endpointLabel.setText (collapsed ? juce::String::fromUTF8 ("\u2194") : juce::String ("Source"),
+                           juce::dontSendNotification);
+    endpointLabel.setTitle (collapsed ? "Source" : "");
+    endpointLabel.setJustificationType (collapsed ? juce::Justification::centred : juce::Justification::centredLeft);
 }
 
 void DataViewHeader::paint (juce::Graphics& g)

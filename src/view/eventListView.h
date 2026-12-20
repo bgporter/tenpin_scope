@@ -74,6 +74,8 @@ public:
      * height from its Row, and builds EventViews for the visible rows only.
      */
     void forceRebuild ();
+    /// What RuntimeContext::sourceArrowWidth should be for the capture as it stands.
+    int sourceArrowWidth () const;
 
     /**
      * @brief Reflow only the currently-visible EventViews. Called during column
