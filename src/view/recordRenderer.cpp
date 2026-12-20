@@ -299,11 +299,11 @@ void RowBuilder::addProblem (const juce::String& what)
     markExpandable ();
 }
 
-void RowBuilder::addIncompleteNote ()
+void RowBuilder::addIncompleteNote (const juce::String& detail)
 {
     if (hasData ())
         addLine ();
-    Field note { {}, "(incomplete)" };
+    Field note { {}, detail.isEmpty () ? juce::String ("(incomplete)") : "(incomplete) " + detail };
     note.incomplete = true;
     row.lines.back ().push_back (std::move (note));
 }
@@ -460,6 +460,25 @@ void addRecordSpecProblems (RowBuilder& row, const scope::CaptureLog& log, uint6
         row.addProblem (row.full () ? problem.cited () : problem.what);
     }
 }
+
+/// True if a row above the incomplete message at \c sequence has a later time than it does. An incomplete message
+/// is only recorded once something shows it will not finish, with the time of its last packet, and several may be
+/// recorded together, so this looks back over them to the first record that is not one.
+bool listedAfterNewer (const scope::CaptureLog& log, uint64_t sequence)
+{
+    const auto time = log.message (sequence).timestamp;
+    for (auto above = sequence; above > log.firstSequence ();)
+    {
+        --above;
+        const bool isMessage = log.kind (above) == scope::RecordKind::message;
+        const auto aboveTime = isMessage ? log.message (above).timestamp : log.packet (above).timestamp;
+        if (aboveTime > time)
+            return true;
+        if (!(isMessage && log.message (above).incomplete))
+            break;
+    }
+    return false;
+}
 } // namespace
 
 Row RecordRenderer::render (uint64_t sequence, const RenderSettings& settings) const
@@ -472,7 +491,13 @@ Row RecordRenderer::render (uint64_t sequence, const RenderSettings& settings) c
         row = fallback (sequence, settings);
     // whatever its type, after its fields
     if (capture.log.kind (sequence) == scope::RecordKind::message && capture.log.message (sequence).incomplete)
-        builder.addIncompleteNote ();
+    {
+        juce::String detail;
+        if (listedAfterNewer (capture.log, sequence))
+            detail = settings.full ? "never finished; its time is that of its last packet, so it is listed after newer rows"
+                                   : "listed after newer rows";
+        builder.addIncompleteNote (detail);
+    }
     addRecordSpecProblems (builder, capture.log, sequence, settings);
     return row;
 }

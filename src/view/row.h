@@ -179,8 +179,8 @@ public:
                   Wrap wrap = Wrap::words);
     /// Appends a "spec problem" field saying what it is, which may wrap between words, and marks the row expandable.
     void addProblem (const juce::String& what);
-    /// Appends the note that the message is incomplete, on a line of its own.
-    void addIncompleteNote ();
+    /// Appends the note that the message is incomplete, on a line of its own, followed by \c detail if there is any.
+    void addIncompleteNote (const juce::String& detail = {});
     /// Appends the low \c count bits of \c value written in binary, in groups of four, marking \c badBits. Written
     /// in full, a ^ goes under each marked bit, on a line of its own.
     void addBits (const juce::String& label, uint32_t value, int count, uint32_t badBits);
