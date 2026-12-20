@@ -219,7 +219,11 @@ void EndpointView::updateColors ()
         data = pal.endpointMidi2Data.get ();
     }
 
-    // a mute dims the text, but not on a disconnected row: its fade leaves no room to dim further and stay readable
+    // a muted card goes neutral and its text dims, keeping the protocol's hue; a disconnected row is left as it is,
+    // its fade leaving no room to dim further and stay readable
+    const bool dimmed = endpointProperties.isMuted () && !now.disconnected;
+    if (dimmed)
+        bg = pal.surfaceHigh.get ();
     const juce::Colour window = pal.windowBackground.get ();
     auto face                 = window.overlaidWith (bg);
     if (now.disconnected)
@@ -228,8 +232,7 @@ void EndpointView::updateColors ()
         bg   = bg.withAlpha (disconnectedBackgroundAlpha);
         data = disconnectedText (data, face);
     }
-    const bool dimmed = endpointProperties.isMuted () && !now.disconnected;
-    const auto text   = dimmed ? mutedText (data, face) : data;
+    const auto text = dimmed ? mutedText (data, face) : data;
 
     bgColor = bg;
     for (auto* label : { &nameLabel, &rxTitleLabel, &rxValueLabel, &txTitleLabel, &txValueLabel, &statusLabel })

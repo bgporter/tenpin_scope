@@ -134,17 +134,24 @@ const std::vector<DrawnPair>& drawnPairs ()
         { "endpointMidi2Data", "endpointMidi2Background", COLOUR_OF (endpointMidi2Data),
           COLOUR_OF (endpointMidi2Background) },
 
-        // sidebar endpoints, muted: dimmed text, and the letter on a button engaged by a solo
-#define MUTED(data, background)                                                                                        \
-        { #data " muted", #background,                                                                                 \
-          [] (const Palette& p) { return mutedText (p.data.get (), p.background.get ()); },                             \
-          COLOUR_OF (background) },                                                                                    \
+        // sidebar endpoints, muted: the neutral face, with dimmed text and the letter on a button engaged by a solo
+#define MUTED(data)                                                                                                    \
+        { #data " muted", "surfaceHigh",                                                                               \
+          [] (const Palette& p) { return mutedText (p.data.get (), p.surfaceHigh.get ()); },                            \
+          COLOUR_OF (surfaceHigh) },                                                                                   \
+        { #data, "engaged muted surfaceHigh", COLOUR_OF (data),                                                        \
+          [] (const Palette& p) { return engagedFill (p.data.get (), p.surfaceHigh.get ()); } },
+        MUTED (defaultText)
+        MUTED (endpointMidi1Data)
+        MUTED (endpointMidi2Data)
+#undef MUTED
+#define ENGAGED(data, background)                                                                                      \
         { #data, "engaged " #background, COLOUR_OF (data),                                                             \
           [] (const Palette& p) { return engagedFill (p.data.get (), p.background.get ()); } },
-        MUTED (defaultText, surfaceHigh)
-        MUTED (endpointMidi1Data, endpointMidi1Background)
-        MUTED (endpointMidi2Data, endpointMidi2Background)
-#undef MUTED
+        ENGAGED (defaultText, surfaceHigh)
+        ENGAGED (endpointMidi1Data, endpointMidi1Background)
+        ENGAGED (endpointMidi2Data, endpointMidi2Background)
+#undef ENGAGED
 
         // sidebar endpoints, disconnected: faded over the window's background
 #define DISCONNECTED(text, background)                                                                                 \
