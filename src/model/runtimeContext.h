@@ -60,6 +60,9 @@ public:
     MAKE_VALUE_MEMBER (int, col1Width, 90);
     MAKE_VALUE_MEMBER (int, col2Width, 140);
     MAKE_VALUE_MEMBER (int, col3Width, 160);
+    /// The Source column's width while the capture has one endpoint, when it shows only the arrow; 0 otherwise.
+    /// Not a saved width: col2Width keeps that. EventListView sets it.
+    MAKE_VALUE_MEMBER (int, sourceArrowWidth, 0);
     /// The endpoint index of the endpoint selected in the sidebar, or -1 for none.
     MAKE_VALUE_MEMBER (int, selectedEndpoint, -1);
     /// The detail panel's height while it is being dragged; saved to the PersistentContext when the drag ends.

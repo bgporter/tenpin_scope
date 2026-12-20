@@ -107,6 +107,17 @@ void EventListView::rowsAppended (size_t firstRow, size_t count)
     if (added.selectionMoved)
         selectionChanged (false);
     structureChangedSoon ();
+    // a second endpoint's first row widens Source, which changes the rows' heights
+    if (sourceArrowWidth () != runtimeContext.sourceArrowWidth.get ())
+        forceRebuild ();
+}
+
+int EventListView::sourceArrowWidth () const
+{
+    if (capture->log.soleEndpoint () < 0)
+        return 0;
+    const auto& lnf = dynamic_cast<const _10PinLookAndFeel&> (juce::LookAndFeel::getDefaultLookAndFeel ());
+    return rowLayout::arrowColumnWidth (lnf.getLabelFont ());
 }
 
 void EventListView::rowsReset ()
@@ -560,6 +571,7 @@ void EventListView::forceRebuild ()
     const bool following = rows.isFollowing ();
 
     renderSettings = RenderSettings::from (persistentContext);
+    runtimeContext.sourceArrowWidth = sourceArrowWidth ();
 
     isRecalculating = true;
     while (!visibleEventViews.empty ())

@@ -87,17 +87,28 @@ public:
         constexpr double now = 10.0;
         constexpr double late = 100.0;
 
-        test ("nothing selected: the lines, and the detail asks for a selection",
+        test ("the first resource is selected when nothing is",
               [&] ()
               {
                   Fixture d;
                   d.resource ("X-State");
+                  d.resource ("X-Other");
                   Tab tab;
                   tab.sync (&d.info, now);
                   const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
-                  expectEquals ((int) snap.lines.size (), 2, "the block's title and its resource");
+                  expectEquals ((int) snap.lines.size (), 3, "the block's title and its resources");
+                  expectEquals (snap.selectedLine, 1);
+              });
+
+        test ("with no resources, nothing is selected and the detail is empty",
+              [&] ()
+              {
+                  Fixture d;
+                  Tab tab;
+                  tab.sync (&d.info, now);
+                  const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
                   expectEquals (snap.selectedLine, -1);
-                  expectEquals (snap.capabilities, juce::String ("Select a resource"));
+                  expect (snap.capabilities.isEmpty ());
                   expect (!snap.edit.visible);
               });
 
@@ -227,24 +238,23 @@ public:
                   expect (!tab.isEditing (), "and does not come back with the selection");
               });
 
-        test ("a selection whose resource goes is cleared, and stays cleared if it comes back",
+        test ("a selection whose resource goes moves to the first, and stays there if it comes back",
               [&] ()
               {
                   Fixture d;
                   d.resource ("A");
+                  d.resource ("B");
                   Tab tab;
-                  tab.select (d.info, { 0, "A", {} });
+                  tab.select (d.info, { 0, "B", {} });
+                  tab.sync (&d.info, now);
+                  expectEquals (tab.snapshot (&d.info, SendReason::canSend, now).selectedLine, 2);
+
+                  d.block.keepResources ({ "A" });
                   tab.sync (&d.info, now);
                   expectEquals (tab.snapshot (&d.info, SendReason::canSend, now).selectedLine, 1);
-
-                  d.block.keepResources ({});
+                  d.resource ("B");
                   tab.sync (&d.info, now);
-                  expectEquals (tab.snapshot (&d.info, SendReason::canSend, now).selectedLine, -1);
-                  d.resource ("A");
-                  tab.sync (&d.info, now);
-                  const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
-                  expectEquals (snap.selectedLine, -1);
-                  expectEquals (snap.capabilities, juce::String ("Select a resource"));
+                  expectEquals (tab.snapshot (&d.info, SendReason::canSend, now).selectedLine, 1);
               });
 
         test ("a full edit turns partial when the list is only partly read, and stays partial",
