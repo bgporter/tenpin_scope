@@ -4,8 +4,8 @@
   The built-in High Contrast palette. Every text colour is at least 7:1 (WCAG AAA) against each background the app
   draws it on, in both sets; the list of those pairs is paletteContrast::drawnPairs (), and a unit test holds the
   palette to it. Backgrounds are black or white. Kinds of record take the same families of hues as in Default, paler
-  in the dark set and deeper in the light. warningText is lime, a hue no kind or endpoint takes; errorText is pink in
-  the dark set, near MIDI-CI and Property Exchange, and fuchsia in the light.
+  in the dark set and deeper in the light. warningText is lime, a hue no kind or endpoint takes; errorText is
+  red-orange in the dark set and fuchsia in the light.
   Widgets take the set's own background, so menuText reads on them and on highlightedFill alike.
 
   The keyboard focus ring (focusOutline) is drawn thicker in this palette than in others: yellow on the dark set,
@@ -30,7 +30,7 @@
     deepBackground="#000000"
     warningText="#ECFCCB"
     warningLabel="#84CC16"
-    errorText="#F9A8D4"
+    errorText="#FF8255"
     recordingDot="#4ADE80"
     pausedBackground="#FBBF24"
     pausedText="#000000"
