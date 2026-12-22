@@ -1,0 +1,8 @@
+#!/bin/sh
+# Refuses a commit whose message or author credits an AI tool.
+# What git drops from the message is left out: comment lines, and the diff that `git commit -v` adds.
+{
+    git var GIT_AUTHOR_IDENT
+    git var GIT_COMMITTER_IDENT
+    sed -e '/^# -* >8 -*$/,$d' -e '/^#/d' "$1"
+} | "$(dirname "$0")/check-attribution" --text "This commit"
