@@ -48,7 +48,9 @@ juce_add_gui_app(${TargetName}
     # ICON_BIG ...                      # ICON_* arguments specify a path to an image file to use as an icon
     # ICON_SMALL ...
     # DOCUMENT_EXTENSIONS ...           # Specify file extensions that should be associated with this app
-    # COMPANY_NAME ...                  # Specify the name of the app's author
+    COMPANY_NAME "tetrakite LLC"
+    BUNDLE_ID "com.yourcompany._10PinScope"  # a placeholder until #153 chooses one; else made from COMPANY_NAME
+    COMPANY_COPYRIGHT "Copyright (c) 2025-2026 tetrakite LLC"
     PRODUCT_NAME "10-Pin Scope")     # The name of the final executable, which can differ from the target name
 
 # `juce_generate_juce_header` will create a JuceHeader.h for a given target, which will be generated
