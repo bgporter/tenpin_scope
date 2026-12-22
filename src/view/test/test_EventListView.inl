@@ -67,44 +67,6 @@ public:
                 context     = nullptr;
             });
 
-        test ("the Source column collapses while the capture has one endpoint",
-              [&] ()
-              {
-                  using namespace scope;
-                  using namespace midi_literals;
-                  RuntimeContext rc { *context };
-                  const auto from = [&] (int endpoint)
-                  {
-                      Packet p { Midi2NoteOn (1_gr, 1_ch, 60, 0x8000) };
-                      p.endpointIndex = endpoint;
-                      context->capture->log.append (p);
-                      context->capture->view.update ();
-                  };
-                  const auto source = [&] { return rowLayout::Columns::from (rc).endpoint; };
-
-                  context->capture->log.clear ();
-                  context->capture->view.update ();
-                  expectEquals (source (), 140, "nothing captured");
-                  from (0);
-                  expect (source () < 40, "one endpoint");
-                  from (1);
-                  expectEquals (source (), 140, "two");
-                  context->capture->log.clear ();
-                  context->capture->view.update ();
-                  from (1);
-                  // one the filtered view leaves out is heard of through the count of records
-                  Packet hidden { Midi2NoteOn (1_gr, 1_ch, 60, 0x8000) };
-                  hidden.endpointIndex = 0;
-                  context->capture->log.append (hidden);
-                  rc.totalRecords = static_cast<int> (context->capture->log.size ());
-                  expectEquals (source (), 140, "a second endpoint with no row shown");
-                  context->capture->log.clear ();
-                  context->capture->view.update ();
-                  from (1);
-                  expect (source () < 40, "one again after a clear");
-                  expectEquals (rc.col2Width.get (), 140, "the saved width is untouched");
-              });
-
         test ("the first width is measured at once",
               [&] ()
               {

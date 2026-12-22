@@ -330,10 +330,7 @@ void EventView::show (const Row& row)
     setColors (background, label, value, pal.divider.get ());
 
     setTime (row.time);
-    // collapsed, Source shows only the arrow that row.endpoint starts with; the screen reader still hears the name
-    RuntimeContext runtimeContext { appContext };
-    const bool collapsed = rowLayout::Columns::from (runtimeContext).sourceCollapsed;
-    setEndpoint (collapsed ? row.endpoint.substring (0, 1) : row.endpoint);
+    setEndpoint (row.endpoint);
     if (row.name.isNotEmpty ())
         setEvent (row.name);
 

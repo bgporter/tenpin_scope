@@ -110,7 +110,6 @@ MainComponent::MainComponent (AppContext& theAppContext)
     runtimeContext.col1Width.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
     runtimeContext.col2Width.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
     runtimeContext.col3Width.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
-    runtimeContext.sourceArrowWidth.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
     persistentContext.eventViewContext.textHeight.onPropertyChange (
         [this] (const juce::Identifier&) { sendLookAndFeelChange (); });
     col1Resizer.onDragStart = [this] { return startColumnDrag (&rowLayout::Columns::time); };
@@ -285,12 +284,8 @@ int MainComponent::startColumnDrag (int rowLayout::Columns::* column)
 
     runtimeContext.col1Width = drawn.time;
     saved.col1Width          = drawn.time;
-    // a collapsed Source column's width is not the one to keep
-    if (!drawn.sourceCollapsed)
-    {
-        runtimeContext.col2Width = drawn.endpoint;
-        saved.col2Width          = drawn.endpoint;
-    }
+    runtimeContext.col2Width = drawn.endpoint;
+    saved.col2Width          = drawn.endpoint;
     runtimeContext.col3Width = drawn.event;
     saved.col3Width          = drawn.event;
 
@@ -344,8 +339,6 @@ void MainComponent::resized ()
     const int handleOrigin = sidebarW - dividerW / 2;
     col1Resizer.setBounds (handleOrigin + columns.timeDividerX (), handleY, dividerW, columnHandleH);
     col2Resizer.setBounds (handleOrigin + columns.endpointDividerX (), handleY, dividerW, columnHandleH);
-    // there is nothing to drag on a collapsed column
-    col2Resizer.setVisible (!columns.sourceCollapsed);
     col3Resizer.setBounds (handleOrigin + columns.eventDividerX (), handleY, dividerW, columnHandleH);
 }
 

@@ -44,7 +44,6 @@ DataView::DataView (AppContext& theAppContext)
     runtimeContext.col1Width.onPropertyChange ([this] (const juce::Identifier&) { repaint (); });
     runtimeContext.col2Width.onPropertyChange ([this] (const juce::Identifier&) { repaint (); });
     runtimeContext.col3Width.onPropertyChange ([this] (const juce::Identifier&) { repaint (); });
-    runtimeContext.sourceArrowWidth.onPropertyChange ([this] (const juce::Identifier&) { repaint (); });
 }
 
 DataView::~DataView ()

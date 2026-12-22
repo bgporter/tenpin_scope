@@ -34,10 +34,6 @@ namespace scope
 
 CaptureLog::Record& CaptureLog::appendRecord (const RecordInfo& info, RecordKind kind)
 {
-    if (records.empty ())
-        onlyEndpoint = info.endpointIndex;
-    else if (info.endpointIndex != onlyEndpoint)
-        onlyEndpoint = -1;
     auto& r         = records.emplace_back ();
     r.timestamp     = info.timestamp;
     r.endpointIndex = static_cast<int16_t> (info.endpointIndex);
@@ -153,7 +149,6 @@ std::optional<Interpretation> CaptureLog::interpretation (uint64_t seq) const
 
 void CaptureLog::clear ()
 {
-    onlyEndpoint = -1;
     firstSeq = endSequence ();
     records.clear ();
     interpretations.clear ();

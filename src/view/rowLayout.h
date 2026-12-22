@@ -59,8 +59,6 @@ struct Columns
     int time { 90 };
     int endpoint { 140 };
     int event { 160 };
-    /// The Source column is showing only its arrow: \c endpoint is that width, and never shrinks.
-    bool sourceCollapsed { false };
 
     static Columns from (RuntimeContext& runtimeContext);
 
@@ -85,9 +83,6 @@ struct Columns
     int eventDividerX () const { return eventX () + event; }
     int valuesOriginX () const { return eventDividerX () + dividerWidth; }
 };
-
-/// The width of a Source column that shows only its arrow, in this font.
-int arrowColumnWidth (const juce::Font& labelFont);
 
 /// The width of the list in an area this wide: what its vertical scroll bar leaves, whether or not it shows.
 int listWidth (int areaWidth, juce::LookAndFeel& lookAndFeel);
