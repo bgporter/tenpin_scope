@@ -3,13 +3,16 @@
 <!--
   The built-in Default palette. A colour is #RGB, #RRGGBB, #RRGGBBAA, a colour name, or the name of another colour in
   the same set. Every text colour is at least 4.5:1 on each background it is drawn on (paletteContrast::drawnPairs).
-  Category colours come from the Tailwind scales. A label is the quietest step of its hue that still reaches 4.5:1 on
-  a message row: the 400, 500 or 600 step in the dark set, the 600, 700 or 800 step in the light. A value is one or
-  two steps louder: the 300 or 400 step in the dark set (MIDI 2 and MIDI 1 keep their own green and amber), the 800 or
-  900 step in the light. A palette that gives a kind's value and leaves its label out gets the value blended toward
-  deepBackground as its label. Endpoints take their protocol's hue: MIDI 2 emerald, MIDI 1 (input and output alike)
-  amber. warningText is lime, and errorText coral red in the dark set and fuchsia in the light. Lime and fuchsia are
-  hues no kind or endpoint takes; the coral is near the undefined and system common reds, chosen to read as an error.
+  Related kinds of record take neighbouring hues, and unrelated kinds stay apart. Utility and system common are near
+  neutral, one cool and one warm, so that clocks recede. SysEx 7 is purple and SysEx 8 (with Mixed Data Set) indigo;
+  flex data is cyan and stream sky blue; MIDI-CI is pink and Property Exchange rose. MIDI 1 and MIDI 2 channel voice
+  are the exception: which protocol it is matters more, so they keep their endpoints' amber and green. Undefined has
+  no hue: white in the dark set, black in the light. A label is the quieter step of its hue, and still reaches 4.5:1
+  on a message row; a value is louder: lighter in the dark set, darker in the light. A palette that gives a kind's
+  value and leaves its label out gets the value blended toward deepBackground as its label. Endpoints take their
+  protocol's hue: MIDI 2 emerald, MIDI 1 (input and output alike) amber. warningText is lime, a hue no kind or
+  endpoint takes. errorText is coral red in the dark set, where no kind is red, and fuchsia in the light, between the
+  SysEx 7 purple and the MIDI-CI pink.
   placeholderText sits on widgetBackground, a slate in the dark set and white in the light. The header's recordingDot
   is green and its pausedBackground amber, in shades no kind or endpoint takes. linkText is a sky blue, for the
   header's "Clear filters" link and the dot on its filter button. focusOutline is violet, so it is not mistaken for
@@ -48,22 +51,22 @@
     midi1Value="#FFB000"
     utilityLabel="#94A3B8"
     utilityValue="#CBD5E1"
-    systemCommonLabel="#FB7185"
-    systemCommonValue="#FDA4AF"
+    systemCommonLabel="#A89D8E"
+    systemCommonValue="#DED2C3"
     sysex7Label="#C084FC"
     sysex7Value="#D8B4FE"
-    sysex8Label="#60A5FA"
-    sysex8Value="#93C5FD"
-    flexDataLabel="#06B6D4"
-    flexDataValue="#67E8F9"
-    streamLabel="#CA8A04"
-    streamValue="#FACC15"
-    midiCiLabel="#14B8A6"
-    midiCiValue="#5EEAD4"
-    peLabel="#F97316"
-    peValue="#FDBA74"
-    undefinedLabel="#F87171"
-    undefinedValue="#FCA5A5"
+    sysex8Label="#848CF3"
+    sysex8Value="#AAB4FE"
+    flexDataLabel="#1BB3BA"
+    flexDataValue="#6CEEF5"
+    streamLabel="#15A1DF"
+    streamValue="#7ACCFC"
+    midiCiLabel="#E365C4"
+    midiCiValue="#FBA2E1"
+    peLabel="#F46286"
+    peValue="#FF97AB"
+    undefinedLabel="#D4D4D4"
+    undefinedValue="#FFFFFF"
     endpointMidi1Background="#451A03"
     endpointMidi1Data="midi1Value"
     endpointMidi2Background="#022C22"
@@ -100,22 +103,22 @@
     midi1Value="#78350F"
     utilityLabel="#475569"
     utilityValue="#1E293B"
-    systemCommonLabel="#BE123C"
-    systemCommonValue="#881337"
+    systemCommonLabel="#625245"
+    systemCommonValue="#37281C"
     sysex7Label="#7E22CE"
     sysex7Value="#581C87"
-    sysex8Label="#1D4ED8"
-    sysex8Value="#1E3A8A"
-    flexDataLabel="#155E75"
-    flexDataValue="#164E63"
-    streamLabel="#854D0E"
-    streamValue="#713F12"
-    midiCiLabel="#115E59"
-    midiCiValue="#134E4A"
-    peLabel="#9A3412"
-    peValue="#7C2D12"
-    undefinedLabel="#B91C1C"
-    undefinedValue="#7F1D1D"
+    sysex8Label="#3C49CC"
+    sysex8Value="#28309A"
+    flexDataLabel="#076E76"
+    flexDataValue="#00585F"
+    streamLabel="#00629E"
+    streamValue="#004573"
+    midiCiLabel="#B52484"
+    midiCiValue="#931669"
+    peLabel="#B0153F"
+    peValue="#87072D"
+    undefinedLabel="#333333"
+    undefinedValue="#000000"
     endpointMidi1Background="#FEF3C7"
     endpointMidi1Data="midi1Value"
     endpointMidi2Background="#D1FAE5"
