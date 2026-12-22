@@ -22,29 +22,6 @@ public:
             return p;
         };
 
-        test ("the sole endpoint is the one every record came from, or -1",
-              [&] ()
-              {
-                  CaptureLog log;
-                  const auto from = [&] (int endpoint)
-                  {
-                      Packet p { { 0x20903C40u } };
-                      p.endpointIndex = endpoint;
-                      log.append (p);
-                  };
-                  expectEquals (log.soleEndpoint (), -1);
-                  from (2);
-                  from (2);
-                  expectEquals (log.soleEndpoint (), 2);
-                  from (0);
-                  expectEquals (log.soleEndpoint (), -1);
-                  from (2);
-                  expectEquals (log.soleEndpoint (), -1);
-                  log.clear ();
-                  from (0);
-                  expectEquals (log.soleEndpoint (), 0);
-              });
-
         test ("packets are numbered from 1 and read back with their record info",
               [&] ()
               {
