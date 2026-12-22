@@ -2,15 +2,21 @@
 # Fails if a source file in src/ doesn't start with the license header, or still has the MIT text.
 cd "$(git rev-parse --show-toplevel)" || exit 2
 
-header='// SPDX-FileCopyrightText: 2025-2026 tetrakite LLC
-// SPDX-License-Identifier: LicenseRef-PolyForm-Internal-Use-1.0.0
-// See LICENSE for an additional permission.'
+# The years that a header may give. Add the new range here when a year begins.
+header() {
+    printf '%s\n' "// SPDX-FileCopyrightText: $1 tetrakite LLC" \
+        '// SPDX-License-Identifier: LicenseRef-PolyForm-Internal-Use-1.0.0' \
+        '// See LICENSE for an additional permission.'
+}
+header2026=$(header 2025-2026)
+header2027=$(header 2025-2027)
 
 files=$(git ls-files -- 'src/*.h' 'src/*.cpp' 'src/*.mm' 'src/*.inl')
 [ -n "$files" ] || { echo "No source files found." >&2; exit 2; }
 
 problems=$(printf '%s\n' "$files" | while IFS= read -r file; do
-    [ "$(head -n 3 "$file" | tr -d '\r')" = "$header" ] || echo "$file: no license header"
+    start=$(head -n 3 "$file" | tr -d '\r')
+    [ "$start" = "$header2026" ] || [ "$start" = "$header2027" ] || echo "$file: no license header"
     if grep -q -e 'MIT License' -e 'Permission is hereby granted' "$file"; then echo "$file: has the MIT license text"; fi
 done)
 
