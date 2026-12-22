@@ -1,0 +1,13 @@
+#!/bin/sh
+# Refuses to push a branch or tag if any commit in its whole history credits an AI tool, so that a clone from before
+# the history was cleaned can't bring the old commits back.
+status=0
+while read -r localRef localSha _; do
+    # all zeros: the ref is being deleted
+    case "$localSha" in *[!0]*) ;; *) continue ;; esac
+    if ! "$(dirname "$0")/check-attribution" --history "$localSha"; then
+        echo "Not pushing $localRef." >&2
+        status=1
+    fi
+done
+exit $status

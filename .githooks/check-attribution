@@ -1,0 +1,42 @@
+#!/bin/sh
+# Fails if text or commits credit an AI tool. See "No AI attribution" in CLAUDE.md.
+#
+#   check-attribution --text NAME     checks standard input, called NAME in the report
+#   check-attribution --history REV   checks the author, committer and message of every commit REV reaches
+
+# Paths that may be named: CLAUDE.md, and anything in .claude/
+allowed='s/CLAUDE\.md//g; s/\.claude\/[^[:space:]]*//g'
+banned='claude|anthropic|(generated|written|created|authored)[- ](with|by)[- ](an[- ])?(ai|agent|llm)([^[:alnum:]]|$)'
+banned="$banned"'|co-authored-by:.*(copilot|chatgpt|openai|codex|cursor|gemini|devin)'
+
+# Prints the offending lines; succeeds if there are any.
+offending ()
+{
+    sed -E "$allowed" | grep -iE "$banned"
+}
+
+case "$1" in
+    --text)
+        if lines=$(offending); then
+            printf '%s credits an AI tool:\n%s\n' "$2" "$lines" >&2
+            exit 1
+        fi
+        ;;
+    --history)
+        format='%an <%ae>%n%cn <%ce>%n%B'
+        # stop on a bad revision, rather than pass for want of anything to read
+        history=$(git log --format="$format" "$2" --) || exit 2
+        # all at once first: one commit at a time is slow, and only needed to name the culprits
+        printf '%s\n' "$history" | offending > /dev/null || exit 0
+        for commit in $(git rev-list "$2" --); do
+            if lines=$(git log -1 --format="$format" "$commit" -- | offending); then
+                printf 'Commit %s credits an AI tool:\n%s\n' "$(git log -1 --format='%h (%s)' "$commit" --)" "$lines" >&2
+            fi
+        done
+        exit 1
+        ;;
+    *)
+        echo "usage: check-attribution --text NAME | --history REV" >&2
+        exit 2
+        ;;
+esac
