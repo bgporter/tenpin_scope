@@ -32,9 +32,7 @@ namespace rowLayout
 
 Columns Columns::from (RuntimeContext& runtimeContext)
 {
-    const int arrow = runtimeContext.sourceArrowWidth.get ();
-    return { runtimeContext.col1Width.get (), arrow > 0 ? arrow : runtimeContext.col2Width.get (),
-             runtimeContext.col3Width.get (), arrow > 0 };
+    return { runtimeContext.col1Width.get (), runtimeContext.col2Width.get (), runtimeContext.col3Width.get () };
 }
 
 Columns Columns::fitted (int listWidth) const
@@ -43,9 +41,6 @@ Columns Columns::fitted (int listWidth) const
     const int available = listWidth - time - 3 * dividerWidth - minDataWidth;
     if (available >= wanted)
         return *this;
-
-    if (sourceCollapsed)
-        return { time, endpoint, juce::jmax (minColumnWidth, available - endpoint), true };
 
     const int shared        = juce::jmax (available, 2 * minColumnWidth);
     const int drawnEndpoint = juce::jlimit (minColumnWidth, shared - minColumnWidth, shared * endpoint / wanted);
@@ -60,13 +55,6 @@ Columns Columns::drawn (RuntimeContext& runtimeContext, int areaWidth, juce::Loo
 int Columns::dragSlack (int listWidth) const
 {
     return juce::jmax (0, listWidth - valuesOriginX () - minDataWidth);
-}
-
-int arrowColumnWidth (const juce::Font& labelFont)
-{
-    const auto text = valueText::singleLineLayout (
-        valueText::labeledText (juce::String::fromUTF8 ("\u2192 "), {}, {}, {}, labelFont, labelFont));
-    return juce::jmax (minColumnWidth, static_cast<int> (std::ceil (text.getWidth ())) + dividerWidth);
 }
 
 int listWidth (int areaWidth, juce::LookAndFeel& lookAndFeel)

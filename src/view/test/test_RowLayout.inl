@@ -143,20 +143,6 @@ public:
                   expectColumns (saved ().fitted (0), 90, 20, 20);
               });
 
-        test ("a collapsed Source column is as wide as its arrow, and only Event shrinks",
-              [&] ()
-              {
-                  RuntimeContext rc { *context };
-                  rc.sourceArrowWidth = 24;
-                  const auto collapsed = rowLayout::Columns::from (rc);
-                  expectColumns (collapsed, 90, 24, 160);
-                  // 90 + 24, three dividers and 150 for Data leave Event 81
-                  expectColumns (collapsed.fitted (360), 90, 24, 81);
-                  expectColumns (collapsed.fitted (0), 90, 24, 20);
-                  rc.sourceArrowWidth = 0;
-                  expectColumns (rowLayout::Columns::from (rc), 90, 140, 160);
-              });
-
         test ("saved widths return when the list widens",
               [&] ()
               {

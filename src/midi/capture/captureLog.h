@@ -97,8 +97,6 @@ public:
     bool contains (uint64_t seq) const { return seq >= firstSeq && seq < endSequence (); }
 
     RecordKind kind (uint64_t seq) const { return at (seq).kind; }
-    /// The index of the one endpoint every record came from or went to; -1 for no records, or more than one.
-    int soleEndpoint () const { return onlyEndpoint; }
     /// The index of the endpoint the record at \c seq came from or went to.
     int endpointIndex (uint64_t seq) const { return at (seq).endpointIndex; }
     /// The packet at \c seq, which must be a packet record.
@@ -131,7 +129,6 @@ private:
     std::unordered_map<uint64_t, Interpretation> interpretations;
     std::unordered_map<uint64_t, SpecProblems> keptProblems;
     uint64_t firstSeq { 1 };
-    int onlyEndpoint { -1 };
 
     static constexpr size_t payloadChunkSize = 64 * 1024;
     std::vector<std::unique_ptr<uint8_t[]>> payloadChunks;
