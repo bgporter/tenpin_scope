@@ -7,8 +7,16 @@ cello (ValueTree-backed objects), animator (friz), and testSuite as submodules u
 
 - Configure is already done in `Builds/` (Xcode generator). Build: `cmake --build Builds --target _10PinScope`
 - New source files must be added to the matching `SOURCES_*` list in `CMakeLists.txt`, then re-run cmake.
-- Every source file starts with the three-line license header that the others have; `.github/check-license-headers` checks
-  them, and runs on pull requests.
+- Every source file in `src/`, tests included, starts with exactly these three lines (never the old MIT block):
+
+  ```
+  // SPDX-FileCopyrightText: 2025-2026 tetrakite LLC
+  // SPDX-License-Identifier: LicenseRef-PolyForm-Internal-Use-1.0.0
+  // See LICENSE for an additional permission.
+  ```
+
+  Files created in 2027 say `2025-2027`. `git add` new files, then run `.github/check-license-headers` before
+  committing; pull requests can't merge until it passes.
 - Third-party code, fonts or images added to the repo go in `THIRD-PARTY-NOTICES.md`.
 - Unit tests are JUCE `UnitTest`s in `src/**/test/test_*.inl`, `#include`d inside `#if RUN_UNIT_TESTS` at the bottom
   of the `.cpp` under test. Anything in a production class that only tests use goes inside `#if RUN_UNIT_TESTS` too.
