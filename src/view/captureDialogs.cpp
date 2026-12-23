@@ -49,17 +49,19 @@ void CaptureDialogs::save (CaptureGuard::Writer write, std::function<void (bool)
     if (const auto made = folder.createDirectory (); made.failed ())
         WARN_ ("Couldn't create " + folder.getFullPathName () + ": " + made.getErrorMessage ());
     const auto suggested = folder.getNonexistentChildFile (
-        "10-Pin Capture " + juce::Time::getCurrentTime ().formatted ("%Y-%m-%d %H%M%S"), {});
+        "10-Pin Capture " + juce::Time::getCurrentTime ().formatted ("%Y-%m-%d %H%M%S"),
+        scope::SavedCapture::fileExtension);
 
-    chooser = std::make_unique<juce::FileChooser> ("Save Capture", suggested);
+    chooser = std::make_unique<juce::FileChooser> ("Save Capture", suggested,
+                                                   juce::String ("*") + scope::SavedCapture::fileExtension);
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
                               | juce::FileBrowserComponent::warnAboutOverwriting,
                           [write = std::move (write), done = std::move (done)] (const juce::FileChooser& fc)
                           {
-                              const auto directory = fc.getResult ();
-                              if (directory == juce::File {})
+                              const auto file = fc.getResult ();
+                              if (file == juce::File {})
                                   return done (false);
-                              const auto result = write (directory);
+                              const auto result = write (file);
                               if (result.failed ())
                               {
                                   WARN_ ("Couldn't save the capture: " + result.getErrorMessage ());

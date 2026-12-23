@@ -138,6 +138,15 @@ void ProfileTracker::forget (int endpointIndex, int firstGroup, int numGroups)
                    { return a.profile.group >= firstGroup && a.profile.group < firstGroup + numGroups; });
 }
 
+std::vector<ProfileTracker::OnEndpoint> ProfileTracker::enabled () const
+{
+    std::vector<OnEndpoint> out;
+    for (const auto& [endpointIndex, list] : endpoints)
+        for (const auto& active : list)
+            out.push_back ({ endpointIndex, spanned (endpointIndex, active.profile) });
+    return out;
+}
+
 #if RUN_UNIT_TESTS
 std::vector<EnabledProfile> ProfileTracker::covering (int endpointIndex, int group, int channel) const
 {

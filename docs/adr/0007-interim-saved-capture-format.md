@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-# A saved capture is a directory of clip-style files, until the container file format is published
+# A saved capture is a zip of clip-style files, until the container file format is published
 
 A capture has several endpoints, sends as well as receives, and holds Property Exchange traffic. A MIDI Clip file
 (M2-116) holds one stream and may not carry Property Exchange; M2-116 leaves that to a MIDI container file, whose
@@ -10,11 +10,23 @@ specification is not yet published. So the app saves in a format of its own, to 
 
 ## Decision
 
-- **A save is a directory**: one file per endpoint and direction that has packets, and `manifest.json`, which
-  records `format` ("10-Pin Scope capture"),
-  `formatVersion` (1) and each file's name, endpoint index, endpoint name and direction. The index keeps
-  endpoints with the same name apart.
-- **Each file is laid out as a clip file** (`.midi2`): the `SMF2CLIP` header, Delta Ticks Per Quarter Note (5000),
+- **A save is one zip file**, `.10pin`: `manifest.xml`, and one packet file per endpoint and direction that has
+  packets. (Until #169 it was a directory with a `manifest.json`. Nothing reads that, and `formatVersion` is still 1.)
+- **The manifest identifies the file**: its root `Capture` element has `format` ("10-Pin Scope capture") and
+  `formatVersion`. It holds:
+  - `Files`: each packet file's name, endpoint index, direction and number of packets. A reader checks the number, as
+    `juce::ZipFile` does not check checksums. The number does not count the file's own framing (below).
+  - `Order`: the order of the packets across the files, as runs of `file:packets`, each file by its place in `Files`
+    from 0. `0:1 1:3` is one packet of the first file, then three of the second. Times alone can't say this: a request
+    and its reply can have the same one.
+  - `Gaps`: where packets from an endpoint were not recorded (a pause, a reconnect), as how many packets of the whole
+    capture come before the gap. There is one gap until the endpoint is heard again, however many packets it lost.
+  - `StartingProfiles`: the profiles already enabled when the capture began, at launch or the last clear, with where
+    each was enabled. What an interpreter had built up by then (GM2's bank, say) is not kept.
+  - `Endpoints`: every endpoint in the sidebar, with or without packets: its card's state, its MIDI 1.0 pairing and its
+    DeviceInfo. These are the app's own trees written as XML (`juce::ValueTree::fromXml` reads them), less every request
+    and subscription. The endpoint index keeps endpoints with the same name apart.
+- **Each packet file is laid out as a clip file** (`.midi2`): the `SMF2CLIP` header, Delta Ticks Per Quarter Note (5000),
   Set Tempo (120 BPM, so a tick is 100 µs), Start of Clip, the captured packets, End of Clip. Every UMP has a
   Delta Clockstamp in front of it.
 - **It is not always a conforming clip file**: every captured packet is kept, including Property Exchange (which
@@ -26,13 +38,13 @@ specification is not yet published. So the app saves in a format of its own, to 
   skips it, so a captured NOOP is still read as captured.
 - **All files share one zero**, so they merge into one timeline. Time never goes back within a file: a packet
   stamped before the one ahead of it is written as at the same time.
-- **Only packets are saved.** Assembled messages can be made again from them. Gaps from pausing or reconnecting
-  are not recorded.
-- **A save is built beside its destination and moved into place**, so a failed write leaves nothing that looks
-  saved. Only an empty directory, or a saved capture with nothing added to it, is ever replaced.
+- **Messages are not saved.** They can be made again from the packets.
+- **A save is written to one temporary file beside its destination and moved into place**, so a failed write leaves
+  the file that was there, and nothing that looks saved. The save dialog asks before replacing a file; nothing else does.
 
 ## Considered options
 
-- **One file for the whole capture.** A clip file has nowhere to say which endpoint or direction a packet belongs
+- **A directory**, as it first was. It is awkward to copy or attach, and can be saved over or added to by mistake.
+- **One clip file for the whole capture.** A clip file has nowhere to say which endpoint or direction a packet belongs
   to, short of inventing packets for it.
 - **A conforming clip file without Property Exchange.** It would drop part of what was captured.

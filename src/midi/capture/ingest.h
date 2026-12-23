@@ -5,6 +5,8 @@
 #pragma once
 
 #include <map>
+#include <set>
+#include <vector>
 
 #include "midi/check/sequenceCheck.h"
 #include "captureLog.h"
@@ -71,12 +73,25 @@ public:
 
     /// Packets from this endpoint were not recorded (it is paused, or was disconnected). Each message in progress is
     /// recorded as incomplete, holding what arrived before them, and no message begun or ended among them is blamed
-    /// on the device.
+    /// on the device. It is kept as a recording gap, unless nothing was received from the endpoint since its last one.
     void missed (int endpointIndex);
 
-    /// Clears the capture log, the counts and every message still being assembled. What the devices have enabled is
-    /// kept: clearing the log does not switch their profiles off.
+    /// Where packets from an endpoint were not recorded.
+    struct Gap
+    {
+        int endpointIndex { -1 };
+        /// The log's end when the first of them was missed: the gap is after every record before this one.
+        uint64_t sequence { 0 };
+    };
+    /// The recording gaps since the last clear, in capture order.
+    const std::vector<Gap>& gaps () const { return recordingGaps; }
+
+    /// Clears the capture log, the counts, the gaps and every message still being assembled. What the devices have
+    /// enabled is kept: clearing the log does not switch their profiles off.
     void clear ();
+
+    /// The profiles that were enabled when this capture began: none at launch, or those enabled at the last clear.
+    const std::vector<ProfileTracker::OnEndpoint>& startingProfiles () const { return profilesAtStart; }
 
     /// Where the devices' enabled profiles are tracked, for the function block layout to be told to.
     ProfileTracker& profileTracker () { return profiles; }
@@ -109,6 +124,10 @@ private:
     std::map<int, Assemblers> assemblers;
     std::map<int, SequenceCheck> checks;
     std::map<int, Counts> endpointCounts;
+    std::vector<Gap> recordingGaps;
+    /// The endpoints nothing has been received from since their last gap.
+    std::set<int> inGap;
+    std::vector<ProfileTracker::OnEndpoint> profilesAtStart;
 };
 
 } // namespace scope

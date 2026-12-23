@@ -776,7 +776,8 @@ private:
 
 /**
  * @brief What we know about one endpoint's identity and function blocks, built from the Stream messages we
- * capture from it (replies to our inquiries and to anyone else's). Runtime state, never saved. A child of
+ * capture from it (replies to our inquiries and to anyone else's). Runtime state, kept only in a saved
+ * capture (see savedEndpoints, which must leave out anything added here that is about our requests). A child of
  * MidiEndpointProperties.
  */
 class DeviceInfo : public cello::Object

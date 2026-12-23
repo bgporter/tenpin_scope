@@ -42,6 +42,7 @@ void Ingest::receive (const Packet& packet)
     p.direction = Direction::rx;
     p.sequence  = log.append (p);
     countPacket (p.endpointIndex, Direction::rx);
+    inGap.erase (p.endpointIndex);
     interpret (p);
 
     const auto found = checks[p.endpointIndex].hear (p);
@@ -134,6 +135,9 @@ void Ingest::transmit (const Packet& packet)
 
 void Ingest::missed (int endpointIndex)
 {
+    // told of every packet dropped, but one gap is enough until the endpoint is heard again
+    if (inGap.insert (endpointIndex).second)
+        recordingGaps.push_back ({ endpointIndex, log.endSequence () });
     checks[endpointIndex].missed ();
     const auto found = assemblers.find (endpointIndex);
     if (found == assemblers.end ())
@@ -162,6 +166,9 @@ void Ingest::clear ()
     for (auto& [endpoint, check] : checks)
         check.missed ();
     endpointCounts.clear ();
+    recordingGaps.clear ();
+    inGap.clear ();
+    profilesAtStart = profiles.enabled ();
 }
 
 Ingest::Counts Ingest::counts (int endpointIndex) const

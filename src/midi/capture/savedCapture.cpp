@@ -17,9 +17,10 @@ namespace scope
 
 namespace
 {
-constexpr auto manifestName = "manifest.json";
+constexpr auto manifestName = "manifest.xml";
 constexpr auto formatName   = "10-Pin Scope capture";
 constexpr int maxDeltaTicks = 0xFFFFF;
+constexpr int compressionLevel = 6;
 
 juce::String directionName (Direction direction)
 {
@@ -62,7 +63,8 @@ juce::Result writeWhole (const juce::File& file, const juce::MemoryOutputStream&
     return juce::Result::ok ();
 }
 
-juce::Result writeStream (const SavedCapture::Stream& stream, const juce::File& file)
+/// The bytes of a stream's clip-style file.
+juce::MemoryBlock clipOf (const SavedCapture::Stream& stream)
 {
     juce::MemoryOutputStream out;
     out.write ("SMF2CLIP", 8);
@@ -79,116 +81,154 @@ juce::Result writeStream (const SavedCapture::Stream& stream, const juce::File& 
         written = ticks;
     }
     writeTimed (out, 0, EndOfClip ());
-    return writeWhole (file, out);
+    return out.getMemoryBlock ();
 }
 
-/// Writes every file into \c directory, which exists and is empty; the manifest goes last.
-juce::Result writeFiles (const SavedCapture& saved, const juce::File& directory)
+juce::String clipName (const SavedCapture::Stream& stream)
 {
-    juce::Array<juce::var> files;
+    return "endpoint-" + juce::String (stream.endpointIndex) + "-" + directionName (stream.direction) + ".midi2";
+}
+
+/// The runs as "file:packets", each file by its place in the manifest's list.
+juce::String orderText (const std::vector<SavedCapture::Run>& order)
+{
+    juce::MemoryOutputStream out;
+    for (const auto& run : order)
+    {
+        if (out.getDataSize () > 0)
+            out << " ";
+        out << juce::String (run.stream) << ":" << juce::String (run.numPackets);
+    }
+    return out.toUTF8 ();
+}
+
+juce::String profileIdText (const ProfileId& id)
+{
+    return juce::String::formatted ("%02X%02X%02X%02X%02X", id.byte1, id.byte2, id.byte3, id.byte4, id.byte5);
+}
+
+juce::XmlElement manifestOf (const SavedCapture& saved)
+{
+    juce::XmlElement manifest { "Capture" };
+    manifest.setAttribute ("format", formatName);
+    manifest.setAttribute ("formatVersion", SavedCapture::formatVersion);
+
+    auto* files = manifest.createNewChildElement ("Files");
     for (const auto& stream : saved.streams)
     {
-        const auto direction = directionName (stream.direction);
-        const auto name      = "endpoint-" + juce::String (stream.endpointIndex) + "-" + direction + ".midi2";
-        if (const auto result = writeStream (stream, directory.getChildFile (name)); result.failed ())
-            return result;
+        auto* file = files->createNewChildElement ("File");
+        file->setAttribute ("name", clipName (stream));
+        file->setAttribute ("endpoint", stream.endpointIndex);
+        file->setAttribute ("direction", directionName (stream.direction));
+        file->setAttribute ("packets", juce::String (stream.packets.size ()));
+    }
+    manifest.createNewChildElement ("Order")->addTextElement (orderText (saved.order));
 
-        auto* entry = new juce::DynamicObject ();
-        entry->setProperty ("file", name);
-        entry->setProperty ("endpoint", stream.endpointIndex);
-        entry->setProperty ("name", juce::String::fromUTF8 (stream.endpointName.c_str ()));
-        entry->setProperty ("direction", direction);
-        files.add (entry);
+    auto* gaps = manifest.createNewChildElement ("Gaps");
+    for (const auto& gap : saved.gaps)
+    {
+        auto* element = gaps->createNewChildElement ("Gap");
+        element->setAttribute ("endpoint", gap.endpointIndex);
+        element->setAttribute ("packetsBefore", juce::String (gap.packetsBefore));
     }
 
-    auto* manifest = new juce::DynamicObject ();
-    manifest->setProperty ("format", formatName);
-    manifest->setProperty ("formatVersion", SavedCapture::formatVersion);
-    manifest->setProperty ("files", files);
+    auto* profiles = manifest.createNewChildElement ("StartingProfiles");
+    for (const auto& [endpointIndex, profile] : saved.startingProfiles)
+    {
+        auto* element = profiles->createNewChildElement ("Profile");
+        element->setAttribute ("endpoint", endpointIndex);
+        element->setAttribute ("id", profileIdText (profile.id));
+        element->setAttribute ("address", profile.address);
+        element->setAttribute ("group", profile.group);
+        element->setAttribute ("channels", profile.channels);
+        element->setAttribute ("firstGroup", profile.firstGroup);
+        element->setAttribute ("numGroups", profile.numGroups);
+        element->setAttribute ("foundOn", profile.foundOn ? 1 : 0);
+    }
 
-    juce::MemoryOutputStream out;
-    out << juce::JSON::toString (juce::var (manifest));
-    return writeWhole (directory.getChildFile (manifestName), out);
+    if (auto endpoints = saved.endpoints.createXml ())
+        manifest.addChildElement (endpoints.release ());
+    return manifest;
 }
 
-/// True for a directory that may be replaced: empty, or a saved capture with nothing added to it.
-bool isReplaceable (const juce::File& directory)
+/// The whole zip file; false if it could not be made.
+bool zipTo (juce::OutputStream& out, const SavedCapture& saved)
 {
-    const auto manifest = juce::JSON::parse (directory.getChildFile (manifestName));
-    juce::StringArray ours { ".DS_Store" };
-    if (manifest["format"].toString () == formatName)
-    {
-        ours.add (manifestName);
-        if (const auto* files = manifest["files"].getArray ())
-            for (const auto& entry : *files)
-                ours.add (entry["file"].toString ());
-    }
+    juce::ZipFile::Builder zip;
+    const auto now = juce::Time::getCurrentTime ();
+    const auto add = [&] (const juce::String& name, juce::MemoryBlock&& content)
+    { zip.addEntry (std::make_unique<juce::MemoryInputStream> (std::move (content)), compressionLevel, name, now); };
 
-    for (const auto& child : directory.findChildFiles (juce::File::findFilesAndDirectories, false))
-        if (child.isDirectory () || !ours.contains (child.getFileName ()))
-            return false;
-    return directory.isDirectory ();
+    juce::MemoryOutputStream manifest;
+    manifestOf (saved).writeTo (manifest);
+    add (manifestName, manifest.getMemoryBlock ());
+    for (const auto& stream : saved.streams)
+        add (clipName (stream), clipOf (stream));
+    return zip.writeToStream (out, nullptr);
 }
 } // namespace
 
-SavedCapture snapshotOf (const Capture& capture)
+SavedCapture snapshotOf (const Capture& capture, juce::ValueTree endpoints)
 {
-    const auto& log = capture.log;
-    std::map<std::pair<int, Direction>, std::vector<Packet>> streams;
-    double zero = 0.0;
+    const auto& log  = capture.log;
+    const auto& gaps = capture.ingest.gaps ();
+
+    SavedCapture saved;
+    saved.endpoints        = std::move (endpoints);
+    saved.startingProfiles = capture.ingest.startingProfiles ();
+
+    std::map<std::pair<int, Direction>, size_t> streamOf;
+    size_t numPackets = 0;
+    double zero       = 0.0;
+    auto gap          = gaps.begin ();
+    // gaps are in capture order: those that began before the record at seq, or before the end of the log
+    const auto addGapsUpTo = [&] (uint64_t seq)
+    {
+        for (; gap != gaps.end () && gap->sequence <= seq; ++gap)
+            saved.gaps.push_back ({ gap->endpointIndex, numPackets });
+    };
     for (auto seq = log.firstSequence (); seq < log.endSequence (); ++seq)
     {
+        addGapsUpTo (seq);
         if (log.kind (seq) != RecordKind::packet)
             continue;
         const auto packet = log.packet (seq);
         // the capture clock starts at zero, but a packet that arrived before the first one recorded is before it
         zero = std::min (zero, packet.timestamp);
-        streams[{ packet.endpointIndex, packet.direction }].push_back (packet);
-    }
 
-    SavedCapture saved;
-    for (auto& [key, packets] : streams)
-    {
-        for (auto& packet : packets)
-            packet.timestamp -= zero;
-        saved.streams.push_back (
-            { key.first, std::string (capture.endpointName (key.first)), key.second, std::move (packets) });
+        const auto [found, isNew] =
+            streamOf.try_emplace ({ packet.endpointIndex, packet.direction }, saved.streams.size ());
+        const auto stream = found->second;
+        if (isNew)
+            saved.streams.push_back ({ packet.endpointIndex, packet.direction, {} });
+        saved.streams[stream].packets.push_back (packet);
+        if (saved.order.empty () || saved.order.back ().stream != stream)
+            saved.order.push_back ({ stream, 0 });
+        ++saved.order.back ().numPackets;
+        ++numPackets;
     }
+    addGapsUpTo (log.endSequence ());
+
+    for (auto& stream : saved.streams)
+        for (auto& packet : stream.packets)
+            packet.timestamp -= zero;
     return saved;
 }
 
-juce::Result write (const SavedCapture& saved, const juce::File& directory)
+juce::Result write (const SavedCapture& saved, const juce::File& file)
 {
-    const bool replacing = directory.exists ();
-    if (replacing && !isReplaceable (directory))
-        return juce::Result::fail (directory.getFullPathName ()
-                                   + " already exists and holds more than a saved capture.");
+    juce::MemoryOutputStream zip;
+    if (!zipTo (zip, saved))
+        return juce::Result::fail ("Couldn't make " + file.getFileName ());
 
-    // built beside the destination, so it is only ever seen there complete
-    const auto partial = directory.getSiblingFile ("." + directory.getFileName () + ".saving-"
-                                                   + juce::Uuid ().toString ());
-    if (const auto result = partial.createDirectory (); result.failed ())
+    // written beside the destination, so it is only ever seen there complete; deleted if it isn't moved there
+    const juce::TemporaryFile partial { file, file.getSiblingFile ("." + file.getFileName () + ".saving-"
+                                                                   + juce::Uuid ().toString ()) };
+    if (const auto result = writeWhole (partial.getFile (), zip); result.failed ())
         return result;
-
-    auto result = writeFiles (saved, partial);
-    if (result.wasOk ())
-    {
-        const auto old = directory.getSiblingFile (partial.getFileName () + "-old");
-        if (replacing && !directory.moveFileTo (old))
-            result = juce::Result::fail ("Couldn't replace " + directory.getFullPathName ());
-        else if (!partial.moveFileTo (directory))
-        {
-            result = juce::Result::fail ("Couldn't create " + directory.getFullPathName ());
-            if (replacing)
-                old.moveFileTo (directory);
-        }
-        else if (replacing)
-            old.deleteRecursively ();
-    }
-
-    if (result.failed ())
-        partial.deleteRecursively ();
-    return result;
+    if (!partial.overwriteTargetFileWithTemporary ())
+        return juce::Result::fail ("Couldn't create " + file.getFullPathName ());
+    return juce::Result::ok ();
 }
 
 } // namespace scope
