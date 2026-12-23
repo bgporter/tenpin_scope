@@ -28,8 +28,8 @@ public:
             all.push_back (std::move (props));
             return *all.back ();
         }
-        juce::String xml () { return savedEndpoints (midi).toXmlString (); }
-        juce::ValueTree saved () { return juce::ValueTree::fromXml (xml ()); }
+        juce::String xml (double at = 1.0) { return savedEndpoints (midi, at).toXmlString (); }
+        juce::ValueTree saved (double at = 1.0) { return juce::ValueTree::fromXml (xml (at)); }
     };
 
     void runTest () override
@@ -122,7 +122,7 @@ public:
                   expect (readResource->encodings.get () == juce::StringArray { "ASCII", "Mcoded7" });
               });
 
-        test ("requests and subscriptions are left out, and the app's own are untouched",
+        test ("requests and subscriptions in progress are left out, and the app's own are untouched",
               [&] ()
               {
                   Rig rig;
@@ -153,6 +153,58 @@ public:
                   const auto saved = rig.saved ();
                   MidiEndpointProperties endpoint { saved.getChild (0) };
                   expect (!endpoint.deviceInfo.queried.get () && !endpoint.deviceInfo.awaiting.get ());
+              });
+
+        test ("finished requests are kept, and read the same on another run's clock",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& info = rig.add ("Synth").deviceInfo;
+                  info.markQueried (1000.0);
+                  auto silent          = info.functionBlock (0);
+                  silent.midiCiVersion = 2;
+                  silent.discoveryRequest ().sent (1000.0);
+                  auto block = info.functionBlock (1);
+                  block.recordDiscovery (0x100, 2, 0x0C, 512);
+                  block.hasPeReply = true;
+                  block.listRequest ().sent (1000.0, 1);
+                  block.listRequest ().noteSpecProblems ({ "a bad header" });
+                  block.listRequest ().answered ();
+                  auto resource         = block.resource ("X-Things");
+                  resource.canSet       = "full";
+                  resource.canSubscribe = true;
+                  resource.getRequest ().ask (1000.0); // never sent
+                  expect (resource.requestSet ("1", false, "ASCII", 1000.0));
+                  resource.setSent (1000.0, 2);
+                  resource.setAnswered (403, "No");
+                  expect (resource.requestSubscribe (true, 1000.0));
+                  resource.subscription ()->failed ("Refused");
+
+                  auto on         = block.resource ("X-On");
+                  on.canSubscribe = true;
+                  expect (on.requestSubscribe (true, 1000.0));
+                  on.subscription ()->sent (1000.0, 3);
+                  on.subscription ()->answered (200, {}, "sub1");
+                  expect (on.isSubscribed ());
+
+                  const auto saved = rig.saved (1010.0);
+                  MidiEndpointProperties endpoint { saved.getChild (0) };
+                  auto& read = endpoint.deviceInfo;
+                  // a computer that has only just started
+                  const double now = 0.5;
+                  expect (read.status (now) == DeviceInfo::Status::noReply);
+                  expect (read.findFunctionBlock (0)->ciStatus (now) == CiStatus::noReply);
+                  auto readBlock = read.findFunctionBlock (1);
+                  expect (readBlock->listSpecProblems () == juce::StringArray { "a bad header" });
+                  auto readResource = readBlock->findResource ("X-Things");
+                  expect (readResource->state (now) == ResourceStatus::notSent);
+                  expect (readResource->setStatus (now) == SetStatus::rejected);
+                  expectEquals (readResource->setRequest ().failure (), resource.setRequest ().failure ());
+                  expect (readResource->subscription ().has_value ());
+                  if (auto sub = readResource->subscription ())
+                      expect (sub->status (now) == SwitchStatus::rejected);
+                  expect (!readBlock->findResource ("X-On")->subscription ().has_value (),
+                          "one that is on is left out");
               });
     }
 };

@@ -27,9 +27,9 @@ specification is not yet published. So the app saves in a format of its own, to 
     the last clear, with where each was enabled. What an interpreter had built up by then (GM2's bank, say) is not
     kept.
   - `Endpoints`: every endpoint in the sidebar, with or without packets: its card's state, its MIDI 1.0 pairing and
-    its DeviceInfo. These are the app's own trees written as XML (`juce::ValueTree::fromXml` reads them), less every
-    request and subscription, finished ones too, so a reply's spec problems and why a request failed are not kept.
-    The endpoint index keeps endpoints with the same name apart.
+    its DeviceInfo. These are the app's own trees written as XML (`juce::ValueTree::fromXml` reads them). Finished
+    requests are kept (answered, refused, no reply or not sent), with the spec problems in their replies; requests
+    and subscriptions still in progress are not. The endpoint index keeps endpoints with the same name apart.
 - **Each packet file is laid out as a clip file** (`.midi2`): the `SMF2CLIP` header, Delta Ticks Per Quarter Note (5000),
   Set Tempo (120 BPM, so a tick is 100 µs), Start of Clip, the captured packets, End of Clip. Every UMP has a
   Delta Clockstamp in front of it.
