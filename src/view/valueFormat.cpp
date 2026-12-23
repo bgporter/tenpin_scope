@@ -6,8 +6,11 @@
 
 #include "midi/capture/capture.h"
 #include "midi/ci/ciMessage.h"
+#include "midi/ci/ciParser.h"
+#include "midi/ump/sysex8.h"
 
 #include <array>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -103,7 +106,7 @@ const std::vector<std::string> controllerNames = {
     "",                      // 85
     "",                      // 86
     "",                      // 87
-    "",                      // 88
+    "High Resolution Velocity Prefix", // 88
     "",                      // 89
     "",                      // 90 (Undefined)
     "Effects 1 Depth",       // 91 (Reverb)
@@ -274,6 +277,52 @@ juce::String controller (int number)
     return named (name, juce::String (number));
 }
 
+juce::String registeredController (int bank, int number)
+{
+    // M1 (table IIIa) names 0-4 of bank 0, GM2 (3.4) names 5 and the MPE specification 6
+    static const char* const names[] { "Pitch Bend Sensitivity", "Fine Tuning",            "Coarse Tuning",
+                                       "Tuning Program Select",  "Tuning Bank Select",     "Modulation Depth Range",
+                                       "MPE Configuration" };
+    if (bank == 0 && number >= 0 && number < static_cast<int> (std::size (names)))
+        return named (names[number], juce::String (number));
+    return juce::String (number);
+}
+
+juce::String registeredPerNoteController (int number)
+{
+    // M2-104 table 22
+    const auto name = [number] () -> const char*
+    {
+        switch (number)
+        {
+            case 1: return "Modulation";
+            case 2: return "Breath";
+            case 3: return "Pitch 7.25";
+            case 7: return "Volume";
+            case 8: return "Balance";
+            case 10: return "Pan";
+            case 11: return "Expression";
+            case 70: return "Sound Variation";
+            case 71: return "Timbre/Harmonic Intensity";
+            case 72: return "Release Time";
+            case 73: return "Attack Time";
+            case 74: return "Brightness";
+            case 75: return "Decay Time";
+            case 76: return "Vibrato Rate";
+            case 77: return "Vibrato Depth";
+            case 78: return "Vibrato Delay";
+            case 79: return "Sound Controller 10";
+            case 91: return "Effects 1 Depth";
+            case 92: return "Effects 2 Depth";
+            case 93: return "Effects 3 Depth";
+            case 94: return "Effects 4 Depth";
+            case 95: return "Effects 5 Depth";
+            default: return nullptr;
+        }
+    }();
+    return name != nullptr ? named (name, juce::String (number)) : juce::String (number);
+}
+
 juce::String noteAttribute (int type, const Settings& settings)
 {
     static const char* const names[] { "None", "Mfr Specific", "Profile Specific", "Pitch 7.9" };
@@ -330,6 +379,33 @@ juce::String tonic (int note, int sharpsFlats)
         default: break;
     }
     return letters[note] + accidental;
+}
+
+juce::String keyTonic (int note, int sharpsFlats)
+{
+    // the letters in the order a key signature sharpens them; it flattens them in the reverse order
+    static const juce::String sharpened { "FCGDAEB" };
+    const auto letter = tonic (note, 0);
+    const int place   = letter.length () == 1 ? sharpened.indexOf (letter) : -1;
+    // -8 is a key signature that is unknown or not a standard one
+    if (place < 0 || sharpsFlats < -7 || sharpsFlats > 7)
+        return letter;
+    if (sharpsFlats > 0 && place < sharpsFlats)
+        return tonic (note, 1);
+    if (sharpsFlats < 0 && 6 - place < -sharpsFlats)
+        return tonic (note, -1);
+    return letter;
+}
+
+juce::String timeSignature (int numerator, int denominatorPower)
+{
+    const auto top = juce::String (numerator) + "/";
+    if (denominatorPower == 0)
+        return top + "? (non-standard)";
+    // a byte can hold a power far past any note there is
+    if (denominatorPower > 30)
+        return top + "2^" + juce::String (denominatorPower);
+    return top + juce::String (1 << denominatorPower);
 }
 
 juce::String chordType (ChordType type)
@@ -399,6 +475,73 @@ juce::String direction (int direction)
     return reserved (direction);
 }
 
+juce::String uiHint (int hint)
+{
+    static const char* const names[] { "unknown", "receiver", "sender", "sender and receiver" };
+    return hint >= 0 && hint < 4 ? named (names[hint], juce::String (hint)) : reserved (hint);
+}
+
+juce::String midi1Port (int value)
+{
+    static const char* const names[] { "no", "yes", "yes, 31.25 kbps" };
+    return value >= 0 && value < 3 ? named (names[value], juce::String (value)) : reserved (value);
+}
+
+juce::String ciVersion (int version)
+{
+    static const char* const names[] { "none", "1.1", "1.2" };
+    return version >= 0 && version < 3 ? named (names[version], juce::String (version)) : juce::String (version);
+}
+
+juce::String ciMessageType (int subId)
+{
+    const auto n     = identifier (static_cast<uint32_t> (subId), 7);
+    const auto* name = scope::ciTypeName (subId);
+    return named (name != nullptr ? name : "Unknown", n);
+}
+
+juce::String ackStatus (int status)
+{
+    const auto n = identifier (static_cast<uint32_t> (status), 7);
+    switch (status)
+    {
+        case scope::CiAckStatus::ack: return named ("ACK", n);
+        case scope::CiAckStatus::timeout: return named ("Timeout wait", n);
+        case scope::CiAckStatus::flowControl: return named ("Flow control: send next chunks", n);
+        default: return named ("Unknown", n);
+    }
+}
+
+juce::String nakStatus (int status, int statusData)
+{
+    const auto n = identifier (static_cast<uint32_t> (status), 7);
+    switch (status)
+    {
+        case scope::CiNakStatus::nak: return named ("NAK", n);
+        case scope::CiNakStatus::messageNotSupported: return named ("MIDI-CI message not supported", n);
+        case scope::CiNakStatus::versionNotSupported: return named ("MIDI-CI version not supported", n);
+        case scope::CiNakStatus::channelNotInUse: return named ("Channel/Group/Function Block not in use", n);
+        case scope::CiNakStatus::profileNotSupported: return named ("Profile not supported", n);
+        case scope::CiNakStatus::flowControlResend: return named ("Flow control: resend the most recent chunk", n);
+        case scope::CiNakStatus::responderTerminates:
+            return named (statusData == 0   ? "Responder terminates transaction"
+                          : statusData == 1 ? "Initiator terminates transaction"
+                                            : "Transaction terminated",
+                          n);
+        case scope::CiNakStatus::chunksOutOfSequence: return named ("Chunks are out of sequence", n);
+        case scope::CiNakStatus::retryError: return named ("Error occurred, please retry", n);
+        case scope::CiNakStatus::malformed: return named ("Message was malformed", n);
+        case scope::CiNakStatus::timeout: return named ("Timeout has occurred", n);
+        case scope::CiNakStatus::busy: return named ("Busy, try again", n);
+        default: return named ("Unknown", n);
+    }
+}
+
+juce::String ciEndpointStatus (int status)
+{
+    return status == 0 ? named ("product instance ID", identifier (0, 7)) : reservedHex (status, 7);
+}
+
 juce::String deviceId (int deviceId)
 {
     const auto n = identifier (static_cast<uint32_t> (deviceId), 7);
@@ -419,6 +562,15 @@ juce::String manufacturerId (int byte0, int byte1, int byte2)
     return identifierBytes (bytes);
 }
 
+juce::String manufacturerId16 (int packed)
+{
+    const auto [byte0, byte1, byte2] = scope::mdsFormatToMfrId (packed);
+    // 0 is reserved, and a value with other bits set does not come back the same
+    if (packed == 0 || scope::mfrIdToMdsFormat (byte0, byte1, byte2) != packed)
+        return reservedHex (packed, 16);
+    return manufacturerId (byte0, byte1, byte2);
+}
+
 juce::String muid (int muid)
 {
     if (muid == scope::ciBroadcastMuid)
@@ -429,6 +581,37 @@ juce::String muid (int muid)
 juce::String integer (uint32_t raw, int bitWidth, const Settings& settings)
 {
     return settings.data == DataFormat::Hex ? identifier (raw, bitWidth) : juce::String (static_cast<juce::int64> (raw));
+}
+
+juce::String jrTicks (int ticks)
+{
+    return named (juce::String (ticks), fixed (ticks * 1000.0 / 31250.0, 3) + " ms");
+}
+
+juce::String chunkOf (int number, int total)
+{
+    return juce::String (number) + " of " + (total == 0 ? juce::String ("?") : juce::String (total));
+}
+
+juce::String ciWait (int statusData)
+{
+    return named (juce::String (statusData), juce::String (statusData * 100) + " ms");
+}
+
+juce::String relative (int32_t change, const Settings& settings)
+{
+    const auto size     = static_cast<uint32_t> (std::abs (static_cast<int64_t> (change)));
+    const auto sign     = juce::String (change < 0 ? "-" : change > 0 ? "+" : "");
+    const auto fraction = static_cast<double> (size) / static_cast<double> (std::numeric_limits<uint32_t>::max ());
+    switch (settings.value)
+    {
+        case ValueFormatType::Hex: return sign + identifier (size, 32);
+        case ValueFormatType::Float: return sign + fixed (fraction, settings.precision);
+        case ValueFormatType::Percent: return sign + fixed (fraction * 100.0, settings.precision) + "%";
+        case ValueFormatType::Midi: return sign + quantity (size, 32, Scale::unipolar, settings);
+        case ValueFormatType::Decimal: break;
+    }
+    return sign + juce::String (static_cast<juce::int64> (size));
 }
 
 juce::String pitch79 (uint16_t raw, const Settings& settings)

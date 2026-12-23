@@ -425,7 +425,8 @@ private:
     /// True for a status Table 16 gives status data of 0.
     static bool hasNoStatusData (int status)
     {
-        return status <= CiNakStatus::profileNotSupported || status == CiNakStatus::flowControlResend || status == 0x21
+        return status <= CiNakStatus::profileNotSupported || status == CiNakStatus::flowControlResend
+               || status == CiNakStatus::chunksOutOfSequence
                || (status >= CiNakStatus::retryError && status <= CiNakStatus::timeout);
     }
 

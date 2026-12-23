@@ -183,7 +183,7 @@ void renderPeChunk (RowBuilder& row, const scope::CiPeData& chunk, const fmt::Se
     const int number = chunk.chunkNumber ();
     const int total  = chunk.numberOfChunks ();
     addAddress (row, chunk);
-    row.addValue ("chunk", fmt::number (number) + " of " + (total == 0 ? juce::String ("?") : fmt::number (total)));
+    row.addValue ("chunk", fmt::chunkOf (number, total));
     addHeader (row, chunk.headerData ());
 
     if (number == 1 && total == 1)

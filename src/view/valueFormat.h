@@ -84,6 +84,15 @@ juce::String words (std::span<const uint32_t> words);
 juce::String number (int value);
 /// A value nothing is read into (a note's attribute): a plain integer, in hex or decimal as the Data format says.
 juce::String integer (uint32_t raw, int bitWidth, const Settings& settings);
+/// A change to a quantity (a relative controller's value): the Value format, always signed. Float and Percent are of
+/// the whole range the change is made to, and Midi is in steps of a MIDI 1.0 value.
+juce::String relative (int32_t change, const Settings& settings);
+/// A count of Jitter Reduction clock ticks, 1/31250 s each: `1000 (32.000 ms)`.
+juce::String jrTicks (int ticks);
+/// A chunk's place in its message: `2 of 5`, or `2 of ?` when the total is 0, not known yet.
+juce::String chunkOf (int number, int total);
+/// A MIDI-CI status data byte that is a wait, in units of 100 ms: `5 (500 ms)`.
+juce::String ciWait (int statusData);
 /// A note's Pitch 7.9 attribute: the pitch as a note number and its fraction, written as a Midi quantity. In the
 /// Midi Value format that is all; otherwise the integer () comes first, `0x7900 (60.50)`.
 juce::String pitch79 (uint16_t raw, const Settings& settings);
@@ -102,6 +111,10 @@ juce::String flag (bool value);
 juce::String note (int number, OctaveType octave);
 /// `Main Volume (7)`; a controller with no name is just its number.
 juce::String controller (int number);
+/// `Pitch Bend Sensitivity (0)`; a Registered Controller (RPN) with no name here is just its number.
+juce::String registeredController (int bank, int number);
+/// `Pitch 7.25 (3)`; a Registered Per-Note Controller with no name is just its number.
+juce::String registeredPerNoteController (int number);
 /// A MIDI 2.0 note attribute type: `Pitch 7.9 (3)`; one the spec gives no name is just its integer ().
 juce::String noteAttribute (int type, const Settings& settings);
 /// A sysex packet's status: `Start (0x1)`.
@@ -114,6 +127,10 @@ juce::String mtcType (MtcMessageType type);
 juce::String keySignature (int sharpsFlats);
 /// A tonic or bass note letter with its accidental: `C#`.
 juce::String tonic (int note, int sharpsFlats);
+/// A key's tonic, with the accidental the key signature gives that letter: `F#` in 3 sharps.
+juce::String keyTonic (int note, int sharpsFlats);
+/// A time signature: `6/8`. The denominator is a power of two, and 0 means it is not a standard one.
+juce::String timeSignature (int numerator, int denominatorPower);
 /// A chord type: `Minor 7th`.
 juce::String chordType (ChordType type);
 /// A chord alteration: `raise 5`.
@@ -122,12 +139,29 @@ juce::String alteration (AlterationType type, int degree);
 juce::String protocol (int protocol);
 /// A function block's direction: `Output (2)`.
 juce::String direction (int direction);
+/// A function block's user interface hint, what it mainly is: `sender (2)`.
+juce::String uiHint (int hint);
+/// Whether a function block is a MIDI 1.0 port: `yes, 31.25 kbps (2)`.
+juce::String midi1Port (int value);
+/// The MIDI-CI version a function block supports: `1.2 (2)`.
+juce::String ciVersion (int version);
+/// A MIDI-CI message type, by its sub-ID 2: `CI Discovery Inquiry (0x70)`.
+juce::String ciMessageType (int subId);
+/// A MIDI-CI ACK's status code: `Timeout wait (0x10)`.
+juce::String ackStatus (int status);
+/// A MIDI-CI NAK's status code: `Message was malformed (0x41)`. The status data says who ends a transaction.
+juce::String nakStatus (int status, int statusData);
+/// What a MIDI-CI Endpoint Inquiry asks for: `product instance ID (0x00)`.
+juce::String ciEndpointStatus (int status);
 /// A MIDI-CI device ID: `ch 3 (0x02)`, `group (0x7E)`, `function block (0x7F)`.
 juce::String deviceId (int deviceId);
 /// A MIDI-CI MUID: `broadcast`, or a 28-bit identifier.
 juce::String muid (int muid);
 /// A sysex manufacturer ID: `0x41`, or the three bytes `00 21 09` when the first byte is zero.
 juce::String manufacturerId (int byte0, int byte1, int byte2);
+/// A manufacturer ID as SysEx 8 and Mixed Data Set pack it into 16 bits (M2-104 7.10), written as manufacturerId () writes it; a
+/// value that packs no ID is `Reserved (0x1234)`.
+juce::String manufacturerId16 (int packed);
 ///@}
 
 /**

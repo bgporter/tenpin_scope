@@ -14,7 +14,11 @@
 #include "model/appContext.h"
 #include "midi/ump/channelVoice1.h"
 #include "midi/ump/channelVoice2.h"
+#include "midi/ump/flexData.h"
+#include "midi/ump/stream.h"
 #include "midi/ump/sysex7.h"
+#include "midi/ump/sysex8.h"
+#include "midi/ump/utility.h"
 #if JUCE_DEBUG
 #include "controller/syntheticScript.h"
 #endif
@@ -239,7 +243,7 @@ public:
                                                      std::vector<uint8_t> { 0x41, 0x10, 0x42, 0x12, 0x00, 0x01 });
                   const auto row = RecordRenderer { capture }.render (seq, RenderSettings {});
                   expectEquals (spokenText (row),
-                                juce::String ("1.500, from Synth, Sysex7 Message, grp 1, mfr 0x41, "
+                                juce::String ("1.500, from Synth, Sysex7 Message, grp 1, manufacturer 0x41, "
                                               "data 41 10 42 12 00 01"));
               });
 
@@ -401,8 +405,8 @@ public:
                   settings.format.maxDataBytes = 4;
                   const auto lines =
                       juce::StringArray::fromLines (RecordRenderer { capture }.fullText (seq, settings, anyWidth));
-                  expect (lines.contains ("data: 41 10 42 12 00 01 02 03"), lines.joinIntoString ("\n"));
-                  expect (lines.contains ("mfr:  0x41"), lines.joinIntoString ("\n"));
+                  expect (lines.contains ("data:         41 10 42 12 00 01 02 03"), lines.joinIntoString ("\n"));
+                  expect (lines.contains ("manufacturer: 0x41"), lines.joinIntoString ("\n"));
               });
 
         test ("a record's full text lines its values up one character past its widest label",
@@ -519,14 +523,14 @@ public:
                       if (capture.log.kind (seq) != RecordKind::message || !capture.log.message (seq).incomplete)
                           continue;
                       const auto text = renderer.fullText (seq, RenderSettings {}, anyWidth);
-                      expect (text.endsWith ("\n      (incomplete)"), text);
+                      expect (text.endsWith ("\n              (incomplete)"), text);
                       return;
                   }
                   expect (false, "no incomplete message was recorded");
               });
 
         // the full text's lines from the Data field on, for a sysex7 message of the bytes 00, 01, 02...
-        // "data:" is its widest label, so the value column is 6
+        // "manufacturer:" is its widest label, so the value column is 14
         auto dataLinesAt = [receiveSysex] (int width, int byteCount, const RenderSettings& settings = {})
         {
             Capture capture;
@@ -547,22 +551,22 @@ public:
               [&] ()
               {
                   // two columns are 47 + 3 + 47 = 97 characters
-                  expectEquals (dataLinesAt (103, 40),
-                                juce::String ("data: 00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F"
+                  expectEquals (dataLinesAt (111, 40),
+                                juce::String ("data:         00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F"
                                               "   10 11 12 13 14 15 16 17 18 19 1A 1B 1C 1D 1E 1F\n"
-                                              "      20 21 22 23 24 25 26 27"));
-                  expectEquals (dataLinesAt (102, 40),
-                                juce::String ("data: 00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\n"
-                                              "      10 11 12 13 14 15 16 17 18 19 1A 1B 1C 1D 1E 1F\n"
-                                              "      20 21 22 23 24 25 26 27"));
+                                              "              20 21 22 23 24 25 26 27"));
+                  expectEquals (dataLinesAt (110, 40),
+                                juce::String ("data:         00 01 02 03 04 05 06 07 08 09 0A 0B 0C 0D 0E 0F\n"
+                                              "              10 11 12 13 14 15 16 17 18 19 1A 1B 1C 1D 1E 1F\n"
+                                              "              20 21 22 23 24 25 26 27"));
               });
 
         test ("data with no room for 16 bytes a line holds as many whole bytes as fit, at the value column",
               [&] ()
               {
                   // "00 01 02 03 04" is 14 characters
-                  expectEquals (dataLinesAt (20, 8), juce::String ("data: 00 01 02 03 04\n      05 06 07"));
-                  expectEquals (dataLinesAt (19, 8), juce::String ("data: 00 01 02 03\n      04 05 06 07"));
+                  expectEquals (dataLinesAt (28, 8), juce::String ("data:         00 01 02 03 04\n              05 06 07"));
+                  expectEquals (dataLinesAt (27, 8), juce::String ("data:         00 01 02 03\n              04 05 06 07"));
               });
 
         test ("data with no room for one byte after the value column starts its lines at the left edge",
@@ -578,8 +582,8 @@ public:
                   RenderSettings decimal;
                   decimal.format.data = DataFormat::Decimal;
                   // 8 bytes are 31 characters
-                  expectEquals (dataLinesAt (37, 10, decimal),
-                                juce::String ("data:   0   1   2   3   4   5   6   7\n        8   9"));
+                  expectEquals (dataLinesAt (45, 10, decimal),
+                                juce::String ("data:           0   1   2   3   4   5   6   7\n                8   9"));
 
                   Capture capture;
                   capture.addEndpoint ("A");
@@ -599,7 +603,7 @@ public:
                   const auto lines = juce::StringArray::fromLines (
                       RecordRenderer { capture }.fullText (seq, RenderSettings {}, anyWidth));
                   int data = 0;
-                  while (data < lines.size () && !lines[data].startsWith ("data: 7D 12 12"))
+                  while (data < lines.size () && !lines[data].startsWith ("data:         7D 12 12"))
                       ++data;
                   expect (data < lines.size ());
                   // the bytes shown, rejoined from their lines, are as many as fit in kPeViewMaxChars
@@ -608,7 +612,7 @@ public:
                   for (; note < lines.size () && !lines[note].contains ("of 100000 bytes"); ++note)
                       shown << " " << lines[note].trim ();
                   expect (note < lines.size (), "the note says how much was shown");
-                  expect (lines[note].startsWith (juce::String::fromUTF8 ("      \u2026")), lines[note]);
+                  expect (lines[note].startsWith (juce::String::fromUTF8 ("              \u2026")), lines[note]);
                   juce::StringArray bytesShown;
                   bytesShown.addTokens (shown, " ", "");
                   bytesShown.removeEmptyStrings ();
@@ -649,7 +653,7 @@ public:
                   settings.format.data = DataFormat::Decimal;
                   const auto row = RecordRenderer { capture }.render (seq, settings);
                   expectEquals (row.text ("data"), juce::String ("65 16 66 18 0 1 2 3"));
-                  expectEquals (row.valuesOf ("mfr")[0], juce::String ("0x41"));
+                  expectEquals (row.valuesOf ("manufacturer")[0], juce::String ("0x41"));
               });
 
         test ("Value format Midi shows a centred pitch bend as 64",
@@ -929,7 +933,8 @@ public:
                       }
                       return out.joinIntoString ("\n");
                   };
-                  const juce::String ids { "grp 1, id 1, mfr 0x0041, dev 0x0010, sub1 0x0001, sub2 0x0002\n" };
+                  const juce::String ids { "grp 1, MDS ID 1, manufacturer 0x41, device ID 0x0010, sub ID 1 0x0001, "
+                                            "sub ID 2 0x0002\n" };
 
                   for (const auto& packet : makeMixedDataSetPackets (1_gr, 1, 0x0041, 0x10, 1, 2,
                                                                      std::vector<uint8_t> { 1, 2, 3 }))
@@ -1371,6 +1376,163 @@ public:
                               { expectEquals (row.text ("spec problem"), juce::String ("reserved message type")); });
               });
 
+        /// The fields of a packet's row as a screen reader says them, without its raw words, time or name.
+        const auto fieldsOf = [] (const Packet& packet)
+        {
+            Capture capture;
+            RenderSettings settings;
+            settings.umpShowRawData = false;
+            Row row = RecordRenderer { capture }.render (capture.log.append (packet), settings);
+            row.time = row.endpoint = row.name = {};
+            return spokenText (row);
+        };
+
+        test ("stream rows name their fields in words, and list the flags that are set",
+              [&] ()
+              {
+                  expectEquals (fieldsOf (EndpointDiscovery (1, 1, true, true, true, true, true)),
+                                juce::String ("UMP version 1.1, requests endpoint info, device identity, endpoint name, "
+                                              "product instance ID, stream config"));
+                  expectEquals (fieldsOf (EndpointDiscovery (1, 1, false, false, true, false, false)),
+                                juce::String ("UMP version 1.1, requests endpoint name"));
+                  expectEquals (fieldsOf (EndpointInfoNotification (1, 1, true, 3, true, true, false, false)),
+                                juce::String ("UMP version 1.1, function blocks 3 (static), protocols MIDI 1.0, MIDI 2.0, "
+                                              "JR timestamps none"));
+                  expectEquals (fieldsOf (EndpointInfoNotification (1, 1, false, 3, true, false, true, false)),
+                                juce::String ("UMP version 1.1, function blocks 3 (dynamic), protocols MIDI 2.0, "
+                                              "JR timestamps receive"));
+                  expectEquals (fieldsOf (StreamConfigurationRequest (2, true, true)),
+                                juce::String ("protocol MIDI 2.0 (0x02), JR timestamps receive, transmit"));
+                  expectEquals (fieldsOf (FunctionBlockDiscovery (0xFF, true, true)),
+                                juce::String ("function block all, requests info, name"));
+
+                  FunctionBlockInfoNotification block { Packet { Packet::Words { 0xF0110000, 0, 0, 0 } } };
+                  block.functionBlockNumber (1);
+                  block.active (true);
+                  block.direction (3);
+                  block.uiHint (2);
+                  block.firstGroup (0);
+                  block.numGroups (4);
+                  block.midiCiVersion (2);
+                  block.maxSysex8Streams (1);
+                  expectEquals (fieldsOf (block),
+                                juce::String ("active Y, function block 1, direction Bidirectional (3), UI hint sender (2), "
+                                              "MIDI 1.0 port no (0), groups 1-4, MIDI-CI 1.2 (2), SysEx 8 streams 1"));
+              });
+
+        test ("flex data rows read as music, and show a channel only when addressed to one",
+              [&] ()
+              {
+                  expectEquals (fieldsOf (SetTempo (1_gr, 120.0)),
+                                juce::String::fromUTF8 ("grp 1, tempo 120.000 bpm (50000000 \u00d7 10 ns)"));
+                  expectEquals (fieldsOf (SetTimeSignature (1_gr, 6, 3, 8)),
+                                juce::String ("grp 1, time 6/8, 1/32 notes per 24 clocks 8"));
+                  expectEquals (fieldsOf (SetMetronome (1_gr, 24, 4, 0, 0, 2, 0)),
+                                juce::String ("grp 1, clocks per click 24, bar accents 4, subdivisions 1 2"));
+                  expectEquals (fieldsOf (SetKeySignature (1_gr, 3, TonicNote::f)),
+                                juce::String ("grp 1, key 3 sharps (+3), tonic F#"));
+
+                  const uint8_t text[] { 'H', 'i' };
+                  FlexDataText lyric { 1_gr, FlexDataFormat::complete, FlexDataStatusBank::performanceText, 1, text, 2 };
+                  expectEquals (fieldsOf (lyric), juce::String ("grp 1, part Complete (0x0), text \"Hi\""));
+                  lyric.address (FlexDataAddress::channel);
+                  lyric.userChannel (5);
+                  expectEquals (fieldsOf (lyric), juce::String ("grp 1, ch 5, part Complete (0x0), text \"Hi\""));
+
+                  const auto messageRow = [&] (const FlexDataText& packet)
+                  {
+                      Capture capture;
+                      Packet p { packet };
+                      p.endpointIndex = capture.addEndpoint ("A");
+                      capture.ingest.receive (p);
+                      const auto seq = capture.log.endSequence () - 1;
+                      expect (capture.log.kind (seq) == RecordKind::message);
+                      return RecordRenderer { capture }.render (seq, RenderSettings {});
+                  };
+                  expectEquals (messageRow (lyric).text ("ch"), juce::String ("5"));
+                  lyric.address (FlexDataAddress::group);
+                  lyric.channel (0);
+                  expect (!messageRow (lyric).has ("ch"));
+              });
+
+        test ("SysEx 8, Mixed Data Set and JR rows say what their numbers are",
+              [&] ()
+              {
+                  expectEquals (fieldsOf (MixedDataSetHeader (1_gr, 1, 16, 5, 2, 0x0041, 0x10, 1, 2)),
+                                juce::String ("grp 1, MDS ID 1, bytes 16, chunk 2 of 5, manufacturer 0x41, "
+                                              "device ID 0x0010, sub ID 1 0x0001, sub ID 2 0x0002"));
+                  expect (fieldsOf (MixedDataSetHeader (1_gr, 1, 16, 0, 2, 0x0041, 0x10, 1, 2)).contains ("chunk 2 of ?"));
+                  expect (fieldsOf (MixedDataSetHeader (1_gr, 1, 16, 1, 1, 0xA109, 0x10, 1, 2)).contains ("manufacturer 00 21 09,"));
+                  // a complete packet of the stream ID (7) and one byte
+                  expect (fieldsOf (Packet { Packet::Words { 0x50020742, 0, 0, 0 } }).contains ("stream ID 7"));
+                  expectEquals (fieldsOf (JrTimestamp (1000)), juce::String ("ticks 1000 (32.000 ms)"));
+              });
+
+        test ("a SysEx 8 message names its manufacturer, from its first two bytes, and still lists them",
+              [&] ()
+              {
+                  const auto spoken = [&] (std::vector<uint8_t> bytes)
+                  {
+                      Capture capture;
+                      const auto ep = capture.addEndpoint ("Synth");
+                      for (const auto& s : makeSysex8Packets (1_gr, 7, bytes))
+                      {
+                          Packet p { s };
+                          p.endpointIndex = ep;
+                          capture.ingest.receive (p);
+                      }
+                      const auto seq = capture.log.endSequence () - 1;
+                      expect (capture.log.kind (seq) == RecordKind::message);
+                      return spokenText (RecordRenderer { capture }.render (seq, RenderSettings {}));
+                  };
+                  const auto three = spoken ({ 0xA1, 0x09, 0x10 });
+                  expect (three.endsWith ("grp 1, stream ID 7, manufacturer 00 21 09, data A1 09 10"), three);
+                  const auto one = spoken ({ 0x00, 0x41, 0x10 });
+                  expect (one.endsWith ("grp 1, stream ID 7, manufacturer 0x41, data 00 41 10"), one);
+                  // too short to hold one
+                  const auto none = spoken ({ 0x00 });
+                  expect (none.endsWith ("grp 1, stream ID 7, data 00"), none);
+              });
+
+        test ("registered controllers are named, assignable ones are not, and a relative change keeps its sign",
+              [&] ()
+              {
+                  const auto pitch = fieldsOf (Midi2RegisteredPerNoteController (Packet { Packet::Words { 0x40003C03, 0, 0, 0 } }));
+                  expect (pitch.contains ("ctrl Pitch 7.25 (3)"), pitch);
+                  const auto own = fieldsOf (Packet { Packet::Words { 0x40103C03, 0, 0, 0 } });
+                  expect (own.contains ("ctrl 3"), own);
+                  const auto rpn = fieldsOf (Packet { Packet::Words { 0x40200001, 0, 0, 0 } });
+                  expect (rpn.contains ("bank 0, ctrl Fine Tuning (1)"), rpn);
+                  const auto nrpn = fieldsOf (Packet { Packet::Words { 0x40300001, 0, 0, 0 } });
+                  expect (nrpn.contains ("bank 0, ctrl 1"), nrpn);
+                  const auto down = fieldsOf (Packet { Packet::Words { 0x40400001, 0xFFFFFFFF, 0, 0 } });
+                  expect (down.contains ("ctrl Fine Tuning (1), val -0x00000001"), down);
+                  const auto nrpnDown = fieldsOf (Packet { Packet::Words { 0x40500001, 0xFFFFFFFF, 0, 0 } });
+                  expect (nrpnDown.contains ("ctrl 1, val -0x00000001"), nrpnDown);
+              });
+
+        test ("an ACK or NAK names its status and the message it answers",
+              [&] ()
+              {
+                  Capture capture;
+                  capture.addEndpoint ("Synth");
+                  const RecordRenderer renderer { capture };
+                  const auto spoken = [&] (const std::vector<uint8_t>& bytes)
+                  { return spokenText (renderer.render (receiveSysex (capture, bytes), RenderSettings {})); };
+
+                  const auto nak = spoken (CiNak::make (2, 0x100, 0x200, CiType::discoveryInquiry, CiNakStatus::malformed, 0, {}, ""));
+                  expect (nak.contains ("original message CI Discovery Inquiry (0x70), status Message was malformed (0x41), "
+                                        "status data 0,"),
+                          nak);
+                  const auto busy = spoken (CiNak::make (2, 0x100, 0x200, CiType::discoveryInquiry, CiNakStatus::busy, 5, {}, ""));
+                  expect (busy.contains ("status Busy, try again (0x43), status data 5 (500 ms)"), busy);
+                  const auto wait = spoken (CiAck::make (2, 0x100, 0x200, 0x05, CiAckStatus::timeout, 3, {}, ""));
+                  expect (wait.contains ("original message Unknown (0x05), status Timeout wait (0x10), status data 3 (300 ms)"),
+                          wait);
+                  const auto inquiry = spoken (CiEndpointInquiry::make (2, 0x100, 0x200, 0));
+                  expect (inquiry.contains ("status product instance ID (0x00)"), inquiry);
+              });
+
 #if JUCE_DEBUG
         test ("every record of the scripted test traffic has a specific row, not the raw fallback",
               [&] ()
@@ -1391,6 +1553,8 @@ public:
                       const auto row      = renderer.render (seq, RenderSettings {});
                       expect (!row.fallback,
                               juce::String (isPacket ? "packet " : "message ") + juce::String (seq) + ": " + row.name);
+                      for (const auto& manufacturer : row.valuesOf ("manufacturer"))
+                          expect (!manufacturer.contains ("Reserved"), row.name + ": " + manufacturer);
                   }
               });
 #endif

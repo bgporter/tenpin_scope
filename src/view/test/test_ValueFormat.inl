@@ -279,11 +279,75 @@ public:
                   expectEquals (fmt::pitch79 (0, settings), juce::String ("0.000"));
               });
 
-        test ("a controller with no name shows just its number",
+        test ("a 16-bit manufacturer ID is written as the 1 or 3 bytes it packs",
+              [&] ()
+              {
+                  expectEquals (fmt::manufacturerId16 (0x0041), juce::String ("0x41"));
+                  expectEquals (fmt::manufacturerId16 (0x007E), juce::String ("0x7E"));
+                  expectEquals (fmt::manufacturerId16 (0xA109), juce::String ("00 21 09"));
+                  expectEquals (fmt::manufacturerId16 (0x8306), juce::String ("00 03 06"));
+                  expectEquals (fmt::manufacturerId16 (0x0000), juce::String ("Reserved (0x0000)"));
+                  expectEquals (fmt::manufacturerId16 (0x1234), juce::String ("Reserved (0x1234)"));
+                  expectEquals (fmt::manufacturerId16 (0xA189), juce::String ("Reserved (0xA189)"));
+              });
+
+        test ("a relative change is signed in every value format",
+              [&] ()
+              {
+                  fmt::Settings settings;
+                  const auto as = [&] (ValueFormatType type, int32_t change)
+                  {
+                      settings.value = type;
+                      return fmt::relative (change, settings);
+                  };
+                  constexpr auto lowest = std::numeric_limits<int32_t>::min ();
+                  expectEquals (as (ValueFormatType::Decimal, -1), juce::String ("-1"));
+                  expectEquals (as (ValueFormatType::Decimal, 5), juce::String ("+5"));
+                  expectEquals (as (ValueFormatType::Decimal, 0), juce::String ("0"));
+                  expectEquals (as (ValueFormatType::Decimal, lowest), juce::String ("-2147483648"));
+                  expectEquals (as (ValueFormatType::Hex, -1), juce::String ("-0x00000001"));
+                  expectEquals (as (ValueFormatType::Percent, lowest), juce::String ("-50.00%"));
+                  expectEquals (as (ValueFormatType::Float, 0x40000000), juce::String ("+0.25"));
+                  expectEquals (as (ValueFormatType::Midi, -(3 << 24)), juce::String ("-1.50"));
+              });
+
+        test ("a key's tonic has the accidental its key signature gives it",
+              [&] ()
+              {
+                  const auto tonic = [] (TonicNote note, int key) { return fmt::keyTonic (static_cast<int> (note), key); };
+                  expectEquals (tonic (TonicNote::f, 3), juce::String ("F#"));
+                  expectEquals (tonic (TonicNote::a, 3), juce::String ("A"));
+                  expectEquals (tonic (TonicNote::b, -2), juce::String ("Bb"));
+                  expectEquals (tonic (TonicNote::g, -2), juce::String ("G"));
+                  expectEquals (tonic (TonicNote::c, 7), juce::String ("C#"));
+                  expectEquals (tonic (TonicNote::c, -7), juce::String ("Cb"));
+                  expectEquals (tonic (TonicNote::f, -8), juce::String ("F"));
+                  expectEquals (fmt::keyTonic (0, 3), juce::String ("unknown"));
+                  expectEquals (fmt::keyTonic (9, 3), juce::String ("Reserved (9)"));
+              });
+
+        test ("a code with no name still shows its number",
+              [&] ()
+              {
+                  expectEquals (fmt::nakStatus (0x55, 0), juce::String ("Unknown (0x55)"));
+                  expectEquals (fmt::nakStatus (0x20, 1), juce::String ("Initiator terminates transaction (0x20)"));
+                  expectEquals (fmt::ackStatus (0x55), juce::String ("Unknown (0x55)"));
+                  expectEquals (fmt::ciEndpointStatus (1), juce::String ("Reserved (0x01)"));
+                  expectEquals (fmt::registeredController (0, 9), juce::String ("9"));
+                  expectEquals (fmt::registeredController (1, 0), juce::String ("0"));
+                  expectEquals (fmt::registeredPerNoteController (0), juce::String ("0"));
+                  expectEquals (fmt::ciVersion (3), juce::String ("3"));
+                  expectEquals (fmt::midi1Port (3), juce::String ("Reserved (3)"));
+                  expectEquals (fmt::timeSignature (4, 0), juce::String ("4/? (non-standard)"));
+                  expectEquals (fmt::timeSignature (4, 200), juce::String ("4/2^200"));
+              });
+
+        test ("a controller shows its name and number, or just its number when it has no name",
               [&] ()
               {
                   expectEquals (fmt::controller (3), juce::String ("3"));
                   expectEquals (fmt::controller (35), juce::String ("35"));
+                  expectEquals (fmt::controller (88), juce::String ("High Resolution Velocity Prefix (88)"));
               });
 
         test ("unknown inputs format as Reserved (n) or Unknown (n), without asserting",
