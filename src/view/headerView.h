@@ -11,16 +11,23 @@
 #include "model/runtimeContext.h"
 
 /**
- * @brief Says whether traffic is being recorded: a green dot and "Recording", or a filled amber "Paused" pill. It
- * follows the global pause only; an endpoint paused by itself does not change it.
+ * @brief Says whether traffic is being recorded: a green dot and "Recording", or a filled amber "Paused" pill, which
+ * follow the global pause only (an endpoint paused by itself does not change it); or "Saved capture", with a page.
  */
 class RecordingChip : public juce::Label
 {
 public:
     RecordingChip ();
 
-    void setPaused (bool shouldBePaused);
-    /// The width that fits either word in the current font, so the chip does not change size.
+    enum class State
+    {
+        recording,
+        paused,
+        savedCapture
+    };
+    void setState (State newState);
+    /// The width that fits "Recording" and "Paused" in the current font, so the chip does not change size between
+    /// them; or "Saved capture" while it says that.
     int idealWidth ();
 
     void paint (juce::Graphics& g) override;
@@ -30,7 +37,7 @@ private:
     /// The look and feel's label font, no taller than the chip.
     juce::Font chipFont ();
 
-    bool paused { false };
+    State state { State::recording };
 };
 
 /**
@@ -94,12 +101,16 @@ public:
 
     /**
      * Binds each button to its command, which also gives it its tooltip. A click then only invokes the command,
-     * whose target calls one of the four below (the detail panel's command is the window's own). Call once the
+     * whose target calls one of the five below (the detail panel's command is the window's own). Call once the
      * commands are registered and have a target: a button whose command has none is disabled.
      */
     void bindCommands ();
 
-    /// What four of the buttons do, for their commands.
+    /// Asked for by the button beside the chip, which is there while a saved capture is viewed: what closes it.
+    std::function<void ()> onClose;
+
+    /// What five of the buttons do, for their commands.
+    void closeSavedCapture ();
     void saveCapture ();
     void togglePause ();
     void clearCapture ();
@@ -135,7 +146,7 @@ private:
     void followFilter ();
     /// Shows the pause icon, or the play icon while paused.
     void applyPauseIcon ();
-    /// Shows the button and the chip as the global pause is, whatever changed it.
+    /// Shows the buttons and the chip as the global pause is, or a saved capture being viewed, whatever changed it.
     void followPause ();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (HeaderView)
@@ -146,6 +157,7 @@ private:
     juce::SharedResourcePointer<juce::ApplicationCommandManager> cmdManager;
     /// Not the filter button's toggle state, which a screen reader's toggle flips before the command arrives.
     bool settingsShown { false };
+    HeaderButton closeButton { "Close" };
     HeaderButton clearButton { "Clear" };
     HeaderButton saveButton { "Save" };
     HeaderButton pauseButton { "Pause", "Resume" };

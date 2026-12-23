@@ -15,6 +15,7 @@ CaptureGuard::CaptureGuard (AppContext& context, Dialogs theDialogs)
 {
     // the record count follows the capture, once per tick
     runtimeContext.totalRecords.onPropertyChange ([this] (const juce::Identifier&) { refresh (); });
+    midiProperties.savedCapture.onPropertyChange ([this] (const juce::Identifier&) { refresh (); });
 }
 
 bool CaptureGuard::isUnsaved () const
@@ -30,11 +31,34 @@ bool CaptureGuard::hasSomethingToSave () const
 
 bool CaptureGuard::hasPacketFrom (uint64_t sequence) const
 {
+    // one that is being viewed is on disk already
+    if (midiProperties.isViewing ())
+        return false;
     const auto& log = appContext.capture->log;
     for (auto seq = log.endSequence (); seq > std::max (sequence, log.firstSequence ()); --seq)
         if (log.kind (seq - 1) == scope::RecordKind::packet)
             return true;
     return false;
+}
+
+void CaptureGuard::open ()
+{
+    if (busy)
+        return;
+    dialogs.choose (
+        [this] (const juce::File& file)
+        {
+            auto saved = std::make_shared<scope::SavedCapture> ();
+            if (const auto result = scope::read (file, *saved); result.failed ())
+                return dialogs.refuse (file, result.getErrorMessage ());
+            askThen (Reason::open,
+                     [this, saved, name = file.getFileName ()]
+                     {
+                         if (onOpen)
+                             onOpen (*saved, name);
+                         refresh ();
+                     });
+        });
 }
 
 void CaptureGuard::save ()

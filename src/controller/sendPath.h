@@ -33,6 +33,8 @@ public:
         std::function<void ()> flushReceived;
         /// Now, in seconds on JUCE's MIDI receive clock. Null: juce::Time::getMillisecondCounterHiRes () * 0.001.
         std::function<double ()> now;
+        /// True while a saved capture is being viewed: then not even a closing send is recorded. Null: never.
+        std::function<bool ()> isViewing {};
     };
 
     SendPath (scope::Ingest& ingest, CaptureClock& clock, int endpointIndex, Hooks hooks);
@@ -42,8 +44,8 @@ public:
 
     /**
      * @brief Sends a message as the path closes: recorded even while recording is paused, since it is what the
-     * pause (or quitting) sends on its way out, such as the end of a Property Exchange subscription. False as for
-     * send ().
+     * pause (or quitting) sends on its way out, such as the end of a Property Exchange subscription. Not while a saved
+     * capture is being viewed. False as for send ().
      */
     bool sendClosing (const scope::Message& message);
 

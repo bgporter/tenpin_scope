@@ -6,7 +6,8 @@ higher-level messages, and shows it for inspection.
 ## Capture
 
 **Capture**:
-Everything recorded from all endpoints since the last clear, in arrival order.
+Everything recorded from all endpoints since the last clear, in arrival order; or, while **viewing**, what a **Saved
+capture** holds.
 _Avoid_: session (that is the MIDI connection), log file
 
 **Capture log**:
@@ -19,6 +20,18 @@ A copy on disk of every packet in the capture as it was when Save was invoked, w
 packets, each **Recording gap**, and the profiles enabled when the capture began or forgotten since. Messages are not
 stored.
 _Avoid_: recording, log file, clip (each file is laid out as one, but is not a conforming MIDI Clip file)
+
+**Live**:
+Recording from, and talking to, the endpoints there are now: what the app does unless it is **viewing**. It is still live
+while **paused**.
+_Avoid_: online, recording (it may be paused)
+
+**Viewing**:
+Showing a **Saved capture** in place of the live one, until it is closed: its records, its endpoints as they were, and
+what was known of their devices, none of which can be sent to. Nothing is recorded meanwhile. Towards the real devices it
+is like a **Pause**, though it is not one: subscriptions are **suspended**, the app still answers MIDI-CI, and its own
+endpoint stays published. Closing it starts an empty capture.
+_Avoid_: playback, offline, read-only mode
 
 **Unsaved capture**:
 A capture holding a packet that no successful save includes. Clearing it, or quitting with it, would lose that
@@ -46,11 +59,13 @@ pauses (it is **suspended**) and started again when it resumes. The app still an
 **Responder** must: its replies go out unrecorded, and an Invalidate MUID still takes effect. All a pause
 adds to the capture is a **Recording gap** where a packet was first dropped, and each message that was in progress
 then, kept as an **Incomplete message**.
+Only a **live** app can be paused: opening a saved capture ends a pause of all endpoints, and closing it goes back to
+recording.
 _Avoid_: mute, stop, hold
 
 **Mute**:
 Leaving one endpoint's records out of the filtered view while still recording them, so unmuting it brings back its
-earlier traffic. Its M button. Lasts only until the app quits; a newly connected endpoint is never muted, though it may
+earlier traffic. Its M button. Lasts only until the app quits, or a saved capture is opened or closed; a newly connected endpoint is never muted, though it may
 be muted by a **Solo**. The header's "Clear filters" unmutes every endpoint.
 _Avoid_: hide, pause (pause stops recording)
 
@@ -59,7 +74,7 @@ Showing only the soloed endpoints' records, chosen with their S buttons; any num
 S solos one alone. While any is, every other endpoint is **muted by solo**. No endpoint is both soloed and muted:
 soloing a muted one unmutes it for good, and muting a soloed one takes it out of the solo. The other endpoints' mutes
 are left as they are. "Clear filters" ends a solo too.
-Lasts only until the app quits.
+Lasts only until the app quits, or a saved capture is opened or closed.
 _Avoid_: hide
 
 **Filtered view**:

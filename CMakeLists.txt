@@ -84,6 +84,10 @@ set (SOURCES_CONTROLLER
     src/controller/streamResponder.cpp
     src/controller/endpointSolo.h
     src/controller/endpointSolo.cpp
+    src/controller/endpointMutes.h
+    src/controller/endpointMutes.cpp
+    src/controller/captureViewer.h
+    src/controller/captureViewer.cpp
     src/controller/eventFilter.h
     src/controller/eventFilter.cpp
     src/controller/pendingPackets.h

@@ -200,10 +200,11 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
                 snap.summary            = deviceInfoText::resIdCountText (resource);
                 snap.text               = deviceInfoText::resourceSchemaText (resource);
                 snap.resIdField.visible = true;
-                snap.resIdField.enabled = true;
+                // a typed resId would only change the record of what the device said
+                snap.resIdField.enabled = sendReason != SendReason::viewing;
                 snap.resIdField.text    = typedResId;
                 snap.add.visible        = true;
-                snap.add.enabled        = typedResId.trim ().isNotEmpty ();
+                snap.add.enabled        = snap.resIdField.enabled && typedResId.trim ().isNotEmpty ();
                 return;
             }
             if (snap.summary.isEmpty ())
@@ -384,8 +385,10 @@ void PropertiesTab::typeResId (const juce::String& text)
     typedResId = text;
 }
 
-void PropertiesTab::addResId (DeviceInfo& info)
+void PropertiesTab::addResId (DeviceInfo& info, SendReason sendReason)
 {
+    if (sendReason == SendReason::viewing)
+        return;
     auto resource    = selectedResource (info);
     const auto typed = typedResId.trim ();
     if (!resource || !resource->needsResId () || typed.isEmpty ())

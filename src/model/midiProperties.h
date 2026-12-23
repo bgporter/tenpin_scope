@@ -28,5 +28,10 @@ public:
     }
 
     MAKE_VALUE_MEMBER (bool, pause, false);
+    /// The name of the saved capture's file while one is being viewed, when the endpoints listed are the saved ones;
+    /// empty while the app is live. The one place this is kept: only CaptureViewer changes it.
+    MAKE_VALUE_MEMBER (juce::String, savedCapture, {});
+    /// True while a saved capture is being viewed: nothing is recorded, and nothing is sent but the app's answers.
+    bool isViewing () const { return savedCapture.get ().isNotEmpty (); }
     Endpoints endpoints;
 };

@@ -23,6 +23,8 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
 , persistentContext { appContext }
 , runtimeContext { appContext }
 , midiProperties { runtimeContext }
+, mutes { eventFilter, announcer, [this] { refilterSoon (); } }
+, viewer { appContext }
 , capture { appContext.capture }
 , endpoints { juce::ump::Endpoints::getInstance () }
 , session { endpoints->makeSession (sessionName) }
@@ -63,13 +65,8 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
 
     // a function block profile covers every group of its function block, which only the device's info knows
     capture->ingest.profileTracker ().setFunctionBlockGroups (
-        [this] (int endpointIndex, int group) -> std::pair<int, int>
-        {
-            if (auto device = deviceFor (midiProperties, endpointIndex); device && device->info)
-                if (auto block = device->info->functionBlockForGroup (group))
-                    return { block->firstGroup.get (), block->numGroups.get () };
-            return { group, 1 };
-        });
+        [this] (int endpointIndex, int group)
+        { return functionBlockGroups (viewer.devices (), endpointIndex, group); });
 
     endpoints->addListener (*this);
     startTimer (33); // 30 times per second (30 Hz)
@@ -93,7 +90,7 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
                                                      clock.reset ();
                                                  });
 
-    runtimeContext.showAllEndpoints.onPropertyChange ([this] (const juce::Identifier&) { showAllEndpoints (); });
+    runtimeContext.showAllEndpoints.onPropertyChange ([this] (const juce::Identifier&) { mutes.showAll (); });
 
     // the summary setting has its own handler, so the filter handler above does not hear of it
     auto& announceTraffic = persistentContext.eventViewContext.announceTraffic;
@@ -106,12 +103,15 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
         [this, wasPaused = midiProperties.pause.get ()] (const juce::Identifier&) mutable
         {
             const bool paused = midiProperties.pause.get ();
-            if (paused != wasPaused)
+            // opening a saved capture says so itself
+            if (paused != wasPaused && !viewer.isViewing ())
                 announcer.say (paused ? "Capture paused" : "Capture resumed", Announcer::Priority::low);
             wasPaused = paused;
             conversations.pauseChanged (DeviceInfo::now ());
         });
-
+    // towards the devices, viewing a saved capture is a pause
+    midiProperties.savedCapture.onPropertyChange ([this] (const juce::Identifier&)
+                                                  { conversations.pauseChanged (DeviceInfo::now ()); });
 }
 
 MidiController::~MidiController ()
@@ -127,6 +127,26 @@ MidiController::~MidiController ()
     recordedEndpoints.clear ();
 }
 
+void MidiController::openCapture (const scope::SavedCapture& saved, const juce::String& name)
+{
+    mutes.startOver ();
+    viewer.open (saved, name);
+    for (const auto& endpoint : viewer.endpoints ())
+        mutes.add (*endpoint);
+    announcer.say ("Opened saved capture " + name, Announcer::Priority::medium);
+}
+
+void MidiController::closeCapture ()
+{
+    if (!viewer.isViewing ())
+        return;
+    mutes.startOver ();
+    viewer.close ();
+    for (const auto& endpoint : recordedEndpoints)
+        mutes.add (endpoint->getMidiEndpointProperties ());
+    announcer.say ("Closed the saved capture. Recording.", Announcer::Priority::medium);
+}
+
 void MidiController::quitCi ()
 {
     conversations.quit ();
@@ -135,10 +155,10 @@ void MidiController::quitCi ()
 bool MidiController::sendReply (int endpointIndex, const scope::Message& message)
 {
     // an unpaired or ambiguous MIDI 1.0 port can't be answered, as it can't be asked
-    const auto device = deviceFor (midiProperties, endpointIndex);
+    const auto device = deviceFor (viewer.devices (), endpointIndex);
     if (!device || device->askingEndpoint < 0)
         return false;
-    return send (device->askingEndpoint, message);
+    return withEndpoint (device->askingEndpoint, [&] (Endpoint& endpoint) { return endpoint.send (message); });
 }
 
 void MidiController::endpointsChanged ()
@@ -308,7 +328,7 @@ void MidiController::answerStream ()
     const StreamResponder stream { appEndpoint->description () };
     for (const auto& packet : std::exchange (streamArrived, {}))
         if (const auto answer = stream.answer (packet); !answer.empty ())
-            send (ownIndex, std::span<const scope::Packet> { answer });
+            withEndpoint (ownIndex, [&] (Endpoint& endpoint) { return endpoint.send (std::span { answer }); });
 }
 
 DeviceSource* MidiController::deviceOf (Endpoint& endpoint)
@@ -321,7 +341,6 @@ Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, co
     jassert (juce::MessageManager::getInstance ()->isThisTheMessageThread ());
     auto endpoint = std::make_unique<Endpoint> (std::move (source), identity, midiProperties, appContext, clock,
                                                 [this] { processPackets (); });
-    watchMute (endpoint->getMidiEndpointProperties (), endpoint->getEndpointIndex ());
     // the app answers MIDI-CI whether or not recording is paused
     endpoint->setTap ([this] (int endpointIndex, const scope::Packet& packet) { responder.receive (endpointIndex, packet); });
     announcedEndpoints.push_back (std::make_unique<AnnouncedEndpoint> (announcer, midiProperties, endpoint->getMidiEndpointProperties ()));
@@ -334,8 +353,7 @@ Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, co
     properties.pause.onPropertyChange ([this] (const juce::Identifier&)
                                        { conversations.pauseChanged (DeviceInfo::now ()); });
     recordedEndpoints.push_back (std::move (endpoint));
-    // during a solo a new endpoint is listed like any other, but muted by it
-    showSolo ();
+    mutes.add (properties);
     // a new endpoint may be a device of its own, or the other half of one
     updatePairings ();
     return *recordedEndpoints.back ();
@@ -415,7 +433,7 @@ void MidiController::updatePairings ()
     // every endpoint's pairing is stored before any device is looked up
     std::vector<Device> devices;
     for (auto& endpoint : recordedEndpoints)
-        if (auto device = deviceFor (midiProperties, endpoint->getEndpointIndex ()))
+        if (auto device = deviceFor (viewer.devices (), endpoint->getEndpointIndex ()))
             devices.push_back (std::move (*device));
     conversations.update (devices);
 }
@@ -434,7 +452,9 @@ std::unique_ptr<CiConversation> MidiController::startConversation (const Device&
         { return withEndpoint (asking, [&] (Endpoint& endpoint) { return endpoint.sendClosing (message); }); },
         [this, holder]
         {
-            const auto found = deviceFor (midiProperties, holder);
+            if (viewer.isViewing ())
+                return false;
+            const auto found = deviceFor (viewer.devices (), holder);
             return found && found->canSend ();
         }
     };
@@ -517,22 +537,27 @@ template <typename Fn> bool MidiController::withEndpoint (int endpointIndex, Fn&
 
 bool MidiController::send (int endpointIndex, const scope::Message& message)
 {
-    return withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (message); });
+    return !viewer.isViewing ()
+           && withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (message); });
 }
 
 bool MidiController::send (int endpointIndex, std::span<const scope::Packet> packets)
 {
-    return withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (packets); });
+    return !viewer.isViewing ()
+           && withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (packets); });
 }
 
 bool MidiController::send (int endpointIndex, const scope::PeMessage& message, int maxChunkBytes)
 {
-    return withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (message, maxChunkBytes); });
+    return !viewer.isViewing ()
+           && withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (message, maxChunkBytes); });
 }
 
 void MidiController::timerCallback ()
 {
-    if (endpointList.takeSettled (DeviceInfo::now ()))
+    // what the devices do waits for the return to live, but for the MIDI-CI messages they are owed an answer to
+    const bool live = !viewer.isViewing ();
+    if (live && endpointList.takeSettled (DeviceInfo::now ()))
     {
         applyEndpointList ();
         if (!announcing)
@@ -548,7 +573,8 @@ void MidiController::timerCallback ()
     answerStream ();
     responder.answerAll ();
     // after what came in is recorded, so each conversation hears it this tick
-    conversations.tick (capture->log, DeviceInfo::now ());
+    if (live)
+        conversations.tick (capture->log, DeviceInfo::now ());
 
     // once per tick: counts into the endpoint properties, new rows to the filtered view
     for (auto& endpoint : recordedEndpoints)
@@ -560,7 +586,7 @@ void MidiController::timerCallback ()
     runtimeContext.totalRecords = static_cast<int> (capture->log.size ());
 
     const auto now = DeviceInfo::now ();
-    if (now - statusesCheckedAt >= statusCheckInterval)
+    if (live && now - statusesCheckedAt >= statusCheckInterval)
     {
         statusesCheckedAt = now;
         for (auto& announced : announcedEndpoints)
@@ -572,91 +598,14 @@ void MidiController::timerCallback ()
 
 void MidiController::rowsAppended (size_t firstRow, size_t count)
 {
-    if (!announcer.isSummaryOn ())
+    // a saved capture's rows are not traffic
+    if (!announcer.isSummaryOn () || viewer.isViewing ())
         return;
     std::map<int, int> perEndpoint;
     for (auto row = firstRow; row < firstRow + count; ++row)
         ++perEndpoint[capture->log.endpointIndex (capture->view.sequence (row))];
     for (const auto& [index, rows] : perEndpoint)
         announcer.countRows (index, juce::String (std::string (capture->endpointName (index))), rows);
-}
-
-void MidiController::watchMute (MidiEndpointProperties& properties, int endpointIndex)
-{
-    // a new endpoint is never muted by its own button
-    properties.mute     = false;
-    const auto toFilter = [this, &properties, endpointIndex] (const juce::Identifier&)
-    {
-        eventFilter.setEndpointMuted (endpointIndex, properties.isMuted ());
-        refilterSoon ();
-    };
-    properties.onPropertyChange (properties.mute,
-                                 [this, &properties, endpointIndex, toFilter] (const juce::Identifier& id)
-                                 {
-                                     // muting a soloed endpoint takes it out of the solo
-                                     if (properties.mute.get ())
-                                         if (const auto event = solo.endpointMuted (endpointIndex))
-                                             soloChanged (*event, endpointIndex);
-                                     toFilter (id);
-                                 });
-    properties.onPropertyChange (properties.solo, toFilter);
-    properties.onPropertyChange (properties.mutedBySolo, toFilter);
-    properties.onPropertyChange (properties.soloRequested,
-                                 [this, &properties, endpointIndex] (const juce::Identifier&)
-                                 {
-                                     if (!properties.soloRequested.get ())
-                                         return;
-                                     properties.soloRequested = false;
-                                     const auto event              = solo.toggle (endpointIndex);
-                                     // soloing a muted endpoint unmutes it
-                                     if (solo.isSoloed (endpointIndex))
-                                         properties.mute = false;
-                                     soloChanged (event, endpointIndex);
-                                 });
-    properties.onPropertyChange (properties.soloOnlyRequested,
-                                 [this, &properties, endpointIndex] (const juce::Identifier&)
-                                 {
-                                     if (!properties.soloOnlyRequested.get ())
-                                         return;
-                                     properties.soloOnlyRequested = false;
-                                     const auto event                  = solo.only (endpointIndex);
-                                     properties.mute                   = false;
-                                     soloChanged (event, endpointIndex);
-                                 });
-}
-
-juce::String MidiController::endpointNameFor (int endpointIndex) const
-{
-    for (const auto& endpoint : recordedEndpoints)
-        if (endpoint->getEndpointIndex () == endpointIndex)
-            return endpoint->getMidiEndpointProperties ().name.get ();
-    return {};
-}
-
-void MidiController::showAllEndpoints ()
-{
-    const bool endedSolo = solo.clear ();
-    for (const auto& endpoint : recordedEndpoints)
-        endpoint->getMidiEndpointProperties ().mute = false;
-    showSolo ();
-    if (endedSolo)
-        announcer.soloChanged (EndpointSolo::Event::ended, {});
-}
-
-void MidiController::soloChanged (EndpointSolo::Event event, int endpointIndex)
-{
-    showSolo ();
-    announcer.soloChanged (event, endpointNameFor (endpointIndex));
-}
-
-void MidiController::showSolo ()
-{
-    for (const auto& endpoint : recordedEndpoints)
-    {
-        auto& properties       = endpoint->getMidiEndpointProperties ();
-        properties.solo        = solo.isSoloed (endpoint->getEndpointIndex ());
-        properties.mutedBySolo = solo.mutedBySolo (endpoint->getEndpointIndex ());
-    }
 }
 
 void MidiController::refilter ()

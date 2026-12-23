@@ -72,6 +72,11 @@ public:
 
     /// Calls \c proceed when the app may quit, which may first ask about an unsaved capture.
     void requestQuit (std::function<void ()> proceed) { captureGuard.quit (std::move (proceed)); }
+    /// Called with a saved capture to show in place of the current one, and the name of its file.
+    std::function<void (const scope::SavedCapture&, const juce::String&)> onOpenCapture;
+    /// Called to go back from a saved capture to live.
+    std::function<void ()> onCloseSavedCapture;
+
     /// Called when the capture gains unsaved packets, or has none any more.
     std::function<void (bool)> onUnsavedChanged;
 

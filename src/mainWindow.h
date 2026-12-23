@@ -6,7 +6,9 @@
 
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include "midi/capture/savedCapture.h"
 #include "model/appContext.h"
+#include "model/runtimeContext.h"
 
 class MainComponent;
 class _10PinLookAndFeel;
@@ -28,6 +30,10 @@ public:
 
     /// Calls \c proceed when the app may quit, which may first ask about an unsaved capture.
     void requestQuit (std::function<void ()> proceed);
+
+    /// What shows a saved capture in place of the current one, given the name of its file, and what goes back to live.
+    std::function<void (const scope::SavedCapture&, const juce::String&)> onOpenCapture;
+    std::function<void ()> onCloseSavedCapture;
 
     static constexpr int kMinWidth { 600 };
 
@@ -76,8 +82,13 @@ private:
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MainWindow)
     AppContext appContext;
-    /// The window title, without the mark of an unsaved capture.
+    /// Shows the app's name, with the saved capture being viewed or the mark of an unsaved one.
+    void updateTitle ();
+    /// The app's name.
     const juce::String title;
+    /// Hears a saved capture opened and closed.
+    RuntimeContext runtimeContext;
+    bool unsaved { false };
     /// The window's content, which the area shortcuts move the focus in; owned through the ZoomHost.
     MainComponent* mainComponent { nullptr };
     juce::SharedResourcePointer<juce::ApplicationCommandManager> cmdManager;

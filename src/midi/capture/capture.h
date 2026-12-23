@@ -6,6 +6,7 @@
 
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "filteredView.h"
@@ -43,6 +44,11 @@ struct Capture
     {
         if (index >= 0 && index < static_cast<int> (endpointNames.size ()))
             endpointNames[static_cast<size_t> (index)] = std::move (name);
+    }
+    /// Has these names, by endpoint index, in place of those it had, which it returns.
+    std::vector<std::string> replaceEndpointNames (std::vector<std::string> names)
+    {
+        return std::exchange (endpointNames, std::move (names));
     }
     std::string_view endpointName (int index) const
     {

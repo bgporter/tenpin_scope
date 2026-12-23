@@ -32,6 +32,16 @@ MainComponent::MainComponent (AppContext& theAppContext)
 {
     headerView.onSave  = [this] { captureGuard.save (); };
     headerView.onClear = [this] { captureGuard.clear (); };
+    headerView.onClose = [this]
+    {
+        if (onCloseSavedCapture)
+            onCloseSavedCapture ();
+    };
+    captureGuard.onOpen = [this] (const scope::SavedCapture& saved, const juce::String& name)
+    {
+        if (onOpenCapture)
+            onOpenCapture (saved, name);
+    };
     captureGuard.onUnsavedChanged = [this] (bool unsaved)
     {
         if (onUnsavedChanged)
@@ -66,6 +76,8 @@ MainComponent::MainComponent (AppContext& theAppContext)
         commandStatusChanged ();
     };
     runtimeContext.midiProperties.pause.onPropertyChange (
+        [this] (const juce::Identifier&) { commandStatusChanged (); });
+    runtimeContext.midiProperties.savedCapture.onPropertyChange (
         [this] (const juce::Identifier&) { commandStatusChanged (); });
 
     dataView.onDismissSettings = [this] () { headerView.dismissSettings (); };
@@ -128,12 +140,22 @@ void MainComponent::paint (juce::Graphics&) {}
 void MainComponent::getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result)
 {
     constexpr auto command = juce::ModifierKeys::commandModifier;
+    // there is nothing to record, clear or save in a saved capture
+    const bool viewing = runtimeContext.midiProperties.isViewing ();
     switch (commandID)
     {
         case AppCommands::saveCapture:
             result.setInfo ("Save Capture...", "Save the capture", "File", 0);
             result.addDefaultKeypress ('s', command);
             result.setActive (captureGuard.hasSomethingToSave ());
+            break;
+        case AppCommands::openCapture:
+            result.setInfo ("Open Capture...", "Open a saved capture", "File", 0);
+            result.addDefaultKeypress ('o', command);
+            break;
+        case AppCommands::closeSavedCapture:
+            result.setInfo ("Close Saved Capture", "Close the saved capture and go back to recording", "File", 0);
+            result.setActive (viewing);
             break;
         case AppCommands::pauseRecording:
             // the description is the pause button's tooltip, so it says what a click would do
@@ -142,10 +164,12 @@ void MainComponent::getCommandInfo (juce::CommandID commandID, juce::Application
                             "Capture", 0);
             result.setTicked (runtimeContext.midiProperties.pause.get ());
             result.addDefaultKeypress ('p', command);
+            result.setActive (!viewing);
             break;
         case AppCommands::clearCapture:
             result.setInfo ("Clear Capture", "Clear the capture", "Capture", 0);
             result.addDefaultKeypress ('k', command);
+            result.setActive (!viewing);
             break;
         case AppCommands::filterAndDisplay:
             result.setInfo ("Filter & Display", "Display and filter settings", "View", 0);
@@ -162,6 +186,8 @@ bool MainComponent::perform (juce::CommandID commandID, bool fromButton)
     switch (commandID)
     {
         case AppCommands::saveCapture: headerView.saveCapture (); return true;
+        case AppCommands::openCapture: captureGuard.open (); return true;
+        case AppCommands::closeSavedCapture: headerView.closeSavedCapture (); return true;
         case AppCommands::pauseRecording: headerView.togglePause (); return true;
         case AppCommands::clearCapture: headerView.clearCapture (); return true;
         case AppCommands::filterAndDisplay:

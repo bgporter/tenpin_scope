@@ -90,9 +90,9 @@ PropertiesView::PropertiesView ()
     resIdEditor.setInputRestrictions (kMaxResIdLength);
     resIdEditor.setTitle ("resId to add");
     resIdEditor.setTooltip ("A resId to ask the device about: a-z, 0-9 and _, up to 36 characters");
-    resIdEditor.onReturnKey  = [this] { command ([this] (DeviceInfo& info) { tab.addResId (info); }); };
+    resIdEditor.onReturnKey  = [this] { command ([this] (DeviceInfo& info) { tab.addResId (info, sendReason); }); };
     resIdEditor.onTextChange = [this] { command ([this] (DeviceInfo&) { tab.typeResId (resIdEditor.getText ()); }); };
-    addButton.onClick        = [this] { command ([this] (DeviceInfo& info) { tab.addResId (info); }); };
+    addButton.onClick        = [this] { command ([this] (DeviceInfo& info) { tab.addResId (info, sendReason); }); };
     addButton.setTitle ("Add resId");
     addButton.setEnabled (false);
     for (auto* c : std::initializer_list<juce::Component*> { &editButton, &fullButton, &partialButton, &encodingBox,

@@ -74,7 +74,7 @@ public:
     /// Packets are about to be lost, or have been (the source's input is opened or closed): records what is waiting,
     /// which arrived ahead of them, then ends each message in progress as incomplete.
     void missed ();
-    /// True while recording is paused, for every endpoint or for this one.
+    /// True while recording is paused, for every endpoint or for this one, or a saved capture is being viewed.
     bool isPaused () const;
 
     /// Copies this endpoint's record counts from the capture into its properties.

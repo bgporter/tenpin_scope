@@ -68,6 +68,8 @@ private:
     PersistentContext persistentContext;
     /// The selected endpoint's properties, whose pairing decides the device, and the device it means; none for none.
     std::optional<MidiEndpointProperties> selected;
+    /// The selected endpoint, when it is the app's own in a saved capture, which has no device to show.
+    std::optional<MidiEndpointProperties> savedAppEndpoint;
     std::optional<Device> device;
     /// The endpoint that asks the device: its pause and output decide whether the device can be sent to.
     std::optional<MidiEndpointProperties> asker;

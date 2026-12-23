@@ -22,5 +22,7 @@ enum CommandID
     clearCapture,
     filterAndDisplay,
     saveCapture,
+    openCapture,
+    closeSavedCapture,
 };
 } // namespace AppCommands

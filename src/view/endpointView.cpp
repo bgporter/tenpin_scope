@@ -203,7 +203,8 @@ void EndpointView::updateState ()
     soloButton.setToggleState (endpointProperties.solo.get (), juce::dontSendNotification);
     pauseButton.setToggleState (allPaused || endpointProperties.pause.get (), juce::dontSendNotification);
     pauseButton.setEngaged (allPaused);
-    pauseButton.setEnabled (!allPaused);
+    // a saved capture's endpoints record nothing: the button says how it was
+    pauseButton.setEnabled (!allPaused && !runtimeContext.midiProperties.isViewing ());
     muteMark.setEngaged (endpointProperties.isMutedOnlyBySolo ());
     pauseMark.setEngaged (allPaused);
     updateVisibility ();
@@ -379,7 +380,9 @@ juce::String EndpointView::getTooltip ()
 void EndpointView::select ()
 {
     runtimeContext.selectedEndpoint = endpointProperties.endpointIndex.get ();
-    persistentContext.selectedEndpointId = endpointProperties.endpointIdString.get ();
+    // remembered for the next launch, which has the real endpoints
+    if (!runtimeContext.midiProperties.isViewing ())
+        persistentContext.selectedEndpointId = endpointProperties.endpointIdString.get ();
 }
 
 bool EndpointView::isSelected () const

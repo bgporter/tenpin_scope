@@ -29,7 +29,8 @@ specification is not yet published. So the app saves in a format of its own, to 
   - `ForgottenProfiles`: where the app forgot the profiles enabled on some groups of an endpoint (the device
     disconnected or came back, or a function block's MUID went or changed), as how many packets come before it. The
     packets can't show this: a reconnect's gap looks like a pause's, and a MUID change counts even while paused. A
-    replay that forgets them there interprets later packets as they were live.
+    replay that forgets them there interprets later packets as they were live. A file without this list, as the first
+    were saved, has none.
   - `Endpoints`: every endpoint in the sidebar, with or without packets: its card's state, its MIDI 1.0 pairing and
     its DeviceInfo. These are the app's own trees written as XML (`juce::ValueTree::fromXml` reads them). Finished
     requests are kept (answered, refused, no reply or not sent), with the spec problems in their replies; requests
@@ -46,7 +47,7 @@ specification is not yet published. So the app saves in a format of its own, to 
   skips it, so a captured NOOP is still read as captured.
 - **All files share one zero**, so they merge into one timeline. Time never goes back within a file: a packet
   stamped before the one ahead of it is written as at the same time.
-- **Messages are not saved.** They can be made again from the packets.
+- **Messages are not saved.** They are made again from the packets (see ADR 0008, which has what that can't restore).
 - **A save is written to one temporary file beside its destination and moved into place**, so a failed write leaves
   the file that was there, and nothing that looks saved. The save dialog asks before replacing a file; nothing else does.
 

@@ -375,11 +375,11 @@ bool readMarks (const juce::XmlElement& manifest, ManifestReader& from, SavedCap
     for (const auto& stream : saved.streams)
         numPackets += stream.packets.size ();
 
-    const auto elementsOf = [&manifest, &from] (const char* list, const char* tag)
+    const auto elementsOf = [&manifest, &from] (const char* list, const char* tag, bool required = true)
     {
         std::vector<const juce::XmlElement*> elements;
         const auto* parent = manifest.getChildByName (list);
-        from.require (parent != nullptr);
+        from.require (parent != nullptr || !required);
         if (parent != nullptr)
             for (const auto* element : parent->getChildWithTagNameIterator (tag))
                 elements.push_back (element);
@@ -396,7 +396,8 @@ bool readMarks (const juce::XmlElement& manifest, ManifestReader& from, SavedCap
     for (const auto* element : elementsOf ("Gaps", "Gap"))
         saved.gaps.push_back (
             { from.endpoint (*element), placeOf (*element, saved.gaps.empty () ? 0 : saved.gaps.back ().packetsBefore) });
-    for (const auto* element : elementsOf ("ForgottenProfiles", "Forgotten"))
+    // the first files of this version were saved without these
+    for (const auto* element : elementsOf ("ForgottenProfiles", "Forgotten", false))
         saved.forgottenProfiles.push_back (
             { from.endpoint (*element), from.number (*element, "firstGroup", 0, 15),
               from.number (*element, "numGroups", 1, 16),

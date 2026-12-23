@@ -221,10 +221,20 @@ public:
                   expectRefused (withManifest ("formatVersion=\"1\"", "formatVersion=\"2\""), "a later version",
                                  "another version");
                   expectRefused (withManifest ("formatVersion=\"1\"", ""), "no version");
-                  for (const auto* section : { "Files", "Order", "Gaps", "StartingProfiles", "ForgottenProfiles", "Endpoints" })
-                      expectRefused (withManifest (juce::String ("<") + section + ">", juce::String ("<X><") + section + ">")
-                                         ,
+                  for (const auto* section : { "Files", "Order", "Gaps", "StartingProfiles", "Endpoints" })
+                      expectRefused (withManifest (juce::String ("<") + section + ">", juce::String ("<X><") + section + ">"),
                                      juce::String ("a broken ") + section);
+              });
+
+        test ("a file saved before forgotten profiles were kept has none",
+              [&] ()
+              {
+                  // renamed, tag for tag, so the reader finds no list of that name
+                  SavedCapture now;
+                  const auto result = read (withManifest ("ForgottenProfiles", "Unknown"), now);
+                  expect (result.wasOk (), result.getErrorMessage ());
+                  expect (now.forgottenProfiles.empty ());
+                  expectEquals ((int) now.gaps.size (), 2);
               });
 
         test ("a manifest whose parts don't agree is refused",

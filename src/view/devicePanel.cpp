@@ -85,6 +85,8 @@ DevicePanel::DevicePanel (AppContext& theAppContext)
     runtimeContext.midiProperties.endpoints.onChildRemoved = [this] (juce::ValueTree&, int, int) { update (); };
     // what can be asked depends on recording being paused
     runtimeContext.midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { triggerAsyncUpdate (); });
+    runtimeContext.midiProperties.savedCapture.onPropertyChange ([this] (const juce::Identifier&)
+                                                                 { triggerAsyncUpdate (); });
     persistentContext.eventViewContext.checkSpecProblems.onPropertyChange (
         [this] (const juce::Identifier&) { triggerAsyncUpdate (); });
 
@@ -202,11 +204,18 @@ void DevicePanel::findSelection ()
     selected.reset ();
     asker.reset ();
     device.reset ();
+    savedAppEndpoint.reset ();
     // a Device holds a DeviceInfo, which can be copied but not assigned. The app's own endpoint describes no device
     // (it has a panel of its own): nothing for this one to show.
     auto found = deviceFor (runtimeContext.midiProperties, index);
     if (!found || (found->kind == DeviceKind::ump && !found->info))
+    {
+        // the app's own endpoint, when a saved capture's is selected
+        for (const auto& tree : runtimeContext.midiProperties.endpoints)
+            if (found && static_cast<int> (tree.getProperty (MidiEndpointProperties::endpointIndexId, -1)) == index)
+                savedAppEndpoint.emplace (tree);
         return;
+    }
     device.emplace (*found);
 
     const auto rebuild = [this] (const juce::Identifier&) { triggerAsyncUpdate (); };
@@ -262,7 +271,12 @@ void DevicePanel::update ()
     juce::String status;
     std::optional<DeviceInfo> info;
 
-    if (!device)
+    if (!device && savedAppEndpoint)
+    {
+        title  = savedAppEndpoint->name.get ();
+        status = "This was the app's own endpoint. A saved capture keeps its traffic, not its settings.";
+    }
+    else if (!device)
         status = "Select an endpoint in the sidebar to see what it reports about itself.";
     else
     {
@@ -323,6 +337,6 @@ void DevicePanel::update ()
 
 void DevicePanel::ensureQueried ()
 {
-    if (isVisible () && device && device->info)
+    if (isVisible () && device && device->info && device->sendReason != SendReason::viewing)
         device->info->wanted = true;
 }
