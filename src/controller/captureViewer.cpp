@@ -76,13 +76,15 @@ void CaptureViewer::close ()
 {
     if (!isViewing ())
         return;
-    shown.savedCapture = juce::String ();
+    // while still viewing, so that nothing saved is taken for something live
     startOver ();
     unlistSaved ();
     appContext.capture->replaceEndpointNames (std::exchange (liveNames, {}));
+    // and before the real endpoints are listed, as their views are made for the mode they are in
+    shown.savedCapture = juce::String ();
     moveEndpoints (aside.endpoints, shown.endpoints);
-    if (liveSelection >= 0)
-        runtimeContext.selectedEndpoint = liveSelection;
+    // last, as the endpoint list may select one as it is filled
+    runtimeContext.selectedEndpoint = liveSelection;
 }
 
 void CaptureViewer::startOver ()

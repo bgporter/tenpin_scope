@@ -149,6 +149,9 @@ void DeviceView::rebuild ()
 
 void DeviceView::restoreSelection ()
 {
+    // what is remembered is a real endpoint, and a saved one may have its index
+    if (midiProperties.isViewing ())
+        return;
     // an endpoint that was selected last time is selected again when it shows up; one that is gone selects nothing
     const int current = runtimeContext.selectedEndpoint.get ();
     for (const auto& tree : midiProperties.endpoints)
@@ -169,5 +172,7 @@ void DeviceView::restoreSelection ()
 }
 
 #if RUN_UNIT_TESTS
+#include "controller/captureViewer.h"
+#include "model/savedEndpoints.h"
 #include "test/test_DeviceView.inl"
 #endif

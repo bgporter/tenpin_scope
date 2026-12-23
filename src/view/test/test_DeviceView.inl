@@ -224,6 +224,55 @@ public:
                   view->sendLookAndFeelChange ();
                   expectEquals (viewport ().getViewPositionY (), 0);
               });
+
+        test ("the live selection is not carried into a saved capture, whose endpoints have the same indexes, or back",
+              [&] ()
+              {
+                  // each endpoint with an id of its own, as real ones have; the second was selected last time
+                  AppContext app { juce::File () };
+                  RuntimeContext runtime { app };
+                  PersistentContext persistent { app };
+                  runtime.clearEvents.onPropertyChange ([&app] (const juce::Identifier&)
+                                                        { app.capture->ingest.clear (); });
+                  std::vector<std::unique_ptr<MidiEndpointProperties>> listed;
+                  const auto add = [&] (const juce::String& id)
+                  {
+                      auto& endpoint = *listed.emplace_back (
+                          std::make_unique<MidiEndpointProperties> (juce::ump::EndpointId::makeSrcDst (id, "")));
+                      endpoint.endpointIndex = app.capture->addEndpoint (id.toStdString ());
+                      runtime.midiProperties.endpoints.append (&endpoint);
+                  };
+                  add ("A");
+                  add ("B");
+                  add ("C");
+                  // in the file, B has the index that C has now
+                  scope::SavedCapture saved;
+                  saved.endpoints = juce::ValueTree { "Endpoints" };
+                  for (const auto* id : { "X", "Y", "B" })
+                  {
+                      MidiEndpointProperties endpoint { juce::ump::EndpointId::makeSrcDst (id, "") };
+                      endpoint.endpointIndex = saved.endpoints.getNumChildren ();
+                      saved.endpoints.appendChild (juce::ValueTree { endpoint }.createCopy (), nullptr);
+                  }
+                  persistent.selectedEndpointId = juce::String ("B-");
+                  DeviceView sidebar { app };
+                  expectEquals (runtime.selectedEndpoint.get (), 1);
+
+                  CaptureViewer viewer { app };
+                  viewer.open (saved, "A.10-pin");
+                  expectEquals (runtime.selectedEndpoint.get (), -1);
+                  runtime.selectedEndpoint = 0;
+                  viewer.close ();
+                  expectEquals (runtime.selectedEndpoint.get (), 1);
+
+                  // nothing selected before is nothing selected after, though the file has the remembered endpoint
+                  persistent.selectedEndpointId = juce::String ("");
+                  runtime.selectedEndpoint      = -1;
+                  viewer.open (saved, "A.10-pin");
+                  persistent.selectedEndpointId = juce::String ("Y-");
+                  viewer.close ();
+                  expectEquals (runtime.selectedEndpoint.get (), -1);
+              });
     }
 
 private:

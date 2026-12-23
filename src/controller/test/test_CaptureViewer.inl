@@ -156,6 +156,21 @@ public:
                   expectEquals ((int) app.context.capture->ingest.counts (0).received, 1);
               });
 
+        test ("a saved capture is never unsaved, not even as it is opened or closed",
+              [&] ()
+              {
+                  const auto saved = example ();
+                  App app;
+                  CaptureGuard guard { app.context, {} };
+                  int unsaved            = 0;
+                  guard.onUnsavedChanged = [&] (bool now) { unsaved += now ? 1 : 0; };
+                  app.viewer.open (saved, "A.10-pin");
+                  app.viewer.open (saved, "B.10-pin");
+                  app.viewer.close ();
+                  expectEquals (unsaved, 0);
+                  expect (!guard.isUnsaved ());
+              });
+
         test ("another capture can be opened from one",
               [&] ()
               {

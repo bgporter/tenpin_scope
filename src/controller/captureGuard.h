@@ -111,7 +111,7 @@ private:
     uint64_t savedEnd { 0 };
     bool unsaved { false };
     bool saveAvailable { false };
-    /// True while a prompt, or a dialog to save or open, is open, when another request is ignored.
+    /// True while a prompt or the dialog to save is open, when another request is ignored.
     bool busy { false };
 };
 
