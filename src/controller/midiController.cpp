@@ -29,7 +29,7 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
 , conversations { [this] (const Device& device) { return startConversation (device); },
                   [this] (int endpointIndex) { return isPaused (endpointIndex); },
                   [this] (int endpointIndex, int firstGroup, int numGroups)
-                  { capture->ingest.profileTracker ().forget (endpointIndex, firstGroup, numGroups); } }
+                  { capture->ingest.forgetProfiles (endpointIndex, firstGroup, numGroups); } }
 , responder { { [this] (int endpointIndex, const scope::Message& message) { return sendReply (endpointIndex, message); },
                 [this]
                 {
@@ -328,7 +328,7 @@ Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, co
     // what its device had enabled goes with a connection, paused or not
     profileForgetters.push_back (std::make_unique<ProfileForgetter> (
         endpoint->getMidiEndpointProperties (),
-        [this] (int endpointIndex) { capture->ingest.profileTracker ().forget (endpointIndex); }));
+        [this] (int endpointIndex) { capture->ingest.forgetProfiles (endpointIndex); }));
     // a device's conversation pauses with its asking endpoint
     auto& properties = endpoint->getMidiEndpointProperties ();
     properties.pause.onPropertyChange ([this] (const juce::Identifier&)

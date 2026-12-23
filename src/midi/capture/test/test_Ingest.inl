@@ -361,7 +361,7 @@ public:
                   ingest.receive (noteOn (1));
                   const auto before = lastPacket (log);
 
-                  ingest.profileTracker ().forget (0);
+                  ingest.forgetProfiles (0);
                   ingest.receive (noteOn (1));
                   expect (!log.interpretation (lastPacket (log)));
                   expect (log.interpretation (before).has_value ());
@@ -370,10 +370,10 @@ public:
                   ingest.receive (noteOn (1));
                   expect (log.interpretation (lastPacket (log)).has_value ());
 
-                  ingest.profileTracker ().forget (0, 1, 1); // group 2 onward: the report came on group 1
+                  ingest.forgetProfiles (0, 1, 1); // group 2 onward: the report came on group 1
                   ingest.receive (noteOn (1));
                   expect (log.interpretation (lastPacket (log)).has_value ());
-                  ingest.profileTracker ().forget (0, 0, 1);
+                  ingest.forgetProfiles (0, 0, 1);
                   ingest.receive (noteOn (1));
                   expect (!log.interpretation (lastPacket (log)));
               });

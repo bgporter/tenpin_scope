@@ -26,6 +26,10 @@ specification is not yet published. So the app saves in a format of its own, to 
   - `StartingProfiles`: the profiles, of those the app knows, already enabled when the capture began, at launch or
     the last clear, with where each was enabled. What an interpreter had built up by then (GM2's bank, say) is not
     kept.
+  - `ForgottenProfiles`: where the app forgot the profiles enabled on some groups of an endpoint (the device
+    disconnected or came back, or a function block's MUID went or changed), as how many packets come before it. The
+    packets can't show this: a reconnect's gap looks like a pause's, and a MUID change counts even while paused. A
+    replay that forgets them there interprets later packets as they were live.
   - `Endpoints`: every endpoint in the sidebar, with or without packets: its card's state, its MIDI 1.0 pairing and
     its DeviceInfo. These are the app's own trees written as XML (`juce::ValueTree::fromXml` reads them). Finished
     requests are kept (answered, refused, no reply or not sent), with the spec problems in their replies; requests

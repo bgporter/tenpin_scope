@@ -141,6 +141,16 @@ juce::XmlElement manifestOf (const SavedCapture& saved)
         element->setAttribute ("foundOn", profile.foundOn ? 1 : 0);
     }
 
+    auto* forgottenProfiles = manifest.createNewChildElement ("ForgottenProfiles");
+    for (const auto& forgotten : saved.forgottenProfiles)
+    {
+        auto* element = forgottenProfiles->createNewChildElement ("Forgotten");
+        element->setAttribute ("endpoint", forgotten.endpointIndex);
+        element->setAttribute ("firstGroup", forgotten.firstGroup);
+        element->setAttribute ("numGroups", forgotten.numGroups);
+        element->setAttribute ("packetsBefore", juce::String (forgotten.packetsBefore));
+    }
+
     if (auto endpoints = saved.endpoints.createXml ())
         manifest.addChildElement (endpoints.release ());
     return manifest;
@@ -165,8 +175,9 @@ bool zipTo (juce::OutputStream& out, const SavedCapture& saved)
 
 SavedCapture snapshotOf (const Capture& capture, juce::ValueTree endpoints)
 {
-    const auto& log  = capture.log;
-    const auto& gaps = capture.ingest.gaps ();
+    const auto& log       = capture.log;
+    const auto& gaps      = capture.ingest.gaps ();
+    const auto& forgotten = capture.ingest.forgottenProfiles ();
 
     SavedCapture saved;
     saved.endpoints        = std::move (endpoints);
@@ -176,15 +187,19 @@ SavedCapture snapshotOf (const Capture& capture, juce::ValueTree endpoints)
     size_t numPackets = 0;
     double zero       = 0.0;
     auto gap          = gaps.begin ();
-    // gaps are in capture order: those that began before the record at seq, or before the end of the log
-    const auto addGapsUpTo = [&] (uint64_t seq)
+    auto forgot       = forgotten.begin ();
+    // both are in capture order: those that came before the record at seq, or before the end of the log
+    const auto addMarksUpTo = [&] (uint64_t seq)
     {
+        for (; forgot != forgotten.end () && forgot->sequence <= seq; ++forgot)
+            saved.forgottenProfiles.push_back (
+                { forgot->endpointIndex, forgot->firstGroup, forgot->numGroups, numPackets });
         for (; gap != gaps.end () && gap->sequence <= seq; ++gap)
             saved.gaps.push_back ({ gap->endpointIndex, numPackets });
     };
     for (auto seq = log.firstSequence (); seq < log.endSequence (); ++seq)
     {
-        addGapsUpTo (seq);
+        addMarksUpTo (seq);
         if (log.kind (seq) != RecordKind::packet)
             continue;
         const auto packet = log.packet (seq);
@@ -202,7 +217,7 @@ SavedCapture snapshotOf (const Capture& capture, juce::ValueTree endpoints)
         ++saved.order.back ().numPackets;
         ++numPackets;
     }
-    addGapsUpTo (log.endSequence ());
+    addMarksUpTo (log.endSequence ());
 
     for (auto& stream : saved.streams)
         for (auto& packet : stream.packets)
