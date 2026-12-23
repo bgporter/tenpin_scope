@@ -159,7 +159,7 @@ public:
 
     static juce::String toString (const scope::ProfileId& id)
     {
-        return juce::String::formatted ("%02X%02X%02X%02X%02X", id.byte1, id.byte2, id.byte3, id.byte4, id.byte5);
+        return id.toHex ();
     }
     static scope::ProfileId fromString (const juce::String& text)
     {
@@ -776,7 +776,9 @@ private:
 
 /**
  * @brief What we know about one endpoint's identity and function blocks, built from the Stream messages we
- * capture from it (replies to our inquiries and to anyone else's). Runtime state, never saved. A child of
+ * capture from it (replies to our inquiries and to anyone else's). Runtime state, kept only in a saved
+ * capture (see savedEndpoints, which must leave out anything added here that is only for
+ * sending requests). A child of
  * MidiEndpointProperties.
  */
 class DeviceInfo : public cello::Object

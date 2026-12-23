@@ -9,6 +9,9 @@
 #include "midi/ump/flexData.h"
 #include "midi/ump/stream.h"
 #include "midi/ump/utility.h"
+#include "midi/ci/profile.h"
+#include "midi/ci/test/ciTestHelpers.h"
+#include "midi/ump/sysex7.h"
 
 class Test_SavedCapture : public TestSuite
 {
@@ -38,11 +41,37 @@ public:
             int64_t ticks;
         };
 
-        // reads a stream file the way a reader of the format would, knowing nothing of the writer
-        auto readPackets = [this] (const juce::File& file)
+        const auto entryIn = [this] (const juce::File& file, const juce::String& name)
         {
             juce::MemoryBlock data;
-            expect (file.loadFileAsData (data), "can't read " + file.getFullPathName ());
+            juce::ZipFile zip { file };
+            const std::unique_ptr<juce::InputStream> in { zip.createStreamForEntry (zip.getIndexOfFileName (name)) };
+            expect (in != nullptr, "no " + name + " in " + file.getFullPathName ());
+            if (in != nullptr)
+                in->readIntoMemoryBlock (data);
+            return data;
+        };
+        const auto manifestIn = [this, entryIn] (const juce::File& file)
+        {
+            const auto text = entryIn (file, "manifest.xml").toString ();
+            if (auto manifest = juce::parseXML (text))
+                return *manifest;
+            expect (false, "the manifest is not XML");
+            return juce::XmlElement { "none" };
+        };
+        // the children of one of the manifest's lists
+        const auto listed = [] (const juce::XmlElement& manifest, const juce::String& list)
+        {
+            std::vector<juce::XmlElement> all;
+            if (const auto* parent = manifest.getChildByName (list))
+                for (const auto* child : parent->getChildIterator ())
+                    all.push_back (*child);
+            return all;
+        };
+
+        // reads a packet file the way a reader of the format would, knowing nothing of the writer
+        auto readPackets = [this] (const juce::MemoryBlock& data)
+        {
             std::vector<Read> all;
             if (data.getSize () < 8)
                 return all;
@@ -72,9 +101,9 @@ public:
         };
 
         // what was captured: the clip's configuration header, Start of Clip and End of Clip are not
-        auto captured = [this, readPackets] (const juce::File& file)
+        auto captured = [this, readPackets] (const juce::MemoryBlock& data)
         {
-            auto all = readPackets (file);
+            auto all = readPackets (data);
             expect (all.size () >= 4);
             if (all.size () < 4)
                 return std::vector<Read> {};
@@ -88,16 +117,29 @@ public:
 
         const auto root = juce::File::createTempFile ("savedCaptureTest");
 
-        // the file the manifest lists for an endpoint and direction
-        auto fileFor = [this] (const juce::File& directory, int endpoint, const juce::String& direction)
+        expect (root.createDirectory ().wasOk ());
+
+        // the packet file the manifest lists for an endpoint and direction, whose count must be the manifest's
+        auto fileFor = [&] (const juce::File& file, int endpoint, const juce::String& direction)
         {
-            const auto manifest = juce::JSON::parse (directory.getChildFile ("manifest.json"));
-            if (const auto* files = manifest["files"].getArray ())
-                for (const auto& entry : *files)
-                    if ((int) entry["endpoint"] == endpoint && entry["direction"].toString () == direction)
-                        return directory.getChildFile (entry["file"].toString ());
+            for (const auto& entry : listed (manifestIn (file), "Files"))
+                if (entry.getIntAttribute ("endpoint") == endpoint
+                    && entry.getStringAttribute ("direction") == direction)
+                {
+                    auto data = entryIn (file, entry.getStringAttribute ("name"));
+                    expectEquals (entry.getIntAttribute ("packets"), (int) captured (data).size ());
+                    return data;
+                }
             expect (false, "no file listed for endpoint " + juce::String (endpoint) + " " + direction);
-            return juce::File {};
+            return juce::MemoryBlock {};
+        };
+
+        // the manifest of a capture saved under this name
+        const auto manifestOf = [&] (const Capture& capture, const juce::String& name)
+        {
+            const auto file = root.getChildFile (name + ".10-pin");
+            expect (write (snapshotOf (capture, {}), file).wasOk ());
+            return manifestIn (file);
         };
 
         auto notesOf = [] (const std::vector<Read>& read)
@@ -119,20 +161,20 @@ public:
                   capture.ingest.transmit (at (note (3), first, 0.002));
                   capture.ingest.receive (at (note (4), first, 0.0035));
 
-                  const auto directory = root.getChildFile ("basic");
-                  const auto result    = write (snapshotOf (capture), directory);
+                  const auto file   = root.getChildFile ("basic.10-pin");
+                  const auto result = write (snapshotOf (capture, {}), file);
                   expect (result.wasOk (), result.getErrorMessage ());
 
-                  const auto manifest = juce::JSON::parse (directory.getChildFile ("manifest.json"));
-                  expectEquals ((int) manifest["formatVersion"], 1);
-                  expectEquals (manifest["files"].size (), 3);
-                  for (int i = 0; i < manifest["files"].size (); ++i)
-                      expectEquals (manifest["files"][i]["name"].toString (), juce::String ("Keyboard"));
+                  const auto manifest = manifestIn (file);
+                  expectEquals (manifest.getStringAttribute ("format"), juce::String ("10-Pin Scope capture"));
+                  expectEquals (manifest.getIntAttribute ("formatVersion"), 1);
+                  expectEquals ((int) listed (manifest, "Files").size (), 3);
+                  expectEquals (juce::ZipFile { file }.getNumEntries (), 4);
 
-                  const auto received = captured (fileFor (directory, first, "received"));
+                  const auto received = captured (fileFor (file, first, "received"));
                   expectEquals (notesOf (received), juce::String ("1 4"));
-                  expectEquals (notesOf (captured (fileFor (directory, first, "sent"))), juce::String ("3"));
-                  expectEquals (notesOf (captured (fileFor (directory, second, "received"))), juce::String ("2"));
+                  expectEquals (notesOf (captured (fileFor (file, first, "sent"))), juce::String ("3"));
+                  expectEquals (notesOf (captured (fileFor (file, second, "received"))), juce::String ("2"));
                   if (received.size () == 2)
                   {
                       expectEquals ((int) received[0].ticks, 0);
@@ -147,10 +189,10 @@ public:
             const int endpoint = capture.addEndpoint ("Keyboard");
             for (const auto time : times)
                 capture.ingest.receive (at (note (1), endpoint, time));
-            const auto directory = root.getChildFile (name);
-            const auto result    = write (snapshotOf (capture), directory);
+            const auto file   = root.getChildFile (name + ".10-pin");
+            const auto result = write (snapshotOf (capture, {}), file);
             expect (result.wasOk (), result.getErrorMessage ());
-            return captured (fileFor (directory, endpoint, "received"));
+            return captured (fileFor (file, endpoint, "received"));
         };
 
         test ("times survive gaps too long for one Delta Clockstamp",
@@ -177,10 +219,10 @@ public:
                   capture.ingest.receive (at (note (1), first, 0.0));
                   // arrived before the first recorded packet, and was recorded after it
                   capture.ingest.receive (at (note (2), second, -0.002));
-                  const auto directory = root.getChildFile ("zero");
-                  expect (write (snapshotOf (capture), directory).wasOk ());
-                  const auto a = captured (fileFor (directory, first, "received"));
-                  const auto b = captured (fileFor (directory, second, "received"));
+                  const auto file = root.getChildFile ("zero.10-pin");
+                  expect (write (snapshotOf (capture, {}), file).wasOk ());
+                  const auto a = captured (fileFor (file, first, "received"));
+                  const auto b = captured (fileFor (file, second, "received"));
                   if (a.size () == 1 && b.size () == 1)
                       expectEquals (a[0].ticks - b[0].ticks, (int64_t) 20);
               });
@@ -198,9 +240,9 @@ public:
                   // the last two come after a gap, so the captured NOOP follows the file's own
                   for (size_t i = 0; i < sent.size (); ++i)
                       capture.ingest.receive (at (sent[i], endpoint, i < sent.size () - 1 ? 0.0 : 200.0));
-                  const auto directory = root.getChildFile ("framing");
-                  expect (write (snapshotOf (capture), directory).wasOk ());
-                  const auto read = captured (fileFor (directory, endpoint, "received"));
+                  const auto file = root.getChildFile ("framing.10-pin");
+                  expect (write (snapshotOf (capture, {}), file).wasOk ());
+                  const auto read = captured (fileFor (file, endpoint, "received"));
                   expectEquals ((int) read.size (), (int) sent.size ());
                   for (size_t i = 0; i < std::min (read.size (), sent.size ()); ++i)
                       expect (read[i].words == sent[i].words ());
@@ -212,12 +254,12 @@ public:
                   Capture capture;
                   const int endpoint = capture.addEndpoint ("Keyboard");
                   capture.ingest.receive (at (note (1), endpoint, 0.0));
-                  const auto saved = snapshotOf (capture);
+                  const auto saved = snapshotOf (capture, {});
                   capture.ingest.receive (at (note (2), endpoint, 1.0));
                   capture.ingest.clear ();
-                  const auto directory = root.getChildFile ("snapshot");
-                  expect (write (saved, directory).wasOk ());
-                  expectEquals (notesOf (captured (fileFor (directory, endpoint, "received"))), juce::String ("1"));
+                  const auto file = root.getChildFile ("snapshot.10-pin");
+                  expect (write (saved, file).wasOk ());
+                  expectEquals (notesOf (captured (fileFor (file, endpoint, "received"))), juce::String ("1"));
               });
 
         test ("a second save leaves the first intact; saving over one replaces it",
@@ -225,49 +267,162 @@ public:
               {
                   saveNotesAt ("first", { 0.0 });
                   saveNotesAt ("second", { 0.0, 1.0 });
-                  const auto first = root.getChildFile ("first");
+                  const auto first = root.getChildFile ("first.10-pin");
                   expectEquals ((int) captured (fileFor (first, 0, "received")).size (), 1);
                   expectEquals ((int) saveNotesAt ("first", { 0.0, 1.0, 2.0 }).size (), 3);
               });
 
-        test ("only a folder holding nothing but a saved capture is replaced",
+        test ("a failed write is reported, leaves what was there and nothing that looks saved",
               [&] ()
               {
                   Capture capture;
-                  const auto extension = root.getChildFile ("extension");
-                  expect (extension.getChildFile ("manifest.json").create ().wasOk ());
-                  expect (extension.getChildFile ("manifest.json").replaceWithText ("{ \"formatVersion\": 1 }"));
-                  expect (write (snapshotOf (capture), extension).failed ());
+                  const auto plainFile = root.getChildFile ("plainFile");
+                  expect (plainFile.replaceWithText ("keep me"));
+                  expect (write (snapshotOf (capture, {}), plainFile.getChildFile ("save.10-pin")).failed ());
+                  expectEquals (plainFile.loadFileAsString (), juce::String ("keep me"));
 
-                  saveNotesAt ("annotated", { 0.0 });
-                  const auto annotated = root.getChildFile ("annotated");
-                  expect (annotated.getChildFile ("notes.txt").create ().wasOk ());
-                  expect (write (snapshotOf (capture), annotated).failed ());
-                  expect (annotated.getChildFile ("notes.txt").existsAsFile ());
-
-                  // what the Finder leaves in a folder is not the user's
-                  saveNotesAt ("browsed", { 0.0 });
-                  const auto browsed = root.getChildFile ("browsed");
-                  expect (browsed.getChildFile (".DS_Store").create ().wasOk ());
-                  expect (write (snapshotOf (capture), browsed).wasOk ());
-              });
-
-        test ("a failed write is reported and leaves nothing that looks saved",
-              [&] ()
-              {
-                  const auto notADirectory = root.getChildFile ("plainFile");
-                  expect (notADirectory.create ().wasOk ());
-                  expect (notADirectory.replaceWithText ("keep me"));
-                  Capture capture;
-                  expect (write (snapshotOf (capture), notADirectory.getChildFile ("save")).failed ());
-                  expect (write (snapshotOf (capture), notADirectory).failed ());
-                  expectEquals (notADirectory.loadFileAsString (), juce::String ("keep me"));
-
-                  const auto folder = root.getChildFile ("folder");
+                  // a folder can't be replaced by a file, so the last step fails
+                  const auto folder = root.getChildFile ("folder.10-pin");
                   expect (folder.getChildFile ("theirs.txt").create ().wasOk ());
-                  expect (write (snapshotOf (capture), folder).failed ());
+                  expect (write (snapshotOf (capture, {}), folder).failed ());
                   expect (folder.getChildFile ("theirs.txt").existsAsFile ());
                   expectEquals (root.getNumberOfChildFiles (juce::File::findFilesAndDirectories, "*.saving-*"), 0);
+
+#if !JUCE_WINDOWS
+                  // nowhere to write beside the file: it stays as it was
+                  expect (root.getChildFile ("locked").createDirectory ().wasOk ());
+                  saveNotesAt ("locked/first", { 0.0 });
+                  const auto locked = root.getChildFile ("locked");
+                  const auto first  = locked.getChildFile ("first.10-pin");
+                  expect (locked.setReadOnly (true));
+                  expect (write (snapshotOf (capture, {}), first).failed ());
+                  expect (locked.setReadOnly (false));
+                  expectEquals (locked.getNumberOfChildFiles (juce::File::findFilesAndDirectories), 1);
+                  expectEquals ((int) captured (fileFor (first, 0, "received")).size (), 1);
+#endif
+              });
+
+        test ("the order of packets across files is kept, even in the same tick",
+              [&] ()
+              {
+                  Capture capture;
+                  const int first  = capture.addEndpoint ("A");
+                  const int second = capture.addEndpoint ("B");
+                  // a request, its reply, and another endpoint, all at the same time
+                  capture.ingest.transmit (at (note (1), first, 0.0));
+                  capture.ingest.receive (at (note (2), first, 0.0));
+                  capture.ingest.receive (at (note (3), first, 0.0));
+                  capture.ingest.receive (at (note (4), second, 0.0));
+                  capture.ingest.transmit (at (note (5), first, 0.0));
+                  const auto manifest = manifestOf (capture, "order");
+
+                  const auto files = listed (manifest, "Files");
+                  std::vector<std::vector<Read>> packets;
+                  for (const auto& entry : files)
+                      packets.push_back (
+                          captured (entryIn (root.getChildFile ("order.10-pin"), entry.getStringAttribute ("name"))));
+                  std::vector<size_t> next (files.size (), 0);
+                  std::vector<Read> merged;
+                  for (const auto& run : juce::StringArray::fromTokens (
+                           manifest.getChildByName ("Order")->getAllSubText (), " ", {}))
+                  {
+                      const auto from =
+                          static_cast<size_t> (run.upToFirstOccurrenceOf (":", false, false).getIntValue ());
+                      for (int i = run.fromFirstOccurrenceOf (":", false, false).getIntValue (); --i >= 0;)
+                          merged.push_back (packets.at (from).at (next.at (from)++));
+                  }
+                  expectEquals (notesOf (merged), juce::String ("1 2 3 4 5"));
+              });
+
+        // the gaps as "endpoint@packets before"
+        const auto gapsIn = [&] (const juce::XmlElement& manifest)
+        {
+            juce::StringArray gaps;
+            for (const auto& gap : listed (manifest, "Gaps"))
+                gaps.add (gap.getStringAttribute ("endpoint") + "@" + gap.getStringAttribute ("packetsBefore"));
+            return gaps.joinIntoString (" ");
+        };
+
+        test ("gaps are recorded where they began, one for each stretch missed; none survive a clear",
+              [&] ()
+              {
+                  Capture capture;
+                  const int first  = capture.addEndpoint ("A");
+                  const int second = capture.addEndpoint ("B");
+                  // a SysEx 7 start: the gap cuts it off, which records a message but no packet
+                  capture.ingest.receive (at (Packet (Packet::Words { 0x30167E7F, 0x0D340200, 0, 0 }), first, 0.0));
+                  capture.ingest.missed (first);
+                  capture.ingest.receive (at (note (1), second, 0.1));
+                  capture.ingest.transmit (at (note (1), first, 0.1));
+                  capture.ingest.missed (first); // still the same gap
+                  capture.ingest.receive (at (note (2), first, 0.2));
+                  capture.ingest.missed (second);
+                  capture.ingest.missed (first);
+                  expectEquals (gapsIn (manifestOf (capture, "missed")), juce::String ("0@1 1@4 0@4"));
+
+                  capture.ingest.clear ();
+                  capture.ingest.receive (at (note (1), first, 0.0));
+                  expectEquals (gapsIn (manifestOf (capture, "cleared")), juce::String ());
+                  // an endpoint that is still missing packets has a gap in the new capture too
+                  capture.ingest.missed (second);
+                  expectEquals (gapsIn (manifestOf (capture, "again")), juce::String ("1@1"));
+              });
+
+        test ("the profiles on at the start are those enabled before the last clear",
+              [&] ()
+              {
+                  const ProfileId piano { 0x7E, 0x20, 0x00, 0x01, 0x01 };
+                  const ProfileId mpe { 0x7E, 0x31, 0x00, 0x01, 0x01 };
+                  expect (ProfileRegistry::standard ().find (piano) != nullptr);
+                  expect (ProfileRegistry::standard ().find (mpe) != nullptr);
+                  Capture capture;
+                  const int endpoint = capture.addEndpoint ("Piano");
+                  const auto report  = [&] (const std::vector<uint8_t>& bytes)
+                  {
+                      for (auto packet : makeSysex7Packets (3_gr, bytes))
+                          capture.ingest.receive (at (packet, endpoint, 0.0));
+                  };
+                  report (CiProfileEnabled::make (2, 0x100, piano, 1, 4));
+                  expect (listed (manifestOf (capture, "launch"), "StartingProfiles").empty ());
+
+                  capture.ingest.clear ();
+                  report (CiProfileEnabled::make (2, 0x100, mpe, 5, 2));
+                  report (CiProfileDisabled::make (2, 0x100, piano, 1, 4));
+                  const auto profiles = listed (manifestOf (capture, "profiles"), "StartingProfiles");
+                  expectEquals ((int) profiles.size (), 1);
+                  if (profiles.size () == 1)
+                  {
+                      expectEquals (profiles[0].getStringAttribute ("id"), juce::String ("7E20000101"));
+                      expectEquals (profiles[0].getIntAttribute ("endpoint"), endpoint);
+                      expectEquals (profiles[0].getIntAttribute ("address"), 4);
+                      expectEquals (profiles[0].getIntAttribute ("group"), 2);
+                      expectEquals (profiles[0].getIntAttribute ("channels"), 1);
+                      expect (!profiles[0].getBoolAttribute ("foundOn"));
+                  }
+                  capture.ingest.clear ();
+                  const auto later = listed (manifestOf (capture, "later"), "StartingProfiles");
+                  expectEquals ((int) later.size (), 1);
+                  if (later.size () == 1)
+                      expectEquals (later[0].getStringAttribute ("id"), juce::String ("7E31000101"));
+              });
+
+        test ("the endpoint list is in the manifest as it was given",
+              [&] ()
+              {
+                  juce::ValueTree endpoints { "Endpoints" };
+                  juce::ValueTree endpoint { "Endpoint" };
+                  const juce::String name { juce::CharPointer_UTF8 ("\xe9\x9f\xb3 <\"&'>\n\t\x01") };
+                  endpoint.setProperty ("name", name, nullptr);
+                  endpoint.setProperty ("body", juce::MemoryBlock ("\0\xff{}", 4), nullptr);
+                  endpoints.appendChild (endpoint, nullptr);
+                  const auto file = root.getChildFile ("endpoints.10-pin");
+                  expect (write (snapshotOf (Capture {}, endpoints), file).wasOk ());
+
+                  const auto manifest = manifestIn (file);
+                  const auto* saved   = manifest.getChildByName ("Endpoints");
+                  expect (saved != nullptr);
+                  if (saved != nullptr)
+                      expect (juce::ValueTree::fromXml (*saved).isEquivalentTo (endpoints));
               });
 
         root.deleteRecursively ();

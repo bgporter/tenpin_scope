@@ -11,6 +11,7 @@
 
 #include "midi/capture/savedCapture.h"
 #include "model/appContext.h"
+#include "model/midiProperties.h"
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 
@@ -41,7 +42,7 @@ public:
         /// Stops this prompt being shown again; not heeded with cancel.
         bool stopAsking { false };
     };
-    /// Writes the capture to the directory the user chose.
+    /// Writes the capture to the file the user chose.
     using Writer = std::function<juce::Result (const juce::File&)>;
     struct Dialogs
     {
@@ -92,6 +93,7 @@ private:
     AppContext appContext;
     PersistentContext persistentContext;
     RuntimeContext runtimeContext;
+    MidiProperties midiProperties;
     Dialogs dialogs;
     /// The capture log's end as of the last successful save: records from here on are not on disk.
     uint64_t savedEnd { 0 };

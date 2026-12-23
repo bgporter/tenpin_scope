@@ -143,6 +143,8 @@ set (SOURCES_MODEL
     src/model/requestStatus.h
     src/model/requestStatus.cpp
     src/model/statusLevel.h
+    src/model/savedEndpoints.h
+    src/model/savedEndpoints.cpp
     src/model/endpointPairing.h
     src/model/treeChangeWatcher.h
     src/model/endpointPairing.cpp

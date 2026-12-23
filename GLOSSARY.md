@@ -14,8 +14,9 @@ The single ordered store of every record in the current capture.
 _Avoid_: event list, midiEvents
 
 **Saved capture**:
-A copy on disk of every packet in the capture as it was when Save was invoked, whatever the filtered view showed:
-a directory of files, one per endpoint and direction, and a manifest naming them. Messages are not stored.
+A copy on disk of every packet in the capture as it was when Save was invoked, whatever the filtered view showed: one
+`.10-pin` file. It also keeps what reopening it needs: every endpoint and what was known of its device, the order of the
+packets, each **Recording gap**, and the profiles enabled when the capture began. Messages are not stored.
 _Avoid_: recording, log file, clip (each file is laid out as one, but is not a conforming MIDI Clip file)
 
 **Unsaved capture**:
@@ -31,13 +32,19 @@ _Avoid_: event, item, entry
 Whether a record was received from an endpoint (RX) or sent to it (TX).
 _Avoid_: isReceived, input/output
 
+**Recording gap**:
+A place in the capture where packets received from an endpoint were not recorded, because it was paused or its
+connection was opened again. It lasts until the endpoint is heard again, however many packets that is. Clearing the
+capture clears its gaps.
+_Avoid_: dropout, missing packets (what a device failed to send is a **Spec problem**)
+
 **Pause**:
 Stopping the capture from growing, for all endpoints or one. Traffic still flows in both directions; it is just
 not recorded. Because what arrives is not heard either, each Property Exchange subscription is ended as recording
 pauses (it is **suspended**) and started again when it resumes. The app still answers MIDI-CI while paused, as a
-**Responder** must: its replies go out unrecorded, and an Invalidate MUID still takes effect. The one thing a pause
-adds to the capture is each message that was in progress when a packet was first dropped, kept as an
-**Incomplete message**.
+**Responder** must: its replies go out unrecorded, and an Invalidate MUID still takes effect. All a pause
+adds to the capture is a **Recording gap** where a packet was first dropped, and each message that was in progress
+then, kept as an **Incomplete message**.
 _Avoid_: mute, stop, hold
 
 **Mute**:

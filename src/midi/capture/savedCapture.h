@@ -15,12 +15,14 @@ namespace scope
 {
 
 /**
- * @brief A copy of every packet in a capture, taken at one moment, to be written to disk (see docs/adr/0007).
+ * @brief A copy of every packet in a capture, and what reopening it needs, taken at one moment to be written to disk
+ * (see docs/adr/0007).
  *
  * Assembled messages are not copied: they can be assembled again from the packets.
  */
 struct SavedCapture
 {
+    static constexpr auto fileExtension = ".10-pin";
     static constexpr int formatVersion = 1;
     static constexpr int ticksPerQuarterNote = 5000;
     /// At the 120 BPM the files state, a tick is 100 microseconds.
@@ -31,23 +33,45 @@ struct SavedCapture
     struct Stream
     {
         int endpointIndex { -1 };
-        std::string endpointName;
         Direction direction { Direction::rx };
         std::vector<Packet> packets;
     };
 
+    /// Packets that follow each other in the capture and are in the same stream.
+    struct Run
+    {
+        /// Its place in \c streams.
+        size_t stream { 0 };
+        size_t numPackets { 0 };
+    };
+
+    /// Packets from an endpoint were not recorded here (it was paused, or disconnected).
+    struct Gap
+    {
+        int endpointIndex { -1 };
+        /// How many of the capture's packets, of every stream, come before it.
+        size_t packetsBefore { 0 };
+    };
+
     std::vector<Stream> streams;
+    /// The order of the packets across the streams.
+    std::vector<Run> order;
+    std::vector<Gap> gaps;
+    std::vector<ProfileTracker::EndpointProfile> startingProfiles;
+    /// Every endpoint and what is known of its device, with or without packets (see savedEndpoints).
+    juce::ValueTree endpoints;
 };
 
-/// Copies the packets of \c capture as they are now.
-SavedCapture snapshotOf (const Capture& capture);
+/// Copies the packets of \c capture, its gaps and its starting profiles as they are now. \c endpoints is a copy of
+/// the app's endpoint list.
+SavedCapture snapshotOf (const Capture& capture, juce::ValueTree endpoints);
 
 /**
- * @brief Writes a saved capture as a directory: one clip-style file per stream, and manifest.json.
+ * @brief Writes a saved capture as one zip file: a clip-style file per stream, and manifest.xml.
  *
- * The directory is built beside \c directory and moved into place once complete. A saved capture with nothing added
- * to it, or an empty directory, already there is replaced; anything else is left alone and is an error.
+ * It is written beside \c file and moved into place once complete, replacing any file already there. A failure leaves
+ * that file as it was.
  */
-juce::Result write (const SavedCapture& saved, const juce::File& directory);
+juce::Result write (const SavedCapture& saved, const juce::File& file);
 
 } // namespace scope

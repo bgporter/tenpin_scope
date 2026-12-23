@@ -4,10 +4,13 @@
 
 #include "captureGuard.h"
 
+#include "model/savedEndpoints.h"
+
 CaptureGuard::CaptureGuard (AppContext& context, Dialogs theDialogs)
 : appContext { context }
 , persistentContext { appContext }
 , runtimeContext { appContext }
+, midiProperties { runtimeContext }
 , dialogs { std::move (theDialogs) }
 {
     // the record count follows the capture, once per tick
@@ -46,11 +49,14 @@ void CaptureGuard::save (Snapshot when, std::function<void (bool)> done)
 
     struct Taken
     {
-        scope::SavedCapture packets;
+        scope::SavedCapture saved;
         uint64_t end;
     };
-    const auto take = [capture = appContext.capture]
-    { return Taken { scope::snapshotOf (*capture), capture->log.endSequence () }; };
+    const auto take = [this]
+    {
+        const auto& capture = *appContext.capture;
+        return Taken { scope::snapshotOf (capture, savedEndpoints (midiProperties)), capture.log.endSequence () };
+    };
 
     std::shared_ptr<const Taken> early;
     if (when == Snapshot::now)
@@ -58,11 +64,11 @@ void CaptureGuard::save (Snapshot when, std::function<void (bool)> done)
 
     auto end = std::make_shared<uint64_t> (0);
     dialogs.save (
-        [take, early, end] (const juce::File& directory)
+        [take, early, end] (const juce::File& file)
         {
             const auto taken = early != nullptr ? early : std::make_shared<const Taken> (take ());
             *end             = taken->end;
-            return scope::write (taken->packets, directory);
+            return scope::write (taken->saved, file);
         },
         [this, end, done = std::move (done)] (bool written)
         {
@@ -144,6 +150,7 @@ void CaptureGuard::refresh ()
 }
 
 #if RUN_UNIT_TESTS
+#include "model/midiEndpointProperties.h"
 #include "test/test_CaptureGuard.inl"
 #endif
 

@@ -59,6 +59,16 @@ public:
     /// The profiles it knows, which is where the words for what it interpreted come from.
     const ProfileRegistry& profileRegistry () const { return registry; }
 
+    /// A profile one endpoint's device has enabled.
+    struct EndpointProfile
+    {
+        int endpointIndex { -1 };
+        EnabledProfile profile;
+    };
+    /// Every enabled profile, by endpoint and then in the order they were enabled, with each function block's span as
+    /// it is known now. What an interpreter has built up (GM2's bank, say) is not part of it.
+    std::vector<EndpointProfile> enabled () const;
+
     /// Forgets everything heard.
     void forget () { endpoints.clear (); }
     /// Forgets everything an endpoint's device reported: it disconnected, or came back.

@@ -45,15 +45,21 @@ public:
             auto done = std::exchange (saved, nullptr);
             if (!choose)
                 return done (false);
-            const auto directory = juce::File::createTempFile ("captureGuardTest");
-            const bool ok        = writer (directory).wasOk ();
-            juce::MemoryBlock data;
+            const auto file = juce::File::createTempFile (".10-pin");
+            const bool ok   = writer (file).wasOk ();
             written = 0;
-            for (const auto& file : directory.findChildFiles (juce::File::findFiles, false, "*.midi2"))
-                if (file.loadFileAsData (data))
-                    // past the header and the framing, each note is a clockstamp and two words
-                    written += static_cast<int> ((data.getSize () - 8 - 68) / 12);
-            directory.deleteRecursively ();
+            manifest = nullptr;
+            {
+                juce::ZipFile zip { file };
+                if (const std::unique_ptr<juce::InputStream> in {
+                        zip.createStreamForEntry (zip.getIndexOfFileName ("manifest.xml")) })
+                    manifest = juce::parseXML (in->readEntireStreamAsString ());
+            }
+            if (manifest != nullptr)
+                if (const auto* files = manifest->getChildByName ("Files"))
+                    for (const auto* entry : files->getChildIterator ())
+                        written += entry->getIntAttribute ("packets");
+            file.deleteFile ();
             done (ok);
         }
 
@@ -66,6 +72,7 @@ public:
         CaptureGuard::Writer writer;
         std::function<void (bool)> saved;
         int written { 0 };
+        std::unique_ptr<juce::XmlElement> manifest;
         CaptureGuard guard { context,
                              { [this] (auto reason, auto reply)
                                {
@@ -131,6 +138,29 @@ public:
                   app.finishSave (true);
                   expectEquals (app.written, 1, "the capture as it was when Save was invoked");
                   expect (app.guard.isUnsaved ());
+              });
+
+        test ("the endpoints saved are those listed when Save was invoked",
+              [&] ()
+              {
+                  App app;
+                  MidiProperties midi { app.runtime };
+                  MidiEndpointProperties silent { juce::ump::EndpointId {} };
+                  silent.name = "Silent";
+                  midi.endpoints.append (&silent);
+                  app.receive ();
+                  app.guard.save ();
+                  silent.name = "Renamed";
+                  app.finishSave (true);
+                  const auto* endpoints =
+                      app.manifest != nullptr ? app.manifest->getChildByName ("Endpoints") : nullptr;
+                  expect (endpoints != nullptr);
+                  if (endpoints != nullptr)
+                  {
+                      expectEquals (endpoints->getNumChildElements (), 1);
+                      expectEquals (endpoints->getChildElement (0)->getStringAttribute ("name"),
+                                    juce::String ("Silent"));
+                  }
               });
 
         test ("saving on the way to a Clear or a quit includes what arrived while choosing where",
