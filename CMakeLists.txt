@@ -84,6 +84,10 @@ set (SOURCES_CONTROLLER
     src/controller/streamResponder.cpp
     src/controller/endpointSolo.h
     src/controller/endpointSolo.cpp
+    src/controller/endpointMutes.h
+    src/controller/endpointMutes.cpp
+    src/controller/captureViewer.h
+    src/controller/captureViewer.cpp
     src/controller/eventFilter.h
     src/controller/eventFilter.cpp
     src/controller/pendingPackets.h
@@ -253,6 +257,8 @@ set(SOURCES_MIDI
     src/midi/capture/filteredView.cpp
     src/midi/capture/savedCapture.h
     src/midi/capture/savedCapture.cpp
+    src/midi/capture/replay.h
+    src/midi/capture/replay.cpp
     src/midi/capture/ingest.h
     src/midi/capture/ingest.cpp
     src/midi/midiTypes.h

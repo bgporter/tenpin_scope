@@ -83,7 +83,27 @@ public:
                                {
                                    writer = std::move (write);
                                    saved  = std::move (done);
-                               } } };
+                               },
+                               [this] (auto chosen) { choose = std::move (chosen); },
+                               [this] (const auto&, const auto& why) { refusals.add (why); } } };
+        /// Opens \c file as if the user chose it, noting what is then shown.
+        void open (const juce::File& file)
+        {
+            guard.onOpen = [this] (const scope::SavedCapture& capture, const juce::String& name)
+            {
+                opened.add (name);
+                runtime.midiProperties.savedCapture = name;
+                ++runtime.clearEvents;
+                expectedPackets = capture.streams.empty () ? 0 : capture.streams.front ().packets.size ();
+            };
+            guard.open ();
+            if (auto chosen = std::exchange (choose, nullptr))
+                chosen (file);
+        }
+        std::function<void (const juce::File&)> choose;
+        juce::StringArray refusals;
+        juce::StringArray opened;
+        size_t expectedPackets { 0 };
         std::function<void ()> quit () { return [this] { ++quits; }; }
     };
 
@@ -91,6 +111,120 @@ public:
     {
         using Choice = CaptureGuard::Choice;
         using Reason = CaptureGuard::Reason;
+
+        /// A saved capture with one packet, on disk while this lasts.
+        struct Example
+        {
+            Example ()
+            {
+                App app;
+                MidiEndpointProperties endpoint { juce::ump::EndpointId {} };
+                endpoint.endpointIndex = 0;
+                app.runtime.midiProperties.endpoints.append (&endpoint);
+                scope::Packet packet;
+                packet.endpointIndex = 0;
+                app.context.capture->ingest.receive (packet);
+                scope::write (scope::snapshotOf (*app.context.capture, savedEndpoints (app.runtime.midiProperties)),
+                              file.getFile ());
+            }
+            juce::TemporaryFile file { ".10-pin" };
+        };
+
+        test ("a saved capture opens without asking when nothing would be lost",
+              [&] ()
+              {
+                  Example example;
+                  App app;
+                  app.open (example.file.getFile ());
+                  expect (app.prompts.empty ());
+                  expect (app.refusals.isEmpty (), app.refusals.joinIntoString (" "));
+                  expectEquals (app.opened.joinIntoString (" "), example.file.getFile ().getFileName ());
+                  expectEquals ((int) app.expectedPackets, 1);
+              });
+
+        test ("opening over an unsaved capture asks first, and cancelling leaves it as it was",
+              [&] ()
+              {
+                  Example example;
+                  App app;
+                  app.receive ();
+                  app.open (example.file.getFile ());
+                  expect (app.prompts == std::vector { Reason::open });
+                  expect (app.opened.isEmpty ());
+                  app.answer (Choice::cancel);
+                  expect (app.opened.isEmpty ());
+                  expectEquals (app.clears, 0);
+                  expect (app.guard.isUnsaved ());
+
+                  app.open (example.file.getFile ());
+                  app.answer (Choice::save);
+                  app.finishSave (false); // no name chosen
+                  expect (app.opened.isEmpty ());
+                  expect (app.guard.isUnsaved ());
+
+                  app.open (example.file.getFile ());
+                  app.answer (Choice::save);
+                  app.finishSave (true);
+                  expectEquals (app.written, 1);
+                  expectEquals (app.opened.size (), 1);
+              });
+
+        test ("opening follows the setting for clearing, and can turn it off",
+              [&] ()
+              {
+                  Example example;
+                  App app;
+                  PersistentContext persistent { app.context };
+                  app.receive ();
+                  app.open (example.file.getFile ());
+                  app.answer (Choice::discard, true);
+                  expectEquals (app.opened.size (), 1);
+                  expect (!persistent.askToSaveOnClear.get ());
+                  expect (persistent.askToSaveOnQuit.get ());
+
+                  app.runtime.midiProperties.savedCapture = juce::String ();
+                  app.receive ();
+                  app.open (example.file.getFile ());
+                  expectEquals ((int) app.prompts.size (), 1);
+                  expectEquals (app.opened.size (), 2);
+              });
+
+        test ("a file that can't be opened is refused before anything is asked, and loses nothing",
+              [&] ()
+              {
+                  juce::TemporaryFile file { ".10-pin" };
+                  file.getFile ().replaceWithText ("not a capture");
+                  App app;
+                  app.receive ();
+                  app.open (file.getFile ());
+                  expectEquals (app.refusals.size (), 1);
+                  expect (app.refusals[0].isNotEmpty ());
+                  expect (app.prompts.empty ());
+                  expect (app.opened.isEmpty ());
+                  expectEquals (app.clears, 0);
+                  expect (app.guard.isUnsaved ());
+              });
+
+        test ("a saved capture being viewed is never unsaved, can't be saved, and quits without asking",
+              [&] ()
+              {
+                  Example example;
+                  App app;
+                  app.receive ();
+                  expect (app.guard.isUnsaved ());
+                  int changes                = 0;
+                  app.guard.onUnsavedChanged = [&] (bool unsaved) { changes += unsaved ? 100 : 1; };
+                  app.runtime.midiProperties.savedCapture = juce::String ("A.10-pin");
+                  expectEquals (changes, 1);
+                  app.receive ();
+                  expect (!app.guard.isUnsaved ());
+                  expect (!app.guard.hasSomethingToSave ());
+                  app.guard.quit (app.quit ());
+                  expectEquals (app.quits, 1);
+                  app.open (example.file.getFile ());
+                  expectEquals (app.opened.size (), 1);
+                  expect (app.prompts.empty ());
+              });
 
         test ("an empty capture is cleared and quit without asking",
               [&] ()

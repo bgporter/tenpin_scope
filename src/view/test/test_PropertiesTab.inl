@@ -299,7 +299,11 @@ public:
                   tab.typeResId ("mine");
                   const auto snap = tab.snapshot (&d.info, SendReason::canSend, now);
                   expect (snap.resIdField.visible && snap.add.enabled);
-                  tab.addResId (d.info);
+                  const auto viewed = tab.snapshot (&d.info, SendReason::viewing, now);
+                  expect (!viewed.resIdField.enabled && !viewed.add.enabled, "a saved capture's record stays as it was");
+                  tab.addResId (d.info, SendReason::viewing);
+                  expect (!r.findResId ("mine").has_value ());
+                  tab.addResId (d.info, SendReason::canSend);
                   expect (r.findResId ("mine").has_value () && r.findResId ("mine")->wanted.get ());
                   expect (tab.selection () == Tab::Selection { 0, "X-Program", "mine" });
                   expectEquals (tab.snapshot (&d.info, SendReason::canSend, now).resIdField.text, juce::String ());

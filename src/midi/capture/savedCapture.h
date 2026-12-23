@@ -85,4 +85,12 @@ SavedCapture snapshotOf (const Capture& capture, juce::ValueTree endpoints);
  */
 juce::Result write (const SavedCapture& saved, const juce::File& file);
 
+/**
+ * @brief Reads a saved capture, and checks all of it: that the manifest is one the app knows, and that the packets,
+ * their order and everything placed among them agree.
+ *
+ * \c saved is changed only if all is well; otherwise the result says, for the user, why the file can't be opened.
+ */
+juce::Result read (const juce::File& file, SavedCapture& saved);
+
 } // namespace scope

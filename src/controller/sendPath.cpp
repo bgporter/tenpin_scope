@@ -167,7 +167,7 @@ SendPath::Outcome SendPath::output (std::span<const scope::Packet> packets, bool
         return {};
     }
 
-    if (!closing && hooks.isPaused && hooks.isPaused ())
+    if ((!closing && hooks.isPaused && hooks.isPaused ()) || (hooks.isViewing && hooks.isViewing ()))
         return { true, std::nullopt };
     return { true, clock.elapsed (now) };
 }

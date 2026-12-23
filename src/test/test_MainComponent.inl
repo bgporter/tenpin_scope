@@ -113,7 +113,8 @@ public:
         void getAllCommands (juce::Array<juce::CommandID>& ids) override
         {
             ids.addArray ({ AppCommands::saveCapture, AppCommands::pauseRecording, AppCommands::clearCapture,
-                            AppCommands::filterAndDisplay, AppCommands::toggleDetailPanel });
+                            AppCommands::filterAndDisplay, AppCommands::toggleDetailPanel, AppCommands::openCapture,
+                            AppCommands::closeSavedCapture });
         }
         void getCommandInfo (juce::CommandID id, juce::ApplicationCommandInfo& info) override
         {
@@ -228,6 +229,40 @@ public:
                                 juce::String ("header, settings, endpoint, list"));
                   RuntimeContext { *context }.settingsPos = 0.f;
                   expectEquals (tabOrder (*main).first.joinIntoString (", "), juce::String ("header, endpoint, list"));
+              });
+
+        test ("while a saved capture is viewed there is nothing to pause, clear or save, only to close",
+              [this] ()
+              {
+                  const auto active = [this] (juce::CommandID id)
+                  { return (infoFor (*main, id).flags & juce::ApplicationCommandInfo::isDisabled) == 0; };
+                  RuntimeContext runtime { *context };
+                  const auto expectStates = [&] (bool viewing)
+                  {
+                      expect (active (AppCommands::openCapture));
+                      expect (active (AppCommands::filterAndDisplay));
+                      expect (active (AppCommands::closeSavedCapture) == viewing);
+                      expect (active (AppCommands::pauseRecording) != viewing);
+                      expect (active (AppCommands::clearCapture) != viewing);
+                  };
+                  context->capture->ingest.receive (scope::Packet {});
+                  runtime.totalRecords = 1;
+                  expect (active (AppCommands::saveCapture));
+                  expectStates (false);
+
+                  int changes                  = 0;
+                  main->onCommandStatusChanged = [&] { ++changes; };
+                  runtime.midiProperties.savedCapture = juce::String ("A.10-pin");
+                  expectGreaterThan (changes, 0);
+                  expectStates (true);
+                  expect (!active (AppCommands::saveCapture));
+
+                  int closes                 = 0;
+                  main->onCloseSavedCapture = [&] { ++closes; };
+                  expect (main->perform (AppCommands::closeSavedCapture));
+                  expectEquals (closes, 1);
+                  runtime.midiProperties.savedCapture = juce::String ();
+                  expectStates (false);
               });
 
         test ("the detail panel comes last, and only while it shows",

@@ -18,6 +18,8 @@ enum class SendReason
     canSend,
     /// Recording is paused, for every endpoint or for the one that asks: the replies would be dropped.
     paused,
+    /// It is a saved capture's device, of which only the record is here.
+    viewing,
     /// The asking endpoint's output is not there.
     offline,
     /// Nothing can ask the device: an ambiguous or unpaired MIDI 1.0 port, or the scripted endpoint.
@@ -65,3 +67,7 @@ struct Device
  * returns, so it is cheap enough to call on every tick.
  */
 std::optional<Device> deviceFor (MidiProperties& midiProperties, int endpointIndex);
+
+/// The first group, and the number of groups, of the function block that \c group is in, as the endpoint's device said:
+/// that group alone if it didn't.
+std::pair<int, int> functionBlockGroups (MidiProperties& midiProperties, int endpointIndex, int group);

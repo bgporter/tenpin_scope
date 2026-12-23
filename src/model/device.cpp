@@ -12,6 +12,7 @@ juce::String sendReasonText (SendReason reason)
     {
         case SendReason::canSend: return {};
         case SendReason::paused: return "Recording is paused, so nothing can be sent to the device.";
+        case SendReason::viewing: return "This is a saved capture, so nothing can be sent to the device.";
         case SendReason::offline: return "The device is offline, so nothing can be sent to it.";
         case SendReason::cantBeAsked: return "This device can't be asked, so nothing can be sent to it.";
     }
@@ -98,7 +99,9 @@ std::optional<Device> deviceFor (MidiProperties& midiProperties, int endpointInd
     if (asker.isValid ())
     {
         device.askingEndpoint = asker.getProperty (Props::endpointIndexId);
-        if (!static_cast<bool> (asker.getProperty (Props::isOutputAliveId, false)))
+        if (midiProperties.isViewing ())
+            device.sendReason = SendReason::viewing;
+        else if (!static_cast<bool> (asker.getProperty (Props::isOutputAliveId, false)))
             device.sendReason = SendReason::offline;
         else if (midiProperties.pause.get () || static_cast<bool> (asker.getProperty (Props::pauseId, false)))
             device.sendReason = SendReason::paused;
@@ -106,6 +109,14 @@ std::optional<Device> deviceFor (MidiProperties& midiProperties, int endpointInd
             device.sendReason = SendReason::canSend;
     }
     return device;
+}
+
+std::pair<int, int> functionBlockGroups (MidiProperties& midiProperties, int endpointIndex, int group)
+{
+    if (auto device = deviceFor (midiProperties, endpointIndex); device && device->info)
+        if (auto block = device->info->functionBlockForGroup (group))
+            return { block->firstGroup.get (), block->numGroups.get () };
+    return { group, 1 };
 }
 
 #if RUN_UNIT_TESTS

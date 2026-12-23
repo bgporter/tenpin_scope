@@ -17,7 +17,8 @@ Endpoint::Endpoint (std::unique_ptr<TrafficSource> theSource, const Identity& id
 , clock { theClock }
 , sendPath { capture->ingest, theClock, endpointIndex,
              { [this] (std::span<const scope::Packet> packets) { return source->send (packets); },
-               [this] { return isPaused (); }, std::move (flushReceived), nullptr } }
+               [this] { return isPaused (); }, std::move (flushReceived), nullptr,
+               [this] { return midiProperties.isViewing (); } } }
 {
     properties.name          = identity.name;
 #if JUCE_DEBUG
@@ -40,7 +41,7 @@ void Endpoint::setName (const juce::String& name)
 
 bool Endpoint::isPaused () const
 {
-    return midiProperties.pause.get () || properties.pause.get ();
+    return midiProperties.isViewing () || midiProperties.pause.get () || properties.pause.get ();
 }
 
 void Endpoint::processPackets ()

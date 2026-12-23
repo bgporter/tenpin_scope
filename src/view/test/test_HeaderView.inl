@@ -59,9 +59,10 @@ public:
 
         const auto where = juce::String (width) + " wide, text " + juce::String (textHeight);
         int labelled     = 0;
-        for (const bool paused : { false, true })
+        for (const auto [paused, viewing] : { std::pair { false, true }, { false, false }, { true, false } })
         {
-            runtime.midiProperties.pause = paused;
+            runtime.midiProperties.pause        = paused;
+            runtime.midiProperties.savedCapture = juce::String (viewing ? "A.10-pin" : "");
             labelled                     = 0;
             for (const auto* title : { "Pause recording", "Clear the capture", "Save the capture", "Detail panel",
                                        "Filter & Display" })
@@ -119,6 +120,36 @@ public:
 
                   view.togglePause ();
                   expect (label (view, "Recording") != nullptr);
+              });
+
+        test ("while a saved capture is viewed the chip says so, with a button beside it that closes it", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  HeaderView view { context };
+                  view.setSize (1200, HeaderView::kHeight);
+                  auto* close = button (view, "Close the saved capture");
+                  expect (close != nullptr);
+                  if (close == nullptr)
+                      return;
+                  expect (!close->isVisible ());
+                  const int pauseX = button (view, "Pause recording")->getX ();
+
+                  runtime.midiProperties.savedCapture = juce::String ("A.10-pin");
+                  auto* chip = label (view, "Saved capture");
+                  expect (chip != nullptr);
+                  expect (close->isVisible ());
+                  if (chip != nullptr)
+                      expectGreaterThan (close->getX (), chip->getRight ());
+                  int closes   = 0;
+                  view.onClose = [&] { ++closes; };
+                  view.closeSavedCapture ();
+                  expectEquals (closes, 1);
+
+                  runtime.midiProperties.savedCapture = juce::String ();
+                  expect (label (view, "Recording") != nullptr);
+                  expect (!close->isVisible ());
+                  expectEquals (button (view, "Pause recording")->getX (), pauseX);
               });
 
         test ("the paused chip is filled in the palette's paused colours, in each palette and appearance", [&] ()

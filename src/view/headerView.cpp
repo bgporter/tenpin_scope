@@ -66,13 +66,27 @@ RecordingChip::RecordingChip ()
     setBorderSize ({ 0, kChipPadding + kChipDot + kChipGap, 0, kChipPadding });
     setMinimumHorizontalScale (1.0f);
     setInterceptsMouseClicks (false, false);
-    setPaused (false);
+    setState (State::recording);
 }
 
-void RecordingChip::setPaused (bool shouldBePaused)
+namespace
 {
-    paused = shouldBePaused;
-    setText (paused ? "Paused" : "Recording", juce::dontSendNotification);
+const char* chipText (RecordingChip::State state)
+{
+    switch (state)
+    {
+        case RecordingChip::State::paused: return "Paused";
+        case RecordingChip::State::savedCapture: return "Saved capture";
+        case RecordingChip::State::recording: break;
+    }
+    return "Recording";
+}
+} // namespace
+
+void RecordingChip::setState (State newState)
+{
+    state = newState;
+    setText (chipText (state), juce::dontSendNotification);
     lookAndFeelChanged ();
 }
 
@@ -85,15 +99,17 @@ juce::Font RecordingChip::chipFont ()
 
 int RecordingChip::idealWidth ()
 {
-    const auto font  = chipFont ();
-    const auto width = juce::jmax (juce::GlyphArrangement::getStringWidth (font, "Recording"),
-                                   juce::GlyphArrangement::getStringWidth (font, "Paused"));
+    const auto widthOf = [font = chipFont ()] (State shown)
+    { return juce::GlyphArrangement::getStringWidth (font, chipText (shown)); };
+    const auto width = state == State::savedCapture ? widthOf (state)
+                                                    : juce::jmax (widthOf (State::recording), widthOf (State::paused));
     return getBorderSize ().getLeftAndRight () + juce::roundToInt (std::ceil (width)) + 2;
 }
 
 void RecordingChip::lookAndFeelChanged ()
 {
     const auto& palette = _10PinLookAndFeel::paletteFor (*this);
+    const bool paused   = state == State::paused;
     setFont (chipFont ());
     setColour (juce::Label::textColourId, paused ? palette.pausedText.get () : palette.defaultText.get ());
     setColour (juce::Label::backgroundColourId,
@@ -109,8 +125,8 @@ void RecordingChip::paint (juce::Graphics& g)
     auto dot            = juce::Rectangle<float> (static_cast<float> (kChipPadding), 0.0f, kChipDot, kChipDot)
                    .withCentre ({ kChipPadding + kChipDot / 2.0f, bounds.getCentreY () });
 
-    // a shape each, as well as a colour: an outlined pill with a dot, or a filled one with two bars
-    if (paused)
+    // a shape each, as well as a colour: an outlined pill with a dot, or with a page, or a filled one with two bars
+    if (state == State::paused)
     {
         g.setColour (findColour (juce::Label::backgroundColourId));
         g.fillRoundedRectangle (bounds, corner);
@@ -123,8 +139,16 @@ void RecordingChip::paint (juce::Graphics& g)
     {
         g.setColour (juce::Colour (palette.defaultText.get ()).withAlpha (0.35f));
         g.drawRoundedRectangle (bounds, corner, 1.0f);
-        g.setColour (palette.recordingDot.get ());
-        g.fillEllipse (dot);
+        if (state == State::savedCapture)
+        {
+            g.setColour (palette.defaultText.get ());
+            g.drawRect (dot.withSizeKeepingCentre (kChipDot - 1.0f, kChipDot + 1.0f), 1.0f);
+        }
+        else
+        {
+            g.setColour (palette.recordingDot.get ());
+            g.fillEllipse (dot);
+        }
     }
 
     g.setColour (findColour (juce::Label::textColourId));
@@ -236,6 +260,9 @@ HeaderView::HeaderView (AppContext& context)
     filterButton.setTitle ("Filter & Display");
     addAndMakeVisible (filterButton);
 
+    closeButton.setTitle ("Close the saved capture");
+    addChildComponent (closeButton);
+
     clearButton.setTitle ("Clear the capture");
     addAndMakeVisible (clearButton);
 
@@ -246,6 +273,7 @@ HeaderView::HeaderView (AppContext& context)
     pauseButton.setTitle ("Pause recording");
     addAndMakeVisible (pauseButton);
     runtimeContext.midiProperties.pause.onPropertyChange ([this] (const juce::Identifier&) { followPause (); });
+    runtimeContext.midiProperties.savedCapture.onPropertyChange ([this] (const juce::Identifier&) { followPause (); });
 
     detailButton.setToggleable (true);
     detailButton.setTitle ("Detail panel");
@@ -290,6 +318,8 @@ void HeaderView::lookAndFeelChanged ()
     filterButton.setIcon (headerIcon (ImageData::filter_list_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
                                       ImageData::filter_list_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize,
                                       iconColor));
+    closeButton.setIcon (headerIcon (ImageData::close_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svg,
+                                     ImageData::close_24dp_F3F3F3_FILL0_wght400_GRAD0_opsz24_svgSize, iconColor));
     clearButton.setIcon (headerIcon (ImageData::delete_sweep_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svg,
                                      ImageData::delete_sweep_24dp_F3F3F3_FILL0_wght300_GRAD0_opsz24_svgSize,
                                      iconColor));
@@ -321,7 +351,16 @@ void HeaderView::followPause ()
     pauseButton.setToggleState (paused, juce::dontSendNotification);
     pauseButton.setButtonText (paused ? "Resume" : "Pause");
     applyPauseIcon ();
-    recordingChip.setPaused (paused);
+    const bool viewing = runtimeContext.midiProperties.isViewing ();
+    recordingChip.setState (viewing  ? RecordingChip::State::savedCapture
+                            : paused ? RecordingChip::State::paused
+                                     : RecordingChip::State::recording);
+    // it would hand the focus to Pause, where a second press would lose traffic
+    if (!viewing && closeButton.hasKeyboardFocus (true))
+        filterButton.grabKeyboardFocus ();
+    closeButton.setVisible (viewing);
+    // the chip and the button beside it change what there is room for
+    resized ();
     repaint ();
 }
 
@@ -331,11 +370,18 @@ void HeaderView::bindCommands ()
     {
         button.setCommandToTrigger (&cmdManager.get (), id, true);
     };
+    bind (closeButton, AppCommands::closeSavedCapture);
     bind (clearButton, AppCommands::clearCapture);
     bind (saveButton, AppCommands::saveCapture);
     bind (pauseButton, AppCommands::pauseRecording);
     bind (detailButton, AppCommands::toggleDetailPanel);
     bind (filterButton, AppCommands::filterAndDisplay);
+}
+
+void HeaderView::closeSavedCapture ()
+{
+    if (onClose)
+        onClose ();
 }
 
 void HeaderView::saveCapture ()
@@ -478,24 +524,28 @@ void HeaderView::resized ()
     const int yOffset  = (contentH - HeaderButton::kSize) / 2;
     const int chipW    = recordingChip.idealWidth ();
 
-    HeaderButton* const buttons[] { &pauseButton, &clearButton, &saveButton, &detailButton, &filterButton };
+    std::vector<HeaderButton*> buttons { &pauseButton, &clearButton, &saveButton, &detailButton, &filterButton };
+    if (closeButton.isVisible ())
+        buttons.insert (buttons.begin (), &closeButton);
+    const int numButtons = static_cast<int> (buttons.size ());
     const auto reserved
         = recordStatus (juce::jmax (kReservedCount, runtimeContext.shownRecords.get ()),
                         juce::jmax (kReservedCount, runtimeContext.totalRecords.get ()), false);
     // which buttons still have their labels, from all of them to none: the filter's goes first, then save's and
     // detail's, then the capture buttons'
-    constexpr int labelledCounts[] { 5, 4, 2, 0 };
+    const int labelledCounts[] { numButtons, numButtons - 1, numButtons - 3, 0 };
     for (const int labelled : labelledCounts)
     {
-        for (int i = 0; i < static_cast<int> (std::size (buttons)); ++i)
-            buttons[i]->setLabelShown (i < labelled);
+        for (int i = 0; i < numButtons; ++i)
+            buttons[static_cast<size_t> (i)]->setLabelShown (i < labelled);
 
         bool fits = false;
         fittedLabelHeight (labelFont.getHeight (),
-                           [this, &buttons, &reserved, chipW, &fits] (float height)
+                           [this, &buttons, numButtons, &reserved, chipW, &fits] (float height)
                            {
                                // the chip and the buttons, each with a gap before it, and the end's
-                               int needed = (static_cast<int> (std::size (buttons)) + 2) * kButtonGap + chipW + 2 * kStatusGap + statusWidth (reserved);
+                               int needed = (numButtons + 2) * kButtonGap + chipW + 2 * kStatusGap
+                                            + statusWidth (reserved);
                                for (auto* button : buttons)
                                {
                                    button->setLabelFont (labelFont.withHeight (height));
@@ -509,8 +559,10 @@ void HeaderView::resized ()
 
     recordingChip.setBounds (kButtonGap, (contentH - kChipHeight) / 2, chipW, kChipHeight);
     int left = recordingChip.getRight () + kButtonGap;
-    for (auto* button : { &pauseButton, &clearButton })
+    for (auto* button : { &closeButton, &pauseButton, &clearButton })
     {
+        if (!button->isVisible ())
+            continue;
         button->setBounds (left, yOffset, button->idealWidth (), HeaderButton::kSize);
         left = button->getRight () + kButtonGap;
     }

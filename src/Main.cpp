@@ -83,6 +83,9 @@ public:
 
         mainWindow = std::make_unique<MainWindow> (getApplicationName (), *appContext);
         mainWindow->restoreWindowStateFromString (savedWindowState);
+        mainWindow->onOpenCapture = [this] (const scope::SavedCapture& saved, const juce::String& name)
+        { midiController->openCapture (saved, name); };
+        mainWindow->onCloseSavedCapture = [this] { midiController->closeCapture (); };
         // Each timer callback we'll see if the prefs file needs to be flushed to disk
         startTimer (1000);
     }

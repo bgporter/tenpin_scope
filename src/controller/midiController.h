@@ -8,7 +8,8 @@
 
 #include <JuceHeader.h>
 
-#include "endpointSolo.h"
+#include "captureViewer.h"
+#include "endpointMutes.h"
 #include "eventFilter.h"
 #include "controller/announcer.h"
 #include "controller/appEndpoint.h"
@@ -58,7 +59,8 @@ public:
      * then its packets) unless the capture is paused. Message thread only.
      *
      * @param endpointIndex The endpoint index records carry, so an answer can go to `record.endpointIndex`.
-     * @return false if there is no such endpoint, the message is incomplete, or the output did not take it.
+     * @return false if there is no such endpoint, the message is incomplete, a saved capture is being viewed, or the
+     * output did not take it.
      */
     bool send (int endpointIndex, const scope::Message& message);
 
@@ -70,6 +72,12 @@ public:
      * Recorded as the PE message, then each chunk's CI message and its packets. False as for send (message).
      */
     bool send (int endpointIndex, const scope::PeMessage& message, int maxChunkBytes);
+
+    /// Shows a saved capture, from the file called \c name, in place of the live capture (which is lost) or the saved
+    /// one shown now. Nothing is recorded or sent until closeCapture (), but the app goes on answering MIDI-CI.
+    void openCapture (const scope::SavedCapture& saved, const juce::String& name);
+    /// Goes back to live, with an empty capture; does nothing if no saved capture is open.
+    void closeCapture ();
 
     /// Closes the MIDI-CI conversation with every device: "end" goes out for each Property Exchange subscription,
     /// without waiting for replies, then an Invalidate MUID for the app's MUID to every device that can be asked.
@@ -112,7 +120,8 @@ private:
     /// one MIDI-CI conversation for each device there is then.
     void updatePairings ();
     /// Sends the app's answer to a MIDI-CI message that arrived at this endpoint, through the asking endpoint of its
-    /// device (while recording is paused too, unrecorded). False if nothing can ask the device.
+    /// device (unrecorded while recording is paused or a saved capture is being viewed). False if nothing can ask the
+    /// device.
     bool sendReply (int endpointIndex, const scope::Message& message);
     /// Starts the MIDI-CI conversation with a device, reaching it through its asking endpoint.
     std::unique_ptr<CiConversation> startConversation (const Device& device);
@@ -124,20 +133,13 @@ private:
     void processPackets ();
     /// Calls `fn` with the endpoint for an endpoint index; false if there is none.
     template <typename Fn> bool withEndpoint (int endpointIndex, Fn&& fn);
+    /// The same for a send the app chose to make, which is refused while a saved capture is being viewed; the answers
+    /// and subscription ends a device is owed go through withEndpoint.
+    template <typename Fn> bool sendWhileLive (int endpointIndex, Fn&& fn);
     /// Rebuilds the filtered view from the whole capture log with the current filter settings.
     void refilter ();
     /// Refilters on the next tick, so a burst of setting changes (such as "show all") rebuilds the view once.
     void refilterSoon () { refilterPending = true; }
-    /// Keeps the filter's muted endpoints in step with this endpoint's mute and solo, and hears its S button.
-    void watchMute (MidiEndpointProperties& properties, int endpointIndex);
-    /// Unmutes every endpoint and ends every solo.
-    void showAllEndpoints ();
-    /// Tells every endpoint where it stands in the solo, and a screen reader what changed.
-    void soloChanged (EndpointSolo::Event event, int endpointIndex);
-    /// Tells every endpoint whether it is soloed, or muted by another's solo.
-    void showSolo ();
-    /// The name of the endpoint with this index, for an announcement.
-    juce::String endpointNameFor (int endpointIndex) const;
 
     /// Counts the new rows of the filtered view for the traffic summary.
     void rowsAppended (size_t firstRow, size_t count) override;
@@ -161,8 +163,10 @@ private:
     RuntimeContext runtimeContext;
     MidiProperties midiProperties;
     EventFilter eventFilter;
-    /// Which endpoints are soloed.
-    EndpointSolo solo;
+    /// The mutes and solos of the endpoints listed now.
+    EndpointMutes mutes;
+    /// Which capture is shown; the list the devices are in is its devices ().
+    CaptureViewer viewer;
     bool refilterPending { false };
     std::shared_ptr<scope::Capture> capture;
     /// Every endpoint times its records on this clock; restarted by a clear. Message thread only.

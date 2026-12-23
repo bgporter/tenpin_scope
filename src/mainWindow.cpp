@@ -31,6 +31,7 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
 : DocumentWindow (name, juce::Colours::grey, juce::DocumentWindow::allButtons)
 , appContext (theAppContext)
 , title (name)
+, runtimeContext { appContext }
 {
     setUsingNativeTitleBar (true);
     auto content  = std::make_unique<MainComponent> (appContext);
@@ -53,12 +54,21 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
     // the menu's ticks follow changes made without a command, such as a click on a toolbar button
     mainComponent->onCommandStatusChanged = [this] { cmdManager->commandStatusChanged (); };
 
-    mainComponent->onUnsavedChanged = [this] (bool unsaved)
+    mainComponent->onUnsavedChanged = [this] (bool isUnsaved)
     {
-        setName (unsaved ? title + juce::String::fromUTF8 (" \xe2\x80\x94 Unsaved") : title);
-        // the dot in the close button on macOS
-        if (auto* peer = getPeer ())
-            peer->setDocumentEditedStatus (unsaved);
+        unsaved = isUnsaved;
+        updateTitle ();
+    };
+    runtimeContext.midiProperties.savedCapture.onPropertyChange ([this] (const juce::Identifier&) { updateTitle (); });
+    mainComponent->onOpenCapture = [this] (const scope::SavedCapture& saved, const juce::String& fileName)
+    {
+        if (onOpenCapture)
+            onOpenCapture (saved, fileName);
+    };
+    mainComponent->onCloseSavedCapture = [this]
+    {
+        if (onCloseSavedCapture)
+            onCloseSavedCapture ();
     };
 
     juce::KeyPressMappingSet* mappings { cmdManager->getKeyMappings () };
@@ -87,6 +97,16 @@ MainWindow::~MainWindow ()
 #else
     setMenuBar (nullptr);
 #endif
+}
+
+void MainWindow::updateTitle ()
+{
+    const auto saved = runtimeContext.midiProperties.savedCapture.get ();
+    const auto note  = saved.isNotEmpty () ? saved : juce::String (unsaved ? "Unsaved" : "");
+    setName (note.isEmpty () ? title : title + juce::String::fromUTF8 (" \xe2\x80\x94 ") + note);
+    // the dot in the close button on macOS
+    if (auto* peer = getPeer ())
+        peer->setDocumentEditedStatus (unsaved);
 }
 
 void MainWindow::closeButtonPressed ()
@@ -172,7 +192,8 @@ void MainWindow::getAllCommands (juce::Array<juce::CommandID>& commands)
         { AppCommands::zoomIn, AppCommands::zoomOut, AppCommands::actualSize, AppCommands::incTextHeight,
           AppCommands::decTextHeight, AppCommands::toggleDetailPanel, AppCommands::copy, AppCommands::focusSidebar,
           AppCommands::focusEventList, AppCommands::focusDetailPanel, AppCommands::pauseRecording,
-          AppCommands::clearCapture, AppCommands::filterAndDisplay, AppCommands::saveCapture });
+          AppCommands::clearCapture, AppCommands::filterAndDisplay, AppCommands::saveCapture,
+          AppCommands::openCapture, AppCommands::closeSavedCapture });
 }
 
 void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result)
@@ -282,6 +303,9 @@ bool MainWindow::perform (const juce::ApplicationCommandTarget::InvocationInfo& 
 
 void MainWindow::createFileMenu (juce::PopupMenu& menu)
 {
+    menu.addCommandItem (cmdManager, AppCommands::openCapture);
+    menu.addCommandItem (cmdManager, AppCommands::closeSavedCapture);
+    menu.addSeparator ();
     menu.addCommandItem (cmdManager, AppCommands::saveCapture);
 }
 

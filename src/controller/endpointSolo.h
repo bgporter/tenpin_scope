@@ -9,7 +9,7 @@
 
 /**
  * @brief Which endpoints are soloed on their S buttons: while any is, only the soloed ones show in the event list.
- * An endpoint is never both soloed and muted: MidiController unmutes one as it is soloed, and takes a muted one out of
+ * An endpoint is never both soloed and muted: EndpointMutes unmutes one as it is soloed, and takes a muted one out of
  * the solo (endpointMuted). The mutes themselves are not kept here. Plain C++, no cello.
  */
 class EndpointSolo

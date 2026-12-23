@@ -64,6 +64,58 @@ public:
                   expectEquals (refresh->getTooltip (), juce::String ("Ask the device about itself again"));
               });
 
+        test ("a saved capture's device is shown with nothing that sends enabled, and the app's own row is not the live one",
+              [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  runtime.appEndpoint.endpointIndex   = 0;
+                  runtime.midiProperties.savedCapture = juce::String ("A.10-pin");
+                  MidiEndpointProperties app { juce::ump::EndpointId {} };
+                  app.name          = "Old name (this app)";
+                  app.endpointIndex = 0;
+                  app.isAppEndpoint = true;
+                  runtime.midiProperties.endpoints.append (&app);
+                  MidiEndpointProperties synth { juce::ump::EndpointId {} };
+                  synth.name          = "Synth";
+                  synth.endpointIndex = 1;
+                  synth.isOutputAlive = true;
+                  runtime.midiProperties.endpoints.append (&synth);
+                  DetailPanel panel { context };
+                  panel.setVisible (true);
+                  panel.setSize (800, 300);
+
+                  const auto says = [&panel] (const juce::String& text)
+                  {
+                      const std::function<bool (juce::Component&)> find = [&] (juce::Component& c)
+                      {
+                          if (auto* label = dynamic_cast<juce::Label*> (&c); label != nullptr && label->isVisible ()
+                                                                             && label->getText ().contains (text))
+                              return true;
+                          for (auto* child : c.getChildren ())
+                              if (child->isVisible () && find (*child))
+                                  return true;
+                          return false;
+                      };
+                      return find (panel);
+                  };
+
+                  runtime.selectedEndpoint = 1;
+                  expect (says ("Synth"));
+                  expect (says ("This is a saved capture"));
+                  auto* refresh = titled (panel, "Refresh");
+                  expect (refresh != nullptr && !refresh->isEnabled ());
+                  expect (!synth.deviceInfo.wanted.get (), "nothing is asked");
+
+                  runtime.selectedEndpoint = 0;
+                  expect (!showing<AppEndpointPanel> (panel));
+                  expect (says ("Old name (this app)"));
+                  expect (says ("the app's own endpoint"));
+
+                  runtime.midiProperties.savedCapture = juce::String ();
+                  expect (showing<AppEndpointPanel> (panel));
+              });
+
         test ("the app's own row selected, the panel shows the app's endpoint; another endpoint, its device", [&] ()
               {
                   AppContext context { juce::File () };

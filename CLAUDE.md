@@ -51,7 +51,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   which enabled profiles cover it (`covers`) and what they make of it, an `Interpretation` that `CaptureLog` keeps by sequence
   number), `capture/` (`CaptureLog`,
   `Ingest`, `FilteredView`, `savedCapture.h`: the packets, and what reopening them needs, copied out and written to a `.10-pin` file, see
-  `docs/adr/0007-interim-saved-capture-format.md`; `Ingest` keeps the gaps, and the starting and forgotten profiles it saves), `handler/` (`PacketHandler` / `MessageHandler` / `CiHandler` virtual-hook bases;
+  `docs/adr/0007-interim-saved-capture-format.md`, and read back, checked in full; `replay.h` records one again through an
+  `Ingest`, assembling the sent messages; `Ingest` keeps the gaps, and the starting and forgotten profiles it saves), `handler/` (`PacketHandler` / `MessageHandler` / `CiHandler` virtual-hook bases;
   `Dispatcher` routes a log record to them; `handlerResult.h` is what a hook returns)
 - `src/model/` — cello app state: contexts, settings, endpoint properties; `deviceInfo.h` (what a device told us);
   `device.h` (`deviceFor`: the device an endpoint means, from the pairing only `MidiController` stores: its kind,
@@ -87,10 +88,12 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   `SyntheticDeviceSource` (a `SyntheticDevice`, a made-up MIDI 2.0 device that answers Profile Configuration and
   Property Exchange); only the Debug build adds the scripted and Synthetic Device endpoints, `EventFilter`,
   `CaptureGuard` (whether the capture has unsaved packets, and
-  what Save, Clear and quitting do about it; its dialogs are passed in, and `view/captureDialogs.h` shows them, asking through `view/nativePrompt.h`: the system's own dialog, written
+  what Save, Open, Clear and quitting do about it; its dialogs are passed in, and `view/captureDialogs.h` shows them, asking through `view/nativePrompt.h`: the system's own dialog, written
   once for macOS and once for Windows for its "don't ask again" checkbox; use native dialogs, not `juce::AlertWindow`),
-  `EndpointSolo` (which endpoints are soloed on their S buttons, and so which others are muted by it; `MidiController`
-  applies it), `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
+  `EndpointSolo` (which endpoints are soloed on their S buttons, and so which others are muted by it), `EndpointMutes` (the M and S buttons of the endpoints
+  listed, with `EndpointSolo`), `CaptureViewer` (switches between live and viewing a saved capture by changing what is in
+  the one capture and endpoint list, see `docs/adr/0008-view-a-saved-capture-in-the-one-window.md`; look a real device up in
+  its `devices ()`, not in the list on screen), `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
   the opt-in traffic summary; `MidiController` tells it, views never post announcements themselves)
 - `src/view/` — UI; `DeviceView` is the sidebar, a scrolling list of `EndpointView`s, each as tall as its
   `getIdealHeight ()`; an endpoint's card is full size or one line, as `condensed` on its properties says, and

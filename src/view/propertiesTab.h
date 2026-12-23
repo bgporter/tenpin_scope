@@ -162,7 +162,8 @@ public:
     /// The text in the Add resId field.
     void typeResId (const juce::String& text);
     /// Adds the typed resId to the selected resource, opens it, and selects (so wants) the new line.
-    void addResId (DeviceInfo& info);
+    /// Nothing happens for a saved capture's device.
+    void addResId (DeviceInfo& info, SendReason sendReason);
     ///@}
 
     /// What is selected; empty for nothing.

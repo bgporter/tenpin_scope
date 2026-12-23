@@ -21,6 +21,7 @@ public:
         std::vector<scope::Packet> sent;
         bool accept { true };
         bool paused { false };
+        bool viewing { false };
         double now { 100.0 };
         std::function<void ()> onFlush;
         SendPath path { ingest, clock, 2,
@@ -37,7 +38,7 @@ public:
                               if (onFlush)
                                   onFlush ();
                           },
-                          [this] { return now; } } };
+                          [this] { return now; }, [this] { return viewing; } } };
 
         std::string kinds () const
         {
@@ -233,6 +234,17 @@ public:
                   expect (rig.kinds () == "mpp", "recorded as the message, then its packets");
                   rig.accept = false;
                   expect (!rig.path.sendClosing (Sysex7Message { 0, eightBytes }), "unless the output refuses it");
+              });
+
+        test ("while a saved capture is viewed, not even a closing send is recorded",
+              [&] ()
+              {
+                  Rig rig;
+                  rig.viewing = true;
+                  expect (rig.path.send (Sysex7Message { 3, eightBytes }));
+                  expect (rig.path.sendClosing (Sysex7Message { 3, eightBytes }));
+                  expectEquals ((int) rig.sent.size (), 4);
+                  expect (rig.log.empty ());
               });
 
         test ("an incomplete message cannot be sent",

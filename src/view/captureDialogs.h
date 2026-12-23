@@ -11,8 +11,8 @@
 #include "controller/captureGuard.h"
 
 /**
- * @brief The dialogs a CaptureGuard asks through: the prompt about an unsaved capture, and where to save it (with
- * the message shown when that fails). It must live as long as the guard does.
+ * @brief The dialogs a CaptureGuard asks through: the prompt about an unsaved capture, where to save it, and which
+ * saved one to open (with the messages shown when either fails). It must live as long as the guard does.
  */
 class CaptureDialogs
 {
@@ -28,9 +28,13 @@ public:
 private:
     void ask (CaptureGuard::Reason reason, std::function<void (CaptureGuard::Answer)> reply);
     void save (CaptureGuard::Writer write, std::function<void (bool)> done);
+    void choose (std::function<void (const juce::File&)> chosen);
+    static void refuse (const juce::File& file, const juce::String& why);
+    /// Where the dialogs start: the app's folder in Documents.
+    static juce::File folder ();
 
     juce::Component& owner;
-    /// The name dialog, kept until the next save: it can't be destroyed from its own callback.
+    /// The name dialog, kept until the next one: it can't be destroyed from its own callback.
     std::unique_ptr<juce::FileChooser> chooser;
 
     JUCE_DECLARE_WEAK_REFERENCEABLE (CaptureDialogs)
