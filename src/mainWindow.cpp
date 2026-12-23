@@ -8,6 +8,7 @@
 #include "model/detailChoice.h"
 #include "model/persistentContext.h"
 #include "utility/systemContrast.h"
+#include "view/aboutDialog.h"
 #include "view/lookAndFeel.h"
 #include "view/zoomHost.h"
 #include "model/zoom.h"
@@ -81,7 +82,10 @@ MainWindow::MainWindow (juce::String name, AppContext& theAppContext)
     mainComponent->bindCommands ();
 
 #if JUCE_MAC
-    setMacMainMenu (this);
+    // About is in the application menu on macOS, and in Help elsewhere
+    juce::PopupMenu applicationMenu;
+    applicationMenu.addCommandItem (cmdManager, AppCommands::showAbout);
+    setMacMainMenu (this, &applicationMenu);
 #else
     setMenuBar (this);
 #endif
@@ -193,7 +197,8 @@ void MainWindow::getAllCommands (juce::Array<juce::CommandID>& commands)
           AppCommands::decTextHeight, AppCommands::toggleDetailPanel, AppCommands::copy, AppCommands::focusSidebar,
           AppCommands::focusEventList, AppCommands::focusDetailPanel, AppCommands::pauseRecording,
           AppCommands::clearCapture, AppCommands::filterAndDisplay, AppCommands::saveCapture,
-          AppCommands::openCapture, AppCommands::closeSavedCapture });
+          AppCommands::openCapture, AppCommands::closeSavedCapture, AppCommands::showAbout,
+          AppCommands::showNotices });
 }
 
 void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCommandInfo& result)
@@ -254,6 +259,13 @@ void MainWindow::getCommandInfo (juce::CommandID commandID, juce::ApplicationCom
             result.setActive (focusedEditorSelection () != nullptr);
             result.addDefaultKeypress ('c', juce::ModifierKeys::commandModifier);
             break;
+        case AppCommands::showAbout:
+            result.setInfo ("About " + title, "Show the version and copyright", "Help", 0);
+            break;
+        case AppCommands::showNotices:
+            result.setInfo ("Third-Party Notices", "Open the licences of the software, fonts and icons the app includes",
+                            "Help", 0);
+            break;
         default:
             mainComponent->getCommandInfo (commandID, result);
             break;
@@ -294,6 +306,12 @@ bool MainWindow::perform (const juce::ApplicationCommandTarget::InvocationInfo& 
         case AppCommands::copy:
             if (auto* editor = focusedEditorSelection ())
                 editor->copyToClipboard ();
+            return true;
+        case AppCommands::showAbout:
+            aboutDialog::show (*this);
+            return true;
+        case AppCommands::showNotices:
+            aboutDialog::openNotices ();
             return true;
         default:
             return mainComponent->perform (info.commandID,
@@ -400,4 +418,11 @@ void MainWindow::createOptionsMenu (juce::PopupMenu& menu)
                   { PersistentContext { context }.askToSaveOnClear = !askingOnClear; });
 }
 
-void MainWindow::createHelpMenu (PopupMenu& menu) {}
+void MainWindow::createHelpMenu (PopupMenu& menu)
+{
+    menu.addCommandItem (cmdManager, AppCommands::showNotices);
+#if !JUCE_MAC
+    menu.addSeparator ();
+    menu.addCommandItem (cmdManager, AppCommands::showAbout);
+#endif
+}
