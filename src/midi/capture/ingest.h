@@ -91,7 +91,7 @@ public:
     void clear ();
 
     /// The profiles that were enabled when this capture began: none at launch, or those enabled at the last clear.
-    const std::vector<ProfileTracker::OnEndpoint>& startingProfiles () const { return profilesAtStart; }
+    const std::vector<ProfileTracker::EndpointProfile>& startingProfiles () const { return profilesAtStart; }
 
     /// Where the devices' enabled profiles are tracked, for the function block layout to be told to.
     ProfileTracker& profileTracker () { return profiles; }
@@ -127,7 +127,7 @@ private:
     std::vector<Gap> recordingGaps;
     /// The endpoints nothing has been received from since their last gap.
     std::set<int> inGap;
-    std::vector<ProfileTracker::OnEndpoint> profilesAtStart;
+    std::vector<ProfileTracker::EndpointProfile> profilesAtStart;
 };
 
 } // namespace scope

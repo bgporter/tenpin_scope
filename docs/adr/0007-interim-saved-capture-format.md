@@ -21,11 +21,15 @@ specification is not yet published. So the app saves in a format of its own, to 
     and its reply can have the same one.
   - `Gaps`: where packets from an endpoint were not recorded (a pause, a reconnect), as how many packets of the whole
     capture come before the gap. There is one gap until the endpoint is heard again, however many packets it lost.
-  - `StartingProfiles`: the profiles already enabled when the capture began, at launch or the last clear, with where
-    each was enabled. What an interpreter had built up by then (GM2's bank, say) is not kept.
-  - `Endpoints`: every endpoint in the sidebar, with or without packets: its card's state, its MIDI 1.0 pairing and its
-    DeviceInfo. These are the app's own trees written as XML (`juce::ValueTree::fromXml` reads them), less every request
-    and subscription. The endpoint index keeps endpoints with the same name apart.
+    A gap is where the live capture noted it, which for a device that disconnected is when it came back: messages in
+    progress were cut off there, so replaying the gap there gives the same records.
+  - `StartingProfiles`: the profiles, of those the app knows, already enabled when the capture began, at launch or
+    the last clear, with where each was enabled. What an interpreter had built up by then (GM2's bank, say) is not
+    kept.
+  - `Endpoints`: every endpoint in the sidebar, with or without packets: its card's state, its MIDI 1.0 pairing and
+    its DeviceInfo. These are the app's own trees written as XML (`juce::ValueTree::fromXml` reads them), less every
+    request and subscription, finished ones too, so a reply's spec problems and why a request failed are not kept.
+    The endpoint index keeps endpoints with the same name apart.
 - **Each packet file is laid out as a clip file** (`.midi2`): the `SMF2CLIP` header, Delta Ticks Per Quarter Note (5000),
   Set Tempo (120 BPM, so a tick is 100 µs), Start of Clip, the captured packets, End of Clip. Every UMP has a
   Delta Clockstamp in front of it.

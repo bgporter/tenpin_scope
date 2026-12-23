@@ -57,7 +57,7 @@ struct SavedCapture
     /// The order of the packets across the streams.
     std::vector<Run> order;
     std::vector<Gap> gaps;
-    std::vector<ProfileTracker::OnEndpoint> startingProfiles;
+    std::vector<ProfileTracker::EndpointProfile> startingProfiles;
     /// Every endpoint and what is known of its device, with or without packets (see savedEndpoints).
     juce::ValueTree endpoints;
 };

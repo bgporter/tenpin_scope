@@ -11,6 +11,8 @@
 #include <string_view>
 #include <vector>
 
+#include <juce_core/juce_core.h>
+
 #include "midi/message/message.h"
 
 namespace scope
@@ -108,6 +110,12 @@ struct ProfileId
 
     bool isStandardDefined () const { return byte1 == 0x7E; }
     bool operator== (const ProfileId&) const = default;
+
+    /// The ID as ten hex digits, as the app stores and saves it.
+    juce::String toHex () const
+    {
+        return juce::String::formatted ("%02X%02X%02X%02X%02X", byte1, byte2, byte3, byte4, byte5);
+    }
 };
 
 /**

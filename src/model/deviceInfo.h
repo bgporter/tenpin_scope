@@ -159,7 +159,7 @@ public:
 
     static juce::String toString (const scope::ProfileId& id)
     {
-        return juce::String::formatted ("%02X%02X%02X%02X%02X", id.byte1, id.byte2, id.byte3, id.byte4, id.byte5);
+        return id.toHex ();
     }
     static scope::ProfileId fromString (const juce::String& text)
     {

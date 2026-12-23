@@ -46,7 +46,7 @@ public:
             if (!choose)
                 return done (false);
             const auto file = juce::File::createTempFile (".10pin");
-            const bool ok        = writer (file).wasOk ();
+            const bool ok   = writer (file).wasOk ();
             written = 0;
             manifest = nullptr;
             {
@@ -152,12 +152,14 @@ public:
                   app.guard.save ();
                   silent.name = "Renamed";
                   app.finishSave (true);
-                  const auto* endpoints = app.manifest != nullptr ? app.manifest->getChildByName ("Endpoints") : nullptr;
+                  const auto* endpoints =
+                      app.manifest != nullptr ? app.manifest->getChildByName ("Endpoints") : nullptr;
                   expect (endpoints != nullptr);
                   if (endpoints != nullptr)
                   {
                       expectEquals (endpoints->getNumChildElements (), 1);
-                      expectEquals (endpoints->getChildElement (0)->getStringAttribute ("name"), juce::String ("Silent"));
+                      expectEquals (endpoints->getChildElement (0)->getStringAttribute ("name"),
+                                    juce::String ("Silent"));
                   }
               });
 

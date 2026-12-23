@@ -60,14 +60,14 @@ public:
     const ProfileRegistry& profileRegistry () const { return registry; }
 
     /// A profile one endpoint's device has enabled.
-    struct OnEndpoint
+    struct EndpointProfile
     {
         int endpointIndex { -1 };
         EnabledProfile profile;
     };
     /// Every enabled profile, by endpoint and then in the order they were enabled, with each function block's span as
     /// it is known now. What an interpreter has built up (GM2's bank, say) is not part of it.
-    std::vector<OnEndpoint> enabled () const;
+    std::vector<EndpointProfile> enabled () const;
 
     /// Forgets everything heard.
     void forget () { endpoints.clear (); }

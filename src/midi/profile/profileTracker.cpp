@@ -138,9 +138,9 @@ void ProfileTracker::forget (int endpointIndex, int firstGroup, int numGroups)
                    { return a.profile.group >= firstGroup && a.profile.group < firstGroup + numGroups; });
 }
 
-std::vector<ProfileTracker::OnEndpoint> ProfileTracker::enabled () const
+std::vector<ProfileTracker::EndpointProfile> ProfileTracker::enabled () const
 {
-    std::vector<OnEndpoint> out;
+    std::vector<EndpointProfile> out;
     for (const auto& [endpointIndex, list] : endpoints)
         for (const auto& active : list)
             out.push_back ({ endpointIndex, spanned (endpointIndex, active.profile) });

@@ -102,11 +102,6 @@ juce::String orderText (const std::vector<SavedCapture::Run>& order)
     return out.toUTF8 ();
 }
 
-juce::String profileIdText (const ProfileId& id)
-{
-    return juce::String::formatted ("%02X%02X%02X%02X%02X", id.byte1, id.byte2, id.byte3, id.byte4, id.byte5);
-}
-
 juce::XmlElement manifestOf (const SavedCapture& saved)
 {
     juce::XmlElement manifest { "Capture" };
@@ -137,7 +132,7 @@ juce::XmlElement manifestOf (const SavedCapture& saved)
     {
         auto* element = profiles->createNewChildElement ("Profile");
         element->setAttribute ("endpoint", endpointIndex);
-        element->setAttribute ("id", profileIdText (profile.id));
+        element->setAttribute ("id", profile.id.toHex ());
         element->setAttribute ("address", profile.address);
         element->setAttribute ("group", profile.group);
         element->setAttribute ("channels", profile.channels);

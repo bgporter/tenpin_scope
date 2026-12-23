@@ -161,8 +161,8 @@ public:
                   capture.ingest.transmit (at (note (3), first, 0.002));
                   capture.ingest.receive (at (note (4), first, 0.0035));
 
-                  const auto file = root.getChildFile ("basic.10pin");
-                  const auto result    = write (snapshotOf (capture, {}), file);
+                  const auto file   = root.getChildFile ("basic.10pin");
+                  const auto result = write (snapshotOf (capture, {}), file);
                   expect (result.wasOk (), result.getErrorMessage ());
 
                   const auto manifest = manifestIn (file);
@@ -189,8 +189,8 @@ public:
             const int endpoint = capture.addEndpoint ("Keyboard");
             for (const auto time : times)
                 capture.ingest.receive (at (note (1), endpoint, time));
-            const auto file = root.getChildFile (name + ".10pin");
-            const auto result    = write (snapshotOf (capture, {}), file);
+            const auto file   = root.getChildFile (name + ".10pin");
+            const auto result = write (snapshotOf (capture, {}), file);
             expect (result.wasOk (), result.getErrorMessage ());
             return captured (fileFor (file, endpoint, "received"));
         };
@@ -326,7 +326,8 @@ public:
                   for (const auto& run : juce::StringArray::fromTokens (
                            manifest.getChildByName ("Order")->getAllSubText (), " ", {}))
                   {
-                      const auto from = static_cast<size_t> (run.upToFirstOccurrenceOf (":", false, false).getIntValue ());
+                      const auto from =
+                          static_cast<size_t> (run.upToFirstOccurrenceOf (":", false, false).getIntValue ());
                       for (int i = run.fromFirstOccurrenceOf (":", false, false).getIntValue (); --i >= 0;)
                           merged.push_back (packets.at (from).at (next.at (from)++));
                   }
