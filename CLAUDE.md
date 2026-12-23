@@ -50,7 +50,7 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   interpreter, of which `PianoInterpreter` and `OrchestralArticulationInterpreter` read a Note On's attribute, `MpeInterpreter` tags Manager and Member Channels and names the expression controllers, `Gm2Interpreter` names programs, percussion notes (tables in `gm2Sounds.cpp`), controllers and RPNs for both GM2 profiles, and `ControllerInterpreter` names the controllers of the Default CC Mapping, Drawbar Organ and Rotary Speaker tables; `ProfileTracker`, which `Ingest` feeds the received CI profile reports and asks about each channel voice packet:
   which enabled profiles cover it (`covers`) and what they make of it, an `Interpretation` that `CaptureLog` keeps by sequence
   number), `capture/` (`CaptureLog`,
-  `Ingest`, `FilteredView`, `savedCapture.h`: the packets, and what reopening them needs, copied out and written to a `.10pin` file, see
+  `Ingest`, `FilteredView`, `savedCapture.h`: the packets, and what reopening them needs, copied out and written to a `.10-pin` file, see
   `docs/adr/0007-interim-saved-capture-format.md`; `Ingest` keeps the gaps and starting profiles it saves), `handler/` (`PacketHandler` / `MessageHandler` / `CiHandler` virtual-hook bases;
   `Dispatcher` routes a log record to them; `handlerResult.h` is what a hook returns)
 - `src/model/` — cello app state: contexts, settings, endpoint properties; `deviceInfo.h` (what a device told us);

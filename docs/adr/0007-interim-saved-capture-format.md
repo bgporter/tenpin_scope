@@ -10,7 +10,7 @@ specification is not yet published. So the app saves in a format of its own, to 
 
 ## Decision
 
-- **A save is one zip file**, `.10pin`: `manifest.xml`, and one packet file per endpoint and direction that has
+- **A save is one zip file**, `.10-pin`: `manifest.xml`, and one packet file per endpoint and direction that has
   packets. (Until #169 it was a directory with a `manifest.json`. Nothing reads that, and `formatVersion` is still 1.)
 - **The manifest identifies the file**: its root `Capture` element has `format` ("10-Pin Scope capture") and
   `formatVersion`. It holds:

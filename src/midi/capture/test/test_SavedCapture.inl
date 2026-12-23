@@ -137,7 +137,7 @@ public:
         // the manifest of a capture saved under this name
         const auto manifestOf = [&] (const Capture& capture, const juce::String& name)
         {
-            const auto file = root.getChildFile (name + ".10pin");
+            const auto file = root.getChildFile (name + ".10-pin");
             expect (write (snapshotOf (capture, {}), file).wasOk ());
             return manifestIn (file);
         };
@@ -161,7 +161,7 @@ public:
                   capture.ingest.transmit (at (note (3), first, 0.002));
                   capture.ingest.receive (at (note (4), first, 0.0035));
 
-                  const auto file   = root.getChildFile ("basic.10pin");
+                  const auto file   = root.getChildFile ("basic.10-pin");
                   const auto result = write (snapshotOf (capture, {}), file);
                   expect (result.wasOk (), result.getErrorMessage ());
 
@@ -189,7 +189,7 @@ public:
             const int endpoint = capture.addEndpoint ("Keyboard");
             for (const auto time : times)
                 capture.ingest.receive (at (note (1), endpoint, time));
-            const auto file   = root.getChildFile (name + ".10pin");
+            const auto file   = root.getChildFile (name + ".10-pin");
             const auto result = write (snapshotOf (capture, {}), file);
             expect (result.wasOk (), result.getErrorMessage ());
             return captured (fileFor (file, endpoint, "received"));
@@ -219,7 +219,7 @@ public:
                   capture.ingest.receive (at (note (1), first, 0.0));
                   // arrived before the first recorded packet, and was recorded after it
                   capture.ingest.receive (at (note (2), second, -0.002));
-                  const auto file = root.getChildFile ("zero.10pin");
+                  const auto file = root.getChildFile ("zero.10-pin");
                   expect (write (snapshotOf (capture, {}), file).wasOk ());
                   const auto a = captured (fileFor (file, first, "received"));
                   const auto b = captured (fileFor (file, second, "received"));
@@ -240,7 +240,7 @@ public:
                   // the last two come after a gap, so the captured NOOP follows the file's own
                   for (size_t i = 0; i < sent.size (); ++i)
                       capture.ingest.receive (at (sent[i], endpoint, i < sent.size () - 1 ? 0.0 : 200.0));
-                  const auto file = root.getChildFile ("framing.10pin");
+                  const auto file = root.getChildFile ("framing.10-pin");
                   expect (write (snapshotOf (capture, {}), file).wasOk ());
                   const auto read = captured (fileFor (file, endpoint, "received"));
                   expectEquals ((int) read.size (), (int) sent.size ());
@@ -257,7 +257,7 @@ public:
                   const auto saved = snapshotOf (capture, {});
                   capture.ingest.receive (at (note (2), endpoint, 1.0));
                   capture.ingest.clear ();
-                  const auto file = root.getChildFile ("snapshot.10pin");
+                  const auto file = root.getChildFile ("snapshot.10-pin");
                   expect (write (saved, file).wasOk ());
                   expectEquals (notesOf (captured (fileFor (file, endpoint, "received"))), juce::String ("1"));
               });
@@ -267,7 +267,7 @@ public:
               {
                   saveNotesAt ("first", { 0.0 });
                   saveNotesAt ("second", { 0.0, 1.0 });
-                  const auto first = root.getChildFile ("first.10pin");
+                  const auto first = root.getChildFile ("first.10-pin");
                   expectEquals ((int) captured (fileFor (first, 0, "received")).size (), 1);
                   expectEquals ((int) saveNotesAt ("first", { 0.0, 1.0, 2.0 }).size (), 3);
               });
@@ -278,11 +278,11 @@ public:
                   Capture capture;
                   const auto plainFile = root.getChildFile ("plainFile");
                   expect (plainFile.replaceWithText ("keep me"));
-                  expect (write (snapshotOf (capture, {}), plainFile.getChildFile ("save.10pin")).failed ());
+                  expect (write (snapshotOf (capture, {}), plainFile.getChildFile ("save.10-pin")).failed ());
                   expectEquals (plainFile.loadFileAsString (), juce::String ("keep me"));
 
                   // a folder can't be replaced by a file, so the last step fails
-                  const auto folder = root.getChildFile ("folder.10pin");
+                  const auto folder = root.getChildFile ("folder.10-pin");
                   expect (folder.getChildFile ("theirs.txt").create ().wasOk ());
                   expect (write (snapshotOf (capture, {}), folder).failed ());
                   expect (folder.getChildFile ("theirs.txt").existsAsFile ());
@@ -293,7 +293,7 @@ public:
                   expect (root.getChildFile ("locked").createDirectory ().wasOk ());
                   saveNotesAt ("locked/first", { 0.0 });
                   const auto locked = root.getChildFile ("locked");
-                  const auto first  = locked.getChildFile ("first.10pin");
+                  const auto first  = locked.getChildFile ("first.10-pin");
                   expect (locked.setReadOnly (true));
                   expect (write (snapshotOf (capture, {}), first).failed ());
                   expect (locked.setReadOnly (false));
@@ -320,7 +320,7 @@ public:
                   std::vector<std::vector<Read>> packets;
                   for (const auto& entry : files)
                       packets.push_back (
-                          captured (entryIn (root.getChildFile ("order.10pin"), entry.getStringAttribute ("name"))));
+                          captured (entryIn (root.getChildFile ("order.10-pin"), entry.getStringAttribute ("name"))));
                   std::vector<size_t> next (files.size (), 0);
                   std::vector<Read> merged;
                   for (const auto& run : juce::StringArray::fromTokens (
@@ -415,7 +415,7 @@ public:
                   endpoint.setProperty ("name", name, nullptr);
                   endpoint.setProperty ("body", juce::MemoryBlock ("\0\xff{}", 4), nullptr);
                   endpoints.appendChild (endpoint, nullptr);
-                  const auto file = root.getChildFile ("endpoints.10pin");
+                  const auto file = root.getChildFile ("endpoints.10-pin");
                   expect (write (snapshotOf (Capture {}, endpoints), file).wasOk ());
 
                   const auto manifest = manifestIn (file);

@@ -22,7 +22,7 @@ namespace scope
  */
 struct SavedCapture
 {
-    static constexpr auto fileExtension = ".10pin";
+    static constexpr auto fileExtension = ".10-pin";
     static constexpr int formatVersion = 1;
     static constexpr int ticksPerQuarterNote = 5000;
     /// At the 120 BPM the files state, a tick is 100 microseconds.

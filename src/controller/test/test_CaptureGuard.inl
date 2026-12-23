@@ -45,7 +45,7 @@ public:
             auto done = std::exchange (saved, nullptr);
             if (!choose)
                 return done (false);
-            const auto file = juce::File::createTempFile (".10pin");
+            const auto file = juce::File::createTempFile (".10-pin");
             const bool ok   = writer (file).wasOk ();
             written = 0;
             manifest = nullptr;

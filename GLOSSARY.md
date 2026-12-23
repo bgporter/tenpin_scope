@@ -15,7 +15,7 @@ _Avoid_: event list, midiEvents
 
 **Saved capture**:
 A copy on disk of every packet in the capture as it was when Save was invoked, whatever the filtered view showed: one
-`.10pin` file. It also keeps what reopening it needs: every endpoint and what was known of its device, the order of the
+`.10-pin` file. It also keeps what reopening it needs: every endpoint and what was known of its device, the order of the
 packets, each **Recording gap**, and the profiles enabled when the capture began. Messages are not stored.
 _Avoid_: recording, log file, clip (each file is laid out as one, but is not a conforming MIDI Clip file)
 
