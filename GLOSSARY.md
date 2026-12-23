@@ -101,8 +101,9 @@ The bytes a message carries once its packets are joined, without packet framing.
 _Avoid_: buffer, data
 
 **Assembly**:
-Joining received packets into a message. Sent messages are never assembled; they are recorded as the message
-first (a MIDI-CI message as its SysEx 7 message and then as MIDI-CI), then the packets it was split into.
+Joining packets into a message. While **live**, only received ones are: a sent message is recorded first (a MIDI-CI
+message as its SysEx 7 message and then as MIDI-CI), then the packets it was split into. Opening a **Saved capture**
+assembles the sent packets too, to record them that way again.
 _Avoid_: building, parsing
 
 **Incomplete message**:
@@ -113,7 +114,8 @@ endpoint, whether or not it was part of one, so a whole message may be kept as i
 _Avoid_: partial, abandoned, dropped message
 
 **Raw send**:
-Sending packets directly rather than a message; recorded as packets only.
+Sending packets directly rather than a message; recorded as packets only. A **Saved capture** doesn't say which sends were
+raw, so one that makes a whole message reopens with that message.
 
 **Spec problem**:
 A way something a device sent breaks a rule of the MIDI specs, such as a packet with a reserved bit set or a Property

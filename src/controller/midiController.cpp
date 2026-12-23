@@ -109,7 +109,7 @@ MidiController::MidiController (juce::StringRef sessionName, AppContext& appCont
             wasPaused = paused;
             conversations.pauseChanged (DeviceInfo::now ());
         });
-    // towards the devices, viewing a saved capture is a pause
+    // towards the devices, viewing a saved capture acts like a pause
     midiProperties.savedCapture.onPropertyChange ([this] (const juce::Identifier&)
                                                   { conversations.pauseChanged (DeviceInfo::now ()); });
 }
@@ -535,22 +535,24 @@ template <typename Fn> bool MidiController::withEndpoint (int endpointIndex, Fn&
     return false;
 }
 
+template <typename Fn> bool MidiController::sendWhileLive (int endpointIndex, Fn&& fn)
+{
+    return !viewer.isViewing () && withEndpoint (endpointIndex, std::forward<Fn> (fn));
+}
+
 bool MidiController::send (int endpointIndex, const scope::Message& message)
 {
-    return !viewer.isViewing ()
-           && withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (message); });
+    return sendWhileLive (endpointIndex, [&] (auto& endpoint) { return endpoint.send (message); });
 }
 
 bool MidiController::send (int endpointIndex, std::span<const scope::Packet> packets)
 {
-    return !viewer.isViewing ()
-           && withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (packets); });
+    return sendWhileLive (endpointIndex, [&] (auto& endpoint) { return endpoint.send (packets); });
 }
 
 bool MidiController::send (int endpointIndex, const scope::PeMessage& message, int maxChunkBytes)
 {
-    return !viewer.isViewing ()
-           && withEndpoint (endpointIndex, [&] (auto& endpoint) { return endpoint.send (message, maxChunkBytes); });
+    return sendWhileLive (endpointIndex, [&] (auto& endpoint) { return endpoint.send (message, maxChunkBytes); });
 }
 
 void MidiController::timerCallback ()

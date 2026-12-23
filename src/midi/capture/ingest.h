@@ -106,8 +106,9 @@ public:
     /// What the devices have enabled is kept: clearing the log does not switch their profiles off.
     void clear ();
 
-    /// Begins the replay of a saved capture, in place of what was recorded so far, with these profiles enabled. A message
-    /// may have been under way when that capture began, so one whose start isn't in it is not blamed on the device.
+    /// Begins the replay of a saved capture, in place of what was recorded so far, with these profiles enabled. A
+    /// message may have been under way when that capture began, so one whose start isn't in it is not blamed on the
+    /// device.
     void beginReplay (const std::vector<ProfileTracker::EndpointProfile>& startingProfiles);
 
     /// The profiles that were enabled when this capture began: none at launch, or those enabled at the last clear.

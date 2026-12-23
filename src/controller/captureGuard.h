@@ -71,9 +71,9 @@ public:
     /// Called when hasSomethingToSave () changes.
     std::function<void ()> onSaveAvailabilityChanged;
 
-    /// Has the user choose a saved capture, and calls onOpen with it once it has been read and the capture shown now may
-    /// go: a live one that is unsaved is asked about first, as for a clear. If the file can't be opened the user is told
-    /// why, and nothing else happens.
+    /// Has the user choose a saved capture, and calls onOpen with it once it has been read and the capture shown now
+    /// may go: a live one that is unsaved is asked about first, as for a clear. If the file can't be opened the user is
+    /// told why, and nothing else happens.
     void open ();
     std::function<void (const scope::SavedCapture& saved, const juce::String& name)> onOpen;
 

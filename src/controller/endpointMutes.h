@@ -27,7 +27,8 @@ public:
     void add (MidiEndpointProperties& properties);
     /// Unmutes every endpoint and ends every solo.
     void showAll ();
-    /// Unmutes every endpoint and ends every solo, unannounced, then follows no endpoint: others are about to be listed.
+    /// Unmutes every endpoint and ends every solo, unannounced, then follows no endpoint: others are about to be
+    /// listed.
     void startOver ();
 
 private:

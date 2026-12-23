@@ -30,7 +30,7 @@ appending to a list with `onChildAdded` listeners was also O(n²). So captured e
   is told about new rows once per tick (`rowsAppended` / `reset`), not per event.
 - **Transmit is not reassembled.** `send (message)` records the message first, then the packets it was split
   into (its packet range points forward). Raw `send (packets)` records packets only. Only received traffic goes
-  through the builders.
+  through the builders. (The exception is opening a saved capture, which has only packets: see ADR 0008.)
 
 ## Considered options
 

@@ -11,8 +11,8 @@
 #include "controller/captureGuard.h"
 
 /**
- * @brief The dialogs a CaptureGuard asks through: the prompt about an unsaved capture, where to save it, and which saved
- * one to open (with the messages shown when either fails). It must live as long as the guard does.
+ * @brief The dialogs a CaptureGuard asks through: the prompt about an unsaved capture, where to save it, and which
+ * saved one to open (with the messages shown when either fails). It must live as long as the guard does.
  */
 class CaptureDialogs
 {

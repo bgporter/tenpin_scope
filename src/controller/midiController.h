@@ -73,8 +73,8 @@ public:
      */
     bool send (int endpointIndex, const scope::PeMessage& message, int maxChunkBytes);
 
-    /// Shows a saved capture, from the file called \c name, in place of the live capture (which is lost) or the saved one
-    /// shown now. Nothing is recorded or sent until closeCapture (), but the app goes on answering MIDI-CI.
+    /// Shows a saved capture, from the file called \c name, in place of the live capture (which is lost) or the saved
+    /// one shown now. Nothing is recorded or sent until closeCapture (), but the app goes on answering MIDI-CI.
     void openCapture (const scope::SavedCapture& saved, const juce::String& name);
     /// Goes back to live, with an empty capture; does nothing if no saved capture is open.
     void closeCapture ();
@@ -120,7 +120,8 @@ private:
     /// one MIDI-CI conversation for each device there is then.
     void updatePairings ();
     /// Sends the app's answer to a MIDI-CI message that arrived at this endpoint, through the asking endpoint of its
-    /// device (unrecorded while recording is paused or a saved capture is being viewed). False if nothing can ask the device.
+    /// device (unrecorded while recording is paused or a saved capture is being viewed). False if nothing can ask the
+    /// device.
     bool sendReply (int endpointIndex, const scope::Message& message);
     /// Starts the MIDI-CI conversation with a device, reaching it through its asking endpoint.
     std::unique_ptr<CiConversation> startConversation (const Device& device);
@@ -132,6 +133,9 @@ private:
     void processPackets ();
     /// Calls `fn` with the endpoint for an endpoint index; false if there is none.
     template <typename Fn> bool withEndpoint (int endpointIndex, Fn&& fn);
+    /// The same for a send the app chose to make, which is refused while a saved capture is being viewed; the answers
+    /// and subscription ends a device is owed go through withEndpoint.
+    template <typename Fn> bool sendWhileLive (int endpointIndex, Fn&& fn);
     /// Rebuilds the filtered view from the whole capture log with the current filter settings.
     void refilter ();
     /// Refilters on the next tick, so a burst of setting changes (such as "show all") rebuilds the view once.

@@ -21,19 +21,16 @@ CaptureGuard::CaptureGuard (AppContext& context, Dialogs theDialogs)
 bool CaptureGuard::isUnsaved () const
 {
     // only packets are saved, so a message recorded after a save is nothing lost
-    return hasPacketFrom (savedEnd);
+    return !midiProperties.isViewing () && hasPacketFrom (savedEnd);
 }
 
 bool CaptureGuard::hasSomethingToSave () const
 {
-    return hasPacketFrom (0);
+    return !midiProperties.isViewing () && hasPacketFrom (0);
 }
 
 bool CaptureGuard::hasPacketFrom (uint64_t sequence) const
 {
-    // one that is being viewed is on disk already
-    if (midiProperties.isViewing ())
-        return false;
     const auto& log = appContext.capture->log;
     for (auto seq = log.endSequence (); seq > std::max (sequence, log.firstSequence ()); --seq)
         if (log.kind (seq - 1) == scope::RecordKind::packet)

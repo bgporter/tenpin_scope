@@ -140,7 +140,7 @@ public:
     MAKE_VALUE_MEMBER (int, zoomPercent, zoom::actualSize);
     /// Whether quitting with an unsaved capture asks about saving it.
     MAKE_VALUE_MEMBER (bool, askToSaveOnQuit, true);
-    /// Whether clearing an unsaved capture asks about saving it.
+    /// Whether clearing an unsaved capture, or opening another in its place, asks about saving it.
     MAKE_VALUE_MEMBER (bool, askToSaveOnClear, true);
     /// @name The detail panel under the event list
     ///@{

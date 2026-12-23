@@ -544,7 +544,8 @@ void HeaderView::resized ()
                            [this, &buttons, numButtons, &reserved, chipW, &fits] (float height)
                            {
                                // the chip and the buttons, each with a gap before it, and the end's
-                               int needed = (numButtons + 2) * kButtonGap + chipW + 2 * kStatusGap + statusWidth (reserved);
+                               int needed = (numButtons + 2) * kButtonGap + chipW + 2 * kStatusGap
+                                            + statusWidth (reserved);
                                for (auto* button : buttons)
                                {
                                    button->setLabelFont (labelFont.withHeight (height));

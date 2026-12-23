@@ -12,8 +12,9 @@ live one, or in place of it.
 - **The app is either live or viewing a saved capture.** Opening one replaces the live capture, which is asked about first
   if it is unsaved; closing it returns to live with an empty capture. The state is one property,
   `MidiProperties::savedCapture` in the `RuntimeContext`: the file's name, or empty while live.
-- **The views don't know there are two captures.** They go on showing the same `Capture` and the same endpoint list.
-  `CaptureViewer` changes what is in them: it moves the real endpoints into a list of its own and lists the saved ones.
+- **There is one `Capture` and one endpoint list for the views to show.** `CaptureViewer` changes what is in them: it moves
+  the real endpoints into a list of its own and lists the saved ones. A view asks whether a saved capture is being viewed
+  only to say so, or to disable what makes no sense then.
 - **What is about the real devices uses `CaptureViewer::devices ()`**, never the list on screen. The endpoint indexes of the
   two mean different endpoints, so looking a device up in the wrong one would find another device.
 - **Viewing is not a pause**, but acts like one towards the devices: subscriptions are ended and started again, the app

@@ -340,7 +340,8 @@ std::optional<std::set<int>> endpointIndexes (const juce::ValueTree& endpoints)
     for (const auto& endpoint : endpoints)
     {
         const auto index = countFrom (endpoint["endpointIndex"].toString ());
-        if (!index || *index >= static_cast<size_t> (maxEndpoints) || !indexes.insert (static_cast<int> (*index)).second)
+        if (!index || *index >= static_cast<size_t> (maxEndpoints)
+            || !indexes.insert (static_cast<int> (*index)).second)
             return std::nullopt;
     }
     return indexes;
@@ -386,22 +387,21 @@ bool readMarks (const juce::XmlElement& manifest, ManifestReader& from, SavedCap
         return elements;
     };
     // both kinds are in capture order
-    const auto placeOf = [&] (const juce::XmlElement& element, size_t last)
+    const auto placeOf = [&] (const juce::XmlElement& element, const auto& marksSoFar)
     {
         const auto place = from.count (element, "packetsBefore");
-        from.require (place >= last && place <= numPackets);
+        from.require (place <= numPackets && (marksSoFar.empty () || place >= marksSoFar.back ().packetsBefore));
         return place;
     };
 
     for (const auto* element : elementsOf ("Gaps", "Gap"))
-        saved.gaps.push_back (
-            { from.endpoint (*element), placeOf (*element, saved.gaps.empty () ? 0 : saved.gaps.back ().packetsBefore) });
+        saved.gaps.push_back ({ from.endpoint (*element), placeOf (*element, saved.gaps) });
     // the first files of this version were saved without these
     for (const auto* element : elementsOf ("ForgottenProfiles", "Forgotten", false))
         saved.forgottenProfiles.push_back (
             { from.endpoint (*element), from.number (*element, "firstGroup", 0, 15),
               from.number (*element, "numGroups", 1, 16),
-              placeOf (*element, saved.forgottenProfiles.empty () ? 0 : saved.forgottenProfiles.back ().packetsBefore) });
+              placeOf (*element, saved.forgottenProfiles) });
     for (const auto* element : elementsOf ("StartingProfiles", "Profile"))
     {
         const auto id = ProfileId::fromHex (element->getStringAttribute ("id"));
