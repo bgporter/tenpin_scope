@@ -125,7 +125,8 @@ public:
                   const auto saved = example ();
                   App app;
                   auto& first = app.add ("First");
-                  app.add ("Second");
+                  auto& second = app.add ("Second");
+                  second.pause                 = true;
                   app.shown.pause              = true;
                   app.runtime.selectedEndpoint = 1;
                   int added                    = 0;
@@ -146,6 +147,8 @@ public:
                   expectEquals (added, 2);
                   expect (!first.isInputAlive.get ());
                   expect (!app.shown.pause.get (), "recording is on, though it was paused");
+                  expect (second.pause.get (), "one paused on its own card still is");
+                  expect (!first.pause.get ());
                   expectEquals (app.runtime.selectedEndpoint.get (), 1);
                   expect (app.context.capture->log.empty ());
                   expect (app.context.capture->endpointName (1) == "Second");

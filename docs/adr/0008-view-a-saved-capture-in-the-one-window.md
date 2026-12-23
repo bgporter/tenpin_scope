@@ -20,6 +20,7 @@ live one, or in place of it.
 - **Viewing is not a pause**, but acts like one towards the devices: subscriptions are ended and started again, the app
   answers MIDI-CI, and nothing is recorded, not even the messages that end the subscriptions. Changes to the system's
   endpoints wait for the return to live.
+- **Closing ends a pause of all endpoints, not one endpoint's own.** An endpoint paused on its card is still paused after.
 - **The records are made again, not read.** `replay` puts the packets through an `Ingest` of their own, so a record is shown
   as this version of the app understands it. The live `Ingest` keeps what the real devices have enabled.
   - Ingest does not assemble sent traffic, so `replay` finds the sent messages first and records each as a live send is.
