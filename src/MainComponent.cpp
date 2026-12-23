@@ -333,8 +333,8 @@ void MainComponent::resized ()
     const int dataViewW      = getWidth () - sidebarW;
     const int dataViewH      = getHeight () - dataViewY;
     settingsView.setAvailableWidth (dataViewW); // picks one or two columns and sizes the panel
-    const int settingsW      = settingsView.getWidth ();
     const int settingsH      = juce::jmin (settingsView.getHeight (), dataViewH);
+    const int settingsW      = settingsViewport.widthFor (settingsView, settingsH);
     const int settingsX      = sidebarW + (dataViewW - settingsW) / 2;
     const int settingsY      = juce::roundToInt (settingsPos * (float) (settingsH + dataViewY)) - settingsH;
     settingsViewport.setBounds (settingsX, settingsY, settingsW, settingsH);

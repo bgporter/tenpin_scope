@@ -216,10 +216,10 @@ public:
                   expect (colour (palette.placeholderText) == juce::Colour (0xFFFF00AA));
               });
 
-        test ("a palette that leaves out the scrollbar thumb colour draws the thumb in its default fill",
+        test ("a palette that leaves out the scrollbar thumb colour draws the thumb in its secondary text colour",
               [this] ()
               {
-                  const PaletteSpec plain { "Plain", set ({ { "defaultFill", "#123456" } }), std::nullopt };
+                  const PaletteSpec plain { "Plain", set ({ { "secondaryText", "#123456" } }), std::nullopt };
                   Palette palette;
                   palette.show (plain, Appearance::dark);
                   expect (colour (palette.scrollThumb) == juce::Colour (0xFF123456));

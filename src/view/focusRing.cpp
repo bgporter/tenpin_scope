@@ -40,11 +40,13 @@ int FocusRing::thickness (const juce::String& shownPaletteName)
     return shownPaletteName == PaletteSpec::highContrastName ? 3 : 2;
 }
 
-juce::Rectangle<int> FocusRing::visibleArea (juce::Component& target, juce::Component& area)
+juce::Rectangle<int> FocusRing::visibleArea (juce::Component& target, juce::Component& area, int outset)
 {
     if (!area.isParentOf (&target))
         return {};
-    auto bounds = target.getLocalBounds ();
+    if (outset > 0 && visibleArea (target, area).isEmpty ())
+        return {};
+    auto bounds = target.getLocalBounds ().expanded (outset);
     for (auto* c = &target; c != &area; c = c->getParentComponent ())
     {
         if (!c->isVisible ())
@@ -131,13 +133,22 @@ void FocusRing::unwatch ()
 
 void FocusRing::update ()
 {
-    const auto now = shown && target != nullptr ? visibleArea (*target, area) : juce::Rectangle<int> {};
+    const auto now = shown && target != nullptr ? visibleArea (*target, area, outsetFor (*target))
+                                                : juce::Rectangle<int> {};
     if (now == drawn)
         return;
     repaint (drawn);
     drawn = now;
     toFront (false);
     repaint (drawn);
+}
+
+int FocusRing::outsetFor (const juce::Component& component)
+{
+    const auto* laf = _10PinLookAndFeel::getFrom (*this);
+    if (laf == nullptr || dynamic_cast<const juce::ToggleButton*> (&component) == nullptr)
+        return 0;
+    return thickness (laf->getShownPaletteName ()) + 1; // and the hairline
 }
 
 void FocusRing::paint (juce::Graphics& g)
@@ -149,7 +160,7 @@ void FocusRing::paint (juce::Graphics& g)
         return;
     const juce::Colour outline = laf->getPalette ().focusOutline.get ();
     const int width            = thickness (laf->getShownPaletteName ());
-    // just inside the edge, with a hairline inside that, so it reads on a light face or a dark one
+    // just inside the edge of the area drawn, with a hairline inside that, so it reads on a light face or a dark one
     g.setColour (outline);
     g.drawRect (drawn, width);
     g.setColour (paletteContrast::focusHairline (outline));

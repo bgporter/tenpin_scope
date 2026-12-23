@@ -120,7 +120,7 @@ private:
     CondenseAllButton condenseAllButton;
     DetailPanel detailPanel;
     EventListSettingsView settingsView;
-    PassThrough<juce::Viewport> settingsViewport;
+    EventListSettingsViewport settingsViewport;
     ResizeHandle sidebarResizer;
     ResizeHandle col1Resizer;
     ResizeHandle col2Resizer;

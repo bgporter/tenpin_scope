@@ -4,6 +4,8 @@
 
 #include <juce_core/juce_core.h>
 
+#include <set>
+
 #include "midi/midiTypes.h"
 #include "midi/ump/channelVoice2.h"
 
@@ -143,6 +145,16 @@ public:
         return i;
     }
 
+    /// What the settings panel scrolls in.
+    EventListSettingsViewport& settingsViewport ()
+    {
+        const auto& children = main->getChildren ();
+        const auto found     = std::find_if (children.begin (), children.end (), [] (juce::Component* child)
+                                             { return dynamic_cast<EventListSettingsViewport*> (child) != nullptr; });
+        jassert (found != children.end ());
+        return *dynamic_cast<EventListSettingsViewport*> (*found);
+    }
+
     juce::Button& button (const juce::String& title)
     {
         for (auto* stop : tabOrder (*main).second)
@@ -240,6 +252,69 @@ public:
                           expectEquals (RuntimeContext { *context }.selectedEndpoint.get (), 3);
                           expect (!view->keyPressed (juce::KeyPress ('a')));
                       }
+              });
+
+        test ("the open settings panel shows its whole width, beside the scroll bar when it has one",
+              [this] ()
+              {
+                  RuntimeContext { *context }.settingsPos = 1.f;
+                  auto& viewport = settingsViewport ();
+                  for (int width : { 600, 1200 })
+                  {
+                      main->setSize (width, 2000);
+                      expect (!viewport.getVerticalScrollBar ().isVisible ());
+                      expectEquals (viewport.getWidth (), viewport.getViewedComponent ()->getWidth ());
+
+                      main->setSize (width, 400);
+                      expect (viewport.getVerticalScrollBar ().isVisible ());
+                      expectEquals (viewport.getViewWidth (), viewport.getViewedComponent ()->getWidth ());
+                  }
+              });
+
+        test ("the settings panel has a border in the divider colour, wherever it is scrolled to",
+              [this] ()
+              {
+                  RuntimeContext { *context }.settingsPos = 1.f;
+                  auto& viewport = settingsViewport ();
+                  std::set<juce::uint32> borders;
+                  for (const auto* spec : PaletteSpec::builtIns ())
+                      for (auto appearance : { Appearance::light, Appearance::dark })
+                          for (int height : { 400, 2000 })
+                          {
+                              lookAndFeel->choosePalette (spec->name);
+                              lookAndFeel->chooseAppearance (appearance);
+                              main->sendLookAndFeelChange ();
+                              main->setSize (1200, height);
+                              for (int y : { 0, 100 })
+                              {
+                                  viewport.setViewPosition (0, y);
+                                  const juce::Colour border = lookAndFeel->getPalette ().divider.get ();
+                                  borders.insert (border.getARGB ());
+                                  const auto drawn = viewport.createComponentSnapshot (viewport.getLocalBounds ());
+                                  const int right  = drawn.getWidth () - 1;
+                                  const int bottom = drawn.getHeight () - 1;
+                                  bool whole       = true;
+                                  for (int in = 0; in < EventListSettingsViewport::kBorder; ++in)
+                                  {
+                                      for (int x = 0; x <= right; ++x)
+                                          whole = whole && drawn.getPixelAt (x, in) == border
+                                                  && drawn.getPixelAt (x, bottom - in) == border;
+                                      for (int row = 0; row <= bottom; ++row)
+                                          whole = whole && drawn.getPixelAt (in, row) == border
+                                                  && drawn.getPixelAt (right - in, row) == border;
+                                  }
+                                  expect (whole, spec->name + ", " + juce::String (height) + " high, at "
+                                                     + juce::String (y));
+                                  // and the panel's own background just inside it: scrolled down, the top of the
+                                  // scroll bar's strip has no thumb
+                                  if (height == 2000 || y > 0)
+                                      expect (drawn.getPixelAt (right - EventListSettingsViewport::kBorder,
+                                                                EventListSettingsViewport::kBorder)
+                                              == lookAndFeel->getPalette ().defaultFill.get ());
+                              }
+                          }
+                  // each palette's two sets were really shown
+                  expectEquals (static_cast<int> (borders.size ()), 4);
               });
 
         test ("Escape closes the settings panel, and does nothing while it is closed",

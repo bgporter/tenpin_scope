@@ -14,8 +14,9 @@
  *
  * It shows only where the keyboard moved the focus (Tab, the area shortcuts). A click hides it, and it stays hidden
  * until a key moves the focus again, so clicking a row or a button draws no ring. It is drawn just inside the
- * focused component's edge, so it sits within VoiceOver's own cursor when that is on the same component, and it is
- * cut to what holds the component, as a row scrolled half out of a list is.
+ * focused component's edge, so it sits within VoiceOver's own cursor when that is on the same component. A checkbox
+ * nearly fills its button's height, so the ring goes round the outside of a juce::ToggleButton instead of over its
+ * box. Either way it is cut to what holds the component, as a row scrolled half out of a list is.
  *
  * A child of the area it covers, on top of the rest; it takes no clicks and a screen reader doesn't find it.
  */
@@ -36,8 +37,8 @@ public:
     /// The ring's width in pixels: thicker in High Contrast.
     static int thickness (const juce::String& shownPaletteName);
     /// Where \c target shows within \c area: its bounds cut to each component between them; empty when it is
-    /// hidden, out of sight or not inside \c area.
-    static juce::Rectangle<int> visibleArea (juce::Component& target, juce::Component& area);
+    /// hidden, out of sight or not inside \c area. While any of it shows, \c outset widens it on every side first.
+    static juce::Rectangle<int> visibleArea (juce::Component& target, juce::Component& area, int outset = 0);
 
 #if RUN_UNIT_TESTS
     /// Where the ring is drawn, in the area's coordinates; empty when none is drawn.
@@ -49,6 +50,7 @@ public:
     void mouseWentDown ();
 
     void paint (juce::Graphics& g) override;
+    void lookAndFeelChanged () override { update (); }
     bool keyPressed (const juce::KeyPress& key, juce::Component* origin) override;
     using juce::Component::keyPressed;
 
@@ -62,6 +64,8 @@ private:
     void watch (juce::Component* target);
     void unwatch ();
     void update ();
+    /// How far outside \c component the ring goes: all of its width for a checkbox, otherwise 0.
+    int outsetFor (const juce::Component& component);
 
     /// Hears every mouse button go down in the app.
     struct Clicks final : juce::MouseListener

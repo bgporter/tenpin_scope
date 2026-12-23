@@ -200,6 +200,27 @@ public:
                       }
               });
 
+        test ("scrollbar thumbs stand out on every background that scrolls, in Default and High Contrast",
+              [this] ()
+              {
+                  for (const auto* spec : PaletteSpec::builtIns ())
+                      for (auto shown : { Appearance::light, Appearance::dark })
+                      {
+                          Palette palette;
+                          palette.show (*spec, shown);
+                          const std::pair<juce::Colour, const char*> backgrounds[] {
+                              { palette.windowBackground.get (), "windowBackground" },
+                              { palette.deepBackground.get (), "deepBackground" },
+                              { palette.surfaceMid.get (), "surfaceMid" },
+                              { palette.defaultFill.get (), "defaultFill" },
+                          };
+                          for (const auto& [background, name] : backgrounds)
+                              expect (paletteContrast::ratio (palette.scrollThumb.get (), background)
+                                          >= paletteContrast::nonTextRatio,
+                                      spec->name + (shown == Appearance::light ? " light: " : " dark: ") + name);
+                      }
+              });
+
         test ("an outline that neither it nor its hairline stands out on falls short on that background",
               [this] ()
               {

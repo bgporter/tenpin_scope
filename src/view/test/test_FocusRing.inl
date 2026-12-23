@@ -33,6 +33,43 @@ public:
                   expect (FocusRing::visibleArea (elsewhere, area).isEmpty ());
               });
 
+        test ("the ring goes round the outside of a checkbox, still cut to what holds it",
+              [this] ()
+              {
+                  AppContext context { juce::File () };
+                  _10PinLookAndFeel lookAndFeel { context, juce::File {} };
+                  juce::Component area;
+                  juce::ToggleButton checkbox;
+                  juce::TextButton button;
+                  area.setLookAndFeel (&lookAndFeel);
+                  area.setBounds (0, 0, 400, 300);
+                  checkbox.setBounds (10, 10, 100, 20);
+                  button.setBounds (10, 50, 100, 20);
+                  area.addAndMakeVisible (checkbox);
+                  area.addAndMakeVisible (button);
+                  {
+                      FocusRing ring { area };
+                      for (const auto* name : { &PaletteSpec::defaultName, &PaletteSpec::highContrastName })
+                      {
+                          lookAndFeel.choosePalette (*name);
+                          area.sendLookAndFeelChange ();
+                          const int whole = FocusRing::thickness (lookAndFeel.getShownPaletteName ()) + 1;
+                          ring.useKeyboard ();
+                          ring.focusMoved (&checkbox);
+                          expect (ring.ringArea () == checkbox.getBounds ().expanded (whole), *name);
+                          ring.focusMoved (&button);
+                          expect (ring.ringArea () == button.getBounds (), *name);
+                      }
+
+                      ring.focusMoved (&checkbox);
+                      checkbox.setTopLeftPosition (0, 0);
+                      expect (ring.ringArea ().getPosition () == juce::Point<int> ());
+                      checkbox.setTopLeftPosition (0, -20); // just out of sight: no sliver of ring is left
+                      expect (ring.ringArea ().isEmpty ());
+                  }
+                  area.setLookAndFeel (nullptr);
+              });
+
         test ("High Contrast draws a thicker ring",
               [this] ()
               {
