@@ -45,7 +45,7 @@ void Ingest::receive (const Packet& packet)
     inGap.erase (p.endpointIndex);
     interpret (p);
 
-    const auto found = checks[p.endpointIndex].hear (p);
+    const auto found = checkFor (p.endpointIndex).hear (p);
     log.addSpecProblems (p.sequence, found.problems);
 
     auto& a = assemblers[p.endpointIndex];
@@ -79,7 +79,7 @@ void Ingest::record (const Message& message, const std::optional<SpecProblem>& u
     if (records.asCi->direction == Direction::rx)
     {
         profiles.hear (*records.asCi);
-        log.addSpecProblems (ci, checks[message.endpointIndex].hear (*records.asCi));
+        log.addSpecProblems (ci, checkFor (message.endpointIndex).hear (*records.asCi));
     }
     assemblers[message.endpointIndex].propertyExchange.process (*records.asCi,
                                                                [this] (const Message& pe) { log.append (pe); });
@@ -138,7 +138,7 @@ void Ingest::missed (int endpointIndex)
     // told of every packet dropped, but one gap is enough until the endpoint is heard again
     if (inGap.insert (endpointIndex).second)
         recordingGaps.push_back ({ endpointIndex, log.endSequence () });
-    checks[endpointIndex].missed ();
+    checkFor (endpointIndex).missed ();
     const auto found = assemblers.find (endpointIndex);
     if (found == assemblers.end ())
         return;
@@ -176,6 +176,23 @@ void Ingest::clear ()
     inGap.clear ();
     profilesForgotten.clear ();
     profilesAtStart = profiles.enabled ();
+}
+
+void Ingest::beginReplay (const std::vector<ProfileTracker::EndpointProfile>& startingProfiles)
+{
+    clear ();
+    checks.clear ();
+    replaying = true;
+    profiles.restore (startingProfiles);
+    profilesAtStart = profiles.enabled ();
+}
+
+SequenceCheck& Ingest::checkFor (int endpointIndex)
+{
+    const auto [found, isNew] = checks.try_emplace (endpointIndex);
+    if (isNew && replaying)
+        found->second.missed ();
+    return found->second;
 }
 
 Ingest::Counts Ingest::counts (int endpointIndex) const

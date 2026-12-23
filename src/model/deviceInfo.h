@@ -163,8 +163,7 @@ public:
     }
     static scope::ProfileId fromString (const juce::String& text)
     {
-        const auto byteAt = [&] (int i) { return static_cast<uint8_t> (text.substring (2 * i, 2 * i + 2).getHexValue32 ()); };
-        return { byteAt (0), byteAt (1), byteAt (2), byteAt (3), byteAt (4) };
+        return scope::ProfileId::fromHex (text).value_or (scope::ProfileId {});
     }
 };
 

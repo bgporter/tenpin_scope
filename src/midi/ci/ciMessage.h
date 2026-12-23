@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -115,6 +116,16 @@ struct ProfileId
     juce::String toHex () const
     {
         return juce::String::formatted ("%02X%02X%02X%02X%02X", byte1, byte2, byte3, byte4, byte5);
+    }
+
+    /// The ID that toHex () wrote as \c text; nothing if it isn't ten hex digits.
+    static std::optional<ProfileId> fromHex (const juce::String& text)
+    {
+        if (text.length () != 10 || !text.containsOnly ("0123456789abcdefABCDEF"))
+            return std::nullopt;
+        const auto byteAt = [&] (int i)
+        { return static_cast<uint8_t> (text.substring (2 * i, 2 * i + 2).getHexValue32 ()); };
+        return ProfileId { byteAt (0), byteAt (1), byteAt (2), byteAt (3), byteAt (4) };
     }
 };
 

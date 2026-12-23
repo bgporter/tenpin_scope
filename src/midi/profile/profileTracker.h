@@ -69,6 +69,9 @@ public:
     /// it is known now. What an interpreter has built up (GM2's bank, say) is not part of it.
     std::vector<EndpointProfile> enabled () const;
 
+    /// Has these profiles enabled and no others, as when enabled () listed them, each with a new interpreter.
+    void restore (const std::vector<EndpointProfile>& enabledProfiles);
+
     /// Forgets everything heard.
     void forget () { endpoints.clear (); }
     /// Forgets what was reported on these groups of an endpoint: the MUID of the function block there went or

@@ -253,6 +253,8 @@ set(SOURCES_MIDI
     src/midi/capture/filteredView.cpp
     src/midi/capture/savedCapture.h
     src/midi/capture/savedCapture.cpp
+    src/midi/capture/replay.h
+    src/midi/capture/replay.cpp
     src/midi/capture/ingest.h
     src/midi/capture/ingest.cpp
     src/midi/midiTypes.h

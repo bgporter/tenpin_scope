@@ -148,6 +148,13 @@ std::vector<ProfileTracker::EndpointProfile> ProfileTracker::enabled () const
     return out;
 }
 
+void ProfileTracker::restore (const std::vector<EndpointProfile>& enabledProfiles)
+{
+    forget ();
+    for (const auto& [endpointIndex, profile] : enabledProfiles)
+        enable (endpointIndex, profile);
+}
+
 #if RUN_UNIT_TESTS
 std::vector<EnabledProfile> ProfileTracker::covering (int endpointIndex, int group, int channel) const
 {
