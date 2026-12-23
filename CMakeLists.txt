@@ -43,13 +43,22 @@ add_subdirectory(modules)                    # If you've put JUCE in a subdirect
 # up by default. This function accepts many optional arguments. Check the readme at
 # `docs/CMake API.md` in the JUCE repo for the full list.
 
+# JUCE makes the .icns or .ico from these. A Mac icon has a margin around its tile, and a Windows one fills its canvas.
+# Windows takes its 16 and 32 px icons from the small one. The Mac gets no small one: macOS 26 draws the 32 and 64 px
+# entries JUCE writes in an .icns as noise, at the large sizes too.
+set(ICON_DIR "${CMAKE_CURRENT_SOURCE_DIR}/assets/icon")
+if(WIN32)
+    set(ICON_ARGS ICON_BIG "${ICON_DIR}/icon_big_windows.png" ICON_SMALL "${ICON_DIR}/icon_small_windows.png")
+else()
+    set(ICON_ARGS ICON_BIG "${ICON_DIR}/icon_big_mac.png")
+endif()
+
 juce_add_gui_app(${TargetName}
     # VERSION ...                       # Set this if the app version is different to the project version
-    # ICON_BIG ...                      # ICON_* arguments specify a path to an image file to use as an icon
-    # ICON_SMALL ...
+    ${ICON_ARGS}
     # DOCUMENT_EXTENSIONS ...           # Specify file extensions that should be associated with this app
     COMPANY_NAME "tetrakite LLC"
-    BUNDLE_ID "com.yourcompany._10PinScope"  # a placeholder until #153 chooses one; else made from COMPANY_NAME
+    BUNDLE_ID "com.tetrakite.10-pin-scope"  # macOS takes an app with another ID for a different app, so keep it
     COMPANY_COPYRIGHT "Copyright (c) 2025-2026 tetrakite LLC"
     PRODUCT_NAME "10-Pin Scope")     # The name of the final executable, which can differ from the target name
 
