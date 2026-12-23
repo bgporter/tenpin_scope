@@ -157,6 +157,17 @@ private:
     Handler::Result addMidi2PerNoteValues (const scope::Midi2PerNote& e);
     Handler::Result addMidi2ControllerValues (const scope::Midi2Controller& e);
     Handler::Result addMidi2RelativeControllerValues (const scope::Midi2RelativeController& e);
+    /// A field that may be set in the packet, and what it is called when it is.
+    struct NamedFlag
+    {
+        bool set;
+        const char* name;
+    };
+    /// Lists the flags that are set by name, or says "none". A row may wrap between them.
+    void addNames (const juce::String& label, std::initializer_list<NamedFlag> flags);
+    /// A flex data packet's group, then its channel if it is addressed to one.
+    void addFlexDataAddress (const scope::FlexData& e);
+    Handler::Result addJrTicksValues (const scope::Utility16T& e);
     Handler::Result addStreamTextValues (const scope::StreamText& e);
     Handler::Result addStreamConfigValues (const scope::Packet& event);
 

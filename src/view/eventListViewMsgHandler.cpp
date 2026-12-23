@@ -4,6 +4,7 @@
 
 #include "eventListViewMsgHandler.h"
 
+#include "midi/address.h"
 #include "midi/message/messageName.h"
 #include "midi/capture/capture.h"
 #include "view/peFields.h"
@@ -78,7 +79,7 @@ Handler::Result EventListViewMsgHandler::onSysex7Message (const scope::Sysex7Mes
     if (!m.payload.empty ())
     {
         const auto& p = m.payload;
-        row->addValue ("mfr", fmt::manufacturerId (p[0], p.size () > 1 ? p[1] : 0, p.size () > 2 ? p[2] : 0));
+        row->addValue ("manufacturer", fmt::manufacturerId (p[0], p.size () > 1 ? p[1] : 0, p.size () > 2 ? p[2] : 0));
     }
     addData (m.payload);
     return Handler::Result::ok;
@@ -88,7 +89,10 @@ Handler::Result EventListViewMsgHandler::onSysex8Message (const scope::Sysex8Mes
 {
     row->setEvent (scope::messageName (m));
     row->addValue ("grp", fmt::number (m.userGroup ()));
-    row->addValue ("sid", fmt::number (m.streamId ()));
+    row->addValue ("stream ID", fmt::number (m.streamId ()));
+    // the first two bytes, high byte first (M2-104 7.8)
+    if (m.payload.size () >= 2)
+        row->addValue ("manufacturer", fmt::manufacturerId16 ((m.payload[0] << 8) | m.payload[1]));
     addData (m.payload);
     return Handler::Result::ok;
 }
@@ -97,11 +101,11 @@ Handler::Result EventListViewMsgHandler::onMixedDataSetMessage (const scope::Mix
 {
     row->setEvent (scope::messageName (m));
     row->addValue ("grp", fmt::number (m.userGroup ()));
-    row->addValue ("id", fmt::number (m.mdsId ()));
-    row->addValue ("mfr", fmt::identifier (static_cast<uint32_t> (m.manufacturerId ()), 16));
-    row->addValue ("dev", fmt::identifier (static_cast<uint32_t> (m.deviceId ()), 16));
-    row->addValue ("sub1", fmt::identifier (static_cast<uint32_t> (m.subId1 ()), 16));
-    row->addValue ("sub2", fmt::identifier (static_cast<uint32_t> (m.subId2 ()), 16));
+    row->addValue ("MDS ID", fmt::number (m.mdsId ()));
+    row->addValue ("manufacturer", fmt::manufacturerId16 (m.manufacturerId ()));
+    row->addValue ("device ID", fmt::identifier (static_cast<uint32_t> (m.deviceId ()), 16));
+    row->addValue ("sub ID 1", fmt::identifier (static_cast<uint32_t> (m.subId1 ()), 16));
+    row->addValue ("sub ID 2", fmt::identifier (static_cast<uint32_t> (m.subId2 ()), 16));
     // three lines: what the set is, the size of the whole, then the data, which may be only the start of it
     row->addLine ();
     row->addValue ("bytes", fmt::number (static_cast<int> (m.payload.size ())));
@@ -115,7 +119,8 @@ Handler::Result EventListViewMsgHandler::onFlexDataTextMessage (const scope::Tex
 {
     row->setEvent (scope::messageName (m));
     row->addValue ("grp", fmt::number (m.userGroup ()));
-    row->addValue ("ch", fmt::number (m.channel () + 1));
+    if (const auto channel = scope::channelOf (m))
+        row->addValue ("ch", fmt::number (*channel + 1));
     row->addValue ("text", textOf (m));
     return Handler::Result::ok;
 }
@@ -124,7 +129,7 @@ Handler::Result EventListViewMsgHandler::onStreamTextMessage (const scope::TextM
 {
     row->setEvent (scope::messageName (m));
     if (m.status () == StreamStatus::functionBlockNameNotification)
-        row->addValue ("fb", fmt::number (m.functionBlockNumber ()));
+        row->addValue ("function block", fmt::number (m.functionBlockNumber ()));
     row->addValue ("text", textOf (m));
     return Handler::Result::ok;
 }

@@ -76,6 +76,7 @@ constexpr int channelNotInUse     = 0x03;
 constexpr int profileNotSupported = 0x04;
 constexpr int flowControlResend   = 0x12;
 constexpr int responderTerminates = 0x20;
+constexpr int chunksOutOfSequence = 0x21;
 constexpr int retryError          = 0x40;
 constexpr int malformed           = 0x41;
 constexpr int timeout             = 0x42;

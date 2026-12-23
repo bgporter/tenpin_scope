@@ -83,14 +83,33 @@ template <typename T> void addExtraData (RowBuilder* view, const T& m, const fmt
         view->addData ("extra", extra, settings);
 }
 
+/// Appends a named value, "Message was malformed (0x41)", that may wrap between its words. Its number stays on the last
+/// one, so that a screen reader does not pause before it.
+void addNamed (RowBuilder* view, const juce::String& label, const juce::String& value)
+{
+    juce::StringArray words;
+    words.addTokens (value, " ", "");
+    if (words.size () > 1)
+    {
+        const auto number = words[words.size () - 1];
+        words.remove (words.size () - 1);
+        words.getReference (words.size () - 1) << " " << number;
+    }
+    view->addPieces (label, words);
+}
+
 template <typename T> void displayAckNak (RowBuilder* view, const T& m, const fmt::Settings& settings)
 {
     view->setEvent (scope::messageName (m));
     peFields::addCiAddress (*view, m);
     view->addLine ();
-    view->addValue ("orig sub-ID", fmt::identifier (static_cast<uint32_t> (m.originalSubId ()), 7));
-    view->addValue ("status", fmt::identifier (static_cast<uint32_t> (m.statusCode ()), 7));
-    view->addValue ("status data", fmt::number (m.statusData ()));
+    addNamed (view, "original message", fmt::ciMessageType (m.originalSubId ()));
+    view->addLine ();
+    const bool isAck = std::is_same_v<T, CiAck>;
+    addNamed (view, "status", isAck ? fmt::ackStatus (m.statusCode ()) : fmt::nakStatus (m.statusCode (), m.statusData ()));
+    // a wait is the one kind of status data that has a unit
+    const bool isWait = m.statusCode () == (isAck ? CiAckStatus::timeout : CiNakStatus::busy);
+    view->addValue ("status data", isWait ? fmt::ciWait (m.statusData ()) : fmt::number (m.statusData ()));
     view->addLine ();
     const uint8_t details[] { static_cast<uint8_t> (m.detail (0)), static_cast<uint8_t> (m.detail (1)),
                               static_cast<uint8_t> (m.detail (2)), static_cast<uint8_t> (m.detail (3)),
@@ -212,7 +231,7 @@ Handler::Result EventListViewCiHandler::onCiEndpointInquiry (const scope::CiEndp
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("status", fmt::identifier (static_cast<uint32_t> (m.status ()), 7));
+    addNamed (row, "status", fmt::ciEndpointStatus (m.status ()));
     return Handler::Result::ok;
 }
 
@@ -221,8 +240,8 @@ Handler::Result EventListViewCiHandler::onCiEndpointReply (const scope::CiEndpoi
     row->setEvent (scope::messageName (m));
     peFields::addCiAddress (*row, m);
     row->addLine ();
-    row->addValue ("status", fmt::identifier (static_cast<uint32_t> (m.status ()), 7));
-    row->addValue ("prod ID", juce::String (m.productInstanceId ()));
+    addNamed (row, "status", fmt::ciEndpointStatus (m.status ()));
+    row->addValue ("product instance ID", juce::String (m.productInstanceId ()));
     return Handler::Result::ok;
 }
 
@@ -469,7 +488,7 @@ Handler::Result EventListViewCiHandler::onCiDiscoveryInquiry (const scope::CiDis
     addDiscoveryCommonFields (row, m);
 
     if (m.messageFormat () >= 2)
-        row->addValue ("path", fmt::number (m.outputPathId ()));
+        row->addValue ("output path ID", fmt::number (m.outputPathId ()));
 
     addExtraData (row, m, settings->format);
     return Handler::Result::ok;
@@ -482,8 +501,8 @@ Handler::Result EventListViewCiHandler::onCiDiscoveryReply (const scope::CiDisco
 
     if (m.messageFormat () >= 2)
     {
-        row->addValue ("path", fmt::number (m.outputPathId ()));
-        row->addValue ("fb", fmt::number (m.functionBlock ()));
+        row->addValue ("output path ID", fmt::number (m.outputPathId ()));
+        row->addValue ("function block", fmt::number (m.functionBlock ()));
     }
 
     addExtraData (row, m, settings->format);
