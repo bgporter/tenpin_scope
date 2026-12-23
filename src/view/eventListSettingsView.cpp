@@ -133,6 +133,18 @@ void EventListSettingsView::paint (juce::Graphics& g)
     g.fillAll (palette.defaultFill.get ());
 }
 
+void EventListSettingsViewport::paint (juce::Graphics& g)
+{
+    g.fillAll (_10PinLookAndFeel::paletteFor (*this).defaultFill.get ());
+}
+
+void EventListSettingsViewport::paintOverChildren (juce::Graphics& g)
+{
+    // the panel's own colour can be close to the event list's under it
+    g.setColour (_10PinLookAndFeel::paletteFor (*this).divider.get ());
+    g.drawRect (getLocalBounds (), kBorder);
+}
+
 namespace
 {
 constexpr int margin     = 6;

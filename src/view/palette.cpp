@@ -34,9 +34,10 @@ void Palette::show (const PaletteSpec& spec, Appearance shown)
     // and Default's quieter warning label is a step of Default's own warning colour
     if (spec.name != PaletteSpec::defaultName && (written == nullptr || !written->contains ("warningLabel")))
         warningLabel = PaletteColor { "warningText" };
-    // and Default's scrollbar thumb is chosen for Default's backgrounds
+    // and Default's scrollbar thumb is chosen for Default's backgrounds; defaultFill can't stand in for it, as it is
+    // the background of the settings panel, which scrolls
     if (spec.name != PaletteSpec::defaultName && (written == nullptr || !written->contains ("scrollThumb")))
-        scrollThumb = PaletteColor { "defaultFill" };
+        scrollThumb = PaletteColor { "secondaryText" };
 }
 
 void Palette::deriveLabels (const juce::NamedValueSet* written)

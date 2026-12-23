@@ -6,6 +6,7 @@
 
 #include <JuceHeader.h>
 
+#include "accessibleItem.h"
 #include "labeledComboBox.h"
 #include "model/appContext.h"
 #include "model/displayFormat.h"
@@ -172,4 +173,24 @@ private:
 
     /// One button per filter toggle, indexed by Toggle; see button ().
     std::array<juce::ToggleButton, toggleCount> toggleButtons;
+};
+
+/**
+ * @brief What the settings panel scrolls in, and the panel's edge: a border that stays put as the panel scrolls, and
+ * the panel's background behind the scroll bar.
+ */
+class EventListSettingsViewport : public PassThrough<juce::Viewport>
+{
+public:
+    /// Twice as wide as the lines between the event list's columns, so the panel's sides don't read as two more.
+    static constexpr int kBorder = 2;
+
+    void paint (juce::Graphics& g) override;
+    void paintOverChildren (juce::Graphics& g) override;
+
+    /// How wide to be, at this height, to show all of the panel's width: more than the panel's when it scrolls.
+    int widthFor (const juce::Component& panel, int height) const
+    {
+        return panel.getWidth () + (panel.getHeight () > height ? getScrollBarThickness () : 0);
+    }
 };
