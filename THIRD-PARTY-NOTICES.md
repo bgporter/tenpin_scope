@@ -2,6 +2,8 @@
 
 10-Pin Scope's [LICENSE](LICENSE) does not cover the material below. Each item is under its own license.
 
+The app ships with a copy of this file, followed by the license texts it names by path (`CMakeLists.txt` puts them together).
+
 ## JUCE
 
 Copyright (c) Raw Material Software Limited. https://juce.com
@@ -28,9 +30,22 @@ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
 PERFORMANCE OF THIS SOFTWARE.
 ```
 
+### Libraries inside JUCE
+
+JUCE compiles these into the app:
+
+- **HarfBuzz:** old MIT license, with its copyright notices in `modules/JUCE/modules/juce_graphics/fonts/harfbuzz/COPYING`.
+- **SheenBidi:** Copyright (C) 2014-2025 Muhammad Tayyab Akram. Apache License, Version 2.0: the text is under Icons, below.
+- **LunaSVG and PlutoVG:** Copyright (c) 2020-2025 Samuel Ugochukwu. MIT License: `modules/JUCE/modules/juce_graphics/drawables/lunasvg/LICENSE` and `modules/JUCE/modules/juce_graphics/drawables/lunasvg/plutovg/LICENSE`.
+- **FreeType** (parts of it, in PlutoVG): Portions of this software are copyright © 1996-2020 The FreeType Project (www.freetype.org). All rights reserved. FreeType License: `modules/JUCE/modules/juce_graphics/drawables/lunasvg/plutovg/source/FTL.TXT`.
+- **libwebp:** Copyright (c) 2010, Google Inc. BSD license: `modules/JUCE/modules/juce_graphics/image_formats/libwebp/COPYING`.
+- **jpeglib:** this software is based in part on the work of the Independent JPEG Group.
+- **libpng:** Copyright (c) 1995-2026 The PNG Reference Library Authors.
+- **zlib:** (C) 1995-2026 Jean-loup Gailly and Mark Adler.
+
 ## cello, animator and testSuite
 
-Copyright (c) Brett g Porter. MIT License: see the `LICENSE` file in each.
+Copyright (c) Brett g Porter. MIT License: `modules/cello/LICENSE`, `modules/animator/LICENSE` and `modules/testSuite/LICENSE`.
 
 Submodules in `modules/cello`, `modules/animator` and `modules/testSuite`.
 

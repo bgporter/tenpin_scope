@@ -59,7 +59,7 @@ juce_add_gui_app(${TargetName}
     # DOCUMENT_EXTENSIONS ...           # Specify file extensions that should be associated with this app
     COMPANY_NAME "tetrakite LLC"
     BUNDLE_ID "com.tetrakite.10-pin-scope"  # macOS takes an app with another ID for a different app, so keep it
-    COMPANY_COPYRIGHT "Copyright (c) 2025-2026 tetrakite LLC"
+    COMPANY_COPYRIGHT "Copyright (c) 2025-2026 tetrakite LLC"  # also shown in the About box
     PRODUCT_NAME "10-Pin Scope")     # The name of the final executable, which can differ from the target name
 
 # `juce_generate_juce_header` will create a JuceHeader.h for a given target, which will be generated
@@ -305,6 +305,8 @@ if(APPLE)
 endif()
 
 set(SOURCES_VIEW
+    src/view/aboutDialog.h
+    src/view/aboutDialog.cpp
     src/view/captureDialogs.h
     src/view/captureDialogs.cpp
     src/view/nativePrompt.h
@@ -404,7 +406,7 @@ set(SOURCES_VIEW
     src/view/lookAndFeel.cpp
 )
 if(APPLE)
-    list(APPEND SOURCES_VIEW src/view/nativePrompt_mac.mm)
+    list(APPEND SOURCES_VIEW src/view/aboutDialog_mac.mm src/view/nativePrompt_mac.mm)
 endif()
 
 set(APP_SOURCES
@@ -437,7 +439,44 @@ target_compile_definitions(${TargetName}
         JUCE_WEB_BROWSER=0  # If you remove this, add `NEEDS_WEB_BROWSER TRUE` to the `juce_add_gui_app` call
         JUCE_USE_CURL=0     # If you remove this, add `NEEDS_CURL TRUE` to the `juce_add_gui_app` call
         JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_PRODUCT_NAME>"
-        JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_VERSION>")
+        JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_VERSION>"
+        TENPIN_COPYRIGHT_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_COMPANY_COPYRIGHT>")
+
+# The notices file that ships with the app: THIRD-PARTY-NOTICES.md, then each licence text it names by path.
+set(JUCE_GRAPHICS_DIR modules/JUCE/modules/juce_graphics)
+set(LICENCE_FILES
+    modules/cello/LICENSE
+    modules/animator/LICENSE
+    modules/testSuite/LICENSE
+    assets/fonts/Fira_Code/OFL.txt
+    assets/fonts/IBM_Plex_Sans/OFL.txt
+    ${JUCE_GRAPHICS_DIR}/fonts/harfbuzz/COPYING
+    ${JUCE_GRAPHICS_DIR}/image_formats/libwebp/COPYING
+    ${JUCE_GRAPHICS_DIR}/drawables/lunasvg/LICENSE
+    ${JUCE_GRAPHICS_DIR}/drawables/lunasvg/plutovg/LICENSE
+    ${JUCE_GRAPHICS_DIR}/drawables/lunasvg/plutovg/source/FTL.TXT)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS THIRD-PARTY-NOTICES.md ${LICENCE_FILES})
+file(READ THIRD-PARTY-NOTICES.md NOTICES)
+string(ASCII 169 LATIN1_COPYRIGHT)
+foreach(LICENCE_FILE IN LISTS LICENCE_FILES)
+    file(READ "${LICENCE_FILE}" LICENCE_TEXT)
+    if(LICENCE_FILE MATCHES "FTL.TXT$")  # the one that isn't UTF-8
+        string(REPLACE "${LATIN1_COPYRIGHT}" "(c)" LICENCE_TEXT "${LICENCE_TEXT}")
+    endif()
+    string(APPEND NOTICES "\n\n==== ${LICENCE_FILE} ====\n\n${LICENCE_TEXT}")
+endforeach()
+string(ASCII 239 187 191 UTF8_BOM)  # so that text editors don't guess another encoding
+set(NOTICES_FILE "${CMAKE_CURRENT_BINARY_DIR}/Third-Party Notices.txt")
+file(WRITE "${NOTICES_FILE}" "${UTF8_BOM}${NOTICES}")
+
+if(APPLE)
+    target_sources(${TargetName} PRIVATE "${NOTICES_FILE}")
+    set_source_files_properties("${NOTICES_FILE}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+else()
+    add_custom_command(TARGET ${TargetName} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NOTICES_FILE}" "$<TARGET_FILE_DIR:${TargetName}>"
+        VERBATIM)
+endif()
 
 # If your target needs extra binary assets, you can add them here. The first argument is the name of
 # a new static library target that will include all the binary resources. There is an optional

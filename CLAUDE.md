@@ -17,7 +17,9 @@ cello (ValueTree-backed objects), animator (friz), and testSuite as submodules u
 
   Files created in 2027 say `2025-2027`. `git add` new files, then run `.github/check-license-headers` before
   committing; pull requests can't merge until it passes.
-- Third-party code, fonts or images added to the repo go in `THIRD-PARTY-NOTICES.md`.
+- Third-party code, fonts or images added to the repo go in `THIRD-PARTY-NOTICES.md`, which ships with the app; add the
+  path of a licence text it names to `LICENCE_FILES` in `CMakeLists.txt`. When updating JUCE, or linking another of its
+  modules, check the "Libraries inside JUCE" list against `JUCE.spdx.json`.
 - Unit tests are JUCE `UnitTest`s in `src/**/test/test_*.inl`, `#include`d inside `#if RUN_UNIT_TESTS` at the bottom
   of the `.cpp` under test. Anything in a production class that only tests use goes inside `#if RUN_UNIT_TESTS` too.
   Debug builds always include the tests and run them at app startup. Other configurations include them only when
@@ -95,7 +97,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   the one capture and endpoint list, see `docs/adr/0008-view-a-saved-capture-in-the-one-window.md`; look a real device up in
   its `devices ()`, not in the list on screen), `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
   the opt-in traffic summary; `MidiController` tells it, views never post announcements themselves)
-- `src/view/` — UI; `DeviceView` is the sidebar, a scrolling list of `EndpointView`s, each as tall as its
+- `src/view/` — UI; `aboutDialog.h` is the About box (the standard panel on macOS) and
+  opens the notices file; `DeviceView` is the sidebar, a scrolling list of `EndpointView`s, each as tall as its
   `getIdealHeight ()`; an endpoint's card is full size or one line, as `condensed` on its properties says, and
   `condenseAllButton.h` in the "Endpoints" header sets them all; `endpointStatus.h` words an endpoint row's status line and its description to a screen reader
   (protocol, direction, Disconnected, muted and paused, Not published, the counts that apply); `endpointButton.h` is the
