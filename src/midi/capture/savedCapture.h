@@ -53,17 +53,28 @@ struct SavedCapture
         size_t packetsBefore { 0 };
     };
 
+    /// The profiles enabled on these groups of an endpoint were forgotten here (see Ingest::forgetProfiles).
+    struct ForgottenProfiles
+    {
+        int endpointIndex { -1 };
+        int firstGroup { 0 };
+        int numGroups { 16 };
+        /// As for a Gap.
+        size_t packetsBefore { 0 };
+    };
+
     std::vector<Stream> streams;
     /// The order of the packets across the streams.
     std::vector<Run> order;
     std::vector<Gap> gaps;
     std::vector<ProfileTracker::EndpointProfile> startingProfiles;
+    std::vector<ForgottenProfiles> forgottenProfiles;
     /// Every endpoint and what is known of its device, with or without packets (see savedEndpoints).
     juce::ValueTree endpoints;
 };
 
-/// Copies the packets of \c capture, its gaps and its starting profiles as they are now. \c endpoints is a copy of
-/// the app's endpoint list.
+/// Copies the packets of \c capture, its gaps, and its starting and forgotten profiles as they are now. \c endpoints
+/// is a copy of the app's endpoint list.
 SavedCapture snapshotOf (const Capture& capture, juce::ValueTree endpoints);
 
 /**

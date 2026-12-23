@@ -86,8 +86,24 @@ public:
     /// The recording gaps since the last clear, in capture order.
     const std::vector<Gap>& gaps () const { return recordingGaps; }
 
-    /// Clears the capture log, the counts, the gaps and every message still being assembled. What the devices have
-    /// enabled is kept: clearing the log does not switch their profiles off.
+    /// Forgets what profiles an endpoint's device has enabled on these groups (all of them, unless told): it
+    /// disconnected or came back, or a function block's MUID went or changed. Kept as a ForgottenProfiles if any were.
+    void forgetProfiles (int endpointIndex, int firstGroup = 0, int numGroups = 16);
+
+    /// Where enabled profiles were forgotten.
+    struct ForgottenProfiles
+    {
+        int endpointIndex { -1 };
+        int firstGroup { 0 };
+        int numGroups { 16 };
+        /// The log's end at the time: it is after every record before this one.
+        uint64_t sequence { 0 };
+    };
+    /// Those since the last clear, in capture order.
+    const std::vector<ForgottenProfiles>& forgottenProfiles () const { return profilesForgotten; }
+
+    /// Clears the capture log, the counts, the gaps, the forgotten profiles and every message still being assembled.
+    /// What the devices have enabled is kept: clearing the log does not switch their profiles off.
     void clear ();
 
     /// The profiles that were enabled when this capture began: none at launch, or those enabled at the last clear.
@@ -128,6 +144,7 @@ private:
     /// The endpoints nothing has been received from since their last gap.
     std::set<int> inGap;
     std::vector<ProfileTracker::EndpointProfile> profilesAtStart;
+    std::vector<ForgottenProfiles> profilesForgotten;
 };
 
 } // namespace scope

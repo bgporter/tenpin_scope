@@ -406,6 +406,52 @@ public:
                       expectEquals (later[0].getStringAttribute ("id"), juce::String ("7E31000101"));
               });
 
+        test ("forgotten profiles are recorded where they were forgotten, if any were on; none survive a clear",
+              [&] ()
+              {
+                  const ProfileId piano { 0x7E, 0x20, 0x00, 0x01, 0x01 };
+                  Capture capture;
+                  const int first     = capture.addEndpoint ("A");
+                  const int second    = capture.addEndpoint ("B");
+                  const auto enableOn = [&] (int endpoint, MidiGroup group)
+                  {
+                      for (auto packet : makeSysex7Packets (group, CiProfileEnabled::make (2, 0x100, piano, 1, 0)))
+                          capture.ingest.receive (at (packet, endpoint, 0.0));
+                  };
+                  const auto packets = [&] { return (int) (capture.ingest.counts (first).received
+                                                           + capture.ingest.counts (second).received); };
+                  // each as "endpoint:first group+groups@packets before"
+                  const auto forgottenIn = [&] (const juce::String& name)
+                  {
+                      juce::StringArray all;
+                      for (const auto& f : listed (manifestOf (capture, name), "ForgottenProfiles"))
+                          all.add (f.getStringAttribute ("endpoint") + ":" + f.getStringAttribute ("firstGroup") + "+"
+                                   + f.getStringAttribute ("numGroups") + "@" + f.getStringAttribute ("packetsBefore"));
+                      return all.joinIntoString (" ");
+                  };
+
+                  capture.ingest.forgetProfiles (first); // nothing is on yet
+                  enableOn (first, 1_gr);
+                  enableOn (second, 5_gr);
+                  capture.ingest.forgetProfiles (second, 0, 4); // not where it is on
+                  capture.ingest.forgetProfiles (second, 4, 2);
+                  const auto block = packets ();
+                  capture.ingest.receive (at (note (1), second, 0.1));
+                  capture.ingest.forgetProfiles (first);
+                  capture.ingest.forgetProfiles (first); // already forgotten
+                  capture.ingest.receive (at (note (2), first, 0.2));
+                  expectEquals (forgottenIn ("forgotten"), "1:4+2@" + juce::String (block) + " 0:0+16@"
+                                                               + juce::String (block + 1));
+
+                  enableOn (second, 5_gr);
+                  capture.ingest.clear ();
+                  expectEquals (forgottenIn ("forgottenCleared"), juce::String ());
+                  const auto starting = listed (manifestOf (capture, "stillOn"), "StartingProfiles");
+                  expectEquals ((int) starting.size (), 1, "one forgotten before the clear is not on at the start");
+                  capture.ingest.forgetProfiles (second);
+                  expectEquals (forgottenIn ("forgottenAgain"), juce::String ("1:0+16@0"));
+              });
+
         test ("the endpoint list is in the manifest as it was given",
               [&] ()
               {

@@ -152,6 +152,12 @@ void Ingest::missed (int endpointIndex)
     a.propertyExchange.cutOff ([this] (const Message& pe) { log.append (pe); });
 }
 
+void Ingest::forgetProfiles (int endpointIndex, int firstGroup, int numGroups)
+{
+    if (profiles.forget (endpointIndex, firstGroup, numGroups))
+        profilesForgotten.push_back ({ endpointIndex, firstGroup, numGroups, log.endSequence () });
+}
+
 void Ingest::interpret (const Packet& packet)
 {
     if (const auto interpretation = profiles.interpret (packet))
@@ -168,6 +174,7 @@ void Ingest::clear ()
     endpointCounts.clear ();
     recordingGaps.clear ();
     inGap.clear ();
+    profilesForgotten.clear ();
     profilesAtStart = profiles.enabled ();
 }
 

@@ -71,11 +71,10 @@ public:
 
     /// Forgets everything heard.
     void forget () { endpoints.clear (); }
-    /// Forgets everything an endpoint's device reported: it disconnected, or came back.
-    void forget (int endpointIndex) { endpoints.erase (endpointIndex); }
     /// Forgets what was reported on these groups of an endpoint: the MUID of the function block there went or
-    /// changed. A dropped profile's interpreter goes with it.
-    void forget (int endpointIndex, int firstGroup, int numGroups);
+    /// changed, or (every group) the device disconnected or came back. A dropped profile's interpreter goes with it.
+    /// False if nothing was enabled there.
+    bool forget (int endpointIndex, int firstGroup = 0, int numGroups = 16);
 
 private:
     struct Active
