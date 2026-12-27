@@ -63,7 +63,7 @@ template <> struct VariantConverter<juce::URL>
     static juce::URL fromVar (const juce::var& v)
     {
         // force to string, then cast to our desired type.
-        return juce::URL { static_cast<juce::String> (v) };
+        return juce::URL { v.toString () };
     }
 
     static juce::var toVar (const juce::URL& val) { return val.toString (false); }
@@ -92,7 +92,7 @@ template <> struct VariantConverter<juce::StringArray>
 {
     static juce::StringArray fromVar (const juce::var& v)
     {
-        return juce::StringArray::fromTokens (static_cast<juce::String> (v), ",", "");
+        return juce::StringArray::fromTokens (v.toString (), ",", "");
     }
 
     static juce::var toVar (const juce::StringArray& sa) { return sa.joinIntoString (","); }

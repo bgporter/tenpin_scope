@@ -331,6 +331,33 @@ public:
                   }
               });
 
+        test ("a new count lays out the count alone, until it is longer than the buttons leave room for", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  HeaderView view { context };
+                  view.setSize (1100, HeaderView::kHeight);
+                  auto* clear     = button (view, "Clear the capture");
+                  const auto home = clear->getBounds ();
+
+                  // moved away, it stays there until the buttons are laid out again
+                  clear->setBounds (home.translated (1, 0));
+                  runtime.totalRecords = 12345;
+                  expect (clear->getBounds () == home.translated (1, 0));
+                  auto* count = label (view, "12,345 records");
+                  expect (count != nullptr);
+                  if (count != nullptr)
+                      expectGreaterOrEqual (count->getWidth (), juce::GlyphArrangement::getStringWidthInt (
+                                                                    count->getFont (), count->getText ()));
+
+                  runtime.totalRecords = 12345678;
+                  expect (clear->getBounds () == home);
+                  // and again when a clear makes the count short
+                  clear->setBounds (home.translated (1, 0));
+                  runtime.totalRecords = 0;
+                  expect (clear->getBounds () == home);
+              });
+
         test ("the line under the header is the palette's divider, which shows against the window", [&] ()
               {
                   for (const auto appearance : { Appearance::dark, Appearance::light })

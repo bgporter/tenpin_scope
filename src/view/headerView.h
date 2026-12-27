@@ -138,8 +138,12 @@ private:
     /// The width this text, and the link while it shows, want between the two groups of buttons.
     int statusWidth (const juce::String& text);
     int linkWidth ();
-    /// Places the count and the link, centred between these two edges.
-    void layoutStatus (int left, int right);
+    /// Places the count and the link, centred between the two groups of buttons.
+    void layoutStatus ();
+    /// Shows the counts as they now are, laying the buttons out again only if they need more or less room for them.
+    void followCounts ();
+    /// The counts the buttons leave room for: these, or longer ones once a capture has them.
+    std::pair<int, int> reservedCounts () const;
     /// Shows the detail button and its icon as the detail panel is.
     void followDetailPanel ();
     /// Shows the link and the filter button's dot as the filter is, and lays out again.
@@ -165,6 +169,10 @@ private:
     HeaderButton filterButton { "Filter & Display" };
     RecordingChip recordingChip;
     juce::Label recordStatusLabel;
+    /// Where the count and the link go, between the two groups of buttons as last laid out.
+    juce::Range<int> statusSpace;
+    /// The counts the buttons were last laid out for.
+    std::pair<int, int> laidOutCounts;
     juce::HyperlinkButton clearFiltersLink;
     /// The buttons' label font at its preferred size, which layout may bring down to fit.
     juce::Font labelFont { juce::FontOptions {} };

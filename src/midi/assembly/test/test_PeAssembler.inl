@@ -15,8 +15,8 @@ public:
     void runTest () override
     {
         using namespace scope;
-        constexpr int initiator = 0x01234567;
-        constexpr int responder = 0x0654321;
+        static constexpr int initiator = 0x01234567;
+        static constexpr int responder = 0x0654321;
 
         /// What was emitted, with the payload copied out (it is only valid during the emit call).
         struct Emitted

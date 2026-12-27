@@ -297,8 +297,7 @@ HeaderView::HeaderView (AppContext& context)
     };
     addChildComponent (clearFiltersLink);
 
-    // a new count can want more room than the last, so the whole header is laid out again
-    const auto onCountChange = [this] (const juce::Identifier&) { resized (); };
+    const auto onCountChange = [this] (const juce::Identifier&) { followCounts (); };
     runtimeContext.shownRecords.onPropertyChange (onCountChange);
     runtimeContext.totalRecords.onPropertyChange (onCountChange);
     runtimeContext.filterNarrowed.onPropertyChange ([this] (const juce::Identifier&) { followFilter (); });
@@ -475,9 +474,25 @@ int HeaderView::statusWidth (const juce::String& text)
     return needed;
 }
 
-void HeaderView::layoutStatus (int left, int right)
+std::pair<int, int> HeaderView::reservedCounts () const
 {
-    const int space  = juce::jmax (0, right - left);
+    return { juce::jmax (kReservedCount, runtimeContext.shownRecords.get ()),
+             juce::jmax (kReservedCount, runtimeContext.totalRecords.get ()) };
+}
+
+void HeaderView::followCounts ()
+{
+    // the counts change on every tick that records something, and fitting the buttons measures all of their labels
+    if (reservedCounts () == laidOutCounts)
+        layoutStatus ();
+    else
+        resized ();
+}
+
+void HeaderView::layoutStatus ()
+{
+    const int left   = statusSpace.getStart ();
+    const int space  = statusSpace.getLength ();
     const bool brief = statusWidth (recordStatus (false)) > space;
     const int wanted = juce::jmin (statusWidth (recordStatus (brief)), space);
     auto area        = juce::Rectangle<int> (left + (space - wanted) / 2, 0, wanted, getHeight () - kPausedEdge);
@@ -528,9 +543,8 @@ void HeaderView::resized ()
     if (closeButton.isVisible ())
         buttons.insert (buttons.begin (), &closeButton);
     const int numButtons = static_cast<int> (buttons.size ());
-    const auto reserved
-        = recordStatus (juce::jmax (kReservedCount, runtimeContext.shownRecords.get ()),
-                        juce::jmax (kReservedCount, runtimeContext.totalRecords.get ()), false);
+    laidOutCounts       = reservedCounts ();
+    const auto reserved = recordStatus (laidOutCounts.first, laidOutCounts.second, false);
     // which buttons still have their labels, from all of them to none: the filter's goes first, then save's and
     // detail's, then the capture buttons'
     const int labelledCounts[] { numButtons, numButtons - 1, numButtons - 3, 0 };
@@ -572,7 +586,9 @@ void HeaderView::resized ()
         button->setBounds (right - button->idealWidth (), yOffset, button->idealWidth (), HeaderButton::kSize);
         right = button->getX () - kButtonGap;
     }
-    layoutStatus (left - kButtonGap + kStatusGap, right + kButtonGap - kStatusGap);
+    const int statusLeft = left - kButtonGap + kStatusGap;
+    statusSpace = { statusLeft, juce::jmax (statusLeft, right + kButtonGap - kStatusGap) };
+    layoutStatus ();
 }
 
 #if RUN_UNIT_TESTS
