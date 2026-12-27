@@ -93,8 +93,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   untouched endpoint's alone), `ScriptSource` (plays `syntheticScript ()`, the scripted test traffic) or
   `SyntheticDeviceSource` (a `SyntheticDevice`, a made-up MIDI 2.0 device that answers Profile Configuration and
   Property Exchange); only the Debug build adds the scripted and Synthetic Device endpoints, `EventFilter`,
-  `CaptureGuard` (whether the capture has unsaved packets, and
-  what Save, Open, Clear and quitting do about it; its dialogs are passed in, and `view/captureDialogs.h` shows them, asking through `view/nativePrompt.h`: the system's own dialog, written
+  `CaptureGuard` (whether the capture has unsaved packets, not counting the app's own discovery, which `OwnDiscovery`
+  recognises, and what Save, Open, Clear and quitting do about it; its dialogs are passed in, and `view/captureDialogs.h` shows them, asking through `view/nativePrompt.h`: the system's own dialog, written
   once for macOS and once for Windows for its "don't ask again" checkbox; use native dialogs, not `juce::AlertWindow`),
   `EndpointSolo` (which endpoints are soloed on their S buttons, and so which others are muted by it), `EndpointMutes` (the M and S buttons of the endpoints
   listed, with `EndpointSolo`), `CaptureViewer` (switches between live and viewing a saved capture by changing what is in

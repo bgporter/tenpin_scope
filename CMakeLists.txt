@@ -190,6 +190,8 @@ set (SOURCES_CONTROLLER
     src/controller/deviceInfoUpdater.cpp
     src/controller/announcer.h
     src/controller/announcer.cpp
+    src/controller/ownDiscovery.h
+    src/controller/ownDiscovery.cpp
     src/controller/captureGuard.h
     src/controller/captureGuard.cpp)
 
