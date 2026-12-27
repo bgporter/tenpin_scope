@@ -162,10 +162,11 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     endpointProperties.condensed.onPropertyChange (
         [this] (const juce::Identifier&)
         {
-            updateState ();
-            resized ();
+            // first, since it says whether the card is closing, and so what it shows
             if (onCondensedChange)
                 onCondensedChange ();
+            updateState ();
+            resized ();
         });
 
     auto changed = [this] (const juce::Identifier&) { updateState (); };
@@ -331,7 +332,7 @@ void EndpointView::updateStatus ()
     const auto now = status ();
     statusLabel.setText (endpointStatusText (now), juce::dontSendNotification);
     // the half that doesn't apply is left empty, so Rx and Tx line up from row to row
-    const bool full   = !endpointProperties.condensed.get ();
+    const bool full   = !showsOneLine ();
     const bool showRx = full && now.published && showsReceived (now.direction);
     const bool showTx = full && now.published && showsSent (now.direction);
     rxTitleLabel.setVisible (showRx);
@@ -342,7 +343,7 @@ void EndpointView::updateStatus ()
 
 void EndpointView::updateVisibility ()
 {
-    const bool condensed = endpointProperties.condensed.get ();
+    const bool condensed = showsOneLine ();
     for (auto* part : std::initializer_list<juce::Component*> { &statusLabel, &muteButton, &soloButton, &pauseButton,
                                                                &infoButton, &condenseButton })
         part->setVisible (!condensed);
@@ -362,6 +363,16 @@ void EndpointView::updateVisibility ()
         resized ();
 }
 
+void EndpointView::setClosing (bool isClosing)
+{
+    if (closing == isClosing)
+        return;
+    closing = isClosing;
+    updateVisibility ();
+    updateStatus ();
+    resized ();
+}
+
 void EndpointView::activate ()
 {
     // selected first, so that the list keeps it in view as it grows
@@ -371,7 +382,7 @@ void EndpointView::activate ()
 
 juce::String EndpointView::getTooltip ()
 {
-    if (!endpointProperties.condensed.get ())
+    if (!showsOneLine ())
         return {};
     const auto name = nameLabel.getText ();
     const auto room = nameLabel.getBorderSize ().subtractedFrom (nameLabel.getLocalBounds ()).getWidth ();
@@ -499,7 +510,7 @@ int EndpointView::Lines::total () const
     return 2 * padding + std::accumulate (heights.begin (), heights.end (), 0);
 }
 
-EndpointView::Lines EndpointView::lines () const
+EndpointView::Lines EndpointView::lines (bool condensed) const
 {
     // the fonts of the current text size, from the look-and-feel: a list measures its rows before their labels hear
     // that the text size changed
@@ -515,7 +526,7 @@ EndpointView::Lines EndpointView::lines () const
         return std::max (static_cast<int> (std::ceil (textHeight * lineSpacing)),
                          static_cast<int> (std::ceil (textHeight)) + border);
     };
-    if (endpointProperties.condensed.get ())
+    if (condensed)
         // the name and the marks
         return { rowLayout::padding (labelText), { std::max (minMarkSize, textLine (labelText)) } };
     return { rowLayout::padding (labelText),
@@ -533,16 +544,18 @@ EndpointView::Lines EndpointView::lines () const
 
 int EndpointView::getIdealHeight () const
 {
-    return lines ().total ();
+    return lines (endpointProperties.condensed.get ()).total ();
 }
 
 void EndpointView::resized ()
 {
-    const auto spacing = lines ();
-    auto bounds        = getLocalBounds ().reduced (0, spacing.padding);
+    const bool oneLine = showsOneLine ();
+    const auto spacing = lines (oneLine);
+    // laid out at full height whatever the card's own, so that one opening or closing uncovers its lines in place
+    auto bounds = getLocalBounds ().withHeight (spacing.total ()).reduced (0, spacing.padding);
 
     auto nameRow = bounds.removeFromTop (spacing.heights[0]);
-    if (endpointProperties.condensed.get ())
+    if (oneLine)
     {
         nameRow.removeFromRight (buttonInset);
         for (auto* mark : { &pauseMark, &soloMark, &muteMark })

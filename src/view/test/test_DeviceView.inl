@@ -186,6 +186,64 @@ public:
                   expect (fullyShows (all[6]));
               });
 
+        test ("on screen, a card slides to its new height, and those below move with it", [&] ()
+              {
+                  auto owned  = std::make_unique<friz::AsyncController> ();
+                  auto& clock = *owned;
+                  view->animateWith (std::move (owned));
+                  const auto all = rows ();
+                  const int full = all[0]->getHeight ();
+                  const auto visibleButtons = [&]
+                  {
+                      int count = 0;
+                      for (auto* c : all[0]->getChildren ())
+                          count += dynamic_cast<juce::Button*> (c) != nullptr && c->isVisible () ? 1 : 0;
+                      return count;
+                  };
+                  const int buttons = visibleButtons ();
+
+                  endpoints[0]->condensed = true;
+                  const int oneLine = all[0]->getIdealHeight ();
+                  expectEquals (all[0]->getHeight (), full, "it starts from the height it had");
+                  clock.gotoTime (1000);
+                  clock.gotoTime (1050);
+                  const int partWay = all[0]->getHeight ();
+                  expect (partWay < full && partWay > oneLine);
+                  expectEquals (all[1]->getY (), partWay);
+                  expectEquals (visibleButtons (), buttons, "it keeps its buttons until it has closed");
+
+                  // turned back part way
+                  endpoints[0]->condensed = false;
+                  clock.gotoTime (1060);
+                  expectEquals (all[0]->getHeight (), partWay, "no jump");
+                  clock.gotoTime (1300);
+                  expectEquals (all[0]->getHeight (), full);
+                  clock.gotoTime (1310);
+                  expect (!clock.isRunning ());
+
+                  endpoints[0]->condensed = true;
+                  clock.gotoTime (2000);
+                  clock.gotoTime (2200);
+                  expectEquals (all[0]->getHeight (), oneLine);
+                  expectEquals (visibleButtons (), 0);
+                  expectStacked (all);
+              });
+
+        test ("an endpoint arriving during a slide is full size at once, and ends the slide", [&] ()
+              {
+                  auto owned  = std::make_unique<friz::AsyncController> ();
+                  auto& clock = *owned;
+                  view->animateWith (std::move (owned));
+                  endpoints[0]->condensed = true;
+                  clock.gotoTime (1000);
+                  clock.gotoTime (1050);
+                  addEndpoint ();
+                  expect (!clock.isRunning ());
+                  const auto all = rows ();
+                  expectStacked (all);
+                  expectGreaterThan (all.back ()->getHeight (), all.front ()->getHeight () * 2);
+              });
+
         test ("an endpoint that arrives while the others are condensed is full size", [&] ()
               {
                   for (auto& endpoint : endpoints)

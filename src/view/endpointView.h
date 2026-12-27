@@ -35,10 +35,14 @@ public:
     /// A condensed card's name, if it is cut off.
     juce::String getTooltip () override;
 
-    /// Called once the card has been condensed or expanded, and so needs another height.
+    /// Called when the card is condensed or expanded, and so needs another height, before what it shows changes.
     std::function<void ()> onCondensedChange;
 
-    /// The height this row needs to show all its lines, in the current text size, without clipping any of them.
+    /// While a condensed card is still closing to its one line it goes on showing what a full one has.
+    void setClosing (bool isClosing);
+
+    /// The height this row needs to show all its lines, in the current text size, without clipping any of them. A
+    /// shorter row, part way to that height, shows as much of the top of them as fits.
     int getIdealHeight () const;
 
     /// The index of the endpoint this row shows, as the runtime context's selectedEndpoint names it.
@@ -55,7 +59,9 @@ private:
         std::vector<int> heights;
         int total () const;
     };
-    Lines lines () const;
+    Lines lines (bool condensed) const;
+    /// Whether the card shows one line: it is condensed, and has finished closing.
+    bool showsOneLine () const { return endpointProperties.condensed.get () && !closing; }
     /// Brings the buttons, status line and colours up to date with the endpoint.
     void updateState ();
     void updateColors ();
@@ -109,6 +115,7 @@ private:
     EndpointButton soloMark { "S" };
     EndpointButton pauseMark;
     juce::Colour bgColor;
+    bool closing { false };
     /// The endpoint has been alive to receive from, or to send to: the sides a disconnected row's direction comes
     /// from.
     bool seenRx { false };

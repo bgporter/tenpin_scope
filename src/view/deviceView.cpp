@@ -9,6 +9,12 @@
 
 #include <numeric>
 
+namespace
+{
+constexpr int slideAnimationId = 1;
+constexpr int slideMs          = 150;
+} // namespace
+
 ///===========================================================================
 
 DeviceView::DeviceView (AppContext& theAppContext)
@@ -16,6 +22,7 @@ DeviceView::DeviceView (AppContext& theAppContext)
 , runtimeContext { appContext }
 , persistentContext { appContext }
 , midiProperties { runtimeContext }
+, animator { std::make_unique<friz::DisplaySyncController> (this) }
 {
     // the sidebar, as a screen reader names it
     setTitle ("Endpoints");
@@ -71,6 +78,54 @@ void DeviceView::lookAndFeelChanged ()
     layoutRows ();
 }
 
+void DeviceView::slideToNewHeights ()
+{
+    bool animate = isShowing ();
+#if RUN_UNIT_TESTS
+    animate = animate || animateOffScreen;
+#endif
+    if (!animate)
+    {
+        endSlide ();
+        layoutRows ();
+        return;
+    }
+
+    // from where each card is now, which may be part way through an earlier slide
+    animator.cancelAnimation (slideAnimationId, false);
+    slideFrom.clear ();
+    for (auto& endpointView : endpointViews)
+    {
+        slideFrom.push_back (endpointView->getHeight ());
+        endpointView->setClosing (endpointView->getHeight () > endpointView->getIdealHeight ());
+    }
+    slideProgress = 0.f;
+
+    // quick to start, so that it answers the click at once
+    auto slide = friz::makeAnimation<friz::Parametric> (slideAnimationId, 0.f, 1.f, slideMs,
+                                                        friz::Parametric::CurveType::kEaseOutCubic);
+    slide->onUpdate (
+        [this] (int, const std::array<float, 1>& values)
+        {
+            slideProgress = values[0];
+            if (slideProgress >= 1.f)
+                endSlide ();
+            layoutRows ();
+        });
+    animator.addAnimation (std::move (slide));
+}
+
+void DeviceView::endSlide ()
+{
+    // one that has just reached its end is left for the animator to clear away
+    if (slideProgress < 1.f)
+        animator.cancelAnimation (slideAnimationId, false);
+    slideProgress = 1.f;
+    slideFrom.clear ();
+    for (auto& endpointView : endpointViews)
+        endpointView->setClosing (false);
+}
+
 void DeviceView::layoutRows ()
 {
     auto* selected          = selectedEndpointView ();
@@ -80,8 +135,12 @@ void DeviceView::layoutRows ()
     viewport.setBounds (getLocalBounds ());
 
     std::vector<int> heights;
-    for (auto& endpointView : endpointViews)
-        heights.push_back (endpointView->getIdealHeight ());
+    for (size_t i = 0; i < endpointViews.size (); ++i)
+    {
+        const int ideal = endpointViews[i]->getIdealHeight ();
+        const int from  = i < slideFrom.size () ? slideFrom[i] : ideal;
+        heights.push_back (from + juce::roundToInt (slideProgress * static_cast<float> (ideal - from)));
+    }
     const int height = std::accumulate (heights.begin (), heights.end (), 0);
     // the rows are as wide as what the scroll bar leaves, when there is one
     const bool scrolls = height > viewport.getHeight ();
@@ -128,6 +187,7 @@ EndpointView* DeviceView::endpointViewContaining (juce::Component* component) co
 
 void DeviceView::rebuild ()
 {
+    endSlide ();
     endpointViews.clear ();
 #if 0
     for (auto i { 0 }; i < midiProperties.getNumChildren (); ++i)
@@ -140,7 +200,7 @@ void DeviceView::rebuild ()
     {
         endpointViews.push_back (std::make_unique<EndpointView> (appContext, endpoint));
         content.addAndMakeVisible (endpointViews.back ().get ());
-        endpointViews.back ()->onCondensedChange = [this] { layoutRows (); };
+        endpointViews.back ()->onCondensedChange = [this] { slideToNewHeights (); };
     }
 #endif
     layoutRows ();
