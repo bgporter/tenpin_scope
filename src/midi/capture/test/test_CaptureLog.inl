@@ -145,6 +145,46 @@ public:
 
         test ("records are compact",
               [&] () { expect (sizeof (CaptureLog::Record) <= 48); });
+
+        test ("dropping the oldest records leaves the rest as they were, numbers and payloads included",
+              [&] ()
+              {
+                  CaptureLog log;
+                  // several chunks of payload, and some too big to share one
+                  std::vector<std::vector<uint8_t>> payloads;
+                  for (int i = 0; i < 60; ++i)
+                      payloads.emplace_back (i % 7 == 0 ? 70000 : 5000, static_cast<uint8_t> (i));
+                  for (const auto& bytes : payloads)
+                      log.append (Sysex8Message { 0, 0, bytes });
+                  log.setInterpretation (2, {});
+                  log.setInterpretation (59, {});
+                  expect (!log.hasDropped ());
+
+                  for (const uint64_t first : { 20, 58 })
+                  {
+                      log.dropBefore (first);
+                      expect (log.hasDropped ());
+                      expect (log.firstSequence () == first);
+                      expect (log.endSequence () == 61);
+                      expect (!log.contains (first - 1));
+                      for (auto seq = first; seq < log.endSequence (); ++seq)
+                      {
+                          const auto m = log.message (seq);
+                          expect (std::vector<uint8_t> (m.payload.begin (), m.payload.end ()) == payloads[seq - 1]);
+                      }
+                  }
+                  expect (!log.interpretation (2));
+                  expect (log.interpretation (59).has_value ());
+
+                  // everything, then on: a new payload does not land in a chunk that has gone
+                  log.dropBefore (1000);
+                  expect (log.empty ());
+                  const auto seq = log.append (Sysex8Message { 0, 0, payloads[1] });
+                  expectEquals ((int) seq, 61);
+                  expect (log.message (seq).payload.size () == payloads[1].size ());
+                  log.clear ();
+                  expect (!log.hasDropped ());
+              });
     }
 };
 

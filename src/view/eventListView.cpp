@@ -55,11 +55,12 @@ EventListView::EventListView (AppContext& theAppContext)
 
     // A filter setting re-applies the filter (MidiController::refilter), which resets the filtered view and
     // rebuilds this list through rowsReset (). Any other event view setting only changes how rows look, except the
-    // traffic summary, which is the announcer's.
+    // traffic summary, which is the announcer's, and the event limit, which is the controller's.
     persistentContext.eventViewContext.onPropertyChange (
         [this] (const juce::Identifier& id)
         {
-            if (!isFilterSetting (id) && id != EventViewContext::announceTrafficId)
+            if (!isFilterSetting (id) && id != EventViewContext::announceTrafficId
+                && id != EventViewContext::eventLimitId)
                 rebuildSoon ();
         });
 }
@@ -85,6 +86,30 @@ void EventListView::rowsAppended (size_t firstRow, size_t count)
     // drawn and told to assistive technology; the screen reader's focus is left where it is, or it would read
     // every new row as it streams in
     if (added.selectionMoved)
+        selectionChanged (false);
+    structureChangedSoon ();
+}
+
+void EventListView::rowsDropped (size_t count)
+{
+    const auto wasSelected = selectedRow.record ();
+    const int numDropped   = static_cast<int> (count);
+    while (!visibleEventViews.empty () && firstViewRow < numDropped)
+        dropTopView ();
+    firstViewRow = std::max (0, firstViewRow - numDropped);
+
+    const int moved = rows.rowsDropped (numDropped);
+    // the viewport reports each step of the move; only where it ends matters
+    isRecalculating = true;
+    for (auto& eventView : visibleEventViews)
+        eventView->setTopLeftPosition (0, eventView->getY () - moved);
+    if (viewport != nullptr)
+        viewport->setViewPosition (0, juce::jmax (0, viewport->getViewPositionY () - moved));
+    setSize (getWidth (), rows.contentHeight ());
+    isRecalculating = false;
+    visibleAreaChanged (viewArea ());
+
+    if (selectedRow.record () != wasSelected)
         selectionChanged (false);
     structureChangedSoon ();
 }

@@ -102,6 +102,11 @@ public:
     /// Those since the last clear, in capture order.
     const std::vector<ForgottenProfiles>& forgottenProfiles () const { return profilesForgotten; }
 
+    /// Drops the oldest records until the log holds no more than this many. The capture then begins at the first one
+    /// left: startingProfiles () becomes what was enabled there, and the gaps and forgotten profiles before it go. The
+    /// counts still include the packets dropped. Messages being assembled are not affected.
+    void limitTo (size_t maxRecords);
+
     /// Clears the capture log, the counts, the gaps, the forgotten profiles and every message still being assembled.
     /// What the devices have enabled is kept: clearing the log does not switch their profiles off.
     void clear ();
@@ -111,7 +116,8 @@ public:
     /// device.
     void beginReplay (const std::vector<ProfileTracker::EndpointProfile>& startingProfiles);
 
-    /// The profiles that were enabled when this capture began: none at launch, or those enabled at the last clear.
+    /// The profiles that were enabled when this capture began: none at launch, or those enabled at the last clear, or
+    /// at the first record left by limitTo ().
     const std::vector<ProfileTracker::EndpointProfile>& startingProfiles () const { return profilesAtStart; }
 
     /// Where the devices' enabled profiles are tracked, for the function block layout to be told to.
@@ -153,6 +159,15 @@ private:
     std::set<int> inGap;
     std::vector<ProfileTracker::EndpointProfile> profilesAtStart;
     std::vector<ForgottenProfiles> profilesForgotten;
+
+    /// A received message that says which profiles are enabled.
+    struct ProfileReport
+    {
+        uint64_t sequence { 0 };
+        uint64_t firstPacket { 0 };
+    };
+    /// Those in the log, in capture order.
+    std::vector<ProfileReport> profileReports;
 };
 
 } // namespace scope

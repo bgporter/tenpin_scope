@@ -609,11 +609,17 @@ void MidiController::timerCallback ()
     // once per tick: counts into the endpoint properties, new rows to the filtered view
     for (auto& endpoint : recordedEndpoints)
         endpoint->updateCounts ();
+    // what follows the capture reads the new records before the event limit can drop any
+    runtimeContext.recordsEnd = static_cast<juce::int64> (capture->log.endSequence ());
+    // a saved capture is shown whole
+    if (const auto most = maxRecords (persistentContext.eventViewContext.eventLimit.get ()); live && most)
+        capture->ingest.limitTo (*most);
     if (refilterPending)
         refilter ();
     capture->view.update ();
     runtimeContext.shownRecords = static_cast<int> (capture->view.size ());
     runtimeContext.totalRecords = static_cast<int> (capture->log.size ());
+    runtimeContext.recordsDropped = capture->log.hasDropped ();
 
     const auto now = DeviceInfo::now ();
     if (live && now - statusesCheckedAt >= statusCheckInterval)

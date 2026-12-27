@@ -302,6 +302,7 @@ HeaderView::HeaderView (AppContext& context)
     const auto onCountChange = [this] (const juce::Identifier&) { followCounts (); };
     runtimeContext.shownRecords.onPropertyChange (onCountChange);
     runtimeContext.totalRecords.onPropertyChange (onCountChange);
+    runtimeContext.recordsDropped.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
     runtimeContext.filterNarrowed.onPropertyChange ([this] (const juce::Identifier&) { followFilter (); });
     lookAndFeelChanged ();
     followPause ();
@@ -449,10 +450,12 @@ juce::String HeaderView::recordStatus (int shown, int total, bool brief) const
         return digits;
     };
     const auto noun = juce::String (total == 1 ? " record" : " records");
+    const auto last = juce::String (runtimeContext.recordsDropped.get () ? "last " : "");
     if (!runtimeContext.filterNarrowed.get ())
-        return grouped (total) + noun;
-    const auto counts = grouped (shown) + " of " + grouped (total);
-    return brief ? counts : "showing " + counts + noun;
+        return last + grouped (total) + noun;
+    if (brief)
+        return grouped (shown) + " of " + grouped (total);
+    return "showing " + grouped (shown) + " of " + last + grouped (total) + noun;
 }
 
 int HeaderView::linkWidth ()

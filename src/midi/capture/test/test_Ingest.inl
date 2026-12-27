@@ -581,6 +581,58 @@ public:
                   ingest.receive (packets[1]); // an end with no start
                   expect (kinds (log) == "p");
               });
+
+        test ("a limit moves the capture's start, and the profiles enabled at it, past what it drops",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log, registry };
+                  const auto enabled = CiProfileEnabled::make (2, 0x100, testProfile, 1, 0);
+                  const auto packets = packetsFor (enabled, 0);
+                  receiveCi (ingest, enabled);
+                  ingest.limitTo (1000);
+                  expect (!log.hasDropped ());
+                  expect (ingest.startingProfiles ().empty (), "the report is still there to be read");
+
+                  // the report's first packet goes, so the rest of it says nothing
+                  ingest.limitTo (log.size () - 1);
+                  expect (packets.size () > 1);
+                  expectEquals ((int) ingest.startingProfiles ().size (), 1);
+                  expect (ingest.startingProfiles ().front ().profile.id == testProfile);
+
+                  // forgotten, and reported again
+                  ingest.missed (0);
+                  ingest.forgetProfiles (0);
+                  ingest.receive (noteOn (1));
+                  receiveCi (ingest, enabled);
+                  const auto size = packets.size () + 2;
+                  ingest.limitTo (size + 1); // the note and the report are left
+                  expect (ingest.startingProfiles ().empty ());
+                  expect (ingest.forgottenProfiles ().empty ());
+                  expect (ingest.gaps ().empty ());
+                  ingest.limitTo (0);
+                  expectEquals ((int) ingest.startingProfiles ().size (), 1);
+
+                  // what is enabled now, and the counts, never changed
+                  ingest.receive (noteOn (1));
+                  expect (log.interpretation (lastPacket (log)).has_value ());
+                  expectEquals ((int) ingest.counts (0).received, 2 * (int) packets.size () + 2);
+              });
+
+        test ("a limit does not disturb a message being assembled",
+              [&] ()
+              {
+                  CaptureLog log;
+                  Ingest ingest { log };
+                  const auto bytes   = counted (1, 8);
+                  const auto packets = packetsFor (bytes, 0);
+                  ingest.receive (packets[0]);
+                  ingest.limitTo (0);
+                  ingest.receive (packets[1]);
+                  expect (kinds (log) == "pm");
+                  expect (bytesOf (log.message (log.endSequence () - 1)) == bytes);
+                  expect (!log.message (log.endSequence () - 1).incomplete);
+              });
     }
 };
 

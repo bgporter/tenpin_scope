@@ -148,6 +148,14 @@ std::vector<ProfileTracker::EndpointProfile> ProfileTracker::enabled () const
     return out;
 }
 
+ProfileTracker ProfileTracker::startingFrom (const std::vector<EndpointProfile>& enabledProfiles) const
+{
+    ProfileTracker tracker { registry };
+    tracker.functionBlockGroups = functionBlockGroups;
+    tracker.restore (enabledProfiles);
+    return tracker;
+}
+
 void ProfileTracker::restore (const std::vector<EndpointProfile>& enabledProfiles)
 {
     forget ();

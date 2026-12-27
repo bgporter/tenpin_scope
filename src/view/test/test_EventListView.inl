@@ -147,6 +147,45 @@ public:
                   expectEquals (viewport->getViewPositionY (), 0, "scrolled away");
               });
 
+        test ("rows dropped at the event limit leave what is on screen where it is, until it goes",
+              [&] ()
+              {
+                  const int rowH  = list->getHeight () / 100;
+                  const auto drop = [this] (int count)
+                  {
+                      auto& log = context->capture->log;
+                      log.dropBefore (log.firstSequence () + static_cast<uint64_t> (count));
+                      addRows (count);
+                  };
+                  const auto tops = [this]
+                  {
+                      std::vector<int> found;
+                      for (auto* child : list->getChildren ())
+                          if (const int y = child->getY () - viewport->getViewPositionY (); y >= 0 && y < viewH)
+                              found.push_back (y);
+                      std::sort (found.begin (), found.end ());
+                      return found;
+                  };
+                  scrollTo (list->getHeight () / 2);
+                  const int y       = viewport->getViewPositionY ();
+                  const auto before = tops ();
+                  drop (10);
+                  expectEquals (list->getHeight (), 100 * rowH);
+                  expectEquals (viewport->getViewPositionY (), y - 10 * rowH);
+                  expect (tops () == before);
+
+                  drop (60); // past what was on screen
+                  expectEquals (viewport->getViewPositionY (), 0);
+                  expect (!tops ().empty () && tops ().front () == 0);
+
+                  scrollTo (list->getHeight ());
+                  drop (10);
+                  expect (isAtBottom (), "still following");
+                  drop (100); // every row at once
+                  expect (isAtBottom ());
+                  expectEquals (list->getHeight (), heightAt (wide));
+              });
+
         test ("Esc leaves no row selected",
               [&] ()
               {

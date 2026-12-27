@@ -113,6 +113,9 @@ private:
 
     /// Places the new rows, and scrolls to them, moves the selection on, or neither, as rows says.
     void rowsAppended (size_t firstRow, size_t count) override;
+    /// Moves the rows left up into the place of those that are gone, and the view with them, so that what is on screen
+    /// stays where it is until it is gone itself.
+    void rowsDropped (size_t count) override;
     void rowsReset () override;
 
     /// Rebuilds once for any number of display changes in one message loop pass (a drag end sends two).

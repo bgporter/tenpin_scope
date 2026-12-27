@@ -161,6 +161,7 @@ private:
     LabeledComboBox valueFormatTypeComboBox { "Value format" };
     LabeledComboBox dataFormatComboBox { "Data format" };
     LabeledComboBox precisionDigitsComboBox { "Precision" };
+    LabeledComboBox eventLimitComboBox { "Maximum events" };
 
     // filter section label
     juce::Label messageFiltersLabel;

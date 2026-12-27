@@ -254,6 +254,44 @@ public:
                   p = rig.rows.plan (R (3, 9), Rig::at (0));
                   expect (p.dropTop + p.dropBottom == 6 && p.addTop.isEmpty () && p.addBottom.isEmpty ());
               });
+
+        test ("dropped rows move the rest up, and leave following as it was",
+              [&] ()
+              {
+                  Rig rig;
+                  const auto drop = [&rig] (int count)
+                  {
+                      rig.log.dropBefore (rig.log.firstSequence () + static_cast<uint64_t> (count));
+                      rig.view.update ();
+                      return rig.rows.rowsDropped (count);
+                  };
+                  rig.add (20);
+                  expectEquals (drop (5), 5 * rowH);
+                  expectEquals (rig.rows.size (), 15);
+                  expectEquals (rig.rows.contentHeight (), 15 * rowH);
+                  expectEquals (rig.rows.top (0), 0);
+                  expectEquals (rig.rows.bottom (14), 15 * rowH);
+                  expectEquals (rig.rows.rowAt (rowH), 1);
+                  expect (rig.rows.isFollowing ());
+                  expect (rig.add (1).scrollToBottom);
+
+                  // scrolled away, it stays so as the view moves up with the rows
+                  rig.rows.visibleAreaChanged (Rig::at (100));
+                  drop (2);
+                  rig.rows.visibleAreaChanged (Rig::at (100 - 2 * rowH));
+                  expect (rig.rows.state () == Following::scrolledAway);
+
+                  // a selected row is kept until it goes
+                  rig.selectRow (1);
+                  const auto record = rig.recordOn (1);
+                  drop (1);
+                  expect (rig.selected.record () == record);
+                  drop (1);
+                  expect (!rig.selected.record ());
+
+                  drop (rig.rows.size ());
+                  expectEquals (rig.rows.contentHeight (), 0);
+              });
     }
 };
 

@@ -6,6 +6,7 @@
 
 #include "captureLog.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace scope
@@ -35,7 +36,7 @@ uint64_t CaptureLog::append (const Message& m)
     r.messageType  = m.type;
     r.group        = static_cast<uint8_t> (m.group);
     r.incomplete   = m.incomplete;
-    r.message.data = storePayload (m.payload);
+    r.message.data = storePayload (m.payload, seq);
     r.message.size = static_cast<uint32_t> (m.payload.size ());
     r.message.firstPacketOffset =
         m.packetCount > 0 ? static_cast<int32_t> (static_cast<int64_t> (m.firstPacket) - static_cast<int64_t> (seq))
@@ -75,7 +76,7 @@ Message CaptureLog::message (uint64_t seq) const
     return m;
 }
 
-const uint8_t* CaptureLog::storePayload (std::span<const uint8_t> bytes)
+const uint8_t* CaptureLog::storePayload (std::span<const uint8_t> bytes, uint64_t seq)
 {
     if (bytes.empty ())
         return nullptr;
@@ -84,16 +85,19 @@ const uint8_t* CaptureLog::storePayload (std::span<const uint8_t> bytes)
     if (bytes.size () > payloadChunkSize)
     {
         // too big to share a chunk: it gets one of its own, and the current chunk keeps filling
-        stored = payloadChunks.emplace_back (std::make_unique<uint8_t[]> (bytes.size ())).get ();
+        stored = payloadChunks.emplace_back (std::make_unique<uint8_t[]> (bytes.size ()), seq).bytes.get ();
     }
     else
     {
         if (currentChunk == nullptr || chunkUsed + bytes.size () > payloadChunkSize)
         {
-            currentChunk = payloadChunks.emplace_back (std::make_unique<uint8_t[]> (payloadChunkSize)).get ();
+            currentChunk = payloadChunks.emplace_back (std::make_unique<uint8_t[]> (payloadChunkSize), seq).bytes.get ();
             chunkUsed    = 0;
         }
-        stored = currentChunk + chunkUsed;
+        const auto current = std::find_if (payloadChunks.rbegin (), payloadChunks.rend (),
+                                           [this] (const PayloadChunk& c) { return c.bytes.get () == currentChunk; });
+        current->lastSequence = seq;
+        stored                = currentChunk + chunkUsed;
         chunkUsed += bytes.size ();
     }
     std::memcpy (stored, bytes.data (), bytes.size ());
@@ -126,8 +130,32 @@ std::optional<Interpretation> CaptureLog::interpretation (uint64_t seq) const
     return it == interpretations.end () ? std::nullopt : std::optional<Interpretation> { it->second };
 }
 
+void CaptureLog::dropBefore (uint64_t sequence)
+{
+    const auto end = std::min (sequence, endSequence ());
+    if (end <= firstSeq)
+        return;
+    for (; firstSeq < end; ++firstSeq)
+    {
+        records.pop_front ();
+        interpretations.erase (firstSeq);
+        keptProblems.erase (firstSeq);
+    }
+    dropped = true;
+    std::erase_if (payloadChunks,
+                   [this] (const PayloadChunk& chunk)
+                   {
+                       if (chunk.lastSequence >= firstSeq)
+                           return false;
+                       if (chunk.bytes.get () == currentChunk)
+                           currentChunk = nullptr;
+                       return true;
+                   });
+}
+
 void CaptureLog::clear ()
 {
+    dropped  = false;
     firstSeq = endSequence ();
     records.clear ();
     interpretations.clear ();

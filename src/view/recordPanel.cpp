@@ -56,6 +56,8 @@ RecordPanel::RecordPanel (AppContext& theAppContext)
     // the record may have left the capture log
     runtimeContext.clearEvents.onPropertyChange ([this] (const juce::Identifier&) { triggerAsyncUpdate (); });
     runtimeContext.totalRecords.onPropertyChange ([this] (const juce::Identifier&) { triggerAsyncUpdate (); });
+    // at the event limit the count stays the same as records go
+    runtimeContext.recordsEnd.onPropertyChange ([this] (const juce::Identifier&) { triggerAsyncUpdate (); });
 
     lookAndFeelChanged ();
 }

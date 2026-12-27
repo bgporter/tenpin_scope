@@ -12,6 +12,8 @@ juce::StringArray valueFormatTypeOptions { "Decimal", "Hex", "Float (0..1 or -1.
                                            "Midi (0..127 with fractional part)", "Percent (0..100)" };
 juce::StringArray dataFormatOptions { "Hex", "Decimal" };
 juce::StringArray precisionDigitsOptions { "1", "2", "3", "4" };
+/// In the order of EventLimit.
+juce::StringArray eventLimitOptions { "10,000", "50,000", "100,000", "500,000", "1,000,000", "Unlimited" };
 
 } // namespace
 
@@ -48,6 +50,11 @@ EventListSettingsView::EventListSettingsView (AppContext& theAppContext)
     setupCombobox (dataFormatComboBox, eventViewContext.dataFormat.getId (), dataFormatOptions, DataFormat::Hex);
     dataFormatComboBox.comboBox.setTooltip ("How payload bytes such as sysex data are shown");
     setupCombobox (precisionDigitsComboBox, eventViewContext.precision.getId (), precisionDigitsOptions, 2);
+    setupCombobox (eventLimitComboBox, eventViewContext.eventLimit.getId (), eventLimitOptions,
+                   EventLimit::TenThousand);
+    eventLimitComboBox.comboBox.setTooltip (
+        "How many events the capture keeps, counting those the filters hide. Past that, each new event drops the "
+        "oldest one, saved or not. A smaller number drops the extra events at once.");
 
     addAndMakeVisible (messageFiltersLabel);
     messageFiltersLabel.setText ("Filters", juce::dontSendNotification);
@@ -196,6 +203,8 @@ int EventListSettingsView::layout (bool apply)
     place (dataFormatComboBox, bounds.removeFromTop (comboH));
     bounds.removeFromTop (gap);
     place (precisionDigitsComboBox, bounds.removeFromTop (comboH));
+    bounds.removeFromTop (gap);
+    place (eventLimitComboBox, bounds.removeFromTop (comboH));
     bounds.removeFromTop (gap);
     place (showProfilesButton, bounds.removeFromTop (buttonH));
     bounds.removeFromTop (gap);

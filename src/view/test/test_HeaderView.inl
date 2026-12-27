@@ -385,6 +385,22 @@ public:
                   expect (laidOutAt (0), "cleared");
               });
 
+        test ("the count says when it is only the last of the records", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  HeaderView view { context };
+                  view.setSize (1400, HeaderView::kHeight);
+                  runtime.shownRecords   = 312;
+                  runtime.totalRecords   = 10000;
+                  runtime.recordsDropped = true;
+                  expect (label (view, "last 10,000 records") != nullptr);
+                  runtime.filterNarrowed = true;
+                  expect (label (view, "showing 312 of last 10,000 records") != nullptr);
+                  runtime.recordsDropped = false;
+                  expect (label (view, "showing 312 of 10,000 records") != nullptr);
+              });
+
         test ("the line under the header is the palette's divider, which shows against the window", [&] ()
               {
                   for (const auto appearance : { Appearance::dark, Appearance::light })

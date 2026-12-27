@@ -6,6 +6,8 @@
 
 #include <JuceHeader.h>
 
+#include <cstdint>
+#include <deque>
 #include <vector>
 
 #include "selectedRow.h"
@@ -73,9 +75,9 @@ public:
     /// The number of rows placed.
     int size () const { return static_cast<int> (tops.size ()); }
     /// How tall all the rows are together.
-    int contentHeight () const { return totalHeight; }
+    int contentHeight () const { return static_cast<int> (end - origin); }
     /// Where a row starts.
-    int top (int row) const { return tops[static_cast<size_t> (row)]; }
+    int top (int row) const { return static_cast<int> (tops[static_cast<size_t> (row)] - origin); }
     /// Where a row ends: where the next starts, or the content's height for the last.
     int bottom (int row) const;
     /// The row at this y: the last one starting at or above it (the first, above the first row); 0 with no rows.
@@ -107,6 +109,14 @@ public:
     Appended rowsAppended (int firstRow, const std::vector<int>& heights, juce::Rectangle<int> area);
 
     /**
+     * @brief The first \c count rows are gone from the filtered view, and the rest move up into their place. The
+     * area in view is taken to move up with them, so following stays as it was. A selected row that is gone leaves
+     * none selected.
+     * @return how far the rows moved up.
+     */
+    int rowsDropped (int count);
+
+    /**
      * @brief The area in view is now \c area. An area that starts or ends somewhere new decides again: at the
      * bottom it follows, or is held if the selection doesn't let it follow; anywhere else it is scrolled away. One
      * only wider or narrower (a scroll bar coming or going), or an empty one (a viewport not laid out yet), changes
@@ -133,10 +143,12 @@ private:
     void decide (bool atTheBottom);
 
     SelectedRow& selectedRow;
-    /// Where each row starts, ascending.
-    std::vector<int> tops;
-    /// How tall all the rows are together.
-    int totalHeight { 0 };
+    /// Where each row starts, ascending, counted from the top of the first row placed since the last rebuild: dropping
+    /// rows moves the origin, not the rows.
+    std::deque<int64_t> tops;
+    /// Where the first row starts and the last one ends, counted the same way.
+    int64_t origin { 0 };
+    int64_t end { 0 };
     Following following { Following::following };
     /// The last area in view, as visibleAreaChanged was told.
     juce::Rectangle<int> area;

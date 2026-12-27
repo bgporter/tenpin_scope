@@ -149,6 +149,7 @@ private:
     /// Counts the new rows of the filtered view for the traffic summary.
     void rowsAppended (size_t firstRow, size_t count) override;
     /// A rebuilt view has no new rows to speak of.
+    void rowsDropped (size_t) override {}
     void rowsReset () override {}
 
     AppContext appContext;
