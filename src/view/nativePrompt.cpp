@@ -75,6 +75,29 @@ void ask (juce::Component& owner, const Question& question, std::function<void (
         });
 }
 
+void tell (const juce::String& title, const juce::String& message, const juce::String& button,
+           std::function<void ()> done)
+{
+    juce::MessageManager::callAsync (
+        [title, message, button, done = std::move (done)]
+        {
+            const auto application = juce::JUCEApplicationBase::getInstance ()->getApplicationName ();
+            const TASKDIALOG_BUTTON buttons[] { { IDCANCEL, button.toWideCharPointer () } };
+
+            TASKDIALOGCONFIG config {};
+            config.cbSize             = sizeof (config);
+            config.dwFlags            = TDF_ALLOW_DIALOG_CANCELLATION;
+            config.pszWindowTitle     = application.toWideCharPointer ();
+            config.pszMainIcon        = TD_ERROR_ICON;
+            config.pszMainInstruction = title.toWideCharPointer ();
+            config.pszContent         = message.toWideCharPointer ();
+            config.pButtons           = buttons;
+            config.cButtons           = static_cast<UINT> (std::size (buttons));
+            TaskDialogIndirect (&config, nullptr, nullptr, nullptr);
+            done ();
+        });
+}
+
 } // namespace nativePrompt
 #elif !JUCE_MAC
 namespace nativePrompt

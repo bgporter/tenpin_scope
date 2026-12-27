@@ -4,11 +4,13 @@
 
 #include "MainComponent.h"
 #include "controller/midiController.h"
+#include "controller/midiSupport.h"
 #include "mainWindow.h"
 #include "model/appContext.h"
 #include "model/persistentContext.h"
 #include "utility/logger.h"
 #include "view/lookAndFeel.h"
+#include "view/nativePrompt.h"
 
 //==============================================================================
 class _10PinScopeApplication final : public juce::JUCEApplication,
@@ -27,7 +29,7 @@ public:
 
     void timerCallback () override
     {
-        // Null when initialise() returned early (e.g. --quitAfterTests).
+        // Null when initialise() returned early (--quitAfterTests, or no Windows MIDI Services).
         if (appContext == nullptr)
             return;
 
@@ -58,6 +60,18 @@ public:
             // everything below never having been created.
             setApplicationReturnValue (testExitCode (testResults));
             quit ();
+            return;
+        }
+#endif
+
+#if JUCE_WINDOWS
+        // ahead of the window and the controller, so that nobody sees every device listed as MIDI 1.0
+        if (const auto problem = midiSupport::check (); problem != midiSupport::Problem::none)
+        {
+            const auto message = midiSupport::messageFor (problem);
+            ERROR_ (message.replace ("\n", " "));
+            setApplicationReturnValue (noMidiServicesExitCode);
+            nativePrompt::tell ("MIDI 2.0 isn't available on this PC", message, "Quit", [] { quit (); });
             return;
         }
 #endif
@@ -190,6 +204,9 @@ public:
     }
 
 private:
+    /// Process exit code when Windows MIDI Services can't be used. A --quitAfterTests run has 0 to 2.
+    static constexpr int noMidiServicesExitCode { 3 };
+
     /// Timestamp format for the STARTING and SHUTDOWN log entries.
     static constexpr const char* kLogTimeFormat { "%d %b %Y %H:%M:%S %Z" };
 

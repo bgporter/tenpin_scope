@@ -101,6 +101,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   the one capture and endpoint list, see `docs/adr/0008-view-a-saved-capture-in-the-one-window.md`; look a real device up in
   its `devices ()`, not in the list on screen), `Announcer` (what is said to a screen reader: endpoints coming and going, pause, device statuses getting worse, and
   the opt-in traffic summary; `MidiController` tells it, views never post announcements themselves)
+  `midiSupport.h` is the check, ahead of the window, that Windows MIDI Services is in use on Windows (JUCE falls back
+  to MIDI 1.0 without a word), and what each problem's dialog says before the app quits with exit code 3;
 - `src/view/` — UI; `aboutDialog.h` is the About box (the standard panel on macOS) and
   opens the notices file; `DeviceView` is the sidebar, a scrolling list of `EndpointView`s, each as tall as its
   `getIdealHeight ()`; an endpoint's card is full size or one line, as `condensed` on its properties says, and
