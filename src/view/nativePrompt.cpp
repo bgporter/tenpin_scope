@@ -56,6 +56,14 @@ Reply showTaskDialog (HWND parent, const Question& question)
                                        : Button::cancel,
              ticked != FALSE };
 }
+
+/// The dialog reports a click on a link, with its address, and leaves opening it to the app.
+HRESULT CALLBACK openClickedLink (HWND, UINT notification, WPARAM, LPARAM address, LONG_PTR)
+{
+    if (notification == TDN_HYPERLINK_CLICKED)
+        juce::URL (juce::String (reinterpret_cast<const wchar_t*> (address))).launchInDefaultBrowser ();
+    return S_OK;
+}
 } // namespace
 
 void ask (juce::Component& owner, const Question& question, std::function<void (Reply)> reply)
@@ -75,24 +83,28 @@ void ask (juce::Component& owner, const Question& question, std::function<void (
         });
 }
 
-void tell (const juce::String& title, const juce::String& message, const juce::String& button,
-           std::function<void ()> done)
+void tell (const juce::String& title, const juce::String& message, const juce::String& linkText,
+           const juce::String& linkAddress, const juce::String& button, std::function<void ()> done)
 {
+    const auto content = linkText.isEmpty ()
+                             ? message
+                             : message.replace (linkText, "<a href=\"" + linkAddress + "\">" + linkText + "</a>");
     juce::MessageManager::callAsync (
-        [title, message, button, done = std::move (done)]
+        [title, content, button, done = std::move (done)]
         {
             const auto application = juce::JUCEApplicationBase::getInstance ()->getApplicationName ();
             const TASKDIALOG_BUTTON buttons[] { { IDCANCEL, button.toWideCharPointer () } };
 
             TASKDIALOGCONFIG config {};
             config.cbSize             = sizeof (config);
-            config.dwFlags            = TDF_ALLOW_DIALOG_CANCELLATION;
+            config.dwFlags            = TDF_ALLOW_DIALOG_CANCELLATION | TDF_ENABLE_HYPERLINKS;
             config.pszWindowTitle     = application.toWideCharPointer ();
             config.pszMainIcon        = TD_ERROR_ICON;
             config.pszMainInstruction = title.toWideCharPointer ();
-            config.pszContent         = message.toWideCharPointer ();
+            config.pszContent         = content.toWideCharPointer ();
             config.pButtons           = buttons;
             config.cButtons           = static_cast<UINT> (std::size (buttons));
+            config.pfCallback         = openClickedLink;
             TaskDialogIndirect (&config, nullptr, nullptr, nullptr);
             done ();
         });

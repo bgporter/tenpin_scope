@@ -44,14 +44,20 @@ juce::String messageFor (Problem problem)
                            "Install 10-Pin Scope again.";
         case Problem::legacyMode:
             return needs + "This PC is set to use the older Windows MIDI system instead (Legacy API mode).\n\n"
-                           "To change that, follow Microsoft's instructions, then open 10-Pin Scope again:\n"
-                           "https://microsoft.github.io/MIDI/kb/how-to-change-api-mode/";
+                           "To change that, follow Microsoft's instructions, then open 10-Pin Scope again.";
         case Problem::serviceUnavailable:
             return needs + "It is turned off on this PC, could not start, or has not arrived yet in a Windows "
                            "update.\n\n"
                            "Install the latest Windows updates and restart the PC. If that does not help, check in "
                            "Services that Windows MIDI Service is not disabled.";
     }
+    return {};
+}
+
+Link linkFor (Problem problem)
+{
+    if (problem == Problem::legacyMode)
+        return { "Microsoft's instructions", "https://microsoft.github.io/MIDI/kb/how-to-change-api-mode/" };
     return {};
 }
 

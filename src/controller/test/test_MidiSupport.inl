@@ -52,6 +52,19 @@ public:
                   }
                   expect (messageFor (Problem::none).isEmpty ());
               });
+
+        test ("only legacy mode's message has a link, whose words are in it and whose address is not",
+              [&] ()
+              {
+                  const auto link = linkFor (Problem::legacyMode);
+                  expect (link.text.isNotEmpty () && messageFor (Problem::legacyMode).contains (link.text));
+                  expect (link.address.startsWith ("https://"));
+                  // the dialog cuts off an address too long for one line
+                  expect (!messageFor (Problem::legacyMode).contains ("://"));
+                  for (const auto problem : { Problem::none, Problem::windowsTooOld, Problem::apiMissing,
+                                              Problem::serviceUnavailable })
+                      expect (linkFor (problem).address.isEmpty ());
+              });
     }
 };
 

@@ -69,9 +69,11 @@ public:
         if (const auto problem = midiSupport::check (); problem != midiSupport::Problem::none)
         {
             const auto message = midiSupport::messageFor (problem);
-            ERROR_ (message.replace ("\n", " "));
+            const auto link    = midiSupport::linkFor (problem);
+            ERROR_ ((message + " " + link.address).replace ("\n", " ").trim ());
             setApplicationReturnValue (noMidiServicesExitCode);
-            nativePrompt::tell ("MIDI 2.0 isn't available on this PC", message, "Quit", [] { quit (); });
+            nativePrompt::tell ("MIDI 2.0 isn't available on this PC", message, link.text, link.address, "Quit",
+                                [] { quit (); });
             return;
         }
 #endif

@@ -43,4 +43,14 @@ Problem check ();
 
 /// What is wrong and what the user can do about it, for a dialog. Empty for no problem.
 juce::String messageFor (Problem problem);
+
+/// Words in a problem's message that lead to a web page.
+struct Link
+{
+    juce::String text;
+    juce::String address;
+};
+
+/// The link in the problem's message. Empty for a message without one.
+Link linkFor (Problem problem);
 } // namespace midiSupport
