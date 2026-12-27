@@ -6,6 +6,8 @@
 
 #include <JuceHeader.h>
 
+#include <stack>
+
 #include "eventListRows.h"
 #include "eventView.h"
 #include "recordRenderer.h"

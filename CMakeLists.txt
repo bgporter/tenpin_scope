@@ -26,6 +26,16 @@ option(JUCE_ENABLE_MODULE_SOURCE_GROUPS "Show all module sources in IDE projects
 # Debug builds always include the unit tests
 option(TENPIN_ENABLE_TESTS "Include the unit tests in non-Debug builds" OFF)
 
+# MSVC's Debug builds check every use of an STL iterator, under a global lock, and every stack frame. JUCE's text
+# shaping is made of those, which left the event list unable to keep up with a device's traffic. So Debug builds here
+# drop those checks, and compile JUCE optimised (below). The app's own code stays unoptimised, for the debugger, and
+# the debug heap stays on. The iterator setting has to be the same in everything that is linked together.
+if(MSVC)
+    string(REPLACE "/RTC1" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")  # not allowed with /O2
+    string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
+    add_compile_definitions($<$<CONFIG:Debug>:_ITERATOR_DEBUG_LEVEL=0>)
+endif()
+
 # If you've installed JUCE somehow (via a package manager, or directly using the CMake install
 # target), you'll need to tell this project that it depends on the installed copy of JUCE. If you've
 # included JUCE directly in your source tree (perhaps as a submodule), you'll need to tell CMake to
@@ -53,9 +63,53 @@ else()
     set(ICON_ARGS ICON_BIG "${ICON_DIR}/icon_big_mac.png")
 endif()
 
+# On Windows, MIDI 2.0 comes only through Windows MIDI Services. JUCE builds its backend from two NuGet packages,
+# looking for each in a folder given by JUCE_<package>_PACKAGE_LOCATION. Unless those are set, fetch pinned
+# copies into the build tree, checked against their SHA-256, so that a fresh clone builds without NuGet set up.
+function(tenpin_fetch_nuget_package folder name version url sha256)
+    set(parent "${CMAKE_BINARY_DIR}/nuget/${folder}")
+    set(dir "${parent}/${name}.${version}")
+    if(NOT EXISTS "${dir}/.extracted")
+        # JUCE uses the first version it finds, so leave only this one
+        file(GLOB old_versions "${parent}/*")
+        if(old_versions)
+            file(REMOVE_RECURSE ${old_versions})
+        endif()
+        set(archive "${parent}/${name}.${version}.nupkg")
+        message(STATUS "Downloading ${name} ${version}")
+        file(DOWNLOAD "${url}" "${archive}" EXPECTED_HASH SHA256=${sha256} STATUS status)
+        list(GET status 0 code)
+        if(code)
+            list(GET status 1 reason)
+            message(FATAL_ERROR "Could not download ${name} ${version} from ${url}: ${reason}")
+        endif()
+        file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${dir}")
+        file(REMOVE "${archive}")
+        file(TOUCH "${dir}/.extracted")
+    endif()
+endfunction()
+
+if(WIN32)
+    if(NOT JUCE_CPPWINRT_PACKAGE_LOCATION)
+        tenpin_fetch_nuget_package(cppwinrt Microsoft.Windows.CppWinRT 2.0.250303.1
+            https://api.nuget.org/v3-flatcontainer/microsoft.windows.cppwinrt/2.0.250303.1/microsoft.windows.cppwinrt.2.0.250303.1.nupkg
+            955e3051b35db1c00177ed14ab6b7b995c3b32a53fdb6c184ea53b1dba66e439)
+        set(JUCE_CPPWINRT_PACKAGE_LOCATION "${CMAKE_BINARY_DIR}/nuget/cppwinrt")
+    endif()
+    if(NOT JUCE_WINDOWS_MIDI_SERVICES_PACKAGE_LOCATION)
+        # Not on nuget.org: Microsoft attaches it to the releases at https://github.com/microsoft/MIDI
+        tenpin_fetch_nuget_package(midi2 Windows.Devices.Midi2 0.99.107-preview.15
+            https://github.com/microsoft/MIDI/releases/download/inbox-preview-15/Windows.Devices.Midi2.0.99.107-preview.15.nupkg
+            267a321f3d07ab4c6702684c674cf001f4198a91cc73d5d061dd03f160ff5c3f)
+        set(JUCE_WINDOWS_MIDI_SERVICES_PACKAGE_LOCATION "${CMAKE_BINARY_DIR}/nuget/midi2")
+    endif()
+    set(PLATFORM_ARGS NEEDS_WINDOWS_MIDI_SERVICES TRUE)
+endif()
+
 juce_add_gui_app(${TargetName}
     # VERSION ...                       # Set this if the app version is different to the project version
     ${ICON_ARGS}
+    ${PLATFORM_ARGS}
     # DOCUMENT_EXTENSIONS ...           # Specify file extensions that should be associated with this app
     COMPANY_NAME "tetrakite LLC"
     BUNDLE_ID "com.tetrakite.10-pin-scope"  # macOS takes an app with another ID for a different app, so keep it
@@ -442,6 +496,15 @@ target_compile_definitions(${TargetName}
         JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_VERSION>"
         TENPIN_COPYRIGHT_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_COMPANY_COPYRIGHT>")
 
+# The sources are UTF-8; without this MSVC reads them in the system code page and mangles literals such as "…"
+if(MSVC)
+    target_compile_options(${TargetName} PRIVATE /utf-8)
+
+    # JUCE's modules are compiled as part of the app, with its flags: optimise them in Debug builds too, see the top
+    file(GLOB JUCE_MODULE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/modules/JUCE/modules/juce_*/juce_*.cpp")
+    set_source_files_properties(${JUCE_MODULE_SOURCES} PROPERTIES COMPILE_OPTIONS "$<$<CONFIG:Debug>:/O2;/Ob2>")
+endif()
+
 # The notices file that ships with the app: THIRD-PARTY-NOTICES.md, then each licence text it names by path.
 set(JUCE_GRAPHICS_DIR modules/JUCE/modules/juce_graphics)
 set(LICENCE_FILES
@@ -475,6 +538,21 @@ if(APPLE)
 else()
     add_custom_command(TARGET ${TargetName} POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${NOTICES_FILE}" "$<TARGET_FILE_DIR:${TargetName}>"
+        VERBATIM)
+endif()
+
+# Until Windows has Windows.Devices.Midi2 in the box (from 2027), the app carries its own copy of the API beside the
+# exe; once Windows has one, Windows' copy is used instead. The package's MSBuild targets do this copy only for
+# MSBuild projects, so do it here. See docs/research/windows-midi2.md.
+if(WIN32)
+    string(TOLOWER "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" MIDI2_ARCH)
+    set(MIDI2_RUNTIME_DIR "${WindowsMIDIServices_root_dir}/runtimes/win-${MIDI2_ARCH}/native")
+    if(NOT EXISTS "${MIDI2_RUNTIME_DIR}/Windows.Devices.Midi2.dll")
+        message(FATAL_ERROR "No Windows.Devices.Midi2.dll for ${MIDI2_ARCH} in ${MIDI2_RUNTIME_DIR}")
+    endif()
+    add_custom_command(TARGET ${TargetName} POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MIDI2_RUNTIME_DIR}/Windows.Devices.Midi2.dll"
+                "${MIDI2_RUNTIME_DIR}/Windows.Devices.Midi2.pri" "$<TARGET_FILE_DIR:${TargetName}>"
         VERBATIM)
 endif()
 

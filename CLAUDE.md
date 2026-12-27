@@ -6,6 +6,10 @@ cello (ValueTree-backed objects), animator (friz), and testSuite as submodules u
 ## Build and test
 
 - Configure is already done in `Builds/` (Xcode generator). Build: `cmake --build Builds --target _10PinScope`
+- On Windows (11 25H2 or later, Visual Studio 2022): `cmake -S . -B Builds -G "Visual Studio 17 2022" -A x64`, then
+  `cmake --build Builds --target _10PinScope --config Debug`. Configuring downloads the pinned Windows MIDI Services
+  and C++/WinRT packages; the build puts `Windows.Devices.Midi2.dll` beside the exe, and without it the app only gets
+  MIDI 1.0. See `docs/research/windows-midi2.md`. The app is `Builds/_10PinScope_artefacts/Debug/10-Pin Scope.exe`.
 - New source files must be added to the matching `SOURCES_*` list in `CMakeLists.txt`, then re-run cmake.
 - Every source file in `src/`, tests included, starts with exactly these three lines (never the old MIT block):
 

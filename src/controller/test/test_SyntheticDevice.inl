@@ -621,8 +621,11 @@ public:
                   // the update is the value a Get gives
                   const auto program = rig.getWith (R"({"resource":"X-Program","resId":"p04"})", 3);
                   if (!partial.empty ())
-                      for (const auto& p : partial.back ().body ().getDynamicObject ()->getProperties ())
+                  {
+                      const auto body = partial.back ().body ();
+                      for (const auto& p : body.getDynamicObject ()->getProperties ())
                           expect (program.getProperty (juce::Identifier (p.name.toString ().substring (1)), {}) == p.value);
+                  }
 
                   rig.set (R"({"resource":"X-Program","resId":"p05","setPartial":true})", R"({"/volume":3})", 4);
                   expectEquals ((int) rig.updates ("partial").size (), 2, "another resId's Set is not this subscription's");
