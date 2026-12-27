@@ -36,7 +36,7 @@ juce::String sendReasonText (SendReason reason);
 struct Device
 {
     /// What sort of device it is. A pair that has lost its partner reads as a port with no partner, and so does a
-    /// MIDI 1.0 device listed as one endpoint while it only sends or only receives.
+    /// MIDI 1.0 device that is one endpoint while it only sends or only receives.
     DeviceKind kind { DeviceKind::ump };
     /// Which MIDI its answers say it speaks; undecided until they settle it.
     DeviceInfo::Protocol protocol { DeviceInfo::Protocol::undecided };
@@ -56,7 +56,8 @@ struct Device
     /// halves.
     bool answeredStream { false };
 
-    /// A UMP Endpoint: listed as one, or as two one-way halves (as macOS can) that answered Stream discovery. Its endpoint info is worth showing.
+    /// A UMP Endpoint: listed as one, or as two one-way halves (as macOS can) that answered Stream discovery. Its
+    /// endpoint info is worth showing.
     bool isUmpEndpoint () const { return kind == DeviceKind::ump || answeredStream; }
     /// It can be sent to now.
     bool canSend () const { return sendReason == SendReason::canSend; }

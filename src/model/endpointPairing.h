@@ -17,7 +17,7 @@ enum class DeviceKind
     ump,
     /// One port of a MIDI 1.0 In/Out Pair recorded as two endpoints: the device is the two together.
     midi1Paired,
-    /// A MIDI 1.0 port that shares its name with more than one other port, so the pairs cannot be told apart. It is
+    /// A MIDI 1.0 port that could go with more than one other: neither device IDs nor names tell the pairs apart. It is
     /// a device of its own, which can't be asked.
     midi1Ambiguous,
     /// A MIDI 1.0 port with no partner: a device of its own, which can't be asked.
@@ -31,9 +31,9 @@ enum class DeviceKind
 /**
  * @brief Tells what sort of device each endpoint is part of. On macOS, the system lists a MIDI 1.0 device as
  * two endpoints, one that only receives from the device (a source) and one that only sends to it (a destination).
- * arrange () matches them, by device ID and then by name, so the app records one endpoint for the two. pair () says what
- * each recorded endpoint is, and still pairs two ports that were recorded apart. On Windows a MIDI 1.0 device is one
- * endpoint with both, which only its transport tells from a UMP Endpoint.
+ * arrange () matches them, by device ID and then by name, so the app records one endpoint for the two. pair () says
+ * what each recorded endpoint is, and still pairs two ports that were recorded apart. On Windows a MIDI 1.0 device is
+ * one endpoint with both, which only its transport tells from a UMP Endpoint.
  * Only MidiController calls it; everything else reads what it stored (see deviceFor).
  */
 namespace endpointPairing

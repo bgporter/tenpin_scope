@@ -526,9 +526,9 @@ public:
         test ("a MIDI 1.0 device listed as one endpoint is asked with MIDI-CI only, never with Stream messages",
               [&] ()
               {
-                  expect (streamSupportOf (DeviceKind::ump) == StreamSupport::yes);
-                  expect (streamSupportOf (DeviceKind::midi1Paired) == StreamSupport::unknown);
-                  expect (streamSupportOf (DeviceKind::midi1Single) == StreamSupport::no);
+                  expect (streamSupportOf (DeviceKind::ump, false) == StreamSupport::yes);
+                  expect (streamSupportOf (DeviceKind::midi1Paired, false) == StreamSupport::unknown);
+                  expect (streamSupportOf (DeviceKind::midi1Single, false) == StreamSupport::no);
                   expect (streamSupportOf (DeviceKind::midi1Single, true) == StreamSupport::unknown,
                           "two ports may be the halves of a UMP Endpoint");
 

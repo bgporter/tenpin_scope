@@ -52,6 +52,17 @@ juce::String deviceIdOf (const juce::String& portId)
     return isUniqueId (device) && isUniqueId (port) ? device : juce::String {};
 }
 
+/// The words both names start with; empty if there are none.
+juce::String sharedWords (const juce::String& a, const juce::String& b)
+{
+    const auto aWords = juce::StringArray::fromTokens (a, " ", {});
+    const auto bWords = juce::StringArray::fromTokens (b, " ", {});
+    int shared        = 0;
+    while (shared < std::min (aWords.size (), bWords.size ()) && aWords[shared] == bWords[shared])
+        ++shared;
+    return aWords.joinIntoString (" ", 0, shared).trim ();
+}
+
 /// One MIDI 1.0 port to be matched.
 struct Port
 {
@@ -98,7 +109,17 @@ std::vector<Match> matchPorts (std::vector<Port> ports)
         }
     };
 
-    // a device's only In and only Out go together, whatever they are called
+    // A device's only In and only Out go together, whatever they are called. With two names, the words they share begin
+    // with the device's name, and a port whose name begins so too may be on the device, though its ID doesn't say.
+    const auto mayHaveMore = [&] (const Port& in, const Port& out)
+    {
+        if (in.name == out.name)
+            return false;
+        const auto shared = sharedWords (in.name, out.name);
+        return shared.isNotEmpty ()
+               && std::any_of (ports.begin (), ports.end (), [&] (const Port& p)
+                               { return p.deviceId.isEmpty () && sharedWords (p.name, shared) == shared; });
+    };
     for (int in = 0; in < count; ++in)
     {
         const auto device = ports[(size_t) in].deviceId;
@@ -107,7 +128,7 @@ std::vector<Match> matchPorts (std::vector<Port> ports)
         const auto onDevice = [&] (const Port& p) { return p.deviceId == device; };
         const auto outs     = find (IOKind::dst, onDevice);
         if (find (IOKind::src, onDevice).size () == 1 && outs.size () == 1 && !ports[(size_t) in].taken
-            && !ports[(size_t) outs.front ()].taken)
+            && !ports[(size_t) outs.front ()].taken && !mayHaveMore (ports[(size_t) in], ports[(size_t) outs.front ()]))
             pairUp (in, outs.front ());
     }
 
@@ -152,19 +173,11 @@ std::vector<Match> matchPorts (std::vector<Port> ports)
     return matches;
 }
 
-/// What to call the endpoint two ports make: the words both names start with, which macOS has begin with the
-/// device's name; the In's name if there are none.
+/// What to call the endpoint two ports make: the words both names start with, or the In's name if there are none.
 juce::String nameForBoth (const juce::String& in, const juce::String& out)
 {
-    if (in == out)
-        return in;
-    const auto inWords  = juce::StringArray::fromTokens (in, " ", {});
-    const auto outWords = juce::StringArray::fromTokens (out, " ", {});
-    int shared          = 0;
-    while (shared < std::min (inWords.size (), outWords.size ()) && inWords[shared] == outWords[shared])
-        ++shared;
-    const auto name = inWords.joinIntoString (" ", 0, shared).trim ();
-    return name.isNotEmpty () ? name : in;
+    const auto shared = in == out ? in : sharedWords (in, out);
+    return shared.isNotEmpty () ? shared : in;
 }
 } // namespace
 

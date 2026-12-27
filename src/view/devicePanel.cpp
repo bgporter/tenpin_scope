@@ -228,7 +228,7 @@ void DevicePanel::findSelection ()
             // a partner appearing or going changes which device this is
             selected->deviceKind.onPropertyChange (rebuild);
             selected->partnerEndpoint.onPropertyChange (rebuild);
-            // and so does a MIDI 1.0 device listed as one endpoint turning out to go one way only
+            // and so does a MIDI 1.0 device that is one endpoint turning out to go one way only
             selected->isInputAlive.onPropertyChange (rebuild);
             selected->isOutputAlive.onPropertyChange (rebuild);
         }

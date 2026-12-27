@@ -16,7 +16,7 @@ public:
 
     void runTest () override
     {
-        test ("an endpoint's profiles are forgotten when it disconnects and when it reconnects, and at no other time",
+        test ("an endpoint's profiles are forgotten when its input goes and when it comes back, and at no other time",
               [&] ()
               {
                   MidiEndpointProperties properties { juce::ump::EndpointId {} };
@@ -30,16 +30,17 @@ public:
                   properties.isInputAlive  = true;
                   properties.isOutputAlive = true;
                   properties.name          = "Renamed";
-                  // one side going leaves the device there
+                  // profiles are heard through the input
                   properties.isOutputAlive = false;
                   expect (forgotten.empty ());
 
                   properties.isInputAlive = false;
                   expect (forgotten == std::vector<int> { 7 });
                   properties.isOutputAlive = true;
-                  expect (forgotten == std::vector<int> { 7, 7 });
+                  expect (forgotten == std::vector<int> { 7 });
+                  // the Out of a MIDI 1.0 device stayed listed while its In was away
                   properties.isInputAlive = true;
-                  expectEquals ((int) forgotten.size (), 2);
+                  expect (forgotten == std::vector<int> { 7, 7 });
               });
     }
 };

@@ -70,7 +70,8 @@ public:
               [&] ()
               {
                   const auto entries = endpointPairing::arrange (
-                      { { input ("30 31"), "EASYPLAY MIDI intstrument" }, { output ("30 32"), "EASYPLAY MIDI Control" } },
+                      { { input ("30 31"), "EASYPLAY MIDI intstrument" },
+                        { output ("30 32"), "EASYPLAY MIDI Control" } },
                       {});
                   expectEquals (entries.size (), size_t { 1 });
                   expect (entries.front ().id == both ("30 31", "30 32"));
@@ -85,7 +86,8 @@ public:
               [&] ()
               {
                   const auto entries = endpointPairing::arrange (
-                      { { input ("40 1"), "Hub Port 1" }, { input ("40 2"), "Hub Port 2" }, { input ("40 3"), "Hub Extra" },
+                      { { input ("40 1"), "Hub Port 1" }, { input ("40 2"), "Hub Port 2" },
+                        { input ("40 3"), "Hub Extra" },
                         { output ("40 4"), "Hub Port 2" }, { output ("40 5"), "Hub Port 1" },
                         { input ("50 1"), "Hub Port 1" }, { input ("50 2"), "Hub Port 2" },
                         { output ("50 3"), "Hub Port 1" }, { output ("50 4"), "Hub Port 2" } }, {});
@@ -103,12 +105,13 @@ public:
               [&] ()
               {
                   // a lone number; ALSA's; words; more parts; too big for a unique ID; joined by JUCE for a connection
-                  for (const juce::String form : { "%", "128-%", "abc %", "7 8 %", "99999999999 %", "7  %", "7 8%, 9 1", " %" })
+                  for (const juce::String form : { "%", "128-%", "abc %", "7 8 %", "99999999999 %", "7  %",
+                                                   "7 8%, 9 1", " %" })
                   {
                       const auto in  = input (form.replace ("%", "1"));
                       const auto out = output (form.replace ("%", "2"));
-                      expectEquals (endpointPairing::arrange ({ { in, "App" }, { out, "App" } }, {}).size (), size_t { 1 },
-                                    form);
+                      expectEquals (endpointPairing::arrange ({ { in, "App" }, { out, "App" } }, {}).size (),
+                                    size_t { 1 }, form);
                       expectEquals (endpointPairing::arrange ({ { in, "App In" }, { out, "App Out" } }, {}).size (),
                                     size_t { 2 }, form);
                   }
@@ -117,21 +120,42 @@ public:
         test ("a port with a device ID pairs by name with one that has none, but not with another device's",
               [&] ()
               {
-                  expectEquals (endpointPairing::arrange ({ { input ("60 1"), "Box Port" }, { output ("2"), "Box Port" } }, {}).size (),
+                  expectEquals (endpointPairing::arrange ({ { input ("60 1"), "Box Port" },
+                                                            { output ("2"), "Box Port" } }, {}).size (),
                                 size_t { 1 });
-                  expectEquals (endpointPairing::arrange ({ { input ("60 1"), "Box Port" }, { output ("70 2"), "Box Port" } }, {}).size (),
+                  expectEquals (endpointPairing::arrange ({ { input ("60 1"), "Box Port" },
+                                                            { output ("70 2"), "Box Port" } }, {}).size (),
                                 size_t { 2 });
                   // which of the two Outs it goes with can't be told
-                  expectEquals (endpointPairing::arrange ({ { input ("1"), "Box Port" }, { output ("60 2"), "Box Port" },
+                  expectEquals (endpointPairing::arrange ({ { input ("1"), "Box Port" },
+                                                            { output ("60 2"), "Box Port" },
                                                             { output ("70 2"), "Box Port" } }, {}).size (),
                                 size_t { 3 });
+              });
+
+        // JUCE leaves the device out of a port's ID when the port's name starts with the device's
+        test ("the only In and Out with a device's ID don't pair by it if a port without one may be on the device too",
+              [&] ()
+              {
+                  const Listed keys { input ("80 1"), "Launch Keys" };
+                  const Listed lights { output ("80 2"), "Launch Lights" };
+                  expectEquals (endpointPairing::arrange ({ keys, { input ("3"), "Launch A" }, lights }, {}).size (),
+                                size_t { 3 });
+                  expectEquals (endpointPairing::arrange ({ keys, { input ("3"), "Other" }, lights }, {}).size (),
+                                size_t { 2 }, "the other is not on it");
+                  // one name for both leaves no doubt
+                  expectEquals (endpointPairing::arrange ({ { input ("80 1"), "Launch Keys" },
+                                                            { input ("3"), "Launch A" },
+                                                            { output ("80 2"), "Launch Keys" } }, {}).size (),
+                                size_t { 2 });
               });
 
         test ("ports that share a name and have no device ID stay apart",
               [&] ()
               {
                   const auto entries = endpointPairing::arrange (
-                      { { input ("1"), "Orba" }, { input ("2"), "Orba" }, { output ("3"), "Orba" }, { output ("4"), "Orba" } },
+                      { { input ("1"), "Orba" }, { input ("2"), "Orba" },
+                        { output ("3"), "Orba" }, { output ("4"), "Orba" } },
                       {});
                   expectEquals (entries.size (), size_t { 4 });
                   for (const auto& entry : entries)
@@ -173,7 +197,8 @@ public:
         test ("two ports already recorded apart stay apart",
               [&] ()
               {
-                  const auto entries = endpointPairing::arrange ({ orbaIn, orbaOut }, { { 5, orbaIn.id }, { 6, orbaOut.id } });
+                  const auto entries = endpointPairing::arrange ({ orbaIn, orbaOut },
+                                                                 { { 5, orbaIn.id }, { 6, orbaOut.id } });
                   expectEquals (entries.size (), size_t { 2 });
                   if (entries.size () != 2)
                       return;
@@ -188,15 +213,16 @@ public:
                   // a second device by the same name, with no device IDs
                   const std::vector<Recorded> recorded { { 5, both ("1", "2") } };
                   const auto second = endpointPairing::arrange (
-                      { { input ("1"), "Orba" }, { input ("3"), "Orba" }, { output ("2"), "Orba" }, { output ("4"), "Orba" } },
+                      { { input ("1"), "Orba" }, { input ("3"), "Orba" },
+                        { output ("2"), "Orba" }, { output ("4"), "Orba" } },
                       recorded);
                   expectEquals (second.size (), size_t { 2 });
                   expect (second.back ().id == both ("3", "4"));
 
-                  const auto interface = endpointPairing::arrange (
+                  const auto hub = endpointPairing::arrange (
                       { { input ("40 1"), "Hub A" }, { input ("40 2"), "Hub B" }, { output ("40 3"), "Hub A" },
                         { output ("40 4"), "Hub C" } }, { { 5, both ("40 1", "40 3") } });
-                  expectEquals (interface.size (), size_t { 3 }, "B and C are not the only In and Out");
+                  expectEquals (hub.size (), size_t { 3 }, "B and C are not the only In and Out");
               });
 
         test ("an endpoint listed whole is the one recorded as two ports with the same IDs, and the other way round",
@@ -208,7 +234,8 @@ public:
                   expectEquals (whole.front ().endpointIndex, 5);
                   expect (!whole.front ().twoPorts);
 
-                  const auto halves = endpointPairing::arrange ({ { input ("s"), "Bench" }, { output ("d"), "Bench" } }, recorded);
+                  const auto halves = endpointPairing::arrange (
+                      { { input ("s"), "Bench" }, { output ("d"), "Bench" } }, recorded);
                   expectEquals (halves.size (), size_t { 1 });
                   expectEquals (halves.front ().endpointIndex, 5);
                   expect (halves.front ().twoPorts);
@@ -254,7 +281,8 @@ public:
               [&] ()
               {
                   const Summary windowsOrba { 7, "Orba", both ("b", "b"), true };
-                  const std::vector<Summary> all { windowsOrba, midi2, orbaIn, orbaOut, Summary { 8, "Orba", both ("b", "b"), true } };
+                  const std::vector<Summary> all { windowsOrba, midi2, orbaIn, orbaOut,
+                                                   Summary { 8, "Orba", both ("b", "b"), true } };
                   const auto result = endpointPairing::pair (all, 7);
                   expect (result.kind == Kind::midi1Single);
                   expectEquals (result.partner, -1);
@@ -284,8 +312,10 @@ public:
         test ("ports recorded apart pair by device ID, whatever they are called",
               [&] ()
               {
-                  const std::vector<Summary> all { Summary { 1, "Orba", input ("10 11") }, Summary { 2, "Orba", input ("20 21") },
-                                                   Summary { 3, "Orba", output ("20 22") }, Summary { 4, "Other", output ("10 12") } };
+                  const std::vector<Summary> all { Summary { 1, "Orba", input ("10 11") },
+                                                   Summary { 2, "Orba", input ("20 21") },
+                                                   Summary { 3, "Orba", output ("20 22") },
+                                                   Summary { 4, "Other", output ("10 12") } };
                   expectEquals (endpointPairing::pair (all, 1).partner, 4);
                   expectEquals (endpointPairing::pair (all, 4).partner, 1);
                   expectEquals (endpointPairing::pair (all, 2).partner, 3);

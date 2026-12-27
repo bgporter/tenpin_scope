@@ -159,7 +159,8 @@ public:
               [&] ()
               {
                   Rig rig;
-                  auto& bench = rig.add (4, juce::ump::EndpointId::makeSrcDst ("i", "o"), "Bench Scope", DeviceKind::midi1Single);
+                  auto& bench = rig.add (4, juce::ump::EndpointId::makeSrcDst ("i", "o"), "Bench Scope",
+                                         DeviceKind::midi1Single);
                   bench.deviceInfo.hasEndpointInfo = true;
                   const auto device = deviceFor (rig.midi, 4);
                   expect (device->kind == DeviceKind::midi1Single);

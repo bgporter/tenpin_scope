@@ -50,15 +50,15 @@ DeviceSource::Change DeviceSource::changeFor (Held held, bool needed)
     return held == Held::alive ? Change::leave : Change::open;
 }
 
-DeviceSource::DeviceSource (juce::ump::EndpointId id, bool hasTwo)
+DeviceSource::DeviceSource (juce::ump::EndpointId id, bool areTwoPorts)
 {
-    setPorts (id, hasTwo);
+    setPorts (id, areTwoPorts);
 }
 
-void DeviceSource::setPorts (juce::ump::EndpointId id, bool hasTwo)
+void DeviceSource::setPorts (juce::ump::EndpointId id, bool areTwoPorts)
 {
     endpointId = id;
-    twoPorts   = hasTwo;
+    twoPorts   = areTwoPorts;
     updateTransport ();
 }
 

@@ -26,11 +26,11 @@ public:
     ~DeviceSource () override;
 
     juce::ump::EndpointId getEndpointId () const { return endpointId; }
-    /// True if the system lists the input and the output as two endpoints.
+    /// True if the system lists the input and the output as two ports, each with its own ID.
     bool hasTwoPorts () const { return twoPorts; }
     /// Sets the device's ID and whether the system lists its two directions apart: then the ID is the source of one
     /// and the destination of the other. What is open stays so until connect ().
-    void setPorts (juce::ump::EndpointId id, bool hasTwo);
+    void setPorts (juce::ump::EndpointId id, bool areTwoPorts);
 
     /// True if the system carries the device's messages as a MIDI 1.0 byte stream. Known from the start, and still
     /// known once the device has gone.
@@ -66,7 +66,8 @@ public:
 
     /**
      * @brief Brings the input and output into line with the endpoint: an input if it has a function block that
-     * sends, an output if it has one that receives. Of two ports, one that is not listed has neither. One that is alive and still needed stays open (see changeFor).
+     * sends, an output if it has one that receives. Of two ports, one that is not listed has neither.
+     * One that is alive and still needed stays open (see changeFor).
      * @param betweenInputs Called if the input is to be opened or closed, once any old one is closed and before a
      * new one opens: what is waiting for poll () then all arrived ahead of whatever is lost in between.
      * @return What it found; nothing, with the connections left as they were and betweenInputs not called, if the

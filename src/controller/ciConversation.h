@@ -51,7 +51,8 @@ public:
     enum class StreamSupport
     {
         yes,
-        /// A MIDI 1.0 pair, unless it is a UMP Endpoint listed as two halves: only its answers tell.
+        /// Two MIDI 1.0 ports, recorded as one endpoint or two. They may be the halves of a UMP Endpoint: only its
+        /// answers tell.
         unknown,
         /// It is reached over a MIDI 1.0 byte stream, which can't carry them. It may still answer MIDI-CI.
         no

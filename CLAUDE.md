@@ -80,7 +80,7 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   `CiConversation` per device); `CiConversation` is the MIDI-CI conversation with one device: each tick it applies the device's
   answers (`DeviceInfoUpdater`), then sends what `CiInitiator` marked as due, then records timeouts; `MidiController`
   pauses, resumes, reconnects and closes it, and `DeviceInfo` stays its record; a device's enabled profiles are
-  forgotten as its endpoint disconnects or reconnects (`ProfileForgetter`, watching the alive flags) and, for a
+  forgotten as its endpoint disconnects or reconnects (`ProfileForgetter`, watching its input's alive flag) and, for a
   function block alone, as its MUID goes or changes (`CiConversations`); the app is also a MIDI-CI Responder:
   `CiResponder` (`ciResponder.h`, with `appMuid ()` and the app's `CiDescription`) answers one message, and
   `AppResponder` hears every endpoint through `Endpoint::setTap`, ahead of the pause, and answers each tick through
