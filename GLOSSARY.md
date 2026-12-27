@@ -129,10 +129,11 @@ _Avoid_: error (that is a status the device reports itself), violation, invalid 
 
 **Device**:
 What the app talks to, as the MIDI specs use the word: the equipment (or Synthetic Device) behind a UMP Endpoint,
-or behind a MIDI 1.0 In/Out Pair, and what its device info describes. macOS lists the two ports of a pair as two
-endpoints; Windows lists a MIDI 1.0 device as one. MIDI 1.0 ports that can't be told apart, or that have no partner,
-are each shown as a device that can't be asked.
-_Avoid_: endpoint (a MIDI 1.0 device can be two of them)
+or behind a MIDI 1.0 In/Out Pair, and what its device info describes. Windows lists a MIDI 1.0 device
+as one endpoint. macOS lists its two ports, which the app matches, by the device macOS says each is on and then by
+name, and records as one endpoint. MIDI 1.0 ports that can't be told apart, or that have no partner, are each shown as
+a device that can't be asked.
+_Avoid_: endpoint (a device in an older saved capture can be two of them)
 
 **MIDI 2.0 device**:
 A Device that answers UMP Stream endpoint discovery or MIDI-CI. MIDI-CI is enough by itself: it travels in System
@@ -141,22 +142,23 @@ answers neither. The app asks each device as it connects; until that is settled,
 _Avoid_: UMP device (a MIDI 2.0 device need not support UMP)
 
 **Endpoint**:
-One entry in the system's list of MIDI endpoints, as the operating system and JUCE list them: a UMP Endpoint, or a
-single MIDI 1.0 port (a MIDI In or a MIDI Out), or on Windows a whole MIDI 1.0 device. Narrower than the spec's MIDI
-Endpoint, which is always a whole Device; on macOS a MIDI 1.0 device appears as two endpoints. Its received and sent
-counts are UMP packets, never messages. Said from the app's side, an endpoint is **receive only**, **send only** or
-**receive and send**; a MIDI 1.0 port is always one of the first two.
+One entry in the app's endpoint list, with one card: a UMP Endpoint, a whole MIDI 1.0 device (its In and Out
+together), or a single MIDI 1.0 port (a MIDI In or a MIDI Out) with no partner to be matched with. Narrower than the
+spec's MIDI Endpoint, which is always a whole Device. The system's own list can differ: macOS lists the In and Out of
+a MIDI 1.0 device apart, and in captures saved by older versions of the app they are two endpoints. Its received and
+sent counts are UMP packets, never messages. Said from the app's side, an endpoint is **receive only**, **send only**
+or **receive and send**; a single MIDI 1.0 port is always one of the first two.
 _Avoid_: connection; input and output for what an endpoint does (whose input?)
 
 **Disconnected**:
-What an endpoint is once the system no longer lists it. It stays in the endpoint list with its counts and its
-records until the app quits, and is connected again if the system lists it again.
+What an endpoint is once the system no longer lists it, nor either port of one that has two. It stays in the endpoint
+list with its counts and its records until the app quits, and is connected again if the system lists it again.
 _Avoid_: offline, dead
 
 **Asking endpoint**:
-The endpoint that sends to a Device: a UMP Endpoint itself, the MIDI Out of a MIDI 1.0 In/Out Pair, or a MIDI 1.0
-device that is listed as one endpoint. Its pause and its output decide whether the device can be sent to. A device
-that can't be asked has none.
+The endpoint that sends to a Device: a UMP Endpoint itself, a MIDI 1.0 device that is one endpoint, or
+the MIDI Out of a MIDI 1.0 In/Out Pair recorded as two. Its pause and its output decide whether the device can be sent
+to. A device that can't be asked has none.
 _Avoid_: sender, output endpoint
 
 **MIDI-CI conversation**:

@@ -9,10 +9,11 @@
 #include "model/midiEndpointProperties.h"
 
 /**
- * @brief Forgets an endpoint's profile state when it disconnects, and again when it reconnects: whatever its device
- * had enabled may not be any more. One per endpoint; message thread only.
+ * @brief Forgets an endpoint's profile state when its input goes, and again when it comes back: whatever its device
+ * had enabled may not be any more, and nothing was heard of it meanwhile. The output doesn't matter: a MIDI 1.0
+ * device's Out can stay while its In is away. One per endpoint; message thread only.
  *
- * It watches the endpoint's alive flags, not the endpoint list: a list change that leaves this endpoint as it was
+ * It watches the endpoint's isInputAlive flag, not the endpoint list: a list change that leaves this endpoint as it was
  * forgets nothing.
  */
 class ProfileForgetter
@@ -24,12 +25,9 @@ public:
     ProfileForgetter (const MidiEndpointProperties& properties, Forget forget);
 
 private:
-    void aliveChanged ();
-
     /// Its own wrapper, so its handlers do not replace anyone else's.
     MidiEndpointProperties properties;
     Forget forget;
-    bool wasAlive;
 
     JUCE_DECLARE_NON_COPYABLE (ProfileForgetter)
 };

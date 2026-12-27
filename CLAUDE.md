@@ -63,6 +63,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
 - `src/model/` — cello app state: contexts, settings, endpoint properties; `deviceInfo.h` (what a device told us);
   `device.h` (`deviceFor`: the device an endpoint means, from the pairing only `MidiController` stores: its kind,
   DeviceInfo, the endpoint that asks it, and why it can't be sent to, worded once in `sendReasonText`);
+  `endpointPairing.h` matches the MIDI 1.0 ports macOS lists apart, by device ID and then by name: `arrange` says which
+  endpoint each listed port belongs to, `pair` what sort of device each recorded endpoint is;
   `savedEndpoints.h` is the copy of the endpoint list a saved capture keeps, without requests and
   subscriptions in progress;
   `request.h` is the one lifecycle of every request the app makes to a device (`Request`, a child tree of what it is
@@ -78,7 +80,7 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
   `CiConversation` per device); `CiConversation` is the MIDI-CI conversation with one device: each tick it applies the device's
   answers (`DeviceInfoUpdater`), then sends what `CiInitiator` marked as due, then records timeouts; `MidiController`
   pauses, resumes, reconnects and closes it, and `DeviceInfo` stays its record; a device's enabled profiles are
-  forgotten as its endpoint disconnects or reconnects (`ProfileForgetter`, watching the alive flags) and, for a
+  forgotten as its endpoint disconnects or reconnects (`ProfileForgetter`, watching its input's alive flag) and, for a
   function block alone, as its MUID goes or changes (`CiConversations`); the app is also a MIDI-CI Responder:
   `CiResponder` (`ciResponder.h`, with `appMuid ()` and the app's `CiDescription`) answers one message, and
   `AppResponder` hears every endpoint through `Endpoint::setTap`, ahead of the pause, and answers each tick through

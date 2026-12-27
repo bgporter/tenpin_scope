@@ -171,15 +171,18 @@ void MidiController::applyEndpointList ()
 {
     INFO_ ("Endpoint list settled");
 
-    const auto available = endpoints->getEndpoints ();
-    const auto isAvailable = [&] (juce::ump::EndpointId id)
-    { return std::find (available.begin (), available.end (), id) != available.end (); };
+    const auto entries  = arrangeListed ();
+    const auto isListed = [&] (const Endpoint& endpoint)
+    {
+        return std::any_of (entries.begin (), entries.end (), [&] (const endpointPairing::Entry& entry)
+                            { return entry.endpointIndex == endpoint.getEndpointIndex (); });
+    };
 
     // a device we know about that the session no longer lists has been disconnected. We mark it as such but
     // keep it: its records stay in the capture.
     for (auto& endpoint : recordedEndpoints)
     {
-        if (auto* device = deviceOf (*endpoint); device != nullptr && !isAvailable (device->getEndpointId ()))
+        if (auto* device = deviceOf (*endpoint); device != nullptr && !isListed (*endpoint))
         {
             auto& properties = endpoint->getMidiEndpointProperties ();
             INFO_ ({
@@ -198,37 +201,52 @@ void MidiController::applyEndpointList ()
 
     // a device was added, or one we know about was modified
     std::vector<int> changed;
-    for (const auto& endpointId : available)
+    for (const auto& entry : entries)
     {
-        // the app never opens or asks its own endpoint
-        if (isOwnEndpoint (endpointId))
-            continue;
-        const auto known = std::find_if (recordedEndpoints.begin (), recordedEndpoints.end (),
-                                         [&] (const auto& endpoint)
-                                         {
-                                             auto* device = deviceOf (*endpoint);
-                                             return device != nullptr && device->getEndpointId () == endpointId;
-                                         });
-        if (known != recordedEndpoints.end ())
+        if (auto* known = findEndpoint (entry.endpointIndex))
         {
-            auto& endpoint = **known;
+            auto& endpoint = *known;
+            auto& device   = *deviceOf (endpoint);
+            // a port may have gained its partner
+            device.setPorts (entry.id, entry.twoPorts);
+            endpoint.getMidiEndpointProperties ().endpointId = entry.id;
+            if (entry.name.isNotEmpty ())
+                endpoint.setName (entry.name);
             // an input that has to be opened or closed loses what arrives meanwhile
             const auto gap = [this, &endpoint]
             {
                 endpoint.missed ();
                 responder.missed (endpoint.getEndpointIndex ());
             };
-            if (connect (endpoint, *deviceOf (endpoint), gap))
+            if (connect (endpoint, device, gap))
                 changed.push_back (endpoint.getEndpointIndex ());
         }
         else
-            addDeviceEndpoint (endpointId);
+            addDeviceEndpoint (entry);
     }
 
     // endpoints came and went, so who is paired with whom may have changed
     updatePairings ();
     // what these told us before may no longer hold
     conversations.reconnect (changed);
+}
+
+std::vector<endpointPairing::Entry> MidiController::arrangeListed ()
+{
+    std::vector<endpointPairing::Listed> listed;
+    for (const auto& id : endpoints->getEndpoints ())
+    {
+        // the app never opens or asks its own endpoint
+        if (isOwnEndpoint (id))
+            continue;
+        const auto found = endpoints->getEndpoint (id);
+        listed.push_back ({ id, found ? found->getName () : juce::String () });
+    }
+    std::vector<endpointPairing::Recorded> recorded;
+    for (auto& endpoint : recordedEndpoints)
+        if (auto* device = deviceOf (*endpoint))
+            recorded.push_back ({ endpoint->getEndpointIndex (), device->getEndpointId () });
+    return endpointPairing::arrange (listed, recorded);
 }
 
 void MidiController::virtualMidiServiceActiveChanged ()
@@ -359,23 +377,21 @@ Endpoint& MidiController::addEndpoint (std::unique_ptr<TrafficSource> source, co
     return *recordedEndpoints.back ();
 }
 
-void MidiController::addDeviceEndpoint (juce::ump::EndpointId endpointId)
+void MidiController::addDeviceEndpoint (const endpointPairing::Entry& entry)
 {
-    auto found = endpoints->getEndpoint (endpointId);
-    const juce::String name { found ? found->getName () : juce::String () };
     INFO_ ({
         {   "msg",                          "Device found" },
-        {  "name",                                    name },
-        { "srcId", endpointId.get (juce::ump::IOKind::src) },
-        { "dstId", endpointId.get (juce::ump::IOKind::dst) }
+        {  "name",                              entry.name },
+        { "srcId",   entry.id.get (juce::ump::IOKind::src) },
+        { "dstId",   entry.id.get (juce::ump::IOKind::dst) }
     });
 
-    auto source  = std::make_unique<DeviceSource> (endpointId);
+    auto source  = std::make_unique<DeviceSource> (entry.id, entry.twoPorts);
     auto& device = *source;
-    auto& endpoint = addEndpoint (std::move (source), { endpointId, name });
+    auto& endpoint = addEndpoint (std::move (source), { entry.id, entry.name });
     if (connect (endpoint, device))
     {
-        // the name may have changed, and a port may have just appeared: paired again before its device is asked
+        // which ways it goes is known now: what sort of device it is, is looked at again before it is asked
         updatePairings ();
         conversations.reconnect ({ endpoint.getEndpointIndex () });
     }
@@ -389,8 +405,6 @@ bool MidiController::connect (Endpoint& endpoint, DeviceSource& device, const st
     const auto& connection = *found;
     auto& properties       = endpoint.getMidiEndpointProperties ();
     const bool wasAlive    = properties.isAlive.get ();
-    if (connection.name.isNotEmpty ())
-        endpoint.setName (connection.name);
     properties.isInputAlive  = connection.inputAlive;
     properties.isOutputAlive = connection.outputAlive;
     // connect () runs for every known device whenever the list changes: only one that was not there is news
@@ -420,10 +434,9 @@ void MidiController::updatePairings ()
         auto& properties = endpoint->getMidiEndpointProperties ();
         const auto id    = properties.endpointId.get ();
         const auto* source = deviceOf (*endpoint);
-        summaries.push_back ({ endpoint->getEndpointIndex (), properties.name.get (),
-                               id.get (juce::ump::IOKind::src).isNotEmpty (),
-                               id.get (juce::ump::IOKind::dst).isNotEmpty (),
-                               source != nullptr && source->isByteStream () });
+        summaries.push_back ({ endpoint->getEndpointIndex (), properties.name.get (), id,
+                               source != nullptr && source->isByteStream (),
+                               source != nullptr && source->hasTwoPorts () });
     }
     for (auto& endpoint : recordedEndpoints)
     {
@@ -471,7 +484,10 @@ std::unique_ptr<CiConversation> MidiController::startConversation (const Device&
             return found && found->canSend ();
         }
     };
-    return std::make_unique<CiConversation> (*device.info, holder, streamSupportOf (device.kind),
+    auto* endpoint      = findEndpoint (holder);
+    const auto* source  = endpoint != nullptr ? deviceOf (*endpoint) : nullptr;
+    const bool twoPorts = source != nullptr && source->hasTwoPorts ();
+    return std::make_unique<CiConversation> (*device.info, holder, streamSupportOf (device.kind, twoPorts),
                                              std::move (outbound));
 }
 

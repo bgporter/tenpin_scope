@@ -111,7 +111,7 @@ std::optional<Device> deviceFor (MidiProperties& midiProperties, int endpointInd
     {
         device.infoEndpoint = holder.getProperty (Props::endpointIndexId);
         device.info.emplace (cello::Object { Props::type.toString (), holder });
-        device.answeredStream = device.kind == DeviceKind::midi1Paired && device.info->hasEndpointInfo.get ();
+        device.answeredStream = device.kind != DeviceKind::ump && device.info->hasEndpointInfo.get ();
     }
     using Protocol  = DeviceInfo::Protocol;
     device.protocol = static_cast<Protocol> (static_cast<int> (self.getProperty (Props::protocolId, 0)));
