@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-PolyForm-Internal-Use-1.0.0
 // See LICENSE for an additional permission.
 
+#include "controller/ciConversations.h"
 #include "controller/trafficSource.h"
 #include "midi/check/ciCheck.h"
 #include "midi/check/sequenceCheck.h"
@@ -54,19 +55,21 @@ public:
     /// The endpoint index the device's answers arrive on.
     static constexpr int hearing { 1 };
 
+    using StreamSupport = CiConversation::StreamSupport;
+
     struct Rig
     {
         /**
          * @param heard Where the device's answers come from (and what is sent goes to, unless \c separateOut).
-         * @param answersStream False for a MIDI 1.0 device.
+         * @param stream Whether the device answers Stream messages.
          * @param separateOut For a MIDI 1.0 pair: the output port, recorded under endpoint index 2.
          */
-        explicit Rig (std::unique_ptr<TrafficSource> heardSource, bool answersStream = true,
+        explicit Rig (std::unique_ptr<TrafficSource> heardSource, StreamSupport stream = StreamSupport::yes,
                       std::unique_ptr<TrafficSource> separateOut = nullptr)
         : heard { std::move (heardSource) }
         , output { std::move (separateOut) }
         , sending { output ? 2 : hearing }
-        , conversation { props.deviceInfo, hearing, answersStream,
+        , conversation { props.deviceInfo, hearing, stream,
                          { [this] (std::span<const scope::Packet> p) { return path.send (p); },
                            [this] (const scope::Message& m) { return path.send (m); },
                            [this] (const scope::PeMessage& m, int maxChunkBytes) { return path.send (m, maxChunkBytes); },
@@ -151,7 +154,7 @@ public:
     struct PairRig : Rig
     {
         PairRig ()
-        : Rig { std::make_unique<FakeSource> (), false, std::make_unique<FakeSource> () }
+        : Rig { std::make_unique<FakeSource> (), StreamSupport::unknown, std::make_unique<FakeSource> () }
         {
         }
         FakeSource& in () { return static_cast<FakeSource&> (*heard); }
@@ -520,6 +523,89 @@ public:
                   expect (rig.info.status () == DeviceInfo::Status::data);
               });
 
+        test ("a MIDI 1.0 device listed as one endpoint is asked with MIDI-CI only, never with Stream messages",
+              [&] ()
+              {
+                  expect (streamSupportOf (DeviceKind::ump) == StreamSupport::yes);
+                  expect (streamSupportOf (DeviceKind::midi1Paired) == StreamSupport::unknown);
+                  expect (streamSupportOf (DeviceKind::midi1Single) == StreamSupport::no);
+
+                  Rig rig { std::make_unique<FakeSource> (), StreamSupport::no };
+                  auto& source = static_cast<FakeSource&> (*rig.heard);
+                  expect (rig.conversation.refresh ());
+                  expectEquals ((int) source.sent.size (), 0, "no Stream discovery");
+                  auto block = rig.info.findFunctionBlock (0);
+                  expect (block.has_value () && block->ciAssumed.get ());
+
+                  rig.tick ();
+                  expect (!source.sent.empty (), "MIDI-CI Discovery");
+                  for (const auto& p : source.sent)
+                      expect (isSysex7 (p));
+                  expect (block->ciStatus (DeviceInfo::now ()) == CiStatus::waiting);
+                  expect (rig.info.protocol () == DeviceInfo::Protocol::undecided, "still waiting");
+
+                  const auto late = DeviceInfo::now () + kNoReplySeconds + 1.0;
+                  expect (rig.info.protocol (late) == DeviceInfo::Protocol::midi1, "it answered nothing");
+
+                  // MIDI-CI over a byte stream makes it a MIDI 2.0 device
+                  const auto reply = CiDiscoveryReply::make (1, 0x0000042, appMuid (), CiDeviceIdentity {},
+                                                             CiCategory::profileConfiguration, 512);
+                  for (const auto& p : makeSysex7Packets (MidiGroup { 1 }, reply))
+                      source.waiting.push_back ({ p, 2.0 });
+                  rig.tick ();
+                  expect (rig.info.protocol (late) == DeviceInfo::Protocol::midi2);
+              });
+
+        test ("a UMP endpoint that ignores Stream discovery is tried with MIDI-CI, and is MIDI 1.0 if it ignores that too",
+              [&] ()
+              {
+                  FakeRig rig;
+                  const double start = DeviceInfo::now ();
+                  expect (rig.conversation.refresh ());
+                  rig.tick (start);
+                  expectEquals ((int) rig.source ().sent.size (), 2, "Stream discovery only, so far");
+                  expect (rig.info.protocol (start) == DeviceInfo::Protocol::undecided);
+
+                  const double late = DeviceInfo::now () + kNoReplySeconds + 1.0;
+                  expect (rig.info.protocol (late) == DeviceInfo::Protocol::undecided, "MIDI-CI not tried yet");
+                  rig.tick (late);
+                  expect (rig.source ().sent.size () > 2 && isSysex7 (rig.source ().sent[2]), "MIDI-CI Discovery");
+                  expect (rig.info.protocol (late) == DeviceInfo::Protocol::undecided);
+                  expect (rig.info.protocol (late + kNoReplySeconds + 1.0) == DeviceInfo::Protocol::midi1);
+              });
+
+        test ("a device that has only connected is asked what it is, and for its profiles only once it is wanted",
+              [&] ()
+              {
+                  Rig rig { std::make_unique<FakeSource> (), StreamSupport::no };
+                  auto& source = static_cast<FakeSource&> (*rig.heard);
+                  rig.tick ();
+                  expect (source.sent.empty (), "not connected yet");
+                  rig.info.identify = true;
+                  rig.tick ();
+                  const std::vector<int> discoveryOnly { CiType::discoveryInquiry };
+                  expect (rig.sentCiTypes () == discoveryOnly);
+
+                  const auto reply = CiDiscoveryReply::make (1, 0x0000042, appMuid (), CiDeviceIdentity {},
+                                                             CiCategory::profileConfiguration, 512);
+                  for (const auto& p : makeSysex7Packets (MidiGroup { 1 }, reply))
+                      source.waiting.push_back ({ p, 2.0 });
+                  rig.tick ();
+                  rig.tick ();
+                  expect (rig.info.protocol () == DeviceInfo::Protocol::midi2);
+                  expect (rig.sentCiTypes () == discoveryOnly, "nothing more");
+
+                  rig.info.wanted = true;
+                  rig.tick ();
+                  expectEquals ((int) rig.sentCiTypes ().size (), 2, "its profiles, without another Discovery");
+
+                  // asked again on the next connection
+                  rig.info.wanted = false;
+                  rig.conversation.reconnect ();
+                  rig.tick ();
+                  expectEquals ((int) rig.sentCiTypes ().size (), 3);
+              });
+
         test ("a pair that answers Stream discovery (a MIDI 2.0 endpoint listed as two halves) is learned like one",
               [&] ()
               {
@@ -530,7 +616,7 @@ public:
                   auto in     = std::make_unique<FakeSource> ();
                   auto out    = std::make_unique<OwnEndpointSource> (self);
                   out->answersTo = in.get ();
-                  Rig rig { std::move (in), false, std::move (out) };
+                  Rig rig { std::move (in), StreamSupport::unknown, std::move (out) };
                   rig.info.wanted = true;
                   for (int i = 0; i < 6; ++i)
                       rig.tick ();

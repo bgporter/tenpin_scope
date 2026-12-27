@@ -11,10 +11,10 @@
 
 #include "midi/ump/stream.h"
 
-CiConversation::CiConversation (DeviceInfo theInfo, int receivingEndpoint, bool theAnswersStream,
+CiConversation::CiConversation (DeviceInfo theInfo, int receivingEndpoint, StreamSupport theStreamSupport,
                                 Outbound theOutbound)
 : info { theInfo }
-, answersStream { theAnswersStream }
+, streamSupport { theStreamSupport }
 , outbound { std::move (theOutbound) }
 , updater { theInfo, receivingEndpoint }
 , initiator { theInfo }
@@ -29,9 +29,13 @@ void CiConversation::tick (const scope::CaptureLog& log, double now)
     rememberMuids ();
     if (canSend ())
     {
-        // a view wants the device's info: asked once per connection
-        if (info.wanted.get () && !info.queried.get () && !askRefused)
+        // a view wants the device's info, or it has only just connected: asked once per connection
+        if ((info.wanted.get () || info.identify.get ()) && !info.queried.get () && !askRefused)
             askRefused = !ask ();
+        // a UMP Endpoint that ignores Stream discovery may still answer MIDI-CI
+        if (streamSupport == StreamSupport::yes && info.status (now) == DeviceInfo::Status::noReply
+            && info.functionBlocks ().empty ())
+            makeUpBlock ();
         // the replies wait until the device can be sent to and has been asked
         if (info.queried.get ())
             sendAll (initiator.due (now, updater.takeSubscriptionReplies ()), Path::open);
@@ -49,27 +53,32 @@ bool CiConversation::refresh ()
     return !askRefused;
 }
 
+void CiConversation::makeUpBlock ()
+{
+    auto block       = info.functionBlock (0);
+    block.hasInfo    = true;
+    block.active     = true;
+    block.direction  = FunctionBlockInfo::directionBidirectional;
+    block.midi1      = FunctionBlockInfo::midi1Unrestricted;
+    block.firstGroup = 0;
+    block.numGroups  = 1;
+    block.ciAssumed  = true;
+}
+
 bool CiConversation::ask ()
 {
     // every block (0xFF), asking for both its info and its name
     const std::array<scope::Packet, 2> inquiries { scope::EndpointDiscovery (1, 1, true, true, true, true, true),
                                                    scope::FunctionBlockDiscovery (0xFF, true, true) };
-    if (!answersStream)
+    if (streamSupport != StreamSupport::yes)
     {
-        // A MIDI 1.0 pair. Make up the one block it has, for MIDI-CI to be tried on. It is also asked as a UMP
+        // Listed as MIDI 1.0. Make up the one block it has, for MIDI-CI to be tried on. A pair is also asked as a UMP
         // Endpoint would be, in case it is one: a MIDI 2.0 endpoint another process published is listed to us as two
         // one-way halves (macOS), and only its answers tell it apart. Its Stream answers replace the made-up block.
         info.forgetWhatWeKnow ();
-        auto block       = info.functionBlock (0);
-        block.hasInfo    = true;
-        block.active     = true;
-        block.direction  = FunctionBlockInfo::directionBidirectional;
-        block.midi1      = FunctionBlockInfo::midi1Unrestricted;
-        block.firstGroup = 0;
-        block.numGroups  = 1;
-        block.ciAssumed  = true;
+        makeUpBlock ();
         info.markQueried ();
-        if (canSend () && outbound.packets)
+        if (streamSupport == StreamSupport::unknown && canSend () && outbound.packets)
             outbound.packets (inquiries);
         return true;
     }

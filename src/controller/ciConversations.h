@@ -12,12 +12,16 @@
 #include "midi/ci/discovery.h"
 #include "model/device.h"
 
+/// What the kind of device says about its answering Stream messages.
+CiConversation::StreamSupport streamSupportOf (DeviceKind kind);
+
 /**
  * @brief The MIDI-CI conversation with each device there is, one per device: MidiController owns it and tells it
  * when the devices, the pause or a connection change, and ticks every conversation.
  *
- * A device is one with a DeviceInfo, as deviceFor names it: a UMP endpoint, the two ports of a MIDI 1.0 pair, the
- * Synthetic Device, or the script (which is only listened to). Message thread only.
+ * A device is one with a DeviceInfo, as deviceFor names it: a UMP endpoint, the two ports of a MIDI 1.0 pair, a
+ * MIDI 1.0 device listed as one endpoint, the Synthetic Device, or the script (which is only listened to). Message
+ * thread only.
  */
 class CiConversations
 {
@@ -78,6 +82,7 @@ private:
     {
         int infoEndpoint;
         int askingEndpoint;
+        DeviceKind kind;
         std::unique_ptr<CiConversation> conversation;
         /// Whether recording was paused for the device when last looked at.
         bool paused;

@@ -205,6 +205,11 @@ public:
 
                   AnnouncedEndpoint inWatch { *announcer, midi, in };
                   AnnouncedEndpoint outWatch { *announcer, midi, out };
+                  in.deviceInfo.identify = true;
+                  inWatch.checkStatuses (110.0);
+                  announcer->tick (110.0);
+                  expect (heard.empty (), "only asked what it is: no reply is not news");
+                  in.deviceInfo.wanted = true;
                   inWatch.checkStatuses (110.0);
                   outWatch.checkStatuses (110.0);
                   announcer->tick (110.0);

@@ -209,6 +209,22 @@ DeviceInfo::Status DeviceInfo::status (double at)
     return Status::notQueried;
 }
 
+DeviceInfo::Protocol DeviceInfo::protocol (double at)
+{
+    auto blocks = functionBlocks ();
+    if (hasEndpointInfo.get () || hasDeviceIdentity.get ()
+        || std::any_of (blocks.begin (), blocks.end (),
+                        [] (FunctionBlockInfo& b) { return b.hasCiReply.get () || (b.hasInfo.get () && !b.ciAssumed.get ()); }))
+        return Protocol::midi2;
+    // no block: MIDI-CI has not been tried
+    if (!queried.get () || status (at) != Status::noReply || blocks.empty ())
+        return Protocol::undecided;
+    return std::all_of (blocks.begin (), blocks.end (),
+                        [at] (FunctionBlockInfo& b) { return b.ciStatus (at) == CiStatus::noReply; })
+               ? Protocol::midi1
+               : Protocol::undecided;
+}
+
 namespace
 {
 /// Where a feature stands from our request for it, once the block has said it has the feature.

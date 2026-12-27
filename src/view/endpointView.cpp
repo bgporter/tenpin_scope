@@ -174,6 +174,7 @@ EndpointView::EndpointView (AppContext& theAppContext, juce::ValueTree tree)
     endpointProperties.mutedBySolo.onPropertyChange (changed);
     endpointProperties.pause.onPropertyChange (changed);
     endpointProperties.deviceKind.onPropertyChange (changed);
+    endpointProperties.protocol.onPropertyChange (changed);
     runtimeContext.midiProperties.pause.onPropertyChange (changed);
 
     updateState ();

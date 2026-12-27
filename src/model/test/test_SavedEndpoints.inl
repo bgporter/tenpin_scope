@@ -44,12 +44,15 @@ public:
                   in.isInputAlive    = true;
                   in.pause           = true;
                   in.condensed       = true;
+                  in.protocol        = static_cast<int> (DeviceInfo::Protocol::midi2);
                   auto& out          = rig.add ("Synth", juce::ump::EndpointId::makeSrcDst ("", "d"));
                   out.mute           = true;
                   out.mutedBySolo    = true;
                   rig.add ("This app").isAppEndpoint = true;
+                  in.deviceInfo.identify             = true;
 
                   const auto saved = rig.saved ();
+                  expect (!rig.xml ().contains (DeviceInfo::identifyId.toString ()), "only for sending");
                   expectEquals (saved.getNumChildren (), 3);
                   if (saved.getNumChildren () != 3)
                       return;
@@ -59,7 +62,7 @@ public:
                   expect (first.endpointId.get () == in.endpointId.get ());
                   expect (first.isInputAlive.get () && !first.isOutputAlive.get ());
                   expect (first.pause.get () && first.condensed.get () && !first.isMuted ());
-                  expect (first.isMidi1 ());
+                  expect (!first.isMidi1 (), "what its answers settled is kept");
                   expectEquals (first.partnerEndpoint.get (), 1);
                   MidiEndpointProperties second { saved.getChild (1) };
                   expectEquals (second.name.get (), juce::String ("Synth"));

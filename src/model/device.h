@@ -35,9 +35,12 @@ juce::String sendReasonText (SendReason reason);
  */
 struct Device
 {
-    /// What sort of device it is; a pair that has lost its partner reads as a port with no partner.
+    /// What sort of device it is. A pair that has lost its partner reads as a port with no partner, and so does a
+    /// MIDI 1.0 device listed as one endpoint while it only sends or only receives.
     DeviceKind kind { DeviceKind::ump };
-    /// The endpoint's name, with " (MIDI 1.0)" for a MIDI 1.0 kind.
+    /// Which MIDI its answers say it speaks; undecided until they settle it.
+    DeviceInfo::Protocol protocol { DeviceInfo::Protocol::undecided };
+    /// The endpoint's name, with " (MIDI 1.0)" for a MIDI 1.0 device (see MidiEndpointProperties::isMidi1).
     juce::String title;
     /// The endpoint whose DeviceInfo describes the device, or -1 for none.
     int infoEndpoint { -1 };

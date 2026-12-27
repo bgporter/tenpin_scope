@@ -47,17 +47,27 @@ public:
         std::function<bool ()> canSend;
     };
 
+    /// Whether the device answers UMP Stream messages, which is how a UMP Endpoint is asked about itself.
+    enum class StreamSupport
+    {
+        yes,
+        /// A MIDI 1.0 pair, unless it is a UMP Endpoint listed as two halves: only its answers tell.
+        unknown,
+        /// It is reached over a MIDI 1.0 byte stream, which can't carry them. It may still answer MIDI-CI.
+        no
+    };
+
     /// The groups a function block spans: the first, and how many.
     using Groups = std::pair<int, int>;
 
     /**
      * @param info The device's DeviceInfo.
      * @param receivingEndpoint The endpoint index whose received records are the device's answers.
-     * @param answersStream False for a MIDI 1.0 pair: asking it makes up the one function block MIDI-CI is tried on,
-     * and sends Stream discovery too, which only a UMP Endpoint listed as two halves answers.
+     * @param streamSupport Anything but \c yes makes up the one function block MIDI-CI is tried on when the device is
+     * asked. Stream discovery is sent unless it is \c no.
      * @param outbound How to reach the device.
      */
-    CiConversation (DeviceInfo info, int receivingEndpoint, bool answersStream, Outbound outbound);
+    CiConversation (DeviceInfo info, int receivingEndpoint, StreamSupport streamSupport, Outbound outbound);
 
     /**
      * @brief Applies what the device has answered since the last tick, sends what is due (the device asked about
@@ -111,8 +121,11 @@ private:
     /// Notes the MUID of each block that has one now.
     void rememberMuids ();
 
-    /// Sends the Stream inquiries, or makes up a MIDI 1.0 device's block; false if they did not go out.
+    /// Sends the Stream inquiries, or makes up the block of a device that may not answer them; false if they did not
+    /// go out.
     bool ask ();
+    /// Makes up one function block for MIDI-CI to be tried on.
+    void makeUpBlock ();
     /// How a message goes out: an ordinary send, which only goes while the device can be sent to, or as the path
     /// closes (the subscription ends of a pause or a close).
     enum class Path
@@ -124,7 +137,7 @@ private:
     void sendAll (std::vector<CiOutgoing> messages, Path path);
 
     DeviceInfo info;
-    bool answersStream;
+    StreamSupport streamSupport;
     Outbound outbound;
     DeviceInfoUpdater updater;
     CiInitiator initiator;

@@ -228,6 +228,9 @@ void DevicePanel::findSelection ()
             // a partner appearing or going changes which device this is
             selected->deviceKind.onPropertyChange (rebuild);
             selected->partnerEndpoint.onPropertyChange (rebuild);
+            // and so does a MIDI 1.0 device listed as one endpoint turning out to go one way only
+            selected->isInputAlive.onPropertyChange (rebuild);
+            selected->isOutputAlive.onPropertyChange (rebuild);
         }
         if (at == device->askingEndpoint)
         {
@@ -241,10 +244,10 @@ void DevicePanel::findSelection ()
 
 namespace
 {
-/// What the status line says for a MIDI 1.0 device, whose only info is what MIDI-CI Discovery finds out.
-juce::String midi1Status (DeviceInfo& info)
+/// What the status line says for a device listed as MIDI 1.0, whose only info is what MIDI-CI Discovery finds out.
+juce::String ciOnlyStatus (DeviceInfo& info)
 {
-    juce::String status = "MIDI 1.0 devices have no UMP endpoint discovery. Showing what MIDI-CI Discovery finds.";
+    juce::String status = "Not a UMP endpoint, so there is no endpoint info. Showing what MIDI-CI Discovery finds.";
     const auto blocks   = info.functionBlocks ();
     if (blocks.empty ())
         return status;
@@ -289,8 +292,9 @@ void DevicePanel::update ()
             case DeviceKind::ump: status = deviceInfoText::statusText (info->status ()); break;
             case DeviceKind::midi1Paired:
                 // a pair that answered Stream discovery is a UMP Endpoint listed as two halves
-                status = device->isUmpEndpoint () ? deviceInfoText::statusText (info->status ()) : midi1Status (*info);
+                status = device->isUmpEndpoint () ? deviceInfoText::statusText (info->status ()) : ciOnlyStatus (*info);
                 break;
+            case DeviceKind::midi1Single: status = ciOnlyStatus (*info); break;
             case DeviceKind::midi1Ambiguous:
                 status = "MIDI 1.0 devices have no UMP endpoint discovery, so there is no endpoint info to show. "
                          "Several MIDI 1.0 endpoints are named \"" + name

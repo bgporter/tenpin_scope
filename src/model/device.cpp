@@ -85,6 +85,24 @@ std::optional<Device> deviceFor (MidiProperties& midiProperties, int endpointInd
             }
             break;
         }
+        case DeviceKind::midi1Single:
+        {
+            const bool sends    = self.getProperty (Props::isInputAliveId, false);
+            const bool receives = self.getProperty (Props::isOutputAliveId, false);
+            if (sends == receives)
+            {
+                // both ways, or disconnected
+                holder = self;
+                asker  = self;
+            }
+            else
+            {
+                // one way only: it can't be asked and answer. Its ID has both ways whatever it does
+                device.kind       = DeviceKind::midi1Unpaired;
+                device.foundInput = sends;
+            }
+            break;
+        }
         case DeviceKind::midi1Ambiguous: break;
         case DeviceKind::midi1Unpaired: device.foundInput = isInput (self); break;
     }
@@ -95,7 +113,15 @@ std::optional<Device> deviceFor (MidiProperties& midiProperties, int endpointInd
         device.info.emplace (cello::Object { Props::type.toString (), holder });
         device.answeredStream = device.kind == DeviceKind::midi1Paired && device.info->hasEndpointInfo.get ();
     }
-    device.title = device.isUmpEndpoint () ? name : name + " (MIDI 1.0)";
+    using Protocol  = DeviceInfo::Protocol;
+    device.protocol = static_cast<Protocol> (static_cast<int> (self.getProperty (Props::protocolId, 0)));
+    // a saved capture's times are another run's, so what it settled then stands
+    if (device.info && !midiProperties.isViewing ())
+        if (const auto answered = device.info->protocol (); answered != Protocol::undecided)
+            device.protocol = answered;
+    const bool midi1 = device.protocol == Protocol::undecided ? device.kind != DeviceKind::ump
+                                                              : device.protocol == Protocol::midi1;
+    device.title     = midi1 ? name + " (MIDI 1.0)" : name;
     if (asker.isValid ())
     {
         device.askingEndpoint = asker.getProperty (Props::endpointIndexId);

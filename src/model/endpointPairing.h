@@ -21,12 +21,17 @@ enum class DeviceKind
     /// a device of its own, which can't be asked.
     midi1Ambiguous,
     /// A MIDI 1.0 port with no partner: a device of its own, which can't be asked.
-    midi1Unpaired
+    midi1Unpaired,
+    /// A MIDI 1.0 device that the system lists as one endpoint, In and Out together, as Windows does.
+    midi1Single
+    // saved captures keep the number: a new kind goes at the end
 };
 
 /**
- * @brief MIDI 1.0 devices show up as two endpoints with the same name, one that only receives from the device
- * (a source) and one that only sends to it (a destination). This pairs them by name, so the two can be one device.
+ * @brief Tells what sort of device each endpoint is part of. On macOS, MIDI 1.0 devices show up as two endpoints with
+ * the same name, one that only receives from the device (a source) and one that only sends to it (a destination). This
+ * pairs them by name, so the two can be one device. On Windows a MIDI 1.0 device is one endpoint with both, which only
+ * its transport tells from a UMP Endpoint.
  * Only MidiController calls it; everything else reads what it stored (see deviceFor).
  */
 namespace endpointPairing
@@ -39,6 +44,8 @@ struct Summary
     juce::String name;
     bool hasSource { false };
     bool hasDestination { false };
+    /// The system carries its messages as a MIDI 1.0 byte stream. False says nothing: macOS calls every endpoint UMP.
+    bool byteStream { false };
 
     /// One direction only: a MIDI 1.0 port.
     bool isHalf () const { return hasSource != hasDestination; }

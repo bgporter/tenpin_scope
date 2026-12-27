@@ -6,6 +6,19 @@
 
 #include <algorithm>
 
+CiConversation::StreamSupport streamSupportOf (DeviceKind kind)
+{
+    switch (kind)
+    {
+        case DeviceKind::ump: return CiConversation::StreamSupport::yes;
+        case DeviceKind::midi1Single: return CiConversation::StreamSupport::no;
+        case DeviceKind::midi1Paired:
+        case DeviceKind::midi1Ambiguous:
+        case DeviceKind::midi1Unpaired: break;
+    }
+    return CiConversation::StreamSupport::unknown;
+}
+
 CiConversations::CiConversations (Start theStart, IsPaused theIsPaused, ForgetProfiles theForgetProfiles)
 : start { std::move (theStart) }
 , isPaused { std::move (theIsPaused) }
@@ -16,7 +29,10 @@ CiConversations::CiConversations (Start theStart, IsPaused theIsPaused, ForgetPr
 void CiConversations::update (const std::vector<Device>& devices)
 {
     const auto sameDevice = [] (const Entry& entry, const Device& device)
-    { return entry.infoEndpoint == device.infoEndpoint && entry.askingEndpoint == device.askingEndpoint; };
+    {
+        return entry.infoEndpoint == device.infoEndpoint && entry.askingEndpoint == device.askingEndpoint
+               && entry.kind == device.kind;
+    };
 
     // closed before it is dropped, so its subscriptions end where the path still allows
     for (auto it = entries.begin (); it != entries.end ();)
@@ -39,7 +55,7 @@ void CiConversations::update (const std::vector<Device>& devices)
         const bool known = std::any_of (entries.begin (), entries.end (),
                                         [&] (const Entry& e) { return sameDevice (e, device); });
         if (!known)
-            entries.push_back ({ device.infoEndpoint, device.askingEndpoint, start (device),
+            entries.push_back ({ device.infoEndpoint, device.askingEndpoint, device.kind, start (device),
                                  isAskerPaused (device.askingEndpoint) });
     }
 }

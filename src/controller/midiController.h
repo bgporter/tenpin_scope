@@ -119,6 +119,8 @@ private:
     /// Pairs up the two halves of each MIDI 1.0 device (see endpointPairing) in the endpoints' properties, and keeps
     /// one MIDI-CI conversation for each device there is then.
     void updatePairings ();
+    /// Keeps what each device's answers say it speaks in its endpoints' properties, where the sidebar reads it.
+    void updateProtocols ();
     /// Sends the app's answer to a MIDI-CI message that arrived at this endpoint, through the asking endpoint of its
     /// device (unrecorded while recording is paused or a saved capture is being viewed). False if nothing can ask the
     /// device.

@@ -165,6 +165,9 @@ void AnnouncedEndpoint::checkStatuses (double now)
     const auto device = deviceFor (midiProperties, index);
     if (!device || device->infoEndpoint != index)
         return;
+    // no reply is what tells a MIDI 1.0 device: nothing to report until the user looks at it
+    if (properties.deviceInfo.isOnlyIdentified ())
+        return;
     announcer.deviceStatus (index, device->title, properties.deviceInfo.statuses (now));
 }
 

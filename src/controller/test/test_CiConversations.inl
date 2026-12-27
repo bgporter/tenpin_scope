@@ -74,7 +74,7 @@ public:
                 return true;
             };
             return std::make_unique<CiConversation> (
-                *device.info, device.infoEndpoint, device.kind != DeviceKind::midi1Paired,
+                *device.info, device.infoEndpoint, streamSupportOf (device.kind),
                 CiConversation::Outbound { [note] (std::span<const scope::Packet>) { return note (false, -1); },
                                            [note] (const scope::Message& m)
                                            { return note (false, scope::CiMessage { m }.ciType ()); },
