@@ -4,6 +4,8 @@
 
 #include "headerView.h"
 
+#include <limits>
+
 #include "lookAndFeel.h"
 #include "model/commands.h"
 #include "model/filterToggles.h"
@@ -476,8 +478,18 @@ int HeaderView::statusWidth (const juce::String& text)
 
 std::pair<int, int> HeaderView::reservedCounts () const
 {
-    return { juce::jmax (kReservedCount, runtimeContext.shownRecords.get ()),
-             juce::jmax (kReservedCount, runtimeContext.totalRecords.get ()) };
+    // by the number of digits, so that only a digit more or less lays the buttons out again
+    const auto reservedFor = [] (int count)
+    {
+        // ten 8s don't fit in an int
+        if (count > 999999999)
+            return std::numeric_limits<int>::max ();
+        int reserved = kReservedCount;
+        for (int most = 999999; count > most; most = most * 10 + 9)
+            reserved = reserved * 10 + 8;
+        return reserved;
+    };
+    return { reservedFor (runtimeContext.shownRecords.get ()), reservedFor (runtimeContext.totalRecords.get ()) };
 }
 
 void HeaderView::followCounts ()
