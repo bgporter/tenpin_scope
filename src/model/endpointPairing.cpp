@@ -13,8 +13,10 @@ Result pair (const std::vector<Summary>& endpoints, int endpointIndex)
     for (const auto& e : endpoints)
         if (e.endpointIndex == endpointIndex)
             self = &e;
-    if (self == nullptr || !self->isHalf ())
+    if (self == nullptr)
         return {};
+    if (!self->isHalf ())
+        return { self->byteStream ? DeviceKind::midi1Single : DeviceKind::ump, -1 };
 
     int sameDirection     = 0;
     int oppositeDirection = 0;

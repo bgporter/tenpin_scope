@@ -133,6 +133,67 @@ public:
                   expectEquals (device->askingEndpoint, 2);
               });
 
+        test ("a MIDI 1.0 device listed as one endpoint keeps its own info and is asked through itself",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& orba = rig.add (4, juce::ump::EndpointId::makeSrcDst ("o", "o"), "Orba", DeviceKind::midi1Single);
+                  expect (orba.isMidi1 ());
+                  const auto device = deviceFor (rig.midi, 4);
+                  expect (device->kind == DeviceKind::midi1Single);
+                  expect (!device->isUmpEndpoint ());
+                  expect (sameTree (device->info, orba.deviceInfo));
+                  expectEquals (device->infoEndpoint, 4);
+                  expectEquals (device->askingEndpoint, 4);
+                  expectEquals (device->title, juce::String ("Orba (MIDI 1.0)"));
+                  expect (device->canSend ());
+
+                  orba.isInputAlive  = false;
+                  orba.isOutputAlive = false;
+                  const auto gone    = deviceFor (rig.midi, 4);
+                  expect (gone->kind == DeviceKind::midi1Single);
+                  expect (gone->sendReason == SendReason::offline);
+              });
+
+        test ("what a device answered decides whether it is MIDI 1.0, over how it is listed",
+              [&] ()
+              {
+                  using Protocol = DeviceInfo::Protocol;
+                  Rig rig;
+                  auto& ci = rig.add (4, juce::ump::EndpointId::makeSrcDst ("c", "c"), "Keys", DeviceKind::midi1Single);
+                  auto block = ci.deviceInfo.functionBlock (0);
+                  block.recordDiscovery (0x42, 2, 0, 512);
+                  const auto device = deviceFor (rig.midi, 4);
+                  expect (device->protocol == Protocol::midi2);
+                  expect (!device->isUmpEndpoint (), "it still has no endpoint info");
+                  expectEquals (device->title, juce::String ("Keys"));
+
+                  // settled earlier, as the controller stored it, and not asked again since
+                  auto& ump = rig.add (5, juce::ump::EndpointId::makeSrcDst ("u", "u"), "Pads", DeviceKind::ump);
+                  expect (!ump.isMidi1 ());
+                  ump.protocol = static_cast<int> (Protocol::midi1);
+                  expect (ump.isMidi1 ());
+                  expectEquals (deviceFor (rig.midi, 5)->title, juce::String ("Pads (MIDI 1.0)"));
+              });
+
+        test ("one that only sends or only receives can't be asked, and says which way was found",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& keys = rig.add (4, juce::ump::EndpointId::makeSrcDst ("k", "k"), "Keys", DeviceKind::midi1Single);
+                  for (const bool sends : { true, false })
+                  {
+                      keys.isInputAlive  = sends;
+                      keys.isOutputAlive = !sends;
+                      const auto device  = deviceFor (rig.midi, 4);
+                      expect (device->kind == DeviceKind::midi1Unpaired);
+                      expect (device->foundInput == sends);
+                      expect (!device->info.has_value ());
+                      expect (device->sendReason == SendReason::cantBeAsked);
+                      expectEquals (device->title, juce::String ("Keys (MIDI 1.0)"));
+                  }
+              });
+
         test ("an ambiguous MIDI 1.0 port has no info, nothing asks, and it can't be asked",
               [&] ()
               {

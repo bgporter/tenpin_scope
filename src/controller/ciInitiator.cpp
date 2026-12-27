@@ -37,7 +37,7 @@ void CiInitiator::queue (int group, std::vector<uint8_t> bytes, std::function<vo
 
 std::vector<CiOutgoing> CiInitiator::due (double now, std::span<const SubscriptionReply> replies)
 {
-    // wait until the user wants this device's info: the panel's inquiries are what start it
+    // wait until the device has been asked about itself: that is what starts it
     if (!info.queried.get ())
         return {};
 
@@ -52,8 +52,8 @@ std::vector<CiOutgoing> CiInitiator::due (double now, std::span<const Subscripti
         // has answered someone (or announced itself) needs no Discovery of ours
         if (!block.hasCiReply.get () && Request::isNotAsked (block.discoveryRequest ()))
             ask (block, now);
-        // once it has answered Discovery, and said it does Profiles
-        else
+        // once it has answered Discovery, and said it does Profiles; not of a device no view has wanted yet
+        else if (!info.isOnlyIdentified ())
         {
             if (block.supportsProfiles () && Request::isNotAsked (block.profileRequest ()))
                 askProfiles (block, now);

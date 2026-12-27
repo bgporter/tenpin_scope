@@ -17,7 +17,7 @@ ProfilesSnapshot profilesSnapshot (DeviceInfo& info, SendReason sendReason, doub
         if (!block.hasInfo.get ())
             continue;
         ProfilesSnapshot::Section section;
-        section.title = block.ciAssumed.get () ? juce::String ("MIDI 1.0 device")
+        section.title = block.ciAssumed.get () ? juce::String ("Device")
                                                : "Function block " + juce::String (block.number.get ());
         if (block.name.get ().isNotEmpty ())
             section.title += ": " + block.name.get ();

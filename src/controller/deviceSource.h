@@ -25,6 +25,10 @@ public:
 
     juce::ump::EndpointId getEndpointId () const { return endpointId; }
 
+    /// True if the system carries the device's messages as a MIDI 1.0 byte stream. Known from the start, and still
+    /// known once the device has gone.
+    bool isByteStream () const { return byteStream; }
+
     /// An input or output as it is when the endpoint list is looked at again.
     enum class Held
     {
@@ -50,8 +54,6 @@ public:
         juce::String name;
         bool inputAlive { false };
         bool outputAlive { false };
-        /// The system carries its messages as UMP, not as a MIDI 1.0 byte stream.
-        bool umpTransport { false };
         /// An input or output was opened or closed.
         bool changed { false };
     };
@@ -77,8 +79,11 @@ private:
     /// MIDI thread: queues the packets for poll ().
     void consume (juce::ump::Iterator b, juce::ump::Iterator e, double time) override;
     void closeInput ();
+    /// Asks the system for the device's transport; left as it was if the device is not listed.
+    void updateTransport ();
 
     juce::ump::EndpointId endpointId;
+    bool byteStream { false };
     juce::ump::Input input;
     juce::ump::Output output;
     /// True once one is opened, until connect () closes it. disconnect () leaves these, so what a device that has

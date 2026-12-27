@@ -313,6 +313,10 @@ public:
                   expect (!shows (view, "Tx:"));
                   expectEquals (description (view), juce::String ("MIDI 1.0, receive only, received 120"));
 
+                  endpoint.protocol = static_cast<int> (DeviceInfo::Protocol::midi2);
+                  expect (shows (view, utf8 ("MIDI 2.0 \xc2\xb7 Receive only")), "it answered MIDI-CI");
+                  endpoint.protocol = static_cast<int> (DeviceInfo::Protocol::undecided);
+
                   endpoint.deviceKind    = static_cast<int> (DeviceKind::ump);
                   endpoint.isOutputAlive = true;
                   expect (shows (view, utf8 ("MIDI 2.0 \xc2\xb7 Receive and send")));

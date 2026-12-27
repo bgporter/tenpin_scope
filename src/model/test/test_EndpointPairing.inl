@@ -50,6 +50,28 @@ public:
                   expect (endpointPairing::pair ({ orbaOut, midi2 }, 2).kind == Kind::midi1Unpaired);
               });
 
+        test ("an endpoint that goes both ways over a byte stream is a MIDI 1.0 device on its own, whatever its name",
+              [&] ()
+              {
+                  const Summary windowsOrba { 7, "Orba", true, true, true };
+                  const std::vector<Summary> all { windowsOrba, midi2, orbaIn, orbaOut, Summary { 8, "Orba", true, true, true } };
+                  const auto result = endpointPairing::pair (all, 7);
+                  expect (result.kind == Kind::midi1Single);
+                  expectEquals (result.partner, -1);
+                  expect (endpointPairing::pair (all, 8).kind == Kind::midi1Single);
+                  expect (endpointPairing::pair (all, 3).kind == Kind::ump);
+                  expect (endpointPairing::pair (all, 1).kind == Kind::midi1Paired, "it does not get in a pair's way");
+              });
+
+        test ("one-way ports pair as before over a byte stream, as older macOS reports them",
+              [&] ()
+              {
+                  const std::vector<Summary> all { Summary { 1, "Orba", true, false, true },
+                                                   Summary { 2, "Orba", false, true, true } };
+                  expect (endpointPairing::pair (all, 1).kind == Kind::midi1Paired);
+                  expectEquals (endpointPairing::pair (all, 1).partner, 2);
+              });
+
         test ("halves with different names do not pair",
               [&] ()
               {

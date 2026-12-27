@@ -12,6 +12,7 @@
 #include "midi/capture/savedCapture.h"
 #include "model/appContext.h"
 #include "model/midiProperties.h"
+#include "controller/ownDiscovery.h"
 #include "model/persistentContext.h"
 #include "model/runtimeContext.h"
 
@@ -61,7 +62,8 @@ public:
 
     CaptureGuard (AppContext& context, Dialogs theDialogs);
 
-    /// True while the capture holds a packet that no successful save includes; never for a saved capture being viewed.
+    /// True while the capture holds a packet that no successful save includes, other than those of the app's own
+    /// discovery (see OwnDiscovery); never for a saved capture being viewed.
     bool isUnsaved () const;
     /// Called when isUnsaved () changes.
     std::function<void (bool)> onUnsavedChanged;
@@ -109,6 +111,8 @@ private:
     Dialogs dialogs;
     /// The capture log's end as of the last successful save: records from here on are not on disk.
     uint64_t savedEnd { 0 };
+    /// Reads the log as it is asked.
+    mutable OwnDiscovery ownDiscovery;
     bool unsaved { false };
     bool saveAvailable { false };
     /// True while a prompt or the dialog to save is open, when another request is ignored.

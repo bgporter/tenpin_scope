@@ -42,7 +42,7 @@ void removeInProgress (juce::ValueTree tree, double at)
         const bool noReply = static_cast<bool> (tree[DeviceInfo::awaitingId])
                              && Request::hasTimedOut (static_cast<double> (tree[DeviceInfo::queryTimeId]), at);
         remove ({ DeviceInfo::queriedId, DeviceInfo::awaitingId, DeviceInfo::queryTimeId, DeviceInfo::wantedId,
-                  DeviceInfo::refreshId, DeviceInfo::timedOutId });
+                  DeviceInfo::identifyId, DeviceInfo::refreshId, DeviceInfo::timedOutId });
         if (noReply)
         {
             // asked before any clock started, so it reads as no reply whenever it is read
@@ -73,7 +73,8 @@ juce::ValueTree savedEndpoint (const juce::ValueTree& endpoint, double at)
     juce::ValueTree saved { Props::type };
     for (const auto& id : { Props::endpointIndexId, Props::nameId, Props::endpointIdId, Props::isAppEndpointId,
                             Props::isInputAliveId, Props::isOutputAliveId, Props::pauseId, Props::muteId, Props::soloId,
-                            Props::mutedBySoloId, Props::condensedId, Props::deviceKindId, Props::partnerEndpointId })
+                            Props::mutedBySoloId, Props::condensedId, Props::deviceKindId, Props::partnerEndpointId,
+                            Props::protocolId })
         if (endpoint.hasProperty (id))
             saved.setProperty (id, endpoint[id], nullptr);
 

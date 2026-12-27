@@ -50,11 +50,18 @@ DeviceSource::Change DeviceSource::changeFor (Held held, bool needed)
 DeviceSource::DeviceSource (juce::ump::EndpointId id)
 : endpointId { id }
 {
+    updateTransport ();
 }
 
 DeviceSource::~DeviceSource ()
 {
     disconnect ();
+}
+
+void DeviceSource::updateTransport ()
+{
+    if (const auto info = juce::ump::Endpoints::getInstance ()->getStaticDeviceInfo (endpointId))
+        byteStream = info->getTransport () == juce::ump::Transport::bytestream;
 }
 
 void DeviceSource::closeInput ()
@@ -79,8 +86,7 @@ std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Sessio
 
     Connection connection;
     connection.name = endpoint->getName ();
-    if (const auto info = juce::ump::Endpoints::getInstance ()->getStaticDeviceInfo (endpointId))
-        connection.umpTransport = info->getTransport () == juce::ump::Transport::ump;
+    updateTransport ();
 
     // only what has to change is touched: what arrives while an input is closed and opened again is lost
     const auto heldAs = [] (bool opened, bool alive)

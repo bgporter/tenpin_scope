@@ -46,7 +46,7 @@ public:
         int closing { 0 };
         bool accept { true };
         bool allowed { true };
-        CiConversation conversation { props.deviceInfo, mine, true,
+        CiConversation conversation { props.deviceInfo, mine, CiConversation::StreamSupport::yes,
                                       { [] (std::span<const scope::Packet>) { return true; },
                                         [this] (const scope::Message& m) { return keep (m); },
                                         [this] (const scope::PeMessage& m, int maxChunkBytes)

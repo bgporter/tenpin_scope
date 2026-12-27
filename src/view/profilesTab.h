@@ -43,7 +43,7 @@ struct ProfilesSnapshot
     /// One function block's part of the tab.
     struct Section
     {
-        /// "Function block N: name", or "MIDI 1.0 device".
+        /// "Function block N: name", or "Device" for a block we made up.
         juce::String title;
         /// Why there are no profiles to list ("No profiles" when it answered with none), or empty when it has some.
         StatusLine status;

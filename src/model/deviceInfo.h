@@ -658,7 +658,7 @@ public:
     MAKE_VALUE_MEMBER (int, maxSysex8Streams, 0);
     /// The MIDI-CI message version/format the block claims to support; 0 means none or unknown.
     MAKE_VALUE_MEMBER (int, midiCiVersion, 0);
-    /// True for a block we made up (a MIDI 1.0 device has no Function Blocks): we try MIDI-CI on it anyway.
+    /// True for a block we made up, as the device has told us of none: we try MIDI-CI on it anyway.
     MAKE_VALUE_MEMBER (bool, ciAssumed, false);
 
     /// @name MIDI-CI Discovery
@@ -795,6 +795,17 @@ public:
         data
     };
 
+    /// Which MIDI the device speaks, by what it has answered (see the glossary, MIDI 2.0 device).
+    enum class Protocol
+    {
+        /// It has not been asked everything yet, or what it was asked is still waiting.
+        undecided,
+        /// It answered neither Stream discovery nor MIDI-CI.
+        midi1,
+        /// It answered one of them. MIDI-CI counts over a MIDI 1.0 byte stream too.
+        midi2
+    };
+
     DeviceInfo (const cello::Object& parentOrSelf)
     : cello::Object { type.toString (), parentOrSelf }
     {
@@ -851,6 +862,11 @@ public:
     /// True once a view wants this device's info: its CiConversation sends the inquiries on its next tick if they have
     /// not gone out on this connection, and again after a reconnect or an unpause. State, set and never counted.
     MAKE_VALUE_MEMBER (bool, wanted, false);
+    /// True once the device has connected and can be asked: its CiConversation sends the inquiries as for \c wanted, to
+    /// learn whether it is a MIDI 2.0 device, but nothing further (its profiles, its properties) until it is wanted.
+    MAKE_VALUE_MEMBER (bool, identify, false);
+    /// It is only asked what it is: no view has wanted more.
+    bool isOnlyIdentified () { return identify.get () && !wanted.get (); }
     /// Increment to have the device asked again now (Refresh). A command: only the change means anything.
     MAKE_VALUE_MEMBER (int, refresh, 0);
 
@@ -892,6 +908,8 @@ public:
     ///@}
     /// What the panel should say, given the current time.
     Status status (double at = now ());
+    /// Which MIDI its answers say it speaks, given the current time.
+    Protocol protocol (double at = now ());
     /// How many requests (the endpoint inquiries, and every Request in it) have timed out at this time: those that
     /// read as no reply, and those that read as not sent because they did not go out in time.
     int countTimedOut (double at = now ());

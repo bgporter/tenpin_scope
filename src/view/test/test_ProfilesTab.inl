@@ -53,7 +53,7 @@ public:
                   const auto snap = profilesSnapshot (d.info, SendReason::canSend, now);
                   expectEquals ((int) snap.sections.size (), 2);
                   expectEquals (snap.sections[0].title, juce::String ("Function block 0: Pads"));
-                  expectEquals (snap.sections[1].title, juce::String ("MIDI 1.0 device"));
+                  expectEquals (snap.sections[1].title, juce::String ("Device"));
               });
 
         test ("no function blocks yet says so",

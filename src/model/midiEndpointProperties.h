@@ -104,8 +104,20 @@ public:
     MAKE_VALUE_MEMBER (int, deviceKind, static_cast<int> (DeviceKind::ump));
     /// The endpoint index of the other port of this MIDI 1.0 In/Out Pair, or -1 if it is not one of a pair.
     MAKE_VALUE_MEMBER (int, partnerEndpoint, -1);
-    /// True for a port of a MIDI 1.0 device, as paired: the system's transport can't say, as macOS calls every one UMP.
-    bool isMidi1 () const { return deviceKind.get () != static_cast<int> (DeviceKind::ump); }
+    /// What the device's answers said it speaks (a DeviceInfo::Protocol), the last time they settled it: kept while it
+    /// is asked again, and once it has gone.
+    MAKE_VALUE_MEMBER (int, protocol, static_cast<int> (DeviceInfo::Protocol::undecided));
+    /// True for a MIDI 1.0 device or a port of one: by its answers, or until they settle it, by how it is listed.
+    bool isMidi1 () const
+    {
+        switch (static_cast<DeviceInfo::Protocol> (protocol.get ()))
+        {
+            case DeviceInfo::Protocol::midi1: return true;
+            case DeviceInfo::Protocol::midi2: return false;
+            case DeviceInfo::Protocol::undecided: break;
+        }
+        return deviceKind.get () != static_cast<int> (DeviceKind::ump);
+    }
 
     /// What the endpoint has told us about itself and its function blocks; for a MIDI 1.0 pair, only the input's is
     /// used (see deviceFor). Runtime state.

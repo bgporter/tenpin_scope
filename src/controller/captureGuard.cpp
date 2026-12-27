@@ -4,6 +4,7 @@
 
 #include "captureGuard.h"
 
+#include "model/device.h"
 #include "model/savedEndpoints.h"
 
 CaptureGuard::CaptureGuard (AppContext& context, Dialogs theDialogs)
@@ -12,6 +13,11 @@ CaptureGuard::CaptureGuard (AppContext& context, Dialogs theDialogs)
 , runtimeContext { appContext }
 , midiProperties { runtimeContext }
 , dialogs { std::move (theDialogs) }
+, ownDiscovery { [this] (int endpointIndex)
+                 {
+                     const auto device = deviceFor (midiProperties, endpointIndex);
+                     return device && device->infoEndpoint >= 0 ? device->infoEndpoint : endpointIndex;
+                 } }
 {
     // the record count follows the capture, once per tick
     runtimeContext.totalRecords.onPropertyChange ([this] (const juce::Identifier&) { refresh (); });
@@ -21,7 +27,7 @@ CaptureGuard::CaptureGuard (AppContext& context, Dialogs theDialogs)
 bool CaptureGuard::isUnsaved () const
 {
     // only packets are saved, so a message recorded after a save is nothing lost
-    return !midiProperties.isViewing () && hasPacketFrom (savedEnd);
+    return !midiProperties.isViewing () && ownDiscovery.hasOtherPacketFrom (appContext.capture->log, savedEnd);
 }
 
 bool CaptureGuard::hasSomethingToSave () const

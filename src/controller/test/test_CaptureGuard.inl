@@ -6,6 +6,7 @@
 
 #include "midi/midiTypes.h"
 #include "midi/ump/channelVoice2.h"
+#include "midi/ump/stream.h"
 
 class Test_CaptureGuard : public TestSuite
 {
@@ -260,6 +261,21 @@ public:
                   app.guard.save ();
                   app.finishSave (true);
                   expect (changes == std::vector<bool> { true, false, true, false }, "told of each change once");
+              });
+
+        test ("the app's own discovery can be saved, but is nothing to ask about",
+              [&] ()
+              {
+                  App app;
+                  app.context.capture->ingest.transmit (scope::EndpointDiscovery (1, 1, true, true, true, true, true));
+                  app.runtime.totalRecords = 1;
+                  expect (app.guard.hasSomethingToSave ());
+                  expect (!app.guard.isUnsaved ());
+                  app.guard.quit ([&] { ++app.quits; });
+                  expectEquals (app.quits, 1);
+                  expect (app.prompts.empty ());
+                  app.receive ();
+                  expect (app.guard.isUnsaved ());
               });
 
         test ("packets that arrive while the save dialog is open are still unsaved",

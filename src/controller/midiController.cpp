@@ -406,7 +406,7 @@ bool MidiController::connect (Endpoint& endpoint, DeviceSource& device, const st
         {  "name",                    properties.name.get ()},
         {    "id",        properties.endpointIdString.get ()},
         { "input",  connection.inputAlive ? "alive" : "dead"},
-        { "transport", connection.umpTransport ? "ump" : "bytestream"},
+        { "transport", device.isByteStream () ? "bytestream" : "ump"},
         {"output", connection.outputAlive ? "alive" : "dead"}
     });
     return connection.changed;
@@ -419,9 +419,11 @@ void MidiController::updatePairings ()
     {
         auto& properties = endpoint->getMidiEndpointProperties ();
         const auto id    = properties.endpointId.get ();
+        const auto* source = deviceOf (*endpoint);
         summaries.push_back ({ endpoint->getEndpointIndex (), properties.name.get (),
                                id.get (juce::ump::IOKind::src).isNotEmpty (),
-                               id.get (juce::ump::IOKind::dst).isNotEmpty () });
+                               id.get (juce::ump::IOKind::dst).isNotEmpty (),
+                               source != nullptr && source->isByteStream () });
     }
     for (auto& endpoint : recordedEndpoints)
     {
@@ -435,7 +437,18 @@ void MidiController::updatePairings ()
     for (auto& endpoint : recordedEndpoints)
         if (auto device = deviceFor (viewer.devices (), endpoint->getEndpointIndex ()))
             devices.push_back (std::move (*device));
+    // every device is asked what it is as it connects
+    for (auto& device : devices)
+        if (device.info && device.canBeAsked ())
+            device.info->identify = true;
     conversations.update (devices);
+}
+
+void MidiController::updateProtocols ()
+{
+    for (auto& endpoint : recordedEndpoints)
+        if (const auto device = deviceFor (viewer.devices (), endpoint->getEndpointIndex ()))
+            endpoint->getMidiEndpointProperties ().protocol = static_cast<int> (device->protocol);
 }
 
 std::unique_ptr<CiConversation> MidiController::startConversation (const Device& device)
@@ -458,8 +471,7 @@ std::unique_ptr<CiConversation> MidiController::startConversation (const Device&
             return found && found->canSend ();
         }
     };
-    // a MIDI 1.0 device has no Stream messages to be asked with
-    return std::make_unique<CiConversation> (*device.info, holder, device.kind != DeviceKind::midi1Paired,
+    return std::make_unique<CiConversation> (*device.info, holder, streamSupportOf (device.kind),
                                              std::move (outbound));
 }
 
@@ -591,6 +603,7 @@ void MidiController::timerCallback ()
     if (live && now - statusesCheckedAt >= statusCheckInterval)
     {
         statusesCheckedAt = now;
+        updateProtocols ();
         for (auto& announced : announcedEndpoints)
             announced->checkStatuses (now);
         checkForOurIdentity ();

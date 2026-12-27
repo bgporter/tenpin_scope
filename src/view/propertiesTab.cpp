@@ -147,7 +147,7 @@ PropertiesTab::Snapshot PropertiesTab::snapshot (DeviceInfo* info, SendReason se
         Line title;
         title.kind  = Line::Kind::block;
         title.block = block.number.get ();
-        title.text  = block.ciAssumed.get () ? juce::String ("MIDI 1.0 device")
+        title.text  = block.ciAssumed.get () ? juce::String ("Device")
                                              : "Function block " + juce::String (block.number.get ());
         if (block.name.get ().isNotEmpty ())
             title.text += ": " + block.name.get ();
