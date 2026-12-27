@@ -63,6 +63,8 @@ Captured traffic is plain C++, not cello (see `docs/adr/0001-plain-cpp-event-mod
 - `src/model/` — cello app state: contexts, settings, endpoint properties; `deviceInfo.h` (what a device told us);
   `device.h` (`deviceFor`: the device an endpoint means, from the pairing only `MidiController` stores: its kind,
   DeviceInfo, the endpoint that asks it, and why it can't be sent to, worded once in `sendReasonText`);
+  `endpointPairing.h` matches the MIDI 1.0 ports macOS lists apart, by device ID and then by name: `arrange` says which
+  endpoint each listed port belongs to, `pair` what sort of device each recorded endpoint is;
   `savedEndpoints.h` is the copy of the endpoint list a saved capture keeps, without requests and
   subscriptions in progress;
   `request.h` is the one lifecycle of every request the app makes to a device (`Request`, a child tree of what it is

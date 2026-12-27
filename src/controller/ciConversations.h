@@ -12,8 +12,9 @@
 #include "midi/ci/discovery.h"
 #include "model/device.h"
 
-/// What the kind of device says about its answering Stream messages.
-CiConversation::StreamSupport streamSupportOf (DeviceKind kind);
+/// What the kind of device says about its answering Stream messages. \c twoPorts is whether the system lists the In
+/// and Out of its one endpoint as two ports: macOS can list a UMP Endpoint so, and then only its answers tell.
+CiConversation::StreamSupport streamSupportOf (DeviceKind kind, bool twoPorts = false);
 
 /**
  * @brief The MIDI-CI conversation with each device there is, one per device: MidiController owns it and tells it

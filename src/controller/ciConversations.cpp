@@ -6,12 +6,13 @@
 
 #include <algorithm>
 
-CiConversation::StreamSupport streamSupportOf (DeviceKind kind)
+CiConversation::StreamSupport streamSupportOf (DeviceKind kind, bool twoPorts)
 {
     switch (kind)
     {
         case DeviceKind::ump: return CiConversation::StreamSupport::yes;
-        case DeviceKind::midi1Single: return CiConversation::StreamSupport::no;
+        case DeviceKind::midi1Single:
+            return twoPorts ? CiConversation::StreamSupport::unknown : CiConversation::StreamSupport::no;
         case DeviceKind::midi1Paired:
         case DeviceKind::midi1Ambiguous:
         case DeviceKind::midi1Unpaired: break;

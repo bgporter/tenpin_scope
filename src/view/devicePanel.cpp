@@ -291,10 +291,10 @@ void DevicePanel::update ()
         {
             case DeviceKind::ump: status = deviceInfoText::statusText (info->status ()); break;
             case DeviceKind::midi1Paired:
-                // a pair that answered Stream discovery is a UMP Endpoint listed as two halves
+            case DeviceKind::midi1Single:
+                // one that answered Stream discovery is a UMP Endpoint listed as two halves
                 status = device->isUmpEndpoint () ? deviceInfoText::statusText (info->status ()) : ciOnlyStatus (*info);
                 break;
-            case DeviceKind::midi1Single: status = ciOnlyStatus (*info); break;
             case DeviceKind::midi1Ambiguous:
                 status = "MIDI 1.0 devices have no UMP endpoint discovery, so there is no endpoint info to show. "
                          "Several MIDI 1.0 endpoints are named \"" + name

@@ -155,6 +155,19 @@ public:
                   expect (gone->sendReason == SendReason::offline);
               });
 
+        test ("one that answered Stream discovery is a UMP Endpoint whose two halves were matched as they were listed",
+              [&] ()
+              {
+                  Rig rig;
+                  auto& bench = rig.add (4, juce::ump::EndpointId::makeSrcDst ("i", "o"), "Bench Scope", DeviceKind::midi1Single);
+                  bench.deviceInfo.hasEndpointInfo = true;
+                  const auto device = deviceFor (rig.midi, 4);
+                  expect (device->kind == DeviceKind::midi1Single);
+                  expect (device->isUmpEndpoint ());
+                  expectEquals (device->title, juce::String ("Bench Scope"));
+                  expectEquals (device->askingEndpoint, 4);
+              });
+
         test ("what a device answered decides whether it is MIDI 1.0, over how it is listed",
               [&] ()
               {

@@ -30,9 +30,12 @@ bool matches (ump::BlockDirection bd, ump::IOKind dir)
     return bd == ump::BlockDirection::receiver;
 }
 
-bool hasFunctionBlockInDirection (const ump::Endpoint& e, ump::IOKind direction)
+/// False if there is no endpoint.
+bool hasFunctionBlockInDirection (const std::optional<ump::Endpoint>& e, ump::IOKind direction)
 {
-    const auto blocks = e.getBlocks ();
+    if (!e)
+        return false;
+    const auto blocks = e->getBlocks ();
 
     return std::any_of (blocks.begin (), blocks.end (),
                         [&] (const ump::Block& x)
@@ -47,10 +50,21 @@ DeviceSource::Change DeviceSource::changeFor (Held held, bool needed)
     return held == Held::alive ? Change::leave : Change::open;
 }
 
-DeviceSource::DeviceSource (juce::ump::EndpointId id)
-: endpointId { id }
+DeviceSource::DeviceSource (juce::ump::EndpointId id, bool hasTwo)
 {
+    setPorts (id, hasTwo);
+}
+
+void DeviceSource::setPorts (juce::ump::EndpointId id, bool hasTwo)
+{
+    endpointId = id;
+    twoPorts   = hasTwo;
     updateTransport ();
+}
+
+juce::ump::EndpointId DeviceSource::listedId (juce::ump::IOKind direction) const
+{
+    return twoPorts ? juce::ump::EndpointId::make (direction, endpointId.get (direction)) : endpointId;
 }
 
 DeviceSource::~DeviceSource ()
@@ -60,8 +74,9 @@ DeviceSource::~DeviceSource ()
 
 void DeviceSource::updateTransport ()
 {
-    if (const auto info = juce::ump::Endpoints::getInstance ()->getStaticDeviceInfo (endpointId))
-        byteStream = info->getTransport () == juce::ump::Transport::bytestream;
+    for (const auto direction : juce::ump::ioKinds)
+        if (const auto info = juce::ump::Endpoints::getInstance ()->getStaticDeviceInfo (listedId (direction)))
+            byteStream = info->getTransport () == juce::ump::Transport::bytestream;
 }
 
 void DeviceSource::closeInput ()
@@ -74,8 +89,9 @@ void DeviceSource::closeInput ()
 std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Session& session,
                                                                const std::function<void ()>& betweenInputs)
 {
-    auto endpoint = juce::ump::Endpoints::getInstance ()->getEndpoint (endpointId);
-    if (!endpoint)
+    const auto sender   = juce::ump::Endpoints::getInstance ()->getEndpoint (listedId (ump::IOKind::src));
+    const auto receiver = juce::ump::Endpoints::getInstance ()->getEndpoint (listedId (ump::IOKind::dst));
+    if (!sender && !receiver)
         return std::nullopt;
 
     if (!session.isAlive ())
@@ -85,7 +101,6 @@ std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Sessio
     }
 
     Connection connection;
-    connection.name = endpoint->getName ();
     updateTransport ();
 
     // only what has to change is touched: what arrives while an input is closed and opened again is lost
@@ -96,7 +111,7 @@ std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Sessio
     // us here; we will be doing CI ourselves, so what we really want to know is
     // whether the endpoint supports comms for that purpose, not the UI hint.
     const auto inputChange = changeFor (heldAs (inputOpened, input.isAlive ()),
-                                        hasFunctionBlockInDirection (*endpoint, ump::IOKind::src));
+                                        hasFunctionBlockInDirection (sender, ump::IOKind::src));
     if (inputChange != Change::leave)
     {
         const bool hadInput = inputOpened;
@@ -105,7 +120,7 @@ std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Sessio
             betweenInputs ();
         if (inputChange == Change::open)
         {
-            input = session.connectInput (endpointId, juce::ump::PacketProtocol::MIDI_2_0);
+            input = session.connectInput (listedId (ump::IOKind::src), juce::ump::PacketProtocol::MIDI_2_0);
             if (input.isAlive ())
                 input.addConsumer (*this);
         }
@@ -114,13 +129,13 @@ std::optional<DeviceSource::Connection> DeviceSource::connect (juce::ump::Sessio
     }
 
     const auto outputChange = changeFor (heldAs (outputOpened, output.isAlive ()),
-                                         hasFunctionBlockInDirection (*endpoint, ump::IOKind::dst));
+                                         hasFunctionBlockInDirection (receiver, ump::IOKind::dst));
     if (outputChange != Change::leave)
     {
         const bool hadOutput = outputOpened;
         output               = {};
         if (outputChange == Change::open)
-            output = session.connectOutput (endpointId);
+            output = session.connectOutput (listedId (ump::IOKind::dst));
         outputOpened       = output.isAlive ();
         connection.changed = connection.changed || hadOutput || outputOpened;
     }

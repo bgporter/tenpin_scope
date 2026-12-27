@@ -21,6 +21,7 @@
 #include "controller/settling.h"
 #include "midi/message/message.h"
 #include "model/appContext.h"
+#include "model/endpointPairing.h"
 #include "model/midiEndpointProperties.h"
 #include "model/midiProperties.h"
 #include "model/persistentContext.h"
@@ -99,8 +100,10 @@ private:
     bool isOwnEndpoint (juce::ump::EndpointId endpointId) const;
     /// Answers the UMP Stream messages that reached the app's own endpoint, through it.
     void answerStream ();
+    /// The endpoints to have for what the system lists now, the app's own left out (see endpointPairing::arrange).
+    std::vector<endpointPairing::Entry> arrangeListed ();
     /// Adds an endpoint for a device the session can see, and connects it.
-    void addDeviceEndpoint (juce::ump::EndpointId endpointId);
+    void addDeviceEndpoint (const endpointPairing::Entry& entry);
     /// Brings a device endpoint's connections up to date, and its properties with what that found. True if an input
     /// or output was opened or closed; false if they were left as they were, or the device was not found. See
     /// DeviceSource::connect for betweenInputs.
@@ -116,8 +119,8 @@ private:
 #endif
     /// The device source of an endpoint; null for one that is not a device.
     static DeviceSource* deviceOf (Endpoint& endpoint);
-    /// Pairs up the two halves of each MIDI 1.0 device (see endpointPairing) in the endpoints' properties, and keeps
-    /// one MIDI-CI conversation for each device there is then.
+    /// Stores what sort of device each endpoint is part of (see endpointPairing) in the endpoints' properties, and
+    /// keeps one MIDI-CI conversation for each device there is then.
     void updatePairings ();
     /// Keeps what each device's answers say it speaks in its endpoints' properties, where the sidebar reads it.
     void updateProtocols ();

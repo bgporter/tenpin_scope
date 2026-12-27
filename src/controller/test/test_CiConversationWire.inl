@@ -529,6 +529,8 @@ public:
                   expect (streamSupportOf (DeviceKind::ump) == StreamSupport::yes);
                   expect (streamSupportOf (DeviceKind::midi1Paired) == StreamSupport::unknown);
                   expect (streamSupportOf (DeviceKind::midi1Single) == StreamSupport::no);
+                  expect (streamSupportOf (DeviceKind::midi1Single, true) == StreamSupport::unknown,
+                          "two ports may be the halves of a UMP Endpoint");
 
                   Rig rig { std::make_unique<FakeSource> (), StreamSupport::no };
                   auto& source = static_cast<FakeSource&> (*rig.heard);
