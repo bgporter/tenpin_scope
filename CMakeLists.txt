@@ -159,6 +159,8 @@ set (SOURCES_CONTROLLER
     src/controller/profileForgetter.cpp
     src/controller/sendPath.h
     src/controller/sendPath.cpp
+    src/controller/midiSupport.h
+    src/controller/midiSupport.cpp
     src/controller/midiController.h
     src/controller/midiController.cpp
     src/controller/deviceSource.h

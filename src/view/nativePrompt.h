@@ -41,5 +41,13 @@ struct Reply
 /// Shows the question over \c owner's window, and calls \c reply once with the answer, on the message thread.
 void ask (juce::Component& owner, const Question& question, std::function<void (Reply)> reply);
 
+#if JUCE_WINDOWS
+/// Tells the user why the app can't go on, with one button, \c button, and calls \c done on the message thread once
+/// they have read it. It needs no window of the app's. Only Windows has such a reason.
+/// Where \c linkText stands in the message, it is a link that opens \c linkAddress in the browser; empty for none.
+void tell (const juce::String& title, const juce::String& message, const juce::String& linkText,
+           const juce::String& linkAddress, const juce::String& button, std::function<void ()> done);
+#endif
+
 } // namespace nativePrompt
 
