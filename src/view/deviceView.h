@@ -21,6 +21,9 @@
  * viewport and the full-height content inside it are passed over, since VoiceOver won't go into an element that
  * reaches far off the screen. The list scrolls by itself only to show a row that is selected or takes the keyboard
  * focus, never because endpoints come, go or change.
+ *
+ * A card that is condensed or expanded slides to its new height, and those below move with it. Any other change, such
+ * as an endpoint arriving, is laid out at once.
  */
 class DeviceView : public juce::Component,
                    public juce::FocusChangeListener
@@ -44,9 +47,22 @@ public:
     /// JUCE also calls this when the window becomes active again, with the focus where it was: that moves nothing.
     void globalFocusChanged (juce::Component* focused) override;
 
+#if RUN_UNIT_TESTS
+    /// Has \c controller time the cards' changes of height, though the view is not on screen.
+    void animateWith (std::unique_ptr<friz::Controller> controller)
+    {
+        animator.setController (std::move (controller));
+        animateOffScreen = true;
+    }
+#endif
+
 private:
-    /// Measures the endpoint views and stacks them in the content, which is as tall as they are together. The selected
-    /// endpoint's view, if it showed even in part (or the list had no size yet), is scrolled fully into view.
+    /// Moves every card from the height it has now to the one it needs, or lays them out at once when off screen.
+    void slideToNewHeights ();
+    /// Ends any slide, leaving the cards to be laid out at the heights they need.
+    void endSlide ();
+    /// Measures the endpoint views and stacks them in the content, which is as tall as they are together; part
+    /// way through a slide, at the heights they have reached. The selected endpoint's view, if it showed even in part (or the list had no size yet), is scrolled fully into view.
     void layoutRows ();
     /// Scrolls the list just enough to show the whole of an endpoint's view, or its top if it is taller than the list.
     void scrollToShow (const EndpointView& endpointView);
@@ -67,4 +83,13 @@ private:
     /// What the viewport scrolls: the rows, stacked.
     PassThrough<juce::Component> content;
     PassThrough<juce::Viewport> viewport;
+    /// The height each card is sliding from, in the order of endpointViews; empty when none is.
+    std::vector<int> slideFrom;
+    /// How far the slide has got, 0 to 1.
+    float slideProgress { 1.f };
+#if RUN_UNIT_TESTS
+    bool animateOffScreen { false };
+#endif
+    /// Last, so that it stops before what it moves is gone.
+    friz::Animator animator;
 };
