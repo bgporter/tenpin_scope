@@ -11,6 +11,16 @@
 
 cmake_minimum_required(VERSION 3.22)
 
+# The oldest macOS the app runs on, and both kinds of Mac for a Release build. These have to be set before project(),
+# and other systems ignore them. An empty cache entry, which CMake leaves behind when nothing was chosen, counts as not
+# set. To choose your own, configure with -D.
+if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "Oldest macOS version to support" FORCE)
+endif()
+if(NOT CMAKE_OSX_ARCHITECTURES)
+    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Mac architectures to build for" FORCE)
+endif()
+
 # The top-level CMakeLists.txt file for a project must contain a literal, direct call to the
 # `project()` command. `project()` sets up some helpful variables that describe source/binary
 # directories, and the current project version. This is a standard CMake command.
@@ -616,3 +626,9 @@ target_link_libraries(${TargetName}
 
 juce_generate_juce_header(${TargetName})
 
+# A Debug build is only for the Mac that makes it, which halves the compiling. CMake has no variable that sets this for
+# every target, so a new target has to be added here.
+if(APPLE AND CMAKE_HOST_SYSTEM_PROCESSOR IN_LIST CMAKE_OSX_ARCHITECTURES)
+    set_target_properties(${TargetName} FontData ImageData PaletteData
+        PROPERTIES OSX_ARCHITECTURES_DEBUG "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+endif()
