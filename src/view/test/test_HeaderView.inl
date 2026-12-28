@@ -358,6 +358,49 @@ public:
                   expect (clear->getBounds () == home);
               });
 
+        test ("past six digits, the buttons are laid out again only when a count gains or loses a digit", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  HeaderView view { context };
+                  view.setSize (1100, HeaderView::kHeight);
+                  auto* clear     = button (view, "Clear the capture");
+                  const auto home = clear->getBounds ();
+                  runtime.totalRecords = 888888;
+
+                  // moved away, it stays there until the buttons are laid out again
+                  const auto laidOutAt = [&] (int count)
+                  {
+                      clear->setBounds (home.translated (1, 0));
+                      runtime.totalRecords = count;
+                      return clear->getBounds () == home;
+                  };
+                  expect (!laidOutAt (999999));
+                  expect (laidOutAt (1000000));
+                  expect (!laidOutAt (1000001));
+                  expect (!laidOutAt (9999999));
+                  expect (laidOutAt (10000000));
+                  expect (laidOutAt (1000000000), "ten digits");
+                  expect (!laidOutAt (std::numeric_limits<int>::max ()));
+                  expect (laidOutAt (0), "cleared");
+              });
+
+        test ("the count says when it is only the last of the records", [&] ()
+              {
+                  AppContext context { juce::File () };
+                  RuntimeContext runtime { context };
+                  HeaderView view { context };
+                  view.setSize (1400, HeaderView::kHeight);
+                  runtime.shownRecords   = 312;
+                  runtime.totalRecords   = 10000;
+                  runtime.recordsDropped = true;
+                  expect (label (view, "last 10,000 records") != nullptr);
+                  runtime.filterNarrowed = true;
+                  expect (label (view, "showing 312 of last 10,000 records") != nullptr);
+                  runtime.recordsDropped = false;
+                  expect (label (view, "showing 312 of 10,000 records") != nullptr);
+              });
+
         test ("the line under the header is the palette's divider, which shows against the window", [&] ()
               {
                   for (const auto appearance : { Appearance::dark, Appearance::light })

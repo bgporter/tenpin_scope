@@ -8,12 +8,12 @@
 
 int EventListRows::bottom (int row) const
 {
-    return row + 1 < size () ? top (row + 1) : totalHeight;
+    return row + 1 < size () ? top (row + 1) : contentHeight ();
 }
 
 int EventListRows::rowAt (int y) const
 {
-    const auto after = std::upper_bound (tops.begin (), tops.end (), y);
+    const auto after = std::upper_bound (tops.begin (), tops.end (), origin + y);
     return std::max (0, static_cast<int> (std::distance (tops.begin (), after)) - 1);
 }
 
@@ -43,7 +43,7 @@ SelectedRow::OnScreen EventListRows::rowsShown (juce::Rectangle<int> shown) cons
 
 bool EventListRows::atBottom (juce::Rectangle<int> shown) const
 {
-    return tops.empty () || (!shown.isEmpty () && shown.getBottom () > tops.back ());
+    return tops.empty () || (!shown.isEmpty () && shown.getBottom () > top (size () - 1));
 }
 
 EventListRows::Appended EventListRows::rowsAppended (int firstRow, const std::vector<int>& heights,
@@ -61,6 +61,17 @@ EventListRows::Appended EventListRows::rowsAppended (int firstRow, const std::ve
     decide (atTheBottom);
     return { .scrollToBottom = following == Following::following,
              .selectionMoved = selectedRow.record () != wasSelected };
+}
+
+int EventListRows::rowsDropped (int count)
+{
+    const int moved = count < size () ? top (count) : contentHeight ();
+    tops.erase (tops.begin (), tops.begin () + std::min (count, size ()));
+    origin += moved;
+    if (!area.isEmpty ())
+        area.translate (0, -moved);
+    selectedRow.rowsReset ();
+    return moved;
 }
 
 EventListRows::Following EventListRows::state () const
@@ -89,7 +100,8 @@ void EventListRows::decide (bool atTheBottom)
 void EventListRows::rebuild (const std::vector<int>& heights)
 {
     tops.clear ();
-    totalHeight = 0;
+    origin = 0;
+    end    = 0;
     append (heights);
     // the rows moved under it: the area decides again, even if it is where it was
     area = {};
@@ -122,11 +134,10 @@ EventListRows::Plan EventListRows::plan (juce::Range<int> viewed, juce::Rectangl
 
 void EventListRows::append (const std::vector<int>& heights)
 {
-    tops.reserve (tops.size () + heights.size ());
     for (const int rowHeight : heights)
     {
-        tops.push_back (totalHeight);
-        totalHeight += rowHeight;
+        tops.push_back (end);
+        end += rowHeight;
     }
 }
 

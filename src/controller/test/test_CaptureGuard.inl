@@ -488,6 +488,24 @@ public:
                   app.guard.quit (app.quit ());
                   expectEquals ((int) app.prompts.size (), 4);
               });
+
+        test ("packets that arrive at the event limit are unsaved, though the count stays the same",
+              [&] ()
+              {
+                  App app;
+                  app.receive ();
+                  app.guard.save ();
+                  app.finishSave (true);
+                  using namespace midi_literals;
+                  bool reported              = false;
+                  app.guard.onUnsavedChanged = [&reported] (bool unsaved) { reported = unsaved; };
+                  auto& capture = *app.context.capture;
+                  capture.ingest.receive (scope::Packet (scope::Midi2NoteOn (1_gr, 1_ch, 60, 0x8000)));
+                  app.runtime.recordsEnd = static_cast<juce::int64> (capture.log.endSequence ());
+                  capture.ingest.limitTo (1);
+                  app.runtime.totalRecords = static_cast<int> (capture.log.size ());
+                  expect (reported);
+              });
     }
 };
 

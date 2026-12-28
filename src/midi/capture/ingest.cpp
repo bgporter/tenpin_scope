@@ -34,6 +34,18 @@ Records recordsOf (const Message& message)
     }
     return { message, classifyCi (message) };
 }
+
+bool saysWhatIsEnabled (const Message& ci)
+{
+    switch (CiMessage { ci }.ciType ())
+    {
+        case CiType::profileInquiryReply:
+        case CiType::profileEnabled:
+        case CiType::profileDisabled:
+        case CiType::profileRemoved: return true;
+        default: return false;
+    }
+}
 } // namespace
 
 void Ingest::receive (const Packet& packet)
@@ -79,6 +91,8 @@ void Ingest::record (const Message& message, const std::optional<SpecProblem>& u
     if (records.asCi->direction == Direction::rx)
     {
         profiles.hear (*records.asCi);
+        if (saysWhatIsEnabled (*records.asCi))
+            profileReports.push_back ({ ci, message.packetCount > 0 ? message.firstPacket : ci });
         log.addSpecProblems (ci, checkFor (message.endpointIndex).hear (*records.asCi));
     }
     assemblers[message.endpointIndex].propertyExchange.process (*records.asCi,
@@ -164,6 +178,41 @@ void Ingest::interpret (const Packet& packet)
         log.setInterpretation (packet.sequence, *interpretation);
 }
 
+void Ingest::limitTo (size_t maxRecords)
+{
+    if (log.size () <= maxRecords)
+        return;
+    const auto first = log.endSequence () - maxRecords;
+
+    // a report that loses any of its packets can't be read from what is left, so it counts as before the start
+    const auto isLost   = [first] (const ProfileReport& r) { return r.firstPacket < first; };
+    const auto isBefore = [first] (const auto& mark) { return mark.sequence <= first; };
+    if (std::any_of (profileReports.begin (), profileReports.end (), isLost)
+        || std::any_of (profilesForgotten.begin (), profilesForgotten.end (), isBefore))
+    {
+        auto atStart      = profiles.startingFrom (profilesAtStart);
+        auto forgotten    = profilesForgotten.begin ();
+        const auto forget = [&] (uint64_t upTo)
+        {
+            for (; forgotten != profilesForgotten.end () && forgotten->sequence <= upTo; ++forgotten)
+                atStart.forget (forgotten->endpointIndex, forgotten->firstGroup, forgotten->numGroups);
+        };
+        for (const auto& report : profileReports)
+        {
+            if (!isLost (report))
+                continue;
+            forget (std::min (report.sequence, first));
+            atStart.hear (log.message (report.sequence));
+        }
+        forget (first);
+        profilesAtStart = atStart.enabled ();
+        std::erase_if (profileReports, isLost);
+        std::erase_if (profilesForgotten, isBefore);
+    }
+    std::erase_if (recordingGaps, isBefore);
+    log.dropBefore (first);
+}
+
 void Ingest::clear ()
 {
     log.clear ();
@@ -175,6 +224,7 @@ void Ingest::clear ()
     recordingGaps.clear ();
     inGap.clear ();
     profilesForgotten.clear ();
+    profileReports.clear ();
     profilesAtStart = profiles.enabled ();
 }
 

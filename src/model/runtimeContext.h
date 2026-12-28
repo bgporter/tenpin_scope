@@ -59,6 +59,11 @@ public:
     /// Records in the filtered view and in the capture log, updated once per tick.
     MAKE_VALUE_MEMBER (int, shownRecords, 0);
     MAKE_VALUE_MEMBER (int, totalRecords, 0);
+    /// The capture log's end sequence number, updated once per tick: changes with every new record, even while the
+    /// event limit keeps totalRecords the same.
+    MAKE_VALUE_MEMBER (juce::int64, recordsEnd, 0);
+    /// True once the event limit has dropped records from the current capture.
+    MAKE_VALUE_MEMBER (bool, recordsDropped, false);
 
     MidiProperties midiProperties { *this };
     /// The app's own endpoint as it stands this run.

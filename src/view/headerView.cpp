@@ -4,6 +4,8 @@
 
 #include "headerView.h"
 
+#include <limits>
+
 #include "lookAndFeel.h"
 #include "model/commands.h"
 #include "model/filterToggles.h"
@@ -300,6 +302,7 @@ HeaderView::HeaderView (AppContext& context)
     const auto onCountChange = [this] (const juce::Identifier&) { followCounts (); };
     runtimeContext.shownRecords.onPropertyChange (onCountChange);
     runtimeContext.totalRecords.onPropertyChange (onCountChange);
+    runtimeContext.recordsDropped.onPropertyChange ([this] (const juce::Identifier&) { resized (); });
     runtimeContext.filterNarrowed.onPropertyChange ([this] (const juce::Identifier&) { followFilter (); });
     lookAndFeelChanged ();
     followPause ();
@@ -447,10 +450,12 @@ juce::String HeaderView::recordStatus (int shown, int total, bool brief) const
         return digits;
     };
     const auto noun = juce::String (total == 1 ? " record" : " records");
+    const auto last = juce::String (runtimeContext.recordsDropped.get () ? "last " : "");
     if (!runtimeContext.filterNarrowed.get ())
-        return grouped (total) + noun;
-    const auto counts = grouped (shown) + " of " + grouped (total);
-    return brief ? counts : "showing " + counts + noun;
+        return last + grouped (total) + noun;
+    if (brief)
+        return grouped (shown) + " of " + grouped (total);
+    return "showing " + grouped (shown) + " of " + last + grouped (total) + noun;
 }
 
 int HeaderView::linkWidth ()
@@ -476,8 +481,18 @@ int HeaderView::statusWidth (const juce::String& text)
 
 std::pair<int, int> HeaderView::reservedCounts () const
 {
-    return { juce::jmax (kReservedCount, runtimeContext.shownRecords.get ()),
-             juce::jmax (kReservedCount, runtimeContext.totalRecords.get ()) };
+    // by the number of digits, so that only a digit more or less lays the buttons out again
+    const auto reservedFor = [] (int count)
+    {
+        // ten 8s don't fit in an int
+        if (count > 999999999)
+            return std::numeric_limits<int>::max ();
+        int reserved = kReservedCount;
+        for (int most = 999999; count > most; most = most * 10 + 9)
+            reserved = reserved * 10 + 8;
+        return reserved;
+    };
+    return { reservedFor (runtimeContext.shownRecords.get ()), reservedFor (runtimeContext.totalRecords.get ()) };
 }
 
 void HeaderView::followCounts ()

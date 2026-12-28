@@ -72,6 +72,9 @@ public:
     /// Has these profiles enabled and no others, as when enabled () listed them, each with a new interpreter.
     void restore (const std::vector<EndpointProfile>& enabledProfiles);
 
+    /// A tracker of its own that knows the same profiles and function blocks, with these profiles enabled.
+    ProfileTracker startingFrom (const std::vector<EndpointProfile>& enabledProfiles) const;
+
     /// Forgets everything heard.
     void forget () { endpoints.clear (); }
     /// Forgets what was reported on these groups of an endpoint: the MUID of the function block there went or

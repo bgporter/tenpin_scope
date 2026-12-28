@@ -20,8 +20,10 @@ public:
         struct Recorder : FilteredView::Listener
         {
             std::vector<std::pair<size_t, size_t>> appended;
+            std::vector<size_t> dropped;
             int resets { 0 };
             void rowsAppended (size_t firstRow, size_t count) override { appended.emplace_back (firstRow, count); }
+            void rowsDropped (size_t count) override { dropped.push_back (count); }
             void rowsReset () override { ++resets; }
         };
 
@@ -113,6 +115,41 @@ public:
                   expectEquals (r.resets, 1);
                   expectEquals ((int) view.size (), 1);
                   expectEquals ((int) view.sequence (0), 2);
+                  view.removeListener (&r);
+              });
+
+        test ("dropped records take their rows with them, without a reset",
+              [&] ()
+              {
+                  CaptureLog log;
+                  FilteredView view { log };
+                  view.setFilter ([] (const CaptureLog&, uint64_t seq) { return seq % 2 == 1; });
+                  Recorder r;
+                  view.addListener (&r);
+                  for (int i = 0; i < 6; ++i) // rows for 1, 3 and 5
+                      log.append (note (i));
+                  view.update ();
+                  log.append (note (6));
+                  log.dropBefore (4);
+                  view.update ();
+                  expectEquals (r.resets, 0);
+                  expect (r.dropped == std::vector<size_t> { 2 });
+                  expectEquals ((int) r.appended.back ().first, 1);
+                  expectEquals ((int) view.size (), 2);
+                  expectEquals ((int) view.sequence (0), 5);
+                  expect (view.rowOf (7) == size_t { 1 });
+
+                  log.dropBefore (5); // a record with no row
+                  view.update ();
+                  expectEquals ((int) r.dropped.size (), 1);
+
+                  // past everything it had seen
+                  for (int i = 0; i < 4; ++i)
+                      log.append (note (i));
+                  log.dropBefore (10);
+                  view.update ();
+                  expectEquals (r.resets, 1);
+                  expectEquals ((int) view.size (), 1);
                   view.removeListener (&r);
               });
     }

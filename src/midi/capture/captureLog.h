@@ -27,8 +27,8 @@ enum class RecordKind : uint8_t
  * @brief The single ordered store of every record (packet or message) in the current capture.
  *
  * Records are fixed-size and numbered with absolute sequence numbers that start at 1 and keep counting across
- * clear (), so a later capacity limit can drop old records without renumbering. A message's payload is copied
- * into a chunked payload store whose bytes never move, so message views stay valid until the log is cleared.
+ * clear (), so dropping old records renumbers nothing. A message's payload is copied into a chunked payload store
+ * whose bytes never move, so message views stay valid until the record is dropped or the log is cleared.
  *
  * Only the message thread writes to the log.
  */
@@ -95,22 +95,35 @@ public:
     /// Those kept for the record at \c seq.
     SpecProblems specProblems (uint64_t seq) const;
 
+    /// Drops every record before \c sequence, with what was kept for it. A payload chunk goes with the last message in it.
+    void dropBefore (uint64_t sequence);
+    /// True if records have been dropped since the last clear.
+    bool hasDropped () const { return dropped; }
+
     /// Removes every record, payload, interpretation and problem. Sequence numbers carry on from where they were.
     void clear ();
 
 private:
     const Record& at (uint64_t seq) const { return records[static_cast<size_t> (seq - firstSeq)]; }
     Record& appendRecord (const RecordInfo& info, RecordKind kind);
-    const uint8_t* storePayload (std::span<const uint8_t> bytes);
+    const uint8_t* storePayload (std::span<const uint8_t> bytes, uint64_t seq);
 
     std::deque<Record> records;
     /// A side table, so records do not grow: keyed by sequence number.
     std::unordered_map<uint64_t, Interpretation> interpretations;
     std::unordered_map<uint64_t, SpecProblems> keptProblems;
     uint64_t firstSeq { 1 };
+    bool dropped { false };
 
     static constexpr size_t payloadChunkSize = 64 * 1024;
-    std::vector<std::unique_ptr<uint8_t[]>> payloadChunks;
+    struct PayloadChunk
+    {
+        std::unique_ptr<uint8_t[]> bytes;
+        /// The last record with its payload here.
+        uint64_t lastSequence { 0 };
+    };
+    std::vector<PayloadChunk> payloadChunks;
+    /// The one being filled, which may not be the last: a payload too big to share gets a chunk of its own.
     uint8_t* currentChunk { nullptr };
     size_t chunkUsed { 0 };
 };

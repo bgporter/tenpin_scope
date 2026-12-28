@@ -6,6 +6,8 @@
 
 #include <JuceHeader.h>
 
+#include <optional>
+
 /**
  * The display settings that choose how field values are written, shared by the persisted app state (model/) and
  * the value formatting module (view/valueFormat.h). Each enum starts at 1 so it can be a combo box item ID.
@@ -38,6 +40,33 @@ enum class DataFormat
     Decimal  // "240 65 16"
 };
 
+/// The most records the live capture keeps before it drops the oldest (see "Event limit" in GLOSSARY.md).
+enum class EventLimit
+{
+    TenThousand = 1,
+    FiftyThousand,
+    HundredThousand,
+    FiveHundredThousand,
+    Million,
+    Unlimited
+};
+
+/// How many records that is; nothing for no limit.
+inline std::optional<size_t> maxRecords (EventLimit limit)
+{
+    switch (limit)
+    {
+        case EventLimit::TenThousand: return 10'000;
+        case EventLimit::FiftyThousand: return 50'000;
+        case EventLimit::HundredThousand: return 100'000;
+        case EventLimit::FiveHundredThousand: return 500'000;
+        case EventLimit::Million: return 1'000'000;
+        case EventLimit::Unlimited: return std::nullopt;
+    }
+    // a prefs file edited by hand can hold anything
+    return 10'000;
+}
+
 inline juce::String getOctaveTypeName (OctaveType octaveType)
 {
     return octaveType == OctaveType::Roland ? "Roland" : "Yamaha";
@@ -59,6 +88,12 @@ inline juce::String getValueFormatTypeName (ValueFormatType formatType)
 inline juce::String getDataFormatName (DataFormat format)
 {
     return format == DataFormat::Decimal ? "Decimal" : "Hex";
+}
+
+inline juce::String getEventLimitName (EventLimit limit)
+{
+    const auto most = maxRecords (limit);
+    return most ? juce::String (*most) : juce::String ("Unlimited");
 }
 
 // VariantConverters so the settings can be stored in the PersistentContext, by name for a readable prefs file.
@@ -97,5 +132,19 @@ template <> struct VariantConverter<DataFormat>
         return DataFormat::Hex;
     }
     static var toVar (const DataFormat& format) { return var (getDataFormatName (format)); }
+};
+
+template <> struct VariantConverter<EventLimit>
+{
+    static EventLimit fromVar (const var& v)
+    {
+        const juce::String name = v.toString ();
+        for (auto limit : { EventLimit::FiftyThousand, EventLimit::HundredThousand, EventLimit::FiveHundredThousand,
+                            EventLimit::Million, EventLimit::Unlimited })
+            if (name == getEventLimitName (limit))
+                return limit;
+        return EventLimit::TenThousand;
+    }
+    static var toVar (const EventLimit& limit) { return var (getEventLimitName (limit)); }
 };
 } // namespace juce

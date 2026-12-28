@@ -38,6 +38,11 @@ A capture holding a packet that no successful save includes. Clearing it, or qui
 packet, so the app asks first; a message alone does not make it unsaved, as only packets are saved.
 _Avoid_: dirty, edited, modified
 
+**Event limit**:
+The most records the live capture keeps, whether or not the filters show them ("Maximum events" in the settings).
+Past it the oldest records are dropped, saved or not. A saved capture being viewed is never cut down to it.
+_Avoid_: buffer size, capacity
+
 **Record**:
 One entry in the capture log: either a packet or a message, tagged with its endpoint, direction and time.
 _Avoid_: event, item, entry

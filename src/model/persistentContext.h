@@ -64,6 +64,9 @@ struct EventViewContext : public cello::Object
 
     /// Tell a screen reader, at most every 5 s, how many new rows the filtered view has from each endpoint.
     MAKE_VALUE_MEMBER (bool, announceTraffic, false);
+
+    /// The most records the live capture keeps.
+    MAKE_VALUE_MEMBER (EventLimit, eventLimit, EventLimit::TenThousand);
 };
 
 /**

@@ -19,7 +19,8 @@ CaptureGuard::CaptureGuard (AppContext& context, Dialogs theDialogs)
                      return device && device->infoEndpoint >= 0 ? device->infoEndpoint : endpointIndex;
                  } }
 {
-    // the record count follows the capture, once per tick
+    // these follow the capture, once per tick: the end every new record, the count a clear
+    runtimeContext.recordsEnd.onPropertyChange ([this] (const juce::Identifier&) { refresh (); });
     runtimeContext.totalRecords.onPropertyChange ([this] (const juce::Identifier&) { refresh (); });
     midiProperties.savedCapture.onPropertyChange ([this] (const juce::Identifier&) { refresh (); });
 }

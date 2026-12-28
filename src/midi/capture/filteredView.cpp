@@ -17,10 +17,21 @@ void FilteredView::setFilter (Filter newFilter)
 
 void FilteredView::update ()
 {
-    if (log.firstSequence () != logFirstSeq || scannedTo < log.firstSequence ())
+    if (const auto first = log.firstSequence (); first != logFirstSeq)
     {
-        rebuild ();
-        return;
+        if (first >= scannedTo)
+        {
+            rebuild ();
+            return;
+        }
+        logFirstSeq     = first;
+        const auto kept = std::lower_bound (rows.begin (), rows.end (), first);
+        if (const auto dropped = static_cast<size_t> (kept - rows.begin ()); dropped > 0)
+        {
+            rows.erase (rows.begin (), kept);
+            for (auto* l : listeners)
+                l->rowsDropped (dropped);
+        }
     }
     const auto firstRow = rows.size ();
     if (const auto added = scan (); added > 0)

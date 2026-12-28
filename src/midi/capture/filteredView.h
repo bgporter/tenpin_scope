@@ -5,6 +5,7 @@
 #pragma once
 
 #include <algorithm>
+#include <deque>
 #include <functional>
 #include <optional>
 #include <vector>
@@ -18,7 +19,8 @@ namespace scope
  * @brief The subset of the capture log currently shown: the sequence numbers of the records the filter accepts.
  *
  * Call update () once per tick: it scans the records appended since the last update and tells listeners about the
- * new rows in a single rowsAppended () call. Changing the filter, or finding that the log was cleared, rebuilds the
+ * new rows in a single rowsAppended () call. Rows whose records the log has dropped go first, in a single
+ * rowsDropped () call. Changing the filter, or finding that the log was cleared, rebuilds the
  * rows and sends rowsReset ().
  */
 class FilteredView
@@ -31,6 +33,8 @@ public:
     {
         virtual ~Listener ()                                        = default;
         virtual void rowsAppended (size_t firstRow, size_t count) = 0;
+        /// The first \c count rows are gone, and every other row is now that many rows earlier.
+        virtual void rowsDropped (size_t count) = 0;
         virtual void rowsReset ()                                   = 0;
     };
 
@@ -44,7 +48,8 @@ public:
     /// Replaces the filter (an empty one accepts everything), rebuilds the rows and notifies a reset.
     void setFilter (Filter newFilter);
 
-    /// Adds rows for records appended since the last update, or rebuilds if the log was cleared.
+    /// Drops the rows of dropped records and adds rows for records appended since the last update, or rebuilds if no
+    /// record it had seen is left (the log was cleared).
     void update ();
 
     size_t size () const { return rows.size (); }
@@ -71,7 +76,7 @@ private:
     uint64_t scannedTo;
     uint64_t logFirstSeq;
     Filter filter;
-    std::vector<uint64_t> rows;
+    std::deque<uint64_t> rows;
     std::vector<Listener*> listeners;
 };
 
