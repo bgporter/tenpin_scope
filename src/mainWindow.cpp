@@ -408,14 +408,22 @@ juce::PopupMenu MainWindow::createAppearanceMenu (_10PinLookAndFeel& laf)
 
 void MainWindow::createOptionsMenu (juce::PopupMenu& menu)
 {
+    // not a copy of the context: on macOS a menu's old items can outlive the app's shutdown, and would keep every tree
+    const juce::Component::SafePointer<MainWindow> safe { this };
     const bool asking = PersistentContext { appContext }.askToSaveOnQuit.get ();
     menu.addItem (TRANS ("Ask to Save When Quitting"), true, asking,
-                  [context = appContext, asking] () mutable
-                  { PersistentContext { context }.askToSaveOnQuit = !asking; });
+                  [safe, asking]
+                  {
+                      if (safe != nullptr)
+                          PersistentContext { safe->appContext }.askToSaveOnQuit = !asking;
+                  });
     const bool askingOnClear = PersistentContext { appContext }.askToSaveOnClear.get ();
     menu.addItem (TRANS ("Ask to Save When Clearing"), true, askingOnClear,
-                  [context = appContext, askingOnClear] () mutable
-                  { PersistentContext { context }.askToSaveOnClear = !askingOnClear; });
+                  [safe, askingOnClear]
+                  {
+                      if (safe != nullptr)
+                          PersistentContext { safe->appContext }.askToSaveOnClear = !askingOnClear;
+                  });
 }
 
 void MainWindow::createHelpMenu (PopupMenu& menu)
