@@ -1,0 +1,183 @@
+# Builds the app for macOS and Windows, and runs its tests. See "Versions and releases" in CLAUDE.md.
+#
+#   push to main           a release: puts the builds in a draft release, then tags the commit vX.Y.Z
+#   tag vX.Y.Z-beta.N      a beta: puts the builds in a draft release
+#   by hand, or a PR       a dry run: keeps nothing
+#
+# The repo is public, so anyone signed in to GitHub can download a run's artifacts, and anyone at all a published
+# release's files. These builds are not for giving away, so they go only into a draft, which only people who can push to
+# the repo can see: don't upload them as artifacts.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*-beta.*']
+  pull_request:
+    paths: [.github/workflows/release.yml, CMakeLists.txt, modules/**, .gitmodules]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Work out the version and tag
+        id: plan
+        run: |
+          fail () { echo "::error::$1"; exit 1; }
+          version=$(sed -nE 's/^project\(_10PinScope VERSION ([0-9]+\.[0-9]+\.[0-9]+)\)$/\1/p' CMakeLists.txt)
+          [ -n "$version" ] || fail "No x.y.z version found in project() in CMakeLists.txt"
+
+          tag=
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+              if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+                  fail "v$version is already released: raise the version in CMakeLists.txt"
+              fi
+              if [ "$GITHUB_REF" = refs/heads/main ]; then
+                  tag="v$version"
+              else
+                  tag="$GITHUB_REF_NAME"
+                  [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]] || fail "$tag isn't like v1.2.3-beta.1"
+                  [ "${tag%-beta.*}" = "v$version" ] || fail "$tag is on a commit whose version is $version"
+                  git merge-base --is-ancestor "$GITHUB_SHA" origin/development || fail "$tag isn't on development"
+              fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Version $version, build $GITHUB_RUN_NUMBER: ${tag:-dry run}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Make the draft release
+        if: steps.plan.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          # a re-run finds the draft its first attempt made
+          gh release view "$TAG" > /dev/null 2>&1 && exit 0
+          beta=()
+          [[ "$TAG" != *-beta.* ]] || beta=(--prerelease)
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "$TAG" "${beta[@]}" \
+              --notes "Publishing this makes its files public. Delete them first unless that is the intention."
+
+  test:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Configure
+        run: |
+          case "$RUNNER_OS" in
+              macOS)   cmake -S . -B Builds -G Ninja -DCMAKE_BUILD_TYPE=Debug ;;
+              Windows) cmake -S . -B Builds -G "Visual Studio 17 2022" -A x64 ;;
+          esac
+      - name: Build
+        run: cmake --build Builds --target _10PinScope --config Debug --parallel
+      - name: Run the unit tests
+        timeout-minutes: 15
+        run: |
+          app="Builds/_10PinScope_artefacts/Debug/10-Pin Scope"
+          case "$RUNNER_OS" in
+              macOS)   "$app.app/Contents/MacOS/10-Pin Scope" --quitAfterTests ;;
+              Windows) "$app.exe" --quitAfterTests ;;
+          esac
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      TAG: ${{ needs.plan.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: Configure
+        # run_number rises with every run of this workflow, so renaming this file would start it again from 1
+        run: |
+          number="-DTENPIN_BUILD_NUMBER=$GITHUB_RUN_NUMBER"
+          case "$RUNNER_OS" in
+              macOS)   cmake -S . -B Builds -G Ninja -DCMAKE_BUILD_TYPE=Release "$number" ;;
+              Windows) cmake -S . -B Builds -G "Visual Studio 17 2022" -A x64 "$number" ;;
+          esac
+      - name: Build
+        run: cmake --build Builds --target _10PinScope --config Release --parallel
+      - name: Check and pack (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cd Builds/_10PinScope_artefacts/Release
+          plist="10-Pin Scope.app/Contents/Info.plist"
+          [ "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$VERSION" ]
+          [ "$(plutil -extract CFBundleVersion raw "$plist")" = "$GITHUB_RUN_NUMBER" ]
+          lipo "10-Pin Scope.app/Contents/MacOS/10-Pin Scope" -verify_arch arm64 x86_64
+          ditto -c -k --keepParent "10-Pin Scope.app" "$RUNNER_TEMP/10-Pin-Scope-$VERSION-$GITHUB_RUN_NUMBER-macos.zip"
+      - name: Check and pack (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location Builds/_10PinScope_artefacts/Release
+          $found = (Get-Item '10-Pin Scope.exe').VersionInfo.ProductVersion
+          if ($found -ne $env:VERSION) { throw "The exe says version $found" }
+          $zip = "$env:RUNNER_TEMP/10-Pin-Scope-$env:VERSION-$env:GITHUB_RUN_NUMBER-windows-x64.zip"
+          Compress-Archive -DestinationPath $zip -Path '10-Pin Scope.exe', 'Windows.Devices.Midi2.dll',
+              'Windows.Devices.Midi2.pri', 'Third-Party Notices.txt'
+      - name: Put it in the draft release
+        if: env.TAG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cd "$RUNNER_TEMP"
+          gh release upload "$TAG" 10-Pin-Scope-*.zip --clobber
+
+  # last, so that a release that failed can be run again
+  tag:
+    needs: [plan, test, build]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA"
