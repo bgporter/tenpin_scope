@@ -140,7 +140,8 @@ public:
         INFO_ ({
             {     "msg",                                               "STARTING" },
             {    "time", juce::Time::getCurrentTime ().formatted (kLogTimeFormat) },
-            { "version",                                 getApplicationVersion () }
+            { "version",                                 getApplicationVersion () },
+            {   "build",                      juce::String (TENPIN_BUILD_NUMBER) }
         });
     }
 

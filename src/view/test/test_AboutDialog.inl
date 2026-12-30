@@ -14,6 +14,13 @@ public:
 
     void runTest () override
     {
+        test ("the version is shown with its build number",
+              [this] { expectEquals (aboutDialog::versionText ("1.2.3", 57), juce::String ("Version 1.2.3 (57)")); });
+
+        test ("a build without a build number is shown as local",
+              [this]
+              { expectEquals (aboutDialog::versionText ("1.2.3", 0), juce::String ("Version 1.2.3 (local build)")); });
+
         test ("the notices ship with the app, with the licence texts",
               [this]
               {

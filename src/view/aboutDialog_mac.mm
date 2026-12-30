@@ -26,8 +26,8 @@ void show (juce::Component&)
     [NSApp activateIgnoringOtherApps:YES];
     [NSApp orderFrontStandardAboutPanelWithOptions:@{
         NSAboutPanelOptionApplicationName : toNative (JUCE_APPLICATION_NAME_STRING),
-        NSAboutPanelOptionApplicationVersion : toNative (TRANS ("Version") + " " + JUCE_APPLICATION_VERSION_STRING),
-        // the build number, which would repeat the version in brackets; the panel adds "Version" only with one
+        NSAboutPanelOptionApplicationVersion : toNative (versionText ()),
+        // the panel would add the build number itself, but versionText has it, and says when a build is local
         NSAboutPanelOptionVersion : @"",
         NSAboutPanelOptionCredits : notices,
         @"Copyright" : toNative (TENPIN_COPYRIGHT_STRING)

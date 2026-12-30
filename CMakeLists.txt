@@ -25,7 +25,7 @@ endif()
 # `project()` command. `project()` sets up some helpful variables that describe source/binary
 # directories, and the current project version. This is a standard CMake command.
 
-project(_10PinScope VERSION 0.9.0)
+project(_10PinScope VERSION 1.0.0)
 set (TargetName ${PROJECT_NAME})
 
 set (CMAKE_CXX_STANDARD 20)
@@ -35,6 +35,16 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 option(JUCE_ENABLE_MODULE_SOURCE_GROUPS "Show all module sources in IDE projects" ON)
 # Debug builds always include the unit tests
 option(TENPIN_ENABLE_TESTS "Include the unit tests in non-Debug builds" OFF)
+
+# Tells apart builds of one version, such as betas. The App Store needs it to rise with every Mac build uploaded, and
+# not to start again with a new version. 0 is a local build.
+set(TENPIN_BUILD_NUMBER 0 CACHE STRING "Build number of a build to give out; 0 for a local build")
+if(NOT TENPIN_BUILD_NUMBER MATCHES "^(0|[1-9][0-9]*)$")
+    message(FATAL_ERROR "TENPIN_BUILD_NUMBER must be a whole number, not \"${TENPIN_BUILD_NUMBER}\"")
+endif()
+if(TENPIN_BUILD_NUMBER GREATER 0)
+    set(BUILD_VERSION_ARGS BUILD_VERSION ${TENPIN_BUILD_NUMBER})  # CFBundleVersion; without it, the version
+endif()
 
 # MSVC's Debug builds check every use of an STL iterator, under a global lock, and every stack frame. JUCE's text
 # shaping is made of those, which left the event list unable to keep up with a device's traffic. So Debug builds here
@@ -120,6 +130,7 @@ juce_add_gui_app(${TargetName}
     # VERSION ...                       # Set this if the app version is different to the project version
     ${ICON_ARGS}
     ${PLATFORM_ARGS}
+    ${BUILD_VERSION_ARGS}
     # DOCUMENT_EXTENSIONS ...           # Specify file extensions that should be associated with this app
     COMPANY_NAME "tetrakite LLC"
     BUNDLE_ID "com.tetrakite.10-pin-scope"  # macOS takes an app with another ID for a different app, so keep it
@@ -508,6 +519,7 @@ target_compile_definitions(${TargetName}
         JUCE_USE_CURL=0     # If you remove this, add `NEEDS_CURL TRUE` to the `juce_add_gui_app` call
         JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_PRODUCT_NAME>"
         JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_VERSION>"
+        TENPIN_BUILD_NUMBER=${TENPIN_BUILD_NUMBER}
         TENPIN_COPYRIGHT_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_COMPANY_COPYRIGHT>")
 
 # The sources are UTF-8; without this MSVC reads them in the system code page and mangles literals such as "…"
