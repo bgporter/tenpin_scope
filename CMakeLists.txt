@@ -25,7 +25,7 @@ endif()
 # `project()` command. `project()` sets up some helpful variables that describe source/binary
 # directories, and the current project version. This is a standard CMake command.
 
-project(_10PinScope VERSION 0.0.1)
+project(_10PinScope VERSION 0.9.0)
 set (TargetName ${PROJECT_NAME})
 
 set (CMAKE_CXX_STANDARD 20)
