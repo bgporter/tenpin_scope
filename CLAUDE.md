@@ -156,13 +156,16 @@ then.
 - **Build number:** `-DTENPIN_BUILD_NUMBER=57` tells builds of one version apart, in the About box, the log and
   `CFBundleVersion`. It must keep rising, across versions too, and comes from the release workflow, never from a commit.
   Leave it at 0 for local builds.
-- **Beta:** has the version it leads up to. Tag the commit on `development` `v1.0.0-beta.1`, then `-beta.2`, and so on.
+- **Beta:** has the version it leads up to. Push a tag `v1.0.0-beta.1` on `development`, then `-beta.2`, and so on.
   Merge only fixes to `development` between the first beta and the release.
-- **Release:** merge `development` to `main` and tag the merge `v1.0.0`. If the tag exists, the version wasn't raised:
-  stop.
+- **Release:** merge `development` to `main`. The workflow tags the merge `v1.0.0` once everything has passed, and
+  refuses if that tag exists, as the version wasn't raised.
 - **Hotfix:** raise the patch number on the hotfix branch.
 
-The release workflow isn't written yet; it is to do the building and tag the releases.
+`.github/workflows/release.yml` builds and tests on macOS and Windows for each of these, and puts the builds in a draft
+release. Never publish a draft with its files, or upload builds as workflow artifacts: the repo is public, and the app is
+to be sold. The builds aren't signed yet (#153). Run by hand, or on a pull request that changes the build, the workflow
+is a dry run that keeps nothing.
 
 ## No AI attribution
 
