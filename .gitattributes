@@ -1,0 +1,5 @@
+# Text files are stored with LF, whatever machine they are committed from.
+* text=auto
+
+# Licence texts stay exactly as their authors supplied them.
+assets/fonts/**/OFL.txt -text
