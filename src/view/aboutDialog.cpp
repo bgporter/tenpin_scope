@@ -9,6 +9,12 @@
 namespace aboutDialog
 {
 
+juce::String versionText (const juce::String& version, int buildNumber)
+{
+    const auto build = buildNumber > 0 ? juce::String (buildNumber) : TRANS ("local build");
+    return TRANS ("Version") + " " + version + " (" + build + ")";
+}
+
 juce::File noticesFile ()
 {
 #if JUCE_MAC
@@ -39,8 +45,7 @@ void show (juce::Component& owner)
     const auto options = juce::MessageBoxOptions ()
                              .withIconType (juce::MessageBoxIconType::NoIcon)
                              .withTitle (JUCE_APPLICATION_NAME_STRING)
-                             .withMessage (TRANS ("Version") + " " + JUCE_APPLICATION_VERSION_STRING + "\n\n"
-                                           + TENPIN_COPYRIGHT_STRING)
+                             .withMessage (versionText () + "\n\n" + TENPIN_COPYRIGHT_STRING)
                              .withButton (TRANS ("OK"), okResult)
                              .withButton (TRANS ("Third-Party Notices"), noticesResult)
                              .withAssociatedComponent (&owner);
