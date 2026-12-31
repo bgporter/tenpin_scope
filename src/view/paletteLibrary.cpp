@@ -66,10 +66,20 @@ juce::Result PaletteLibrary::saveDefaultCopy () const
 
     auto copy = PaletteSpec::builtInDefault ();
     copy.name = defaultCopyName;
-    const auto file = folder.getChildFile (defaultCopyName + fileExtension);
+    const auto file = defaultCopyFile ();
     if (!copy.toXml ()->writeTo (file))
         return juce::Result::fail ("Couldn't write " + file.getFullPathName ());
     return juce::Result::ok ();
+}
+
+void PaletteLibrary::revealDefaultCopy () const
+{
+    defaultCopyFile ().revealToUser ();
+}
+
+juce::File PaletteLibrary::defaultCopyFile () const
+{
+    return folder.getChildFile (defaultCopyName + fileExtension);
 }
 
 void PaletteLibrary::revealFolder () const

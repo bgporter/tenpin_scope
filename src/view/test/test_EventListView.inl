@@ -70,11 +70,24 @@ public:
         test ("each change of width restarts the delay",
               [&] ()
               {
+                  // a busy machine can sleep past the whole delay, which says nothing about the list: start again
+                  constexpr int maxAttempts { 20 };
                   const int before = list->getHeight ();
-                  list->widthChanged (medium);
-                  wait (EventListView::rebuildDelayMs * 7 / 10);
-                  list->widthChanged (narrow);
-                  wait (EventListView::rebuildDelayMs * 7 / 10);
+                  const auto changesInTime = [&] (int width)
+                  {
+                      const auto start = juce::Time::getMillisecondCounterHiRes ();
+                      list->widthChanged (width);
+                      wait (EventListView::rebuildDelayMs * 7 / 10);
+                      return juce::Time::getMillisecondCounterHiRes () - start < EventListView::rebuildDelayMs;
+                  };
+                  bool inTime = false;
+                  for (int attempt = 0; attempt < maxAttempts && !inTime; ++attempt)
+                  {
+                      list->widthChanged (wide);
+                      wait (EventListView::rebuildDelayMs * 2);
+                      inTime = changesInTime (medium) && changesInTime (narrow);
+                  }
+                  expect (inTime, "this machine is too slow to tell");
                   expectEquals (list->getHeight (), before);
                   wait (EventListView::rebuildDelayMs);
                   expectEquals (list->getHeight (), heightAt (narrow));

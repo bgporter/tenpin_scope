@@ -46,6 +46,9 @@ public:
      */
     juce::Result saveDefaultCopy () const;
 
+    /// Show the file that saveDefaultCopy writes in the Finder (or the platform's file browser).
+    void revealDefaultCopy () const;
+
     /// Show the folder in the Finder (or the platform's file browser), making it first if needed.
     void revealFolder () const;
 
@@ -53,5 +56,7 @@ public:
     static const inline juce::String defaultCopyName { "Default copy" };
 
 private:
+    juce::File defaultCopyFile () const;
+
     juce::File folder;
 };

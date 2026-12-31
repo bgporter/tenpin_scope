@@ -382,7 +382,7 @@ juce::PopupMenu MainWindow::createPaletteMenu (_10PinLookAndFeel& laf)
         addPalette (entry.name);
     menu.addSeparator ();
     menu.addItem (TRANS ("Show Palettes Folder"), [&laf] { laf.getPaletteLibrary ().revealFolder (); });
-    menu.addItem (TRANS ("Save Default Palette as File..."),
+    menu.addItem (TRANS ("Save Default Palette as File"),
                   [&laf]
                   {
                       const auto& library = laf.getPaletteLibrary ();
@@ -392,7 +392,9 @@ juce::PopupMenu MainWindow::createPaletteMenu (_10PinLookAndFeel& laf)
                           juce::NativeMessageBox::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
                                                                   TRANS ("Save Default Palette as File"),
                                                                   saved.getErrorMessage ());
+                          return;
                       }
+                      library.revealDefaultCopy ();
                   });
     return menu;
 }
