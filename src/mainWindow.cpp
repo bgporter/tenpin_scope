@@ -385,8 +385,8 @@ juce::PopupMenu MainWindow::createPaletteMenu (_10PinLookAndFeel& laf)
     menu.addItem (TRANS ("Save Default Palette as File"),
                   [&laf]
                   {
-                      const auto& library = laf.getPaletteLibrary ();
-                      if (const auto saved = library.saveDefaultCopy (); saved.failed ())
+                      juce::File file;
+                      if (const auto saved = laf.getPaletteLibrary ().saveDefaultCopy (file); saved.failed ())
                       {
                           WARN_ ("Couldn't save the Default palette: " + saved.getErrorMessage ());
                           juce::NativeMessageBox::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon,
@@ -394,7 +394,7 @@ juce::PopupMenu MainWindow::createPaletteMenu (_10PinLookAndFeel& laf)
                                                                   saved.getErrorMessage ());
                           return;
                       }
-                      library.revealDefaultCopy ();
+                      file.revealToUser ();
                   });
     return menu;
 }

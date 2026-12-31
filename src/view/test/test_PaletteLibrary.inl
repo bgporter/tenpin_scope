@@ -90,7 +90,7 @@ public:
               [this] ()
               {
                   PaletteLibrary library { folder };
-                  expect (library.saveDefaultCopy ().wasOk ());
+                  expectEquals (saveCopy (library), juce::String ("Default copy.palette"));
                   expect (folder.getChildFile ("Default copy.palette").existsAsFile ());
                   expectEquals (names (library.scan ()), juce::String ("Default copy"));
                   const auto copy = library.find ("Default copy");
@@ -101,9 +101,51 @@ public:
                   expect (copy->dark == original.dark);
                   expect (copy->light == original.light);
               });
+
+        test ("a second Default copy is numbered from 2, and leaves the first as it was",
+              [this] ()
+              {
+                  PaletteLibrary library { folder };
+                  const juce::String edited { R"(<Palette name="Default copy"><Dark midi2Value="#123"/></Palette>)" };
+                  write ("Default copy.palette", edited);
+                  expectEquals (saveCopy (library), juce::String ("Default copy (2).palette"));
+                  expectEquals (saveCopy (library), juce::String ("Default copy (3).palette"));
+                  expectEquals (folder.getChildFile ("Default copy.palette").loadFileAsString (), edited);
+                  expectEquals (names (library.scan ()),
+                                juce::String ("Default copy,Default copy (2),Default copy (3)"));
+              });
+
+        test ("a Default copy is numbered one above the highest there, not in a gap",
+              [this] ()
+              {
+                  PaletteLibrary library { folder };
+                  write ("default copy.palette", R"(<Palette name="Mine"/>)");
+                  write ("Default copy (9).palette", "not a palette");
+                  write ("Default copy (10).palette", R"(<Palette name="Ten"/>)");
+                  write ("Default copy (old).palette", R"(<Palette name="Old"/>)");
+                  write ("Other (50).palette", R"(<Palette name="Other"/>)");
+                  expectEquals (saveCopy (library), juce::String ("Default copy (11).palette"));
+              });
+
+        test ("a Default copy avoids the name of a palette whose file was renamed",
+              [this] ()
+              {
+                  PaletteLibrary library { folder };
+                  write ("Mine.palette", R"(<Palette name="Default copy"/>)");
+                  write ("Yours.palette", R"x(<Palette name="Default copy (4)"/>)x");
+                  expectEquals (saveCopy (library), juce::String ("Default copy (5).palette"));
+                  expect (library.find ("Default copy (5)").has_value ());
+              });
     }
 
 private:
+    /// The name of the file it saved, or nothing if it failed.
+    static juce::String saveCopy (const PaletteLibrary& library)
+    {
+        juce::File saved;
+        return library.saveDefaultCopy (saved).wasOk () ? saved.getFileName () : juce::String {};
+    }
+
     void write (const juce::String& fileName, const juce::String& text)
     {
         folder.createDirectory ();

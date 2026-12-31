@@ -41,13 +41,12 @@ public:
     std::optional<PaletteSpec> find (const juce::String& name) const;
 
     /**
-     * @brief Write the built-in Default, every colour of both sets, to `Default copy.palette` in the folder (making
-     * the folder if needed), under the name "Default copy". Replaces a file already there.
+     * @brief Write the built-in Default, every colour of both sets, to a new file in the folder (making the folder if
+     * needed), and set `saved` to that file. The file and the palette in it are both called "Default copy" or, when a
+     * file or palette there already is, "Default copy (n)": n is one more than the highest there, from 2. Never
+     * replaces a file.
      */
-    juce::Result saveDefaultCopy () const;
-
-    /// Show the file that saveDefaultCopy writes in the Finder (or the platform's file browser).
-    void revealDefaultCopy () const;
+    juce::Result saveDefaultCopy (juce::File& saved) const;
 
     /// Show the folder in the Finder (or the platform's file browser), making it first if needed.
     void revealFolder () const;
@@ -56,7 +55,8 @@ public:
     static const inline juce::String defaultCopyName { "Default copy" };
 
 private:
-    juce::File defaultCopyFile () const;
+    /// The name for the next copy of Default, which no file or palette in the folder has.
+    juce::String nextDefaultCopyName () const;
 
     juce::File folder;
 };
