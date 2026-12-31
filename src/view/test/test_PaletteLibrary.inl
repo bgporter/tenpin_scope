@@ -102,6 +102,27 @@ public:
                   expect (copy->light == original.light);
               });
 
+        test ("the saved Default copy has each colour on a line of its own, lined up under the first",
+              [this] ()
+              {
+                  PaletteLibrary library { folder };
+                  expectEquals (saveCopy (library), juce::String ("Default copy.palette"));
+                  juce::StringArray lines;
+                  folder.getChildFile ("Default copy.palette").readLines (lines);
+                  int first = 0;
+                  while (first < lines.size () && !lines[first].startsWith ("  <Dark "))
+                      ++first;
+                  const auto count = PaletteSpec::builtInDefault ().dark->size ();
+                  expect (count > 1 && first + count <= lines.size ());
+                  for (int i = 0; i < count; ++i)
+                  {
+                      const auto& line = lines[first + i];
+                      expect (line.startsWith (i == 0 ? "  <Dark " : "        "), line);
+                      expect (line.substring (8, 9) != " ", line);
+                      expectEquals (line.retainCharacters ("=").length (), 1, line);
+                  }
+              });
+
         test ("a second Default copy is numbered from 2, and leaves the first as it was",
               [this] ()
               {

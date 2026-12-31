@@ -5,6 +5,7 @@
 #include "paletteLibrary.h"
 
 #include "utility/logger.h"
+#include "utility/xmlFormat.h"
 
 PaletteLibrary::PaletteLibrary (juce::File palettesFolder)
 : folder { std::move (palettesFolder) }
@@ -68,7 +69,7 @@ juce::Result PaletteLibrary::saveDefaultCopy (juce::File& saved) const
     auto copy = PaletteSpec::builtInDefault ();
     copy.name = nextDefaultCopyName ();
     const auto file = folder.getChildFile (copy.name + fileExtension);
-    if (!copy.toXml ()->writeTo (file))
+    if (!copy.toXml ()->writeTo (file, oneAttributePerLine ()))
         return juce::Result::fail ("Couldn't write " + file.getFullPathName ());
     saved = file;
     return juce::Result::ok ();
