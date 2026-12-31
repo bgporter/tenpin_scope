@@ -14,6 +14,7 @@
 #include "midi/ump/flexData.h"
 #include "midi/ump/stream.h"
 #include "midi/ump/utility.h"
+#include "utility/stagingFolder.h"
 
 namespace scope
 {
@@ -491,9 +492,10 @@ juce::Result write (const SavedCapture& saved, const juce::File& file)
     if (!zipTo (zip, saved))
         return juce::Result::fail ("Couldn't make " + file.getFileName ());
 
-    // written beside the destination, so it is only ever seen there complete; deleted if it isn't moved there
-    const juce::TemporaryFile partial { file, file.getSiblingFile ("." + file.getFileName () + ".saving-"
-                                                                   + juce::Uuid ().toString ()) };
+    // written elsewhere first, so it is only ever seen at the destination complete; deleted if it isn't moved there
+    const StagingFolder staging { file };
+    const juce::TemporaryFile partial { file, staging.folder ().getChildFile ("." + file.getFileName () + ".saving-"
+                                                                              + juce::Uuid ().toString ()) };
     if (const auto result = writeWhole (partial.getFile (), zip); result.failed ())
         return result;
     if (!partial.overwriteTargetFileWithTemporary ())

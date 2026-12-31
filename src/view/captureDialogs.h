@@ -30,7 +30,7 @@ private:
     void save (CaptureGuard::Writer write, std::function<void (bool)> done);
     void choose (std::function<void (const juce::File&)> chosen);
     static void refuse (const juce::File& file, const juce::String& why);
-    /// Where the dialogs start: the app's folder in Documents.
+    /// Where the dialogs start: the app's folder in Documents, or in an App Store build Documents itself.
     static juce::File folder ();
 
     juce::Component& owner;

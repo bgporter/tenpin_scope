@@ -20,6 +20,7 @@ JuceLibraryCode/
 
 ## Build generated
 Builds/
+Builds-store/
 build/
 DerivedData/
 

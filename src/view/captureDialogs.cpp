@@ -7,6 +7,11 @@
 #include "utility/logger.h"
 #include "view/nativePrompt.h"
 
+#if TENPIN_APP_STORE
+#include <pwd.h>
+#include <unistd.h>
+#endif
+
 CaptureGuard::Dialogs CaptureDialogs::functions ()
 {
     return { [this] (auto reason, auto reply) { ask (reason, std::move (reply)); },
@@ -49,6 +54,12 @@ void CaptureDialogs::ask (CaptureGuard::Reason reason, std::function<void (Captu
 
 juce::File CaptureDialogs::folder ()
 {
+#if TENPIN_APP_STORE
+    // In the sandbox, JUCE's Documents is a folder hidden in the app's container. The app can suggest the real one, but
+    // make nothing in it
+    if (const auto* user = getpwuid (getuid ()))
+        return juce::File (juce::String::fromUTF8 (user->pw_dir)).getChildFile ("Documents");
+#endif
     return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("10-Pin Scope");
 }
 
