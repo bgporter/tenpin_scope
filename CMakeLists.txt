@@ -398,6 +398,7 @@ set(SOURCES_UTILITY
     src/utility/paletteColor.cpp
     src/utility/versionNumber.h
     src/utility/versionNumber.cpp
+    src/utility/xmlFormat.h
     src/utility/systemContrast.h
     src/utility/systemContrast.cpp
     src/utility/stagingFolder.h

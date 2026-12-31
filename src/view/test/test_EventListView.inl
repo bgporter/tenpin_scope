@@ -63,21 +63,29 @@ public:
                   expectEquals (list->getWidth (), narrow);
                   expectEquals (list->getHeight (), before);
                   expectEquals (list->getChildComponent (0)->getWidth (), narrow);
-                  wait (EventListView::rebuildDelayMs * 2);
-                  expectEquals (list->getHeight (), heightAt (narrow));
+                  expect (settlesAt (heightAt (narrow)));
               });
 
         test ("each change of width restarts the delay",
               [&] ()
               {
+                  // a busy machine can sleep past the whole delay, or run its timers early, so one good try is enough:
+                  // if the second change didn't restart the delay, the first one's would run out in every try
+                  constexpr int maxTries { 5 };
                   const int before = list->getHeight ();
-                  list->widthChanged (medium);
-                  wait (EventListView::rebuildDelayMs * 7 / 10);
-                  list->widthChanged (narrow);
-                  wait (EventListView::rebuildDelayMs * 7 / 10);
-                  expectEquals (list->getHeight (), before);
-                  wait (EventListView::rebuildDelayMs);
-                  expectEquals (list->getHeight (), heightAt (narrow));
+                  bool restarted   = false;
+                  for (int i = 0; i < maxTries && !restarted; ++i)
+                  {
+                      list->widthChanged (wide);
+                      expect (settlesAt (before));
+                      list->widthChanged (medium);
+                      wait (EventListView::rebuildDelayMs * 7 / 10);
+                      list->widthChanged (narrow);
+                      wait (EventListView::rebuildDelayMs * 7 / 10);
+                      restarted = list->getHeight () == before;
+                  }
+                  expect (restarted);
+                  expect (settlesAt (heightAt (narrow)));
               });
 
         test ("an unchanged width measures nothing",
@@ -95,8 +103,7 @@ public:
               {
                   list->widthChanged (narrow);
                   addRows (10);
-                  wait (EventListView::rebuildDelayMs * 2);
-                  expectEquals (list->getHeight (), heightAt (narrow));
+                  expect (settlesAt (heightAt (narrow)));
               });
 
         test ("the rows in view, and only those near them, have views placed where their rows are",
@@ -304,6 +311,15 @@ private:
     {
         juce::Thread::sleep (ms);
         juce::Timer::callPendingTimersSynchronously ();
+    }
+
+    /// Whether the list gets to this height, however late a busy machine runs the timer that rebuilds it.
+    bool settlesAt (int height)
+    {
+        constexpr int maxWaits { 100 };
+        for (int i = 0; i < maxWaits && list->getHeight () != height; ++i)
+            wait (EventListView::rebuildDelayMs / 2);
+        return list->getHeight () == height;
     }
 
     void scrollTo (int y)

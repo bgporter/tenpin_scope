@@ -7,6 +7,7 @@
 #include <JuceHeader.h>
 
 #include "utility/logger.h"
+#include "utility/xmlFormat.h"
 #include "model/appEndpointSettings.h"
 #include "model/appearance.h"
 #include "model/displayFormat.h"
@@ -113,10 +114,7 @@ public:
 
     juce::Result save (const juce::File& file)
     {
-        juce::XmlElement::TextFormat textFormat;
-        textFormat.lineWrapLength = 0; // don't wrap the XML, to make it easier to read in the prefs file.
-
-        auto ok = cello::Object::save (file, PersistentContext::FileFormat::xml, textFormat);
+        auto ok = cello::Object::save (file, PersistentContext::FileFormat::xml, oneAttributePerLine ());
         if (ok)
         {
             // we use the undo manager to track changes to the prefs file -- if there's nothing
