@@ -42,6 +42,27 @@ set(TENPIN_BUILD_NUMBER 0 CACHE STRING "Build number of a build to give out; 0 f
 if(NOT TENPIN_BUILD_NUMBER MATCHES "^(0|[1-9][0-9]*)$")
     message(FATAL_ERROR "TENPIN_BUILD_NUMBER must be a whole number, not \"${TENPIN_BUILD_NUMBER}\"")
 endif()
+
+# The Mac App Store's kind of build, which runs in the App Sandbox. Every other build needs no Apple account.
+option(TENPIN_APP_STORE "Make a Mac App Store build" OFF)
+if(TENPIN_APP_STORE)
+    if(NOT APPLE OR NOT CMAKE_GENERATOR STREQUAL "Xcode")
+        message(FATAL_ERROR "TENPIN_APP_STORE needs a Mac and the Xcode generator (-G Xcode), which signs the app")
+    endif()
+    if(TENPIN_ENABLE_TESTS)
+        message(FATAL_ERROR "TENPIN_APP_STORE and TENPIN_ENABLE_TESTS can't both be on: tests don't go to the store")
+    endif()
+    message(STATUS "App Store build, signed only to run on this Mac: it can't be submitted as it is")
+    set(CMAKE_XCODE_ATTRIBUTE_CODE_SIGN_IDENTITY "-")
+    set(APP_STORE_ARGS
+        APP_SANDBOX_ENABLED TRUE
+        APP_SANDBOX_OPTIONS com.apple.security.files.user-selected.read-write
+        PLIST_TO_MERGE "<plist><dict>
+            <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
+            <key>ITSAppUsesNonExemptEncryption</key><false/>
+        </dict></plist>")
+endif()
+
 if(TENPIN_BUILD_NUMBER GREATER 0)
     set(BUILD_VERSION_ARGS BUILD_VERSION ${TENPIN_BUILD_NUMBER})  # CFBundleVersion; without it, the version
 endif()
@@ -131,6 +152,7 @@ juce_add_gui_app(${TargetName}
     ${ICON_ARGS}
     ${PLATFORM_ARGS}
     ${BUILD_VERSION_ARGS}
+    ${APP_STORE_ARGS}
     # DOCUMENT_EXTENSIONS ...           # Specify file extensions that should be associated with this app
     COMPANY_NAME "tetrakite LLC"
     BUNDLE_ID "com.tetrakite.10-pin-scope"  # macOS takes an app with another ID for a different app, so keep it
@@ -378,9 +400,11 @@ set(SOURCES_UTILITY
     src/utility/versionNumber.cpp
     src/utility/systemContrast.h
     src/utility/systemContrast.cpp
+    src/utility/stagingFolder.h
+    src/utility/stagingFolder.cpp
 )
 if(APPLE)
-    list(APPEND SOURCES_UTILITY src/utility/systemContrast_mac.mm)
+    list(APPEND SOURCES_UTILITY src/utility/systemContrast_mac.mm src/utility/stagingFolder_mac.mm)
 endif()
 
 set(SOURCES_VIEW
@@ -520,6 +544,7 @@ target_compile_definitions(${TargetName}
         JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_PRODUCT_NAME>"
         JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_VERSION>"
         TENPIN_BUILD_NUMBER=${TENPIN_BUILD_NUMBER}
+        TENPIN_APP_STORE=$<BOOL:${TENPIN_APP_STORE}>
         TENPIN_COPYRIGHT_STRING="$<TARGET_PROPERTY:${TargetName},JUCE_COMPANY_COPYRIGHT>")
 
 # The sources are UTF-8; without this MSVC reads them in the system code page and mangles literals such as "…"

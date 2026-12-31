@@ -12,6 +12,10 @@ cello (ValueTree-backed objects), animator (friz), and testSuite as submodules u
   `cmake --build Builds --target _10PinScope --config Debug`. Configuring downloads the pinned Windows MIDI Services
   and C++/WinRT packages; the build puts `Windows.Devices.Midi2.dll` beside the exe, and without it the app only gets
   MIDI 1.0. See `docs/research/windows-midi2.md`. The app is `Builds/_10PinScope_artefacts/Debug/10-Pin Scope.exe`.
+- The Mac App Store build: `cmake -S . -B Builds-store -G Xcode -DTENPIN_APP_STORE=ON`. It runs in the App Sandbox: it
+  can only reach its own container and the very files the user picks, not others beside them, so write a file through
+  `StagingFolder`. Code that only it needs goes inside `#if TENPIN_APP_STORE`. Its Debug build runs the unit tests in
+  the sandbox.
 - New source files must be added to the matching `SOURCES_*` list in `CMakeLists.txt`, then re-run cmake.
 - Every source file in `src/`, tests included, starts with exactly these three lines (never the old MIT block):
 
