@@ -10,6 +10,8 @@ ResizeHandle::ResizeHandle (Binding theBinding, LinePosition linePosition_)
 : binding { std::move (theBinding) }
 , linePosition { linePosition_ }
 {
+    // left set for good: JUCE shows it while the mouse is over the handle and until a drag ends
+    setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
     // a mouse-only drag handle, drawn as a line: nothing for a screen reader
     setAccessible (false);
 }
@@ -80,7 +82,6 @@ void ResizeHandle::mouseUp (const juce::MouseEvent&)
         binding.dragging (false);
     isBeingDragged = false;
     isHovered      = isMouseOver ();
-    setMouseCursor (juce::MouseCursor::NormalCursor);
     repaint ();
 }
 
@@ -99,15 +100,12 @@ void ResizeHandle::mouseDrag (const juce::MouseEvent& e)
 void ResizeHandle::mouseEnter (const juce::MouseEvent&)
 {
     startTimer (100);
-    setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
 }
 
 void ResizeHandle::mouseExit (const juce::MouseEvent&)
 {
     stopTimer ();
     isHovered = false;
-    if (!isBeingDragged)
-        setMouseCursor (juce::MouseCursor::NormalCursor);
     repaint ();
 }
 
